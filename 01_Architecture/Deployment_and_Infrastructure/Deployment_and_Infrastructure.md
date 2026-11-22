@@ -690,7 +690,7 @@ Technical system alerts must remain separate from operational alerts on manageme
 
 The infrastructure must support the expected expansion of the company.
 
-The workforce is expected to grow substantially, potentially reaching 300 or more employees as additional logging areas become operational.
+The workforce is expected to grow substantially, potentially reaching 300 or more employees as additional operational areas become active.
 
 The system must also accommodate increasing numbers of:
 

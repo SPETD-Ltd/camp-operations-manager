@@ -97,7 +97,7 @@ Initial categories include:
 - Loaders.
 - Rollers.
 - Compactors.
-- Other specialist construction or logging-support machinery.
+- Other specialist machinery used in operational projects and site works.
 
 ### 3.2 Heavy vehicles
 

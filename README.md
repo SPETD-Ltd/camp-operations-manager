@@ -122,7 +122,6 @@ The following remain outside the initial operational scope:
 - Accounts payable and receivable.
 - Bank reconciliation.
 - Profit and loss and balance sheet reporting.
-- Logging production and forestry production records.
 - Full integration with specialist machinery telematics.
 - Advanced employee self-service.
 

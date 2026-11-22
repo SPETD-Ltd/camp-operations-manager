@@ -214,7 +214,7 @@ Questions:
 - Confirm how departments relate to physical camps.
 - Confirm how shared services are represented.
 - Define how factories and other operational units are classified.
-- Confirm how future logging areas are added without restructuring the database.
+- Confirm how future operational areas are added without restructuring the database.
 
 ### Q-DATA-002 — Cost centres and financial allocation
 
@@ -668,7 +668,7 @@ No integration should be assumed available until its technical interface has bee
 **Priority:** High  
 **Status:** Under review
 
-The system must accommodate growth from the current workforce to 300 or more employees and additional logging areas.
+The system must accommodate growth from the current workforce to 300 or more employees and additional operational areas.
 
 Questions:
 
@@ -691,7 +691,7 @@ The following matters are established working decisions and should not be treate
 - Existing attendance and payroll tools remain untouched.
 - Initial employee records will be entered manually.
 - Full accounting is a later development phase.
-- Logging production remains in specialist systems.
+- Specialist production processes remain in their relevant external systems.
 - Google Maps is the initial project-navigation provider.
 - Team Leaders provide technical leadership; Team Clerks provide administrative coordination.
 - General Managers retain final management and workforce allocation authority.

@@ -15,7 +15,7 @@ This document defines the logical data model for workplace health, safety, hazar
 
 The purpose is to provide a practical system that helps the company identify hazards, prevent injuries, respond to incidents and retain reliable operational safety records.
 
-The system must support the actual working environment of logging camps, machinery operations, construction projects, transport and camp facilities.
+The system must support diverse operational environments, including camps, machinery operations, projects, transport and facilities.
 
 It must make reporting straightforward for employees and supervisors while giving both General Managers visibility of important safety matters.
 

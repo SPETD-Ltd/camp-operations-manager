@@ -317,9 +317,9 @@ Camp Operations Manager must complement these systems rather than attempt to rep
 
 ### 8.1 Specialist machinery systems
 
-Logging production and specialist machine-control information will remain in the relevant manufacturer or specialist systems.
+Specialist production and machine-control information will remain in the relevant manufacturer or dedicated external systems.
 
-The initial operational platform will not duplicate detailed logging production records.
+The initial operational platform will not duplicate detailed production records held in specialist external systems.
 
 ### 8.2 Future machinery data exchange
 

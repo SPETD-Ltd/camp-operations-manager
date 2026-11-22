@@ -430,7 +430,7 @@ The following are recognised future requirements but are not part of the initial
 | FUT-002 | General ledger, double-entry accounting and financial statements. | Deferred |
 | FUT-003 | Accounts payable, receivable and bank reconciliation. | Deferred |
 | FUT-004 | Advanced machinery telematics integration. | Deferred |
-| FUT-005 | Integration with specialist logging production systems. | Deferred |
+| FUT-005 | Integration with specialist external production systems. | Deferred |
 | FUT-006 | Advanced employee self-service. | Deferred |
 | FUT-007 | Expanded in-app mapping and geographical visualisation. | Deferred |
 | FUT-008 | Automated preventive maintenance scheduling. | Deferred |
