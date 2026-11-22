@@ -1,0 +1,287 @@
+
+# Camp Operations Manager
+# Project Progress Log
+
+**Document ID:** PROG-001  
+**Version:** 0.2  
+**Status:** Working document  
+**Created:** 22 November 2026  
+**Last updated:** 22 November 2026
+
+---
+
+## 1. Purpose
+
+This log records the progress of the Camp Operations Manager project.
+
+It provides a chronological record of:
+
+- Work completed.
+- Documents created and reviewed.
+- Requirements and decisions consolidated.
+- Architecture work still outstanding.
+- Field validation and operational feedback.
+- Testing and implementation milestones.
+- Important changes to project direction.
+
+This document records project progress. It does not replace the Requirements Register, Decision Register or Open Questions Register.
+
+## 2. Project status overview
+
+| Area | Current status |
+|---|---|
+| Overall project | Architecture consolidation |
+| Project directory structure | Created |
+| Project README | Initial working draft complete |
+| Requirements Register | Initial working draft complete |
+| Decision Register | Initial working draft complete |
+| Progress Log | Version 0.2 |
+| Open Questions Register | Initial working draft complete |
+| Architecture review | Beginning |
+| Data model consolidation | Pending |
+| Module specifications | Existing requirements to be consolidated |
+| Technical stack selection | Pending |
+| Application development | Not started |
+| Field validation | Ongoing operational discovery |
+| Production deployment | Not started |
+
+## 3. Completed work
+
+### 22 November 2026 — Project documentation structure
+
+**Status:** Completed
+
+Created the main project directory:
+
+`Operation management software project`
+
+Created the documentation structure covering:
+
+- Project control.
+- Architecture.
+- Shared data model.
+- Operational modules.
+- User experience and design.
+- Reports and manuals.
+- Testing and field validation.
+- Future implementation.
+- References.
+- Archive.
+
+The directory structure was checked using the Linux filesystem.
+
+### 22 November 2026 — README
+
+**Status:** Completed — Working Version 0.1
+
+Created the main project README.
+
+It records:
+
+- Project purpose.
+- Core architecture principles.
+- Supported platforms.
+- Planned operational modules.
+- User experience requirements.
+- Infrastructure and security direction.
+- Development philosophy.
+- Initial scope boundaries.
+- Documentation organisation.
+- Project governance.
+
+The document was saved and checked in the project directory. An initially incomplete copy was replaced with the complete version.
+
+### 22 November 2026 — Requirements Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated requirements register.
+
+It covers:
+
+- Overall system architecture.
+- Infrastructure and security.
+- Company and organisational structure.
+- Employees and workforce.
+- Attendance and payroll.
+- Projects and planning.
+- Machinery and workshop.
+- Inventory and purchasing.
+- Communications and reporting.
+- Dashboards and user experience.
+- Safety and facilities.
+- Contractors.
+- Implementation and testing.
+- Deferred future capabilities.
+
+The register remains subject to detailed consistency and completeness review.
+
+### 22 November 2026 — Decision Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated decision register.
+
+It records the established architectural and operational direction, including:
+
+- One company-wide system.
+- Central authoritative database.
+- Complete local management replicas.
+- Offline-first operation.
+- Secure infrastructure and backups.
+- Shared employee identity and data.
+- Organisational roles and authority.
+- Project and workforce management.
+- Machinery and workshop responsibilities.
+- Inventory and purchasing boundaries.
+- Communications and reporting.
+- Dashboard and interface principles.
+- Development and transition approach.
+
+Open and provisional technical matters remain explicitly identified.
+
+### 22 November 2026 — Progress Log
+
+**Status:** Version 0.2
+
+Created and updated this chronological progress record.
+
+### 22 November 2026 — Open Questions Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated open questions register.
+
+It separates genuinely unresolved matters from established working decisions.
+
+It covers:
+
+- Architecture and infrastructure.
+- Data model and organisational structure.
+- Employees, attendance and payroll.
+- Projects and workforce.
+- Machinery and workshop.
+- Inventory and purchasing.
+- Communications and user experience.
+- Safety and facilities.
+- Future financial management and integrations.
+
+The register identifies matters requiring technical validation, legal confirmation, operational review or future decisions.
+
+## 4. Current work
+
+### Architecture consolidation
+
+**Status:** Beginning
+
+The immediate objective is to consolidate the accumulated operational requirements and architectural discussions into a coherent, internally consistent project specification.
+
+The work must identify:
+
+- Confirmed business requirements.
+- Confirmed architectural decisions.
+- Technical recommendations requiring validation.
+- Unresolved questions.
+- Dependencies between modules.
+- Risks and possible contradictions.
+- Matters requiring field validation.
+
+### Foundational project-control documentation
+
+**Status:** Initial set completed
+
+The five foundational documents are:
+
+1. `README.md`
+2. `Requirements_Register.md`
+3. `Decision_Register.md`
+4. `Progress_Log.md`
+5. `Open_Questions_Register.md`
+
+All five have been created and checked by the project owner.
+
+They are initial working documents, not a final approved specification.
+
+## 5. Next planned work
+
+1. Create the Architecture Overview.
+2. Consolidate the overall system architecture and component relationships.
+3. Review the central server and local management replica design.
+4. Define the offline operation and synchronisation architecture.
+5. Consolidate security, access control and administration requirements.
+6. Review the shared company data model and module boundaries.
+7. Review deployment requirements across Linux, macOS, Android and web.
+8. Cross-check the architecture against the Requirements and Decision Registers.
+9. Update the Open Questions Register as technical questions are answered or discovered.
+10. Proceed to detailed module specifications only after the architectural foundations are sufficiently clear.
+
+## 6. Development status
+
+No new application code has been written for Camp Operations Manager.
+
+No production server has been installed or purchased.
+
+No changes have been made to the existing attendance and payroll tools as part of this project.
+
+The current phase is documentation, architecture consolidation and operational validation.
+
+## 7. Important project constraints
+
+The following constraints remain in force:
+
+- Existing attendance and payroll tools must remain untouched.
+- No premature application coding before architecture agreement.
+- No unnecessary operating-system or laptop configuration changes.
+- No production deployment before proper testing.
+- No confidential company data in public repositories.
+- Both General Managers must retain complete company database replicas.
+- Linux and macOS remain first-class desktop platforms.
+- Offline operation and safe synchronisation are foundational.
+- Operational procedures must guide software design, not the other way around.
+- The finished system must be maintainable and transferable.
+
+## 8. Progress update format
+
+Future progress entries should use this structure:
+
+### Date — Work description
+
+**Status:** Completed / In progress / Blocked / Deferred
+
+**Work performed:**
+
+Brief description of the work completed.
+
+**Result:**
+
+What was produced, verified or learned.
+
+**Outstanding matters:**
+
+Remaining work, dependencies or questions.
+
+**Related references:**
+
+Relevant requirement IDs, decision IDs, documents or test references.
+
+## 9. Project history and version control
+
+This log is chronological.
+
+Older entries must not be silently rewritten to make historical progress appear different.
+
+Corrections and changes should be recorded as new entries.
+
+A completed document does not automatically mean the underlying architecture has been approved.
+
+A completed design does not automatically mean the software has been implemented or tested.
+
+---
+
+**End of Progress Log — Version 0.2 Working Draft**
+
+**Save location:**
+
+`00_Project_Control/Progress/Progress_Log.md`
+
+**Review note:** This version records completion of the five initial project-control documents and the start of architecture consolidation. The architecture itself has not yet been formally approved.

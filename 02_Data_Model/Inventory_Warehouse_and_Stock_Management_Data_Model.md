@@ -1,0 +1,1149 @@
+# DM-005 — Inventory, Warehouse and Stock Management Data Model
+
+**Document ID:** DM-005  
+**Version:** 0.1  
+**Status:** Initial working draft — not formally approved  
+**Document type:** Data Model  
+**Project:** Camp Operations Manager
+
+---
+
+## 1. Purpose
+
+This document defines the logical data model for company inventory, warehouse operations, stock control, goods receiving, stock issues, returns, transfers and physical stock accountability.
+
+The objective is to provide one reliable record of what the company has available, where it is stored, what has been issued and what remains.
+
+The model must support current operations across Camp 1 and Camp 2 and allow future expansion as the company grows.
+
+It must connect inventory with:
+
+- Projects and work assignments.
+- Machinery and workshop maintenance.
+- Employees and responsible personnel.
+- Suppliers and purchasing.
+- Goods deliveries.
+- Company departments and camps.
+- Future financial management and accounting.
+
+The system must reflect actual physical stock movements rather than treating a purchase request or supplier invoice as proof that goods have been received.
+
+## 2. Core Design Principles
+
+### 2.1 One central inventory identity
+
+Each stock item must have one central identity.
+
+The same item must not be registered separately merely because it is used by different camps, projects, departments or machines.
+
+### 2.2 Physical stock is authoritative
+
+Recorded quantities must represent actual stock movements and verified physical quantities.
+
+The system must distinguish:
+
+- Ordered quantities.
+- Expected delivery quantities.
+- Received quantities.
+- Accepted quantities.
+- Issued quantities.
+- Returned quantities.
+- Damaged quantities.
+- Recorded balances.
+- Physically verified balances.
+
+A purchase order or request must not automatically increase available stock.
+
+### 2.3 Different stock types require different handling
+
+Not every item should be managed in the same way.
+
+The system must support different measurement and control methods for:
+
+- Ordinary consumables.
+- Liquids.
+- Diesel.
+- Spare parts.
+- Reusable tools.
+- Company equipment.
+- Food and kitchen supplies.
+- Bulk construction materials.
+
+### 2.4 Simple daily operations
+
+The warehouse workflow must be practical.
+
+The storekeeper is responsible for controlling physical stock, recording actual quantities received and issued, handling returns and reporting discrepancies.
+
+Team Clerks request materials and tools for their assigned work.
+
+The system must not require the storekeeper to manage project priorities or make purchasing decisions.
+
+### 2.5 Historical accountability
+
+Stock movements must be traceable.
+
+The system must preserve who requested, authorised, issued, received, returned or adjusted stock, and when the action occurred.
+
+Records must not be silently overwritten or deleted.
+
+---
+
+## 3. Central Inventory Register
+
+### 3.1 Stock item identity
+
+Each stock item must have a permanent internal inventory ID.
+
+The item record should support:
+
+- Unique internal ID.
+- Item name.
+- Item category.
+- Description.
+- Manufacturer or brand, where relevant.
+- Part number or reference, where applicable.
+- Unit of measurement.
+- Stock management method.
+- Minimum stock threshold, where applicable.
+- Active or discontinued status.
+- Photographs.
+- Technical specifications.
+- Relevant notes.
+
+### 3.2 Item descriptions
+
+Item descriptions must be sufficiently precise to prevent confusion between similar products.
+
+For machinery parts, manufacturer references and part numbers should be used wherever available.
+
+Photographs may assist identification but must not replace technical specifications or part references.
+
+### 3.3 Item categories
+
+Initial categories should include:
+
+- Diesel and fuels.
+- Engine oils and lubricants.
+- Hydraulic oils.
+- Coolant and maintenance liquids.
+- Machinery spare parts.
+- Vehicle spare parts.
+- Workshop consumables.
+- Hand tools.
+- Power tools.
+- Construction materials.
+- Kitchen and food supplies.
+- Cleaning and hygiene supplies.
+- Safety equipment.
+- General camp supplies.
+- Other company materials.
+
+Categories must be configurable as the company grows.
+
+### 3.4 Units of measurement
+
+Each item must have an appropriate stock unit.
+
+Examples include:
+
+- Litres.
+- Pieces.
+- Units.
+- Kilograms.
+- Metres.
+- Rolls.
+- Bags.
+- Boxes.
+- Packs.
+- Drums.
+
+The system must not confuse packaging size with the actual stock measurement.
+
+For example, engine oil remains measured in litres whether supplied in small bottles, larger containers or drums.
+
+### 3.5 Packaging information
+
+The item record may include packaging details such as:
+
+- Container size.
+- Number of units per box.
+- Number of pieces per pack.
+- Supplier packaging description.
+
+Packaging information must not change the underlying stock unit.
+
+### 3.6 Duplicate prevention
+
+The system should identify possible duplicate stock items using descriptions, manufacturer references, part numbers and other identifying information.
+
+A duplicate must not be created simply because the same product is purchased from another supplier.
+
+---
+
+## 4. Inventory Storage Locations
+
+### 4.1 Storage location identity
+
+Physical storage locations must be represented separately from stock items.
+
+The model should support:
+
+- Camp 1 warehouse.
+- Camp 2 storage areas.
+- Workshop storage.
+- Kitchen storage.
+- Fuel storage.
+- Temporary storage.
+- Project-site storage.
+- Other authorised locations.
+
+### 4.2 Location hierarchy
+
+A warehouse may contain smaller identifiable storage areas.
+
+The model should support a hierarchy such as:
+
+Company → Camp → Warehouse → Storage Area → Shelf or Container.
+
+The level of detail can be introduced gradually.
+
+The company does not need a complicated warehouse location system before a permanent warehouse and storekeeper are established.
+
+### 4.3 Multiple storage locations
+
+The same stock item may be held at several locations.
+
+The system must maintain separate balances by location while preserving one central item identity.
+
+### 4.4 Location transfers
+
+Transfers between warehouses, camps, workshops or project locations must be recorded as stock movements.
+
+A transfer must not create or destroy stock merely because its location changes.
+
+### 4.5 Temporary storage and direct deliveries
+
+Some materials may be delivered directly to a project site rather than entering a central warehouse.
+
+The model must support direct-to-site deliveries while recording the actual receiving location and responsible person.
+---
+
+## 5. Stock Measurement and Management Methods
+
+### 5.1 Different control methods
+
+Each inventory item must have a defined stock management method.
+
+The method determines how quantities are recorded and how physical stock is controlled.
+
+The system must support:
+
+- Quantity-based stock.
+- Liquid stock measured by volume.
+- Full-container or empty-container stock.
+- Individually tracked reusable tools.
+- Individually tracked equipment.
+- Bulk materials measured by weight, length or volume.
+- Items managed through simpler periodic counts.
+
+The method must be configurable for each item.
+
+### 5.2 Ordinary liquids
+
+Ordinary liquids must be measured in litres regardless of the size of the container.
+
+Examples include:
+
+- Engine oil.
+- Hydraulic oil.
+- Coolant.
+- Other workshop liquids.
+
+A partially used drum does not need compulsory exact remaining-quantity tracking under current operations.
+
+When a permanent storekeeper is introduced, dedicated dispensing containers can be used to record litres issued.
+
+The system must support this future workflow without requiring it immediately.
+
+### 5.3 Diesel special rule
+
+Diesel is different from ordinary liquids.
+
+Current diesel stock is supplied and managed in 200-litre drums.
+
+The company uses a full-drum or empty-drum counting method.
+
+A partially used diesel drum must be counted as empty for stock-control purposes.
+
+The system must therefore support:
+
+- Full 200-litre drums.
+- Empty drums.
+- Receipt of full drums.
+- Issue or consumption of drums.
+- Drum replenishment.
+- Physical verification.
+
+A partially used drum must never be counted as a full drum.
+
+### 5.4 Future bulk diesel storage
+
+The company expects to introduce a large fuel storage tank, potentially around 25,000 litres, with a digital pump.
+
+The inventory model must support future litre-based bulk fuel management and metered dispensing.
+
+The introduction of this arrangement must not require redesigning the central inventory identity.
+
+### 5.5 Reusable tools
+
+Reusable tools must be distinguished from consumables.
+
+The system should support individual tool identity where accountability is important.
+
+For example:
+
+- Hand tools.
+- Power tools.
+- Specialised workshop equipment.
+- Shared company tools.
+
+Not every inexpensive item needs an individual serialised record.
+
+### 5.6 Bulk construction materials
+
+Bulk materials such as timber, cement, bricks and similar supplies must support suitable units of measurement.
+
+The system must allow expected and received quantities to be compared.
+
+Where delivery quality or dimensions matter, technical specifications must also be recorded.
+
+---
+
+## 6. Stock Balances and Availability
+
+### 6.1 Stock balances
+
+The system must maintain stock balances by item and physical location.
+
+A balance must be derived from recorded stock transactions and verified adjustments.
+
+The system must not rely on manually overwriting a quantity without recording why it changed.
+
+### 6.2 Stock availability
+
+The system should distinguish:
+
+- Physical stock on hand.
+- Stock reserved for approved work.
+- Stock available for new requests.
+- Stock awaiting inspection or acceptance.
+- Damaged or unusable stock.
+- Stock in transit.
+- Stock awaiting reconciliation.
+
+### 6.3 Available quantity
+
+The available quantity must not include stock that is damaged, quarantined, already issued or otherwise unavailable.
+
+Reservations must not be confused with actual physical issues.
+
+### 6.4 Historical balances
+
+The system must be able to reconstruct stock balances at historical dates.
+
+This is important for investigating shortages, discrepancies and past project consumption.
+
+### 6.5 Physical stock verification
+
+The storekeeper must be able to record physical counts.
+
+A count record should include:
+
+- Item.
+- Storage location.
+- Recorded quantity.
+- Physically counted quantity.
+- Date and time.
+- Person performing the count.
+- Difference.
+- Explanation, where known.
+- Follow-up action.
+
+### 6.6 Stock adjustments
+
+A stock discrepancy must not be corrected by silently changing the balance.
+
+An adjustment record must include:
+
+- Item.
+- Location.
+- Quantity difference.
+- Reason.
+- Supporting information.
+- Person reporting the discrepancy.
+- Authorising person, where required.
+- Date and time.
+
+The original transactions and count results must remain available.
+
+### 6.7 No automatic blame
+
+Missing or damaged stock must not automatically result in an accusation against an employee.
+
+The system must support investigation and reconciliation.
+
+Any disciplinary or financial decision remains a separate management process.
+
+---
+
+## 7. Goods Receiving and Delivery Records
+
+### 7.1 Expected delivery
+
+Expected goods must be recorded separately from physically received stock.
+
+An expected delivery may originate from:
+
+- A purchase.
+- A supplier commitment.
+- A direct project delivery.
+- A transfer from another company location.
+- Another authorised source.
+
+### 7.2 Goods received record
+
+Every stock receipt must identify:
+
+- Stock item.
+- Expected quantity, if known.
+- Actual quantity received.
+- Unit of measurement.
+- Receiving location.
+- Delivery date and time.
+- Supplier or originating location.
+- Delivery reference.
+- Person receiving the goods.
+- Condition.
+- Supporting photographs or documents.
+- Related purchase or request.
+
+### 7.3 Quantity verification
+
+The storekeeper is responsible for recording actual physical quantities received into stock.
+
+The system must distinguish the quantity expected from the quantity physically received.
+
+Where goods arrive directly at a project site, the designated receiving person must record the delivery and actual quantity.
+
+### 7.4 Condition verification
+
+The receiving record should support:
+
+- Accepted.
+- Partially accepted.
+- Damaged.
+- Incorrect item.
+- Incorrect quantity.
+- Awaiting inspection.
+- Rejected.
+
+The system must not automatically treat damaged or incorrect goods as usable stock.
+
+### 7.5 Delivery discrepancies
+
+Where a discrepancy occurs, the system must record:
+
+- Expected quantity.
+- Actual quantity.
+- Difference.
+- Condition.
+- Photographs.
+- Person responsible for checking.
+- Supplier follow-up.
+- Resolution.
+
+The original delivery information must remain preserved.
+
+### 7.6 Delivery documentation
+
+Supporting documents may include:
+
+- Supplier invoices.
+- Receipts.
+- Delivery notes.
+- Photographs.
+- Purchase approvals.
+- Transport records.
+- Other relevant documents.
+
+The system must link documents to the correct delivery and purchase records.
+
+---
+
+## 8. Stock Issues and Requests
+
+### 8.1 Stock request
+
+Team Clerks may request tools, materials and consumables for their assigned projects or missions.
+
+Requests must identify:
+
+- Requesting Team Clerk.
+- Project or mission.
+- Required item.
+- Quantity.
+- Purpose.
+- Required date.
+- Urgency.
+- Relevant machinery or task, where applicable.
+- Supporting information.
+
+### 8.2 Technical requirements
+
+Team Leaders may provide technical information about required materials, quantities, specifications and intended use.
+
+The Team Clerk remains responsible for administrative submission of the request.
+
+### 8.3 Request authority
+
+Team Clerks may approve or allocate stock within the management-defined delegated authority limit based on estimated value.
+
+Requests above that limit must be referred to the General Managers for approval.
+
+Team Clerks may always submit requests above their delegated limit.
+
+Requests must not be artificially divided to avoid approval thresholds.
+
+### 8.4 Purchasing authority
+
+Team Clerks do not have purchasing authority.
+
+The General Managers retain purchasing authority, subject to Brian's established discretion for routine consumables and food purchases.
+
+Stock requests and purchasing decisions must remain separate from physical warehouse transactions.
+
+### 8.5 Stock issue
+
+A stock issue must record the actual quantity physically issued.
+
+The issue record should include:
+
+- Stock item.
+- Quantity.
+- Unit.
+- Storage location.
+- Receiving person.
+- Request reference.
+- Project or department.
+- Date and time.
+- Storekeeper or issuing person.
+- Condition, where relevant.
+
+### 8.6 Receipt acknowledgement
+
+The Team Clerk receiving project materials or tools must acknowledge receipt.
+
+Acknowledgement confirms receipt of the recorded items; it does not replace the storekeeper's responsibility to record actual quantities issued.
+
+### 8.7 Issue history
+
+The system must preserve stock issue history.
+
+Management should be able to identify where materials went and which project, team or responsible person received them.
+
+---
+
+## 9. Returns, Transfers and Damaged Stock
+
+### 9.1 Returns
+
+Reusable tools and unused materials may be returned to storage.
+
+A return record should include:
+
+- Item.
+- Quantity.
+- Returning person.
+- Receiving person.
+- Original issue reference.
+- Return date.
+- Condition.
+- Storage location.
+- Relevant notes.
+
+### 9.2 Return condition
+
+Returned items may be:
+
+- Usable.
+- Damaged.
+- Incomplete.
+- Requiring inspection.
+- Unusable.
+
+The system must not automatically return damaged or incomplete items to available stock.
+
+### 9.3 Stock transfers
+
+Stock may be transferred between:
+
+- Warehouses.
+- Camps.
+- Workshops.
+- Departments.
+- Projects.
+- Other authorised storage locations.
+
+A transfer must identify the originating and receiving locations, quantities, responsible persons and date.
+
+### 9.4 Transfers in transit
+
+For transfers requiring transport, the system should support a status indicating that goods have left the originating location but have not yet been confirmed at the destination.
+
+Stock must not appear simultaneously as fully available at both locations.
+
+### 9.5 Damaged or missing tools
+
+Where tools are damaged, lost or missing, the system must record the event and support investigation.
+
+The model must preserve:
+
+- Original issue.
+- Responsible project or team.
+- Last known custody.
+- Reported condition.
+- Return or missing status.
+- Investigation.
+- Resolution.
+
+No automatic employee deduction or disciplinary action must result from a missing-tool record.
+---
+
+## 10. Storekeeper Responsibilities and Authority
+
+### 10.1 Physical stock control
+
+The storekeeper is responsible for the physical control of warehouse stock.
+
+Responsibilities include:
+
+- Receiving goods.
+- Checking actual quantities.
+- Recording stock receipts.
+- Recording stock issues.
+- Recording returns.
+- Managing storage locations.
+- Recording stock transfers.
+- Conducting physical counts.
+- Reporting shortages and discrepancies.
+- Recording damaged or unusable goods.
+
+### 10.2 Storekeeper authority
+
+The storekeeper controls physical stock transactions but does not automatically have purchasing or project management authority.
+
+The storekeeper must not independently approve purchases or change project priorities.
+
+### 10.3 Issue control
+
+The storekeeper records the actual quantities issued and identifies the receiving person.
+
+The storekeeper should not issue stock without an identifiable request, authorisation or other recognised operational reason.
+
+Emergency issues may be recorded immediately and regularised afterwards.
+
+### 10.4 Physical discrepancies
+
+The storekeeper must report discrepancies between recorded and actual stock.
+
+The system must preserve the discrepancy and its investigation history.
+
+The storekeeper must not be expected to invent an explanation for missing stock.
+
+### 10.5 Storekeeper handover
+
+When the storekeeper changes, the system should support a controlled handover covering:
+
+- Current stock balances.
+- Pending deliveries.
+- Outstanding requests.
+- Unreturned tools.
+- Stock discrepancies.
+- Damaged items.
+- Outstanding transfers.
+- Important supplier or storage issues.
+
+The outgoing and incoming storekeepers should be identifiable.
+
+The handover must preserve responsibility history.
+
+---
+
+## 11. Team Clerk Tool and Material Accountability
+
+### 11.1 Team Clerk responsibility
+
+Team Clerks are administratively responsible for tools and materials requested and issued to their assigned projects or missions.
+
+The storekeeper remains responsible for recording physical stock transactions.
+
+These responsibilities must remain distinct.
+
+### 11.2 Tool issue acknowledgement
+
+When tools are issued to a project, the receiving Team Clerk acknowledges the issue.
+
+The record should identify:
+
+- Tool or item.
+- Quantity.
+- Condition.
+- Project.
+- Receiving Team Clerk.
+- Issuing storekeeper.
+- Date.
+- Related request.
+
+### 11.3 Tool returns
+
+When tools are returned, the storekeeper records the actual returned quantity and condition.
+
+The Team Clerk should be able to review and acknowledge the return.
+
+### 11.4 Team Clerk changes
+
+When responsibility for a project transfers to another Team Clerk, outstanding tools and materials must be included in the handover.
+
+The system must preserve the previous Team Clerk's responsibility period and identify the new responsible person.
+
+### 11.5 Missing tools
+
+If a tool is missing, the system should identify its last recorded issue and responsible project.
+
+The matter must be investigated.
+
+A missing tool must not automatically result in an employee deduction or accusation.
+
+### 11.6 Mechanics' personal tools
+
+Mechanics' personal tool sets remain their own responsibility and are not routinely managed through the storekeeper.
+
+Company workshop tools remain distinguishable from personal tools.
+
+The system must respect this established arrangement.
+
+---
+
+## 12. Stock Thresholds and Shortage Alerts
+
+### 12.1 Minimum stock levels
+
+The inventory model must support configurable minimum stock thresholds.
+
+Thresholds may differ by:
+
+- Item.
+- Camp.
+- Storage location.
+- Operational importance.
+- Expected consumption.
+- Replenishment time.
+
+### 12.2 Low stock status
+
+The system should identify:
+
+- Normal stock.
+- Low stock.
+- Critical shortage.
+- Out of stock.
+- Replenishment expected.
+- Replenishment received.
+
+### 12.3 Diesel warning rule
+
+The current diesel warning threshold is two full 200-litre drums.
+
+This represents 400 litres of available full-drum stock.
+
+When the number of full drums falls to two or fewer, the system must raise a low-stock warning.
+
+A partially used drum counts as empty.
+
+### 12.4 Diesel warning persistence
+
+The diesel warning must remain active until replenishment is physically received and recorded.
+
+A purchase request, supplier promise or expected delivery must not clear the warning.
+
+The warning may be acknowledged by management, but acknowledgement must not remove the underlying shortage condition.
+
+### 12.5 Diesel replenishment
+
+The usual replenishment batch is eight full drums.
+
+The model must record expected replenishment separately from actual receipt.
+
+The warning clears only when the verified full-drum balance rises above the threshold.
+
+### 12.6 Other critical shortages
+
+Shortages of important consumables or spare parts should be linked to affected machinery and projects where known.
+
+The system should help management identify whether a shortage may stop machinery, delay work or affect company operations.
+
+### 12.7 Historical alerts
+
+Shortage alerts must remain historically traceable.
+
+Management should be able to identify when a shortage began, when it was acknowledged, what action was taken and when the stock position was restored.
+
+---
+
+## 13. Stock Reservations and Project Allocation
+
+### 13.1 Reservations
+
+The system may reserve available stock for an approved project requirement.
+
+A reservation must not be treated as a physical issue.
+
+Reserved quantities must be distinguishable from quantities physically issued.
+
+### 13.2 Project allocation
+
+Stock issues should be associated with the relevant project or operational activity where known.
+
+This provides a basis for future project cost reporting.
+
+### 13.3 Machinery-related stock
+
+Spare parts and consumables used for a particular machine repair should be linked to:
+
+- Machine.
+- Repair record.
+- Stock issue.
+- Quantity.
+- Project or operational location, where applicable.
+
+### 13.4 Shared stock
+
+Some stock supports several projects or company-wide operations.
+
+The model must allow shared stock without forcing an artificial project allocation.
+
+### 13.5 Unused allocations
+
+When a project no longer requires reserved stock, unused reservations should be released.
+
+Any physically issued items must still be accounted for through return, transfer or consumption records.
+
+---
+
+## 14. Practical Stock Management Workflows
+
+### 14.1 Routine consumables
+
+Routine consumables should be managed with minimal administrative overhead.
+
+The storekeeper records actual quantities received and issued.
+
+The system maintains balances and highlights shortages.
+
+### 14.2 Mechanics' spare parts
+
+Mechanics prepare precise technical parts requests.
+
+Requests should identify the machine, repair and required part references.
+
+Management handles purchasing approval.
+
+The storekeeper records actual receipt and issue of parts.
+
+### 14.3 Food and kitchen supplies
+
+Food supplies must be represented in the central inventory model where stock control is required.
+
+The kitchen workflow remains distinct from workshop and machinery stock.
+
+Cooks request food supplies.
+
+Brian purchases them within his established authority.
+
+Cooks confirm actual delivery.
+
+Food quantities and consumption may be managed at a practical level rather than imposing complex warehouse procedures.
+
+Food expenditure and accounting allocation will be handled through the appropriate financial design.
+
+### 14.4 Bulk timber and construction materials
+
+Bulk timber and other construction materials may be delivered directly to project sites.
+
+The record should support:
+
+- Original request.
+- Expected quantity and specifications.
+- Supplier.
+- Purchase or proforma reference.
+- Transport arrangement.
+- Driver's loading check.
+- Actual quantity received.
+- Technical delivery check.
+- Discrepancies.
+- Photographs.
+- Follow-up and resolution.
+
+The driver checks quantities during loading.
+
+A qualified technical Team Leader checks quantity and quality when the materials are unloaded.
+
+The Team Clerk is not expected to perform technical timber quality inspection.
+
+### 14.5 Routine purchases
+
+Routine consumables may be purchased from different suppliers.
+
+The inventory model must not require a compulsory preferred-supplier catalogue for every ordinary item.
+
+Supplier history and actual purchase prices should accumulate through linked purchasing records.
+
+### 14.6 Pilot stock workflows
+
+The initial practical stock workflow should remain simple.
+
+The pilot includes:
+
+- Reusable tools issued and returned.
+- Tool condition.
+- Missing or damaged tools.
+- Consumables received and issued.
+- Quantities remaining.
+- A complete test of one mechanics' toolbox.
+
+Examples include nails and diesel.
+
+QR codes and barcode scanning are not required for the initial pilot.
+
+A more detailed warehouse system can be introduced when a permanent storekeeper and warehouse are established.
+
+---
+
+## 15. Stock Reporting and Management Overview
+
+The system should provide useful stock information without overwhelming management.
+
+The management overview should include:
+
+- Critical shortages.
+- Low stock.
+- Diesel full-drum balance.
+- Important machinery spare-part shortages.
+- Outstanding requests.
+- Expected deliveries.
+- Delayed deliveries.
+- Stock discrepancies.
+- Damaged or unusable items.
+- Unreturned tools.
+- Important inventory warnings.
+
+Reports should link directly to the underlying item, request, delivery or stock transaction.
+
+The system should distinguish confirmed physical quantities from expected deliveries and estimates.
+
+Historical unresolved discrepancies must remain visible until resolved.
+
+---
+
+## 16. Relationships with Other Data Entities
+
+The inventory model must integrate with the central company data model.
+
+| Entity | Relationship with inventory |
+|---|---|
+| Company | Owns and controls company stock |
+| Camp | Identifies operational stock location |
+| Warehouse | Holds and controls physical stock |
+| Storage location | Identifies where items are physically stored |
+| Employee | Requests, receives, issues or controls stock |
+| Team | Uses stock for assigned work |
+| Project | Receives allocated materials and tools |
+| Machinery | Uses spare parts, fuel and consumables |
+| Repair record | Identifies parts and materials used |
+| Supplier | Provides stock and materials |
+| Purchasing | Records purchase requests and approved purchases |
+| Delivery | Records expected and actual goods received |
+| Contractor | May receive or supply project materials |
+| Cost centre | Supports future financial classification |
+| Attachments | Stores receipts, delivery notes and photographs |
+| Audit history | Preserves important transactions and changes |
+
+All relationships must reference the appropriate central entity.
+
+Inventory must not maintain duplicate employee, project, machinery, supplier or contractor identities.
+
+---
+
+## 17. Data Integrity and Validation
+
+### 17.1 Item identity
+
+Every stock item must have a unique permanent internal identity.
+
+Possible duplicates should be identified before new items are created.
+
+### 17.2 Quantity validation
+
+Stock quantities must use the item's defined unit of measurement.
+
+The system must not silently mix litres, drums, pieces, kilograms or other units.
+
+### 17.3 Physical stock integrity
+
+Available stock must be calculated from recorded transactions and verified adjustments.
+
+Expected deliveries must not be treated as physically received stock.
+
+### 17.4 Transaction history
+
+Every important receipt, issue, return, transfer and adjustment must retain:
+
+- Transaction identity.
+- Item.
+- Quantity.
+- Location.
+- Date and time.
+- Responsible person.
+- Related request or transaction.
+- Reason where applicable.
+
+### 17.5 Transfer integrity
+
+Transfers must reduce stock at the originating location and increase stock at the receiving location only when the relevant stages are confirmed.
+
+In-transit stock must not be counted as available at both locations.
+
+### 17.6 Approval integrity
+
+Stock requests and purchasing approvals must remain separate from physical stock transactions.
+
+The storekeeper must not be treated as a purchasing authority merely because they receive or issue goods.
+
+### 17.7 Historical corrections
+
+Incorrect transactions must be corrected through traceable reversal or adjustment records.
+
+Original records must remain available.
+
+### 17.8 Offline integrity
+
+Offline stock transactions must retain their originating device, user and timestamps.
+
+Conflicting transactions must follow SYNC-001.
+
+The system must prevent duplicate issues or receipts when devices reconnect.
+
+### 17.9 Stock security
+
+Inventory permissions must reflect operational responsibilities.
+
+A person who can request stock must not automatically be able to alter physical balances.
+
+A person who can issue stock must not automatically have authority to approve purchases or alter financial records.
+
+---
+
+## 18. Inventory Data Model Development Sequence
+
+The detailed database design should be developed in the following order:
+
+1. Central stock item identity.
+2. Stock categories and measurement units.
+3. Packaging and item specifications.
+4. Warehouse and storage locations.
+5. Stock management methods.
+6. Stock balances and availability.
+7. Goods receiving and delivery records.
+8. Stock issues and requests.
+9. Returns and transfers.
+10. Damaged, missing and unusable stock.
+11. Physical counts and adjustments.
+12. Diesel full-drum management.
+13. Liquid stock measurement.
+14. Reusable tool accountability.
+15. Project and machinery stock allocations.
+16. Storekeeper and Team Clerk responsibility.
+17. Stock thresholds and alerts.
+18. Purchasing and supplier relationships.
+19. Cost allocation and future accounting integration.
+20. Validation, audit history and synchronisation.
+
+The detailed model must be reviewed alongside DM-001 through DM-004 before database implementation.
+
+---
+
+## 19. Outstanding Inventory Data Model Decisions
+
+The following matters require further detailed design:
+
+1. Exact inventory categories and subcategories.
+2. Final list of stock measurement units.
+3. Detailed warehouse and storage location structure.
+4. Stock reservation and approval rules.
+5. Physical counting frequency.
+6. Stock adjustment approval thresholds.
+7. Detailed tool identification and accountability rules.
+8. Future barcode or QR code requirements.
+9. Bulk fuel tank and metered dispensing integration.
+10. Detailed food stock and consumption management.
+11. Inventory valuation and accounting integration.
+12. Detailed stock retention and archival rules.
+13. Reporting requirements for management and accountants.
+
+These matters will be addressed in the appropriate design documents.
+
+---
+
+## 20. Initial Acceptance Criteria
+
+The inventory and warehouse data model will be considered suitable for detailed database design when:
+
+- Every stock item has one permanent central identity.
+- Stock categories and measurement methods are configurable.
+- Packaging size is distinguishable from the stock unit.
+- Ordinary liquids are measured in litres.
+- Diesel supports full-drum and empty-drum counting.
+- A partially used diesel drum is counted as empty.
+- Stock balances are maintained by physical location.
+- Expected deliveries are separate from physically received stock.
+- Actual quantities received and issued are recorded.
+- Stock requests are separate from purchasing decisions.
+- Team Clerks have defined request and receipt responsibilities.
+- The storekeeper controls physical stock transactions.
+- Reusable tools can be issued, returned and tracked.
+- Damaged or missing stock can be investigated without automatic blame.
+- Transfers preserve stock location and quantity history.
+- Stock discrepancies are traceable.
+- Critical shortages generate appropriate management alerts.
+- Project and machinery consumption can be linked to operational records.
+- Future fuel tank and financial integration are supported.
+- Offline stock transactions can be synchronised safely.
+
+---
+
+## 21. Review and Approval
+
+**Document status:** Initial working draft.
+
+This document defines the logical inventory, warehouse, stock movement, receiving, issuing and stock accountability data model for Camp Operations Manager.
+
+It is not a final database schema or implementation specification.
+
+Detailed entities, fields, relationships, validation rules and transaction workflows will be developed during subsequent design.
+
+The model must remain consistent with DM-001, DM-002, DM-003, DM-004, ARC-001, SEC-001 and SYNC-001.
+
+Formal approval will follow detailed design and review.
+
+**End of document DM-005.**

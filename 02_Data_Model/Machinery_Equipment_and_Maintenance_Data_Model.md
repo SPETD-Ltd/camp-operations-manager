@@ -1,0 +1,1389 @@
+# DM-004 — Machinery, Equipment and Maintenance Data Model
+
+**Document ID:** DM-004  
+**Version:** 0.1  
+**Status:** Initial working draft — not formally approved  
+**Document type:** Data Model  
+**Project:** Camp Operations Manager
+
+---
+
+## 1. Purpose
+
+This document defines the logical data model for company machinery, vehicles, equipment, operators, operational assignments, inspections, maintenance and repair history.
+
+The objective is to establish one reliable central record for every relevant company machine and item of equipment.
+
+The model must support the operational requirements of Camp 1, Camp 2 and future operating areas.
+
+It must provide management, operators and mechanics with accurate information about:
+
+- What machinery and equipment the company owns or uses.
+- Where each machine is located.
+- Whether it is operationally ready.
+- Who is authorised and competent to operate it.
+- Which project or activity it is assigned to.
+- Its movement between locations.
+- Its inspection, breakdown and repair history.
+- Its maintenance requirements.
+- Its operating costs and recorded consumption.
+- Its external servicing and specialist support history.
+
+The model must also support future growth without requiring a fundamental redesign.
+
+## 2. Core Design Principles
+
+### 2.1 One permanent identity per machine
+
+Every machine must have one permanent internal identity.
+
+Changing its operator, location, project, status or registration must not create a new machine record.
+
+The machine's complete history must remain associated with that identity.
+
+### 2.2 Separate machine identity from operational activity
+
+The following must remain separate records:
+
+- Machine identity.
+- Physical location.
+- Project assignment.
+- Operator assignment.
+- Operational readiness.
+- Inspection.
+- Breakdown.
+- Repair.
+- Maintenance.
+- Movement.
+- Cost and consumption records.
+
+For example, assigning an excavator to a project does not automatically mean that it is available or mechanically ready.
+
+### 2.3 Centralised records
+
+Machinery records must be maintained centrally and referenced by other modules.
+
+Projects, employees, inventory, purchasing and financial records must reference the same machine identity.
+
+The system must not create separate machine identities for each module.
+
+### 2.4 Historical information
+
+Important changes must be recorded with dates, responsible persons and reasons where appropriate.
+
+Previous assignments, operators, locations, inspections and repairs must remain available.
+
+### 2.5 Practical operation
+
+The system must reflect actual workshop and field practices.
+
+It must not force mechanics and operators into unnecessary administrative work.
+
+Routine operations should be simple to record, while significant breakdowns, repairs, safety issues and expenditure require appropriate detail.
+
+---
+
+## 3. Machinery and Equipment Categories
+
+The central machinery register must support different types of company assets.
+
+Initial categories include:
+
+### 3.1 Heavy machinery
+
+- Excavators.
+- Graders.
+- Bulldozers.
+- Loaders.
+- Rollers.
+- Compactors.
+- Other specialist construction or logging-support machinery.
+
+### 3.2 Heavy vehicles
+
+- Dump trucks.
+- Heavy transport trucks.
+- Low-bed or machinery transport vehicles.
+- Other company heavy vehicles.
+
+### 3.3 Light vehicles
+
+- Cars.
+- Four-wheel-drive vehicles.
+- Utility vehicles.
+- Other company light transport.
+
+### 3.4 Operational equipment
+
+- Generators.
+- Pumps.
+- Welding equipment.
+- Compressors.
+- Other powered equipment.
+
+### 3.5 Workshop equipment
+
+- Fixed workshop machinery.
+- Company workshop equipment.
+- Shared company tools and equipment.
+- Specialised diagnostic equipment.
+
+### 3.6 Future categories
+
+The model must allow additional equipment categories without requiring changes to the fundamental machinery identity structure.
+
+Personal tools belonging to individual mechanics must not automatically be treated as company-owned equipment.
+
+The ownership and responsibility arrangements must be recorded correctly.
+
+---
+
+## 4. Central Machinery Register
+
+### 4.1 Machine identity
+
+Each registered machine must have:
+
+- Unique internal machine ID.
+- Company asset number, where applicable.
+- Machine category.
+- Machine type.
+- Manufacturer.
+- Model.
+- Serial number, where available.
+- Registration number, where applicable.
+- Common operational name or identifier.
+- Current record status.
+
+The internal machine ID remains permanent even if the machine receives a different operational name or registration number.
+
+### 4.2 Manufacturer and model information
+
+The model should support:
+
+- Manufacturer.
+- Model designation.
+- Production year, if known.
+- Machine specifications.
+- Engine information.
+- Rated capacity or operating class, where relevant.
+- Technical documentation.
+- Manufacturer manuals.
+- Relevant photographs.
+
+Not every field will apply to every machine.
+
+### 4.3 Machine photographs
+
+Each machine record should support photographs showing:
+
+- Overall machine appearance.
+- Identification plate.
+- Serial number plate.
+- Important attachments.
+- Significant damage or condition.
+- Other identifying details.
+
+Photographs must remain linked to the machine record and relevant inspection or repair events.
+
+### 4.4 Machine documentation
+
+The record should support:
+
+- Purchase documentation.
+- Ownership documentation.
+- Registration and licensing documents.
+- Insurance documents, where applicable.
+- Technical manuals.
+- Service documentation.
+- Warranty information.
+- External inspection certificates.
+- Other relevant records.
+
+Access to confidential financial documents must follow the central security and permissions architecture.
+
+---
+
+## 5. Ownership and Acquisition
+
+### 5.1 Ownership status
+
+The system must distinguish between:
+
+- Company-owned machinery.
+- Leased machinery.
+- Rented machinery.
+- Machinery supplied by a contractor.
+- Other temporarily available machinery.
+
+A machine used by the company must not automatically be recorded as company-owned.
+
+### 5.2 Acquisition records
+
+Where applicable, the acquisition record should include:
+
+- Acquisition date.
+- Supplier or previous owner.
+- Acquisition method.
+- Purchase price.
+- Currency.
+- Purchase documentation.
+- Warranty information.
+- Initial condition.
+- Initial location.
+- Responsible person.
+
+### 5.3 Ownership changes
+
+Changes in ownership, leasing or rental arrangements must be recorded historically.
+
+The system must not erase earlier ownership information.
+
+### 5.4 Disposal and retirement
+
+A machine that is sold, scrapped, permanently retired or otherwise removed from service must retain its historical record.
+
+The system must record:
+
+- Date.
+- Reason.
+- Disposal or transfer method.
+- Authorising person.
+- Relevant documentation.
+- Final status.
+
+A retired machine must no longer appear as available for operational assignment.
+
+---
+
+## 6. Physical Location and Operational Status
+
+### 6.1 Current physical location
+
+Every active machine should have a recorded current location.
+
+Locations may include:
+
+- Camp 1.
+- Camp 2.
+- Workshop.
+- Project site.
+- Gravel extraction area.
+- Machinery storage area.
+- External repair facility.
+- Transport or transit.
+- Other authorised locations.
+
+The location must reference the central location structure rather than use unrelated free-text descriptions wherever possible.
+
+### 6.2 Location history
+
+Machine movements must create historical records.
+
+The system must be able to identify where a machine was located on a particular date.
+
+A location change must not overwrite previous location history.
+
+### 6.3 Operational status
+
+The initial operational status values are:
+
+- Available.
+- In Use.
+- Restricted.
+- Under Repair.
+- Out of Service.
+
+These statuses describe the machine's operational condition or availability, not its project assignment.
+
+### 6.4 Readiness for the next working day
+
+The system must support a practical end-of-day machinery readiness overview.
+
+The mechanics are normally asked to provide their machinery status around 5:00 pm.
+
+The overview should identify:
+
+- Available tomorrow.
+- Unavailable tomorrow.
+- Restricted.
+- Uncertain.
+
+A machine not ready by the end-of-day check should normally be treated as unavailable for the following morning unless the mechanics subsequently confirm otherwise.
+
+A later status update must be recorded with its time and responsible person.
+
+### 6.5 Readiness authority
+
+Mechanics are responsible for technical assessment and repair-related readiness information.
+
+They may return machinery to service after completing ordinary repairs and appropriate checks.
+
+Management must be informed of significant breakdowns, operational consequences and important changes.
+
+Management must not override a technical restriction simply by changing a project assignment.
+
+### 6.6 Assignment and readiness are separate
+
+A machine may be:
+
+- Assigned to a project but unavailable.
+- Available but not currently assigned.
+- In use on a project.
+- Restricted to particular work.
+- Under repair while retaining its previous project history.
+
+The data model must preserve these distinctions.
+
+---
+
+## 7. Operators, Competency and Authorisation
+
+### 7.1 Employee identity
+
+Machine operators must reference the central employee records defined in DM-002.
+
+The machinery model must not create a separate employee identity or duplicate personal information.
+
+An employee may have experience with several machine types and may be authorised to operate more than one machine.
+
+### 7.2 Experience and competence
+
+The system must distinguish between:
+
+- Experience.
+- Demonstrated competence.
+- Formal or company authorisation.
+
+These are related but separate concepts.
+
+Having operated a machine previously does not automatically establish current competence or authorisation.
+
+### 7.3 Competency profile
+
+An employee's machinery competency profile should support:
+
+- Machine types previously operated.
+- Relevant experience.
+- Demonstrated operating ability.
+- Work quality.
+- Productivity.
+- Reliability.
+- Ability to work in difficult conditions.
+- Familiarity with particular machine models or manufacturers.
+- Training and supervised operating experience.
+- Feedback from Team Leaders and experienced operators.
+
+Competency must reflect practical evidence and operational experience, not simply years of employment.
+
+### 7.4 Practical assessment
+
+The company prefers continuous practical assessment rather than unnecessary formal examinations.
+
+Assessment may be based on:
+
+- Direct management observation.
+- Feedback from experienced colleagues.
+- Team Leader observations.
+- Actual work performance.
+- Quality of completed work.
+- Safe operation.
+- Reliability in different conditions.
+
+Formal practical assessment may be appropriate when:
+
+- An employee is learning a new machine type.
+- An employee requires additional training.
+- There are concerns about operating ability.
+- An authorisation needs to be reviewed.
+
+The system must not assume that speed alone represents productivity or competence.
+
+### 7.5 Machine-specific authorisation
+
+Authorisation must identify the machine type or operating category permitted.
+
+The record should support:
+
+- Employee.
+- Authorised machine type.
+- Authorising person.
+- Authorisation date.
+- Restrictions.
+- Review date, if applicable.
+- Current status.
+- Supporting assessment or training records.
+
+Authorisation must be distinct from competency.
+
+An employee may have demonstrated competence but still require formal company authorisation before independent operation.
+
+### 7.6 Suspension and restoration
+
+An authorisation may be suspended when safety or competence concerns arise.
+
+An authorised Team Clerk may immediately remove an operator from an unsafe task and suspend or remove an operating authorisation within the established delegated safety authority.
+
+The reason and action must be recorded.
+
+Only the General Managers may authorise restoration of a suspended authorisation following review.
+
+The system must preserve the full suspension and restoration history.
+
+### 7.7 Preferred machinery
+
+Some operators have a strong preference for particular manufacturers or machines.
+
+The system should support:
+
+- Normal or preferred machine.
+- Other machines the employee is competent to operate.
+- Other machines for which the employee is authorised.
+- Temporary changes.
+- Reason for the change.
+- Assignment history.
+
+Preferences should inform management decisions but must not become automatic assignment rules.
+
+Continuity with an operator's usual machine is generally preferable where practical.
+
+---
+
+## 8. Training and Supervised Operation
+
+### 8.1 Trainee status
+
+An employee learning to operate machinery must have a distinguishable trainee or supervised operating status.
+
+The system must not treat supervised training as independent authorisation.
+
+### 8.2 Direct supervision
+
+A trainee may operate machinery only under direct supervision.
+
+The experienced authorised operator must remain physically present throughout the supervised operation.
+
+The supervisor must be identifiable in the training record.
+
+The responsibility for the supervision must remain clear.
+
+### 8.3 Training records
+
+Training records should include:
+
+- Trainee.
+- Machine type.
+- Machine identity, where relevant.
+- Supervising operator.
+- Training date.
+- Work performed.
+- Skills practised.
+- Observations.
+- Progress.
+- Further training required.
+
+### 8.4 Training progress
+
+Training duration and progress may vary significantly between employees and machine types.
+
+The system must not impose one universal training duration.
+
+The experienced supervising operator's assessment is important evidence.
+
+The General Managers retain authority to approve independent operating authorisation.
+
+### 8.5 Training history
+
+Training records must remain available after an employee becomes fully authorised.
+
+The system must preserve the distinction between supervised operation and independent operation.
+
+---
+
+## 9. Machine Assignments
+
+### 9.1 Assignment identity
+
+A machine assignment must be a separate record linked to:
+
+- Machine.
+- Project or operational activity.
+- Camp.
+- Physical work location.
+- Assignment start date.
+- Assignment end date.
+- Responsible management person.
+- Relevant operator assignment.
+- Assignment status.
+
+### 9.2 Assignment authority
+
+The General Managers retain final authority over machinery allocation and project priorities.
+
+The system assists management by presenting:
+
+- Available machinery.
+- Current assignments.
+- Operational restrictions.
+- Machine suitability.
+- Operator availability and authorisation.
+- Project requirements.
+- Existing commitments.
+
+The system must not independently decide which machine should be assigned to a project.
+
+### 9.3 Machine suitability
+
+Machine suitability must consider:
+
+- Machine capability.
+- Machine condition.
+- Project requirements.
+- Ground and working conditions.
+- Required attachments.
+- Operator competence.
+- Operator authorisation.
+- Transport and access requirements.
+
+Two machines of the same general category must not automatically be considered interchangeable.
+
+### 9.4 Shared machinery
+
+Machinery may support more than one project or team over time.
+
+The system must preserve each assignment and its dates.
+
+Where a machine is genuinely shared during a period, the model must support appropriate allocation records without creating duplicate machine identities.
+
+### 9.5 Assignment changes
+
+When a machine moves from one project to another, the system must close or update the previous assignment and create a new historical assignment.
+
+The previous project relationship must remain available.
+
+### 9.6 Assignment and operator responsibility
+
+The machine assignment and operator assignment must remain separate.
+
+A machine may have different operators during different shifts or work periods.
+
+The system must identify who operated a machine during a particular period where reliable records exist.
+
+---
+
+## 10. Machinery Movement and Transport
+
+### 10.1 Movement records
+
+Every significant movement between operational locations should be recorded.
+
+The movement record should include:
+
+- Machine.
+- Origin.
+- Destination.
+- Movement date and time.
+- Responsible person.
+- Transport method.
+- Transport vehicle, where applicable.
+- Project or reason.
+- Movement status.
+- Relevant notes.
+- Photographs, where useful.
+
+### 10.2 Movement methods
+
+Movement methods may include:
+
+- Self-propelled movement.
+- Heavy transport truck.
+- Low-bed trailer.
+- Other specialised transport.
+- External transport contractor.
+
+### 10.3 Example
+
+An excavator may be transported approximately three kilometres from a project site to a gravel extraction area using a heavy transport truck.
+
+The system should retain:
+
+- The excavator's identity.
+- Previous location.
+- New location.
+- Transport vehicle.
+- Movement date.
+- Responsible persons.
+- Related project or operational purpose.
+
+### 10.4 Movement responsibility
+
+The movement record should identify the person responsible for arranging or authorising the movement and, where applicable, the person responsible for carrying it out.
+
+The system must not assume that the machine operator is automatically responsible for the transport operation.
+
+### 10.5 Movement history
+
+Movement records must be retained permanently as part of the machine's operational history.
+
+They must support historical investigation of machine location, project allocation and responsibility.
+---
+
+## 11. Inspections and Condition Records
+
+### 11.1 Inspection principles
+
+Inspections must reflect actual operational requirements.
+
+The system must support inspections without requiring mechanics to complete excessive paperwork for ordinary activities.
+
+Inspections should be recorded when they provide useful operational, safety or maintenance information.
+
+### 11.2 Inspection events
+
+An inspection record should include:
+
+- Machine.
+- Inspection date and time.
+- Person conducting the inspection.
+- Inspection type.
+- Machine condition.
+- Identified defects.
+- Restrictions or safety concerns.
+- Recommended action.
+- Supporting photographs.
+- Resulting operational status.
+
+### 11.3 Operational inspections
+
+Mechanics inspect machinery when it moves between projects or work locations and after breakdowns or repairs.
+
+These inspections are part of the established operational practice.
+
+The model must support a simple inspection event recording whether the machine is ready, has a defect or requires further attention.
+
+### 11.4 Defects
+
+A defect record should include:
+
+- Description.
+- Date reported.
+- Reporting person.
+- Machine.
+- Severity or operational importance.
+- Photographs.
+- Immediate action.
+- Whether operation is restricted.
+- Responsible mechanic or team.
+- Repair reference.
+- Resolution status.
+
+A defect must remain traceable even after repair.
+
+### 11.5 Safety-related defects
+
+Defects that create an immediate safety concern must be distinguishable from ordinary maintenance observations.
+
+The machine may need to be restricted or removed from service.
+
+No project assignment or management instruction may override an active technical or safety restriction.
+
+### 11.6 Inspection history
+
+Inspection records must remain available throughout the machine's life.
+
+The system should allow mechanics and management to review recurring defects and identify patterns.
+
+---
+
+## 12. Breakdown Reporting and Workshop Workflow
+
+### 12.1 Breakdown reporting
+
+Operators must be able to report a breakdown directly to the mechanics.
+
+The system must not force an operator to report through a Team Clerk before mechanics can be informed.
+
+For serious breakdowns or safety concerns, the operator must be able to stop the machine and communicate the problem immediately.
+
+### 12.2 Breakdown record
+
+A breakdown record should include:
+
+- Machine.
+- Date and time.
+- Reporting operator.
+- Current project and location.
+- Description of the problem.
+- Symptoms observed.
+- Photographs or voice recording.
+- Whether the machine stopped working.
+- Immediate safety concerns.
+- Operational impact.
+- Initial response.
+
+The original report must remain available even when the mechanic later identifies a different technical cause.
+
+### 12.3 Mechanics' responsibility
+
+Mechanics assess reported breakdowns, determine the technical problem and create or update the relevant repair record.
+
+They are responsible for communicating significant operational implications to management.
+
+Where a breakdown affects a project, the relevant Team Leader or Team Clerk should be informed as appropriate.
+
+### 12.4 Workshop organisation
+
+The mechanics operate as a self-managing technical team.
+
+They organise:
+
+- Who works on each repair.
+- Workshop priorities.
+- Allocation of workshop work.
+- Coordination between mechanics.
+- Technical diagnosis.
+- Repair progress.
+- Parts requirements.
+- Completion and readiness.
+
+The model must not assume the existence of a separate workshop supervisor.
+
+### 12.5 Repair priorities
+
+Mechanics normally determine their own repair priorities.
+
+When a repair is obviously important and can be completed immediately, mechanics should be able to proceed without unnecessary approval delays.
+
+Operational importance should be visible where possible.
+
+For example:
+
+- An excavator failure at the gravel pit may stop truck loading and road progress.
+- A grader or roller breakdown may prevent completion of critical road work.
+
+Significant expenditure, outside assistance, unusual spare parts or company-wide operational priority must be escalated to management.
+
+### 12.6 Repair progress
+
+A repair record should support:
+
+- Reported.
+- Assessed.
+- Awaiting parts.
+- Awaiting external assistance.
+- In progress.
+- Testing.
+- Completed.
+- Returned to service.
+- Cancelled or superseded.
+
+The system must distinguish repair completion from confirmation that the machine is ready for operational use.
+
+---
+
+## 13. Repair Records and Workshop History
+
+### 13.1 Repair identity
+
+Each significant repair must have a unique repair record linked to the relevant machine.
+
+Multiple defects may be addressed during one repair event where appropriate.
+
+One defect may also require several repair activities.
+
+### 13.2 Repair information
+
+A repair record should include:
+
+- Machine.
+- Related breakdown or defect.
+- Repair date.
+- Responsible mechanic or mechanics.
+- Diagnosis.
+- Work performed.
+- Parts used.
+- Materials consumed.
+- External assistance.
+- Time spent, where useful.
+- Photographs.
+- Test results.
+- Completion status.
+- Operational readiness decision.
+
+### 13.3 Parts and materials
+
+Parts used in repairs must reference the central inventory records where applicable.
+
+The model must support parts acquired specifically for a repair and linked to the relevant machine.
+
+The original mechanics' parts request must remain identifiable.
+
+### 13.4 Spare parts requests
+
+Mechanics should be able to prepare precise parts requests containing:
+
+- Machine identity.
+- Repair reference.
+- Part description.
+- Part number or manufacturer reference.
+- Required quantity.
+- Relevant specifications.
+- Photographs.
+- Urgency.
+- Technical notes.
+
+Part numbers and specifications are authoritative where available. Photographs provide additional visual assistance.
+
+### 13.5 Repair history
+
+All significant repairs must remain part of the permanent machine history.
+
+Management should be able to review:
+
+- Previous breakdowns.
+- Repeated defects.
+- Repair frequency.
+- Parts replaced.
+- Mechanics involved.
+- External repair work.
+- Repair costs where available.
+- Periods of unavailability.
+
+The system should help identify recurring problems without automatically judging individual mechanics or operators.
+
+---
+
+## 14. Maintenance Management
+
+### 14.1 Maintenance records
+
+The system must support both routine maintenance and corrective maintenance.
+
+Maintenance records must be linked to the relevant machine.
+
+### 14.2 Routine maintenance
+
+Examples include:
+
+- Engine oil changes.
+- Oil filter replacement.
+- Fuel filter replacement.
+- Air filter servicing.
+- Hydraulic system maintenance.
+- Coolant servicing.
+- Lubrication.
+- Other manufacturer-recommended maintenance.
+
+### 14.3 Practical maintenance recording
+
+Routine maintenance must not become an excessive administrative exercise.
+
+For ordinary work, the system should make it straightforward to record:
+
+- What was done.
+- When it was done.
+- Which machine was serviced.
+- Who performed the work.
+- Relevant quantities or parts, where known.
+- Next maintenance requirement, where applicable.
+
+Exact quantities must not be compulsory when they are not reasonably available.
+
+### 14.4 Maintenance schedules
+
+The model should support future maintenance schedules based on:
+
+- Calendar dates.
+- Operating hours.
+- Distance travelled.
+- Manufacturer recommendations.
+- Company-defined intervals.
+- Condition-based maintenance.
+
+Not every machine will use every measurement.
+
+### 14.5 Maintenance reminders
+
+The system should be able to identify:
+
+- Maintenance approaching its due date.
+- Maintenance overdue.
+- Missing service information.
+- Repeated maintenance problems.
+- Machines requiring attention before continued operation.
+
+Reminders must be based on available and reliable information.
+
+Missing hour-meter readings must not be silently treated as accurate.
+
+### 14.6 Maintenance history
+
+Maintenance events must remain permanently associated with the machine.
+
+The system should support chronological service history and identify which work was performed internally or externally.
+
+---
+
+## 15. External Servicing and Specialist Repairs
+
+### 15.1 Internal and external work
+
+The company performs most heavy machinery maintenance internally.
+
+Some work, particularly specialist repairs to ordinary cars and light vehicles, may be outsourced to dealerships or other specialists.
+
+The same central maintenance history must cover both internal and external work.
+
+### 15.2 External service records
+
+An external service record should include:
+
+- Machine.
+- Service provider or dealership.
+- Date.
+- Work requested.
+- Work performed.
+- Parts replaced.
+- Cost.
+- Invoice or supporting document.
+- Next service requirement.
+- Responsible company person.
+
+### 15.3 Light vehicle servicing
+
+Routine oil changes, filter changes and ordinary inspections may be performed internally.
+
+Specialist vehicle repairs may be performed by a dealership.
+
+Both types of work must appear in the same vehicle service history.
+
+### 15.4 External repair follow-up
+
+Where external work is incomplete or unsatisfactory, the system should support follow-up records and links to the original service event.
+
+The original invoice and service information must remain preserved.
+
+---
+
+## 16. Return to Service
+
+### 16.1 Technical readiness
+
+After repair or maintenance, the responsible mechanic must be able to record the technical readiness outcome.
+
+Possible outcomes include:
+
+- Ready for service.
+- Ready with restrictions.
+- Further work required.
+- Testing required.
+- Not ready.
+
+### 16.2 Restrictions
+
+Where a machine is returned with restrictions, the restrictions must be visible to management and relevant operational users.
+
+A project assignment must not remove or conceal them.
+
+### 16.3 Completion and notification
+
+The system should record:
+
+- Responsible mechanic.
+- Date and time.
+- Work completed.
+- Readiness decision.
+- Restrictions.
+- Relevant test results.
+- Management notification.
+
+The machine's operational status should be updated consistently with the technical outcome.
+
+### 16.4 History preservation
+
+Returning a machine to service must not close or erase its previous breakdown and repair history.
+
+The complete sequence must remain available for future reference.
+---
+
+## 17. Fuel, Consumption and Operating Costs
+
+### 17.1 Machine operating costs
+
+The system should support the recording and future calculation of individual machine operating costs.
+
+Relevant cost categories include:
+
+- Diesel or other fuel.
+- Engine oil.
+- Hydraulic oil.
+- Coolant and lubricants.
+- Routine servicing.
+- Repairs and spare parts.
+- Other operating consumables.
+
+Depreciation is outside the initial operational scope.
+
+### 17.2 Fuel issue records
+
+The future fuel management system should support individual machine fuel issue records.
+
+A fuel transaction should identify:
+
+- Machine.
+- Date and time.
+- Fuel type.
+- Quantity issued in litres.
+- Operator.
+- Person issuing or recording the fuel.
+- Camp.
+- Project, where applicable.
+- Machine hour-meter reading, where available.
+- Source tank or storage location.
+
+### 17.3 Future fuel infrastructure
+
+The company expects to introduce a large fuel storage tank, potentially around 25,000 litres, with a digital pump and metered dispensing.
+
+The data model must support integration with such equipment later.
+
+The system must not depend on that infrastructure being available initially.
+
+### 17.4 Fuel consumption analysis
+
+The system should eventually calculate individual machine consumption and operating cost per hour where reliable data exists.
+
+It should distinguish actual measured consumption from estimates.
+
+Fuel consumption must not automatically be treated as a measure of operator efficiency.
+
+Work type, ground conditions, machine condition, idle time and operating circumstances must be considered.
+
+### 17.5 External machine data
+
+Future integration with manufacturer systems, including John Deere and Tigercat telematics, may provide:
+
+- Operating hours.
+- Engine information.
+- Fuel consumption.
+- Machine location.
+- Fault information.
+- Maintenance warnings.
+
+These integrations must reference the existing central machine identity.
+
+They must not create duplicate machine records.
+
+---
+
+## 18. Workshop Tools and Equipment
+
+### 18.1 Company workshop equipment
+
+Company-owned workshop equipment must be identifiable in the central asset register where appropriate.
+
+Equipment may be assigned to:
+
+- The workshop.
+- A particular mechanic.
+- A department.
+- Another authorised location.
+
+### 18.2 Personal mechanic tools
+
+Individual mechanics may own their personal tool sets.
+
+These personal tools must not automatically be entered into company inventory.
+
+The model must distinguish personal ownership from company ownership.
+
+### 18.3 Shared company tools
+
+Company workshop tools and equipment must have appropriate responsibility and location records.
+
+The system should support assignment, transfer, inspection, damage and loss records where relevant.
+
+### 18.4 Workshop equipment history
+
+Important workshop equipment should support maintenance and repair history where applicable.
+
+The system must avoid applying heavy machinery administration requirements to every ordinary hand tool.
+
+---
+
+## 19. Contractor Operators and Specialist Services
+
+### 19.1 Contractor identity
+
+Contractor operators must be represented through the central contractor model rather than automatically registered as permanent employees.
+
+A contractor may be an individual or work through a company.
+
+### 19.2 Specialist operator engagements
+
+The company may engage specialist operators for particular machines, such as graders.
+
+In some arrangements, the company provides the machine while the contractor supplies the experienced operator.
+
+The model must support this arrangement separately from ordinary employee payroll.
+
+### 19.3 Engagement records
+
+A contractor operator engagement should include:
+
+- Contractor identity.
+- Relevant experience.
+- Qualifications or supporting evidence, where available.
+- Machine type and machine identity.
+- Project.
+- Engagement start and end dates.
+- Agreed weekly or other payment rate.
+- Weeks or periods worked.
+- Approved adjustments.
+- Performance observations.
+- Approval and payment references.
+
+### 19.4 Experience and reputation
+
+Verified qualifications and practical reputation must remain distinguishable.
+
+Management may record factual work history and subjective performance observations.
+
+The system must not treat an informal reputation as a formal qualification.
+
+### 19.5 Contractor history
+
+Previous engagements must remain available for future management decisions.
+
+Contractor engagement records must not be merged into employee employment history.
+
+---
+
+## 20. Machinery and Workshop Responsibilities
+
+### 20.1 Operators
+
+Operators are responsible for:
+
+- Safe operation.
+- Reporting breakdowns and defects.
+- Stopping work when serious safety concerns arise.
+- Following machine restrictions.
+- Reporting operational problems directly to mechanics.
+
+### 20.2 Mechanics
+
+Mechanics are responsible for:
+
+- Technical assessment.
+- Diagnosis.
+- Repair and maintenance.
+- Workshop organisation.
+- Repair priorities within their authority.
+- Technical readiness decisions.
+- Communicating significant problems and operational consequences.
+
+### 20.3 Team Leaders
+
+Team Leaders coordinate technical project work and provide relevant operational information.
+
+They may identify machinery requirements and report operational difficulties.
+
+They do not replace mechanics in technical diagnosis or readiness decisions.
+
+### 20.4 Team Clerks
+
+Team Clerks provide administrative coordination for their assigned projects or missions.
+
+They may communicate machinery requirements, report shortages and relay operational information.
+
+They cannot override a mechanic's technical restriction.
+
+### 20.5 General Managers
+
+The General Managers retain authority over:
+
+- Company-wide machinery allocation.
+- Project priorities.
+- Significant repair expenditure.
+- Outside assistance.
+- Unusual parts purchases.
+- Major operational decisions.
+- Restoration of suspended operator authorisations.
+
+Business authority and technical responsibility must remain distinct.
+
+---
+
+## 21. Relationships with Other Data Entities
+
+The machinery model must integrate with the central company data model.
+
+| Entity | Relationship with machinery |
+|---|---|
+| Company | Owns or uses machinery and equipment |
+| Employee | Operates, maintains or is responsible for equipment |
+| Contractor | May provide specialist operators or repair services |
+| Project | Receives machinery assignments and associated costs |
+| Camp | Identifies operational location |
+| Department | Provides organisational responsibility |
+| Location | Identifies physical machine location |
+| Team | Organises operational or workshop work |
+| Inventory | Supplies parts, materials and consumables |
+| Supplier | Provides machinery, parts and services |
+| Purchasing | Records acquisition and approved purchases |
+| Attendance | Provides relevant employee work information |
+| Payroll | Provides employee labour cost information |
+| Instructions | Records management-directed work |
+| Reports | Records operational and maintenance events |
+| Safety records | Records hazards, restrictions and incidents |
+| Attachments | Stores photographs, manuals and documents |
+| Cost centre | Supports financial classification |
+| Audit history | Preserves important changes and actions |
+
+All relationships must reference the appropriate central entity.
+
+The machinery model must not maintain independent copies of employee, contractor, project, inventory or supplier identities.
+
+---
+
+## 22. Data Integrity and Validation
+
+### 22.1 Machine identity
+
+Every machine must have a unique permanent internal identity.
+
+Duplicate machine registrations must be prevented or investigated.
+
+### 22.2 Assignment validation
+
+The system must validate machine assignment dates and identify conflicting allocations.
+
+A machine cannot be treated as operationally available merely because an assignment exists.
+
+### 22.3 Operator validation
+
+Independent operation must require appropriate authorisation.
+
+Supervised training must remain distinguishable from independent operation.
+
+### 22.4 Readiness validation
+
+A machine with an active technical or safety restriction must not be presented as unrestricted and available.
+
+Changes to readiness must identify the responsible person and time.
+
+### 22.5 Repair integrity
+
+Breakdown, defect, repair and return-to-service records must retain their relationships.
+
+Closing a repair must not delete the original breakdown report.
+
+### 22.6 Maintenance integrity
+
+Maintenance events must retain their dates, responsible persons and relevant parts or quantities.
+
+Missing operating-hour readings must not be fabricated or silently estimated.
+
+### 22.7 Movement integrity
+
+Machine movements must preserve origin, destination and movement history.
+
+### 22.8 Offline integrity
+
+Offline changes must retain their originating device, user and timestamps.
+
+Conflicting changes must follow SYNC-001.
+
+Important repair, restriction and readiness changes must not be silently overwritten.
+
+---
+
+## 23. Machinery Data Model Development Sequence
+
+The detailed database design should be developed in the following order:
+
+1. Machinery and equipment identity.
+2. Ownership and acquisition history.
+3. Categories, specifications and documentation.
+4. Physical locations and movement history.
+5. Operational status and readiness.
+6. Employee competency and machine authorisation relationships.
+7. Training and supervised operation.
+8. Machine and operator assignments.
+9. Inspections and defects.
+10. Breakdown reporting.
+11. Workshop repair records.
+12. Maintenance schedules and service history.
+13. Spare parts and inventory relationships.
+14. Return-to-service workflow.
+15. Fuel consumption and operating costs.
+16. Workshop equipment and tool responsibility.
+17. Contractor operators and external servicing.
+18. Validation, audit history and synchronisation.
+
+The detailed model must be reviewed alongside DM-001, DM-002 and DM-003 before database implementation.
+
+---
+
+## 24. Outstanding Machinery Data Model Decisions
+
+The following matters require further detailed design:
+
+1. Exact machine and equipment category structures.
+2. Detailed machine specifications and identification fields.
+3. Formal inspection templates by machine category.
+4. Maintenance intervals and reminder rules.
+5. Detailed operating-hour and fuel measurement integration.
+6. Spare parts and repair transaction structures.
+7. Detailed workshop equipment responsibility rules.
+8. Contractor engagement and payment integration.
+9. Manufacturer telematics integration.
+10. Long-term machine cost calculations.
+11. Machine document and attachment retention.
+12. Detailed repair and maintenance reporting.
+
+These matters will be addressed in the appropriate design documents.
+
+---
+
+## 25. Initial Acceptance Criteria
+
+The machinery and maintenance data model will be considered suitable for detailed database design when:
+
+- Every machine has one permanent identity.
+- Ownership and use arrangements are distinguishable.
+- Machine location and movement history are retained.
+- Operational readiness is separate from project assignment.
+- End-of-day readiness reporting is supported.
+- Operator identity references the central employee model.
+- Experience, competence and authorisation are separate.
+- Supervised training is distinguishable from independent operation.
+- Machine assignments and operator assignments are independently traceable.
+- Breakdown reports can be submitted directly to mechanics.
+- Mechanics can organise workshop work without an imposed workshop supervisor.
+- Inspections, defects, repairs and maintenance remain historically linked.
+- External servicing is recorded in the same machine history.
+- Technical readiness and operational restrictions are respected.
+- Fuel, parts and operating costs can be linked to individual machines.
+- Contractor operators remain distinguishable from employees.
+- Personal mechanic tools remain distinguishable from company equipment.
+- All relevant records integrate with the central company data model.
+
+---
+
+## 26. Review and Approval
+
+**Document status:** Initial working draft.
+
+This document defines the logical machinery, equipment, operator competency, assignment, inspection, repair and maintenance data model for Camp Operations Manager.
+
+It is not a final database schema or implementation specification.
+
+Detailed entities, fields, relationships, validation rules and transaction workflows will be developed during subsequent design.
+
+The model must remain consistent with DM-001, DM-002, DM-003, ARC-001, SEC-001 and SYNC-001.
+
+Formal approval will follow detailed design and review.
+
+**End of document DM-004.**

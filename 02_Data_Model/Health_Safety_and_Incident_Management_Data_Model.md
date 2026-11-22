@@ -1,0 +1,1285 @@
+# DM-008 — Health, Safety and Incident Management Data Model
+
+**Project:** Camp Operations Manager  
+**Document ID:** DM-008  
+**Version:** 0.1  
+**Status:** Initial working draft — not formally approved  
+**Document type:** Logical data model  
+**Related documents:** DM-001, DM-002, DM-003, DM-004, ARC-001, SEC-001 and SYNC-001
+
+---
+
+## 1. Purpose
+
+This document defines the logical data model for workplace health, safety, hazard reporting, incidents, injuries, corrective actions and emergency response within Camp Operations Manager.
+
+The purpose is to provide a practical system that helps the company identify hazards, prevent injuries, respond to incidents and retain reliable operational safety records.
+
+The system must support the actual working environment of logging camps, machinery operations, construction projects, transport and camp facilities.
+
+It must make reporting straightforward for employees and supervisors while giving both General Managers visibility of important safety matters.
+
+This document also defines the boundary between operational safety information and confidential clinical medical records.
+
+---
+
+## 2. Core Design Principles
+
+### 2.1 Safety before administration
+
+The system must never delay an immediate safety action because a form has not been completed.
+
+Anyone identifying an immediate danger must be able to raise the concern and take appropriate action to protect people.
+
+Reporting can be completed afterwards.
+
+### 2.2 Stop-work authority
+
+Employees must be able to stop or avoid unsafe work in good faith.
+
+A Team Clerk has authority to stop unsafe work immediately and report the situation.
+
+A Team Leader must also be able to intervene when work presents an immediate danger.
+
+Machinery operators must stop operating equipment when they identify a serious safety concern.
+
+The system must record these actions without treating a legitimate safety intervention as misconduct.
+
+### 2.3 Simple reporting
+
+Safety reports must support:
+
+- Short written descriptions.
+- Voice recordings.
+- Photographs.
+- Video where useful.
+- Simple hazard categories.
+- Relevant project, machine or location references.
+
+A worker must not need to write a lengthy formal report to raise an important concern.
+
+### 2.4 Management visibility
+
+Both General Managers must have visibility of serious hazards, injuries, incidents, unresolved risks and corrective actions across the company.
+
+Important safety concerns must not disappear into ordinary daily reports.
+
+### 2.5 Separation of operational and medical information
+
+Operational safety records must contain only the information needed to manage workplace risks and incidents.
+
+Confidential clinical information must be stored separately with much stricter access controls.
+
+A safety report must not become an unrestricted medical record.
+
+### 2.6 No automatic blame
+
+The purpose of incident reporting is to establish facts, identify risks and prevent recurrence.
+
+The system must not automatically assign fault or disciplinary responsibility because someone reported an incident.
+
+### 2.7 Practical field operation
+
+Safety reporting must work on handheld devices and computers, including when connectivity is unavailable.
+
+Important reports must synchronise reliably and remain traceable.
+
+---
+
+## 3. Safety Organisation and Responsibilities
+
+### 3.1 General Managers
+
+The General Managers retain overall company responsibility for safety management.
+
+They must be able to:
+
+- Review safety reports.
+- Assess significant hazards.
+- Assign corrective actions.
+- Suspend unsafe activities.
+- Review serious incidents.
+- Authorise operational restrictions.
+- Review unresolved risks.
+- Approve the resumption of restricted activities where appropriate.
+
+Both General Managers must have company-wide safety visibility.
+
+### 3.2 Team Leaders
+
+Team Leaders are responsible for technical and operational safety within their work activities.
+
+They may:
+
+- Identify hazards.
+- Report unsafe conditions.
+- Stop unsafe work.
+- Recommend corrective measures.
+- Review site conditions.
+- Support incident investigations.
+- Verify that assigned corrective actions have been completed.
+
+They must not be required to make clinical medical decisions.
+
+### 3.3 Team Clerks
+
+Team Clerks have immediate authority to stop unsafe work.
+
+They must be able to:
+
+- Report hazards.
+- Stop work where necessary.
+- Remove workers from an immediate danger.
+- Notify management.
+- Record the affected project or team.
+- Submit photographs and voice reports.
+- Track management instructions relating to safety.
+
+They must not need prior permission to take immediate protective action.
+
+### 3.4 Machinery operators
+
+Operators must be able to report:
+
+- Machinery defects.
+- Unsafe operating conditions.
+- Ground or access hazards.
+- Unsafe working practices.
+- Near collisions or dangerous situations.
+- Other concerns affecting safe operation.
+
+An operator must stop operating machinery when continuing would create a serious or immediate danger.
+
+Machinery defects must also connect to DM-004.
+
+### 3.5 All employees
+
+Every employee must be able to raise a safety concern.
+
+The system must not require employees to hold a supervisory position before reporting a hazard.
+
+Reporting must be available through the appropriate supervisor, Team Clerk or other authorised channel.
+
+### 3.6 Medical personnel
+
+Medical personnel must manage clinical information within their authorised medical responsibilities.
+
+They may provide appropriate work-related fitness or restriction information to management without exposing confidential clinical details unnecessarily.
+
+Medical personnel must not be treated as ordinary administrative users with unrestricted access to company records.
+
+---
+
+## 4. Hazard Identification and Reporting
+
+### 4.1 Hazard record
+
+A hazard record identifies a condition, activity or situation that could cause injury, illness, equipment damage or other harm.
+
+Each hazard should have a permanent internal ID.
+
+The record should support:
+
+- Hazard ID.
+- Date and time identified.
+- Reporting person.
+- Camp and physical location.
+- Project, team or department.
+- Related machinery or equipment.
+- Hazard category.
+- Description.
+- Photographs, video or voice recording.
+- Immediate action taken.
+- People or activities affected.
+- Current status.
+- Person responsible for follow-up.
+
+### 4.2 Hazard categories
+
+Initial categories should include:
+
+- Machinery and equipment.
+- Vehicle and transport.
+- Roads, tracks and access.
+- Unstable ground and slopes.
+- Falling trees and timber.
+- Construction and structures.
+- Electrical systems.
+- Fire and fuel.
+- Water and flooding.
+- Weather conditions.
+- Workplace and camp facilities.
+- Food and hygiene.
+- Personal protective equipment.
+- Unsafe work practices.
+- Other hazards.
+
+Categories must remain configurable.
+
+### 4.3 Hazard severity
+
+The system should support a practical severity assessment.
+
+Suggested levels:
+
+- **Critical:** Immediate danger requiring urgent protective action.
+- **High:** Serious potential harm requiring prompt management attention.
+- **Moderate:** Significant hazard requiring corrective action.
+- **Low:** Minor hazard requiring appropriate follow-up.
+
+The system may suggest a classification, but must not pretend that an automated assessment replaces human judgement.
+
+### 4.4 Immediate protective action
+
+The reporting workflow must allow the person raising a hazard to record immediate action.
+
+Examples include:
+
+- Stopping work.
+- Removing people from the affected area.
+- Stopping machinery.
+- Isolating equipment.
+- Restricting access.
+- Moving people to a safer location.
+- Notifying management.
+
+Immediate action must be recorded even if the full investigation is completed later.
+
+### 4.5 Hazard status
+
+The system should support:
+
+- Reported.
+- Acknowledged.
+- Immediate action taken.
+- Under assessment.
+- Corrective action assigned.
+- Monitoring.
+- Resolved.
+- Closed.
+
+A hazard must not be marked resolved merely because a report was acknowledged.
+
+### 4.6 Unresolved hazards
+
+Unresolved serious hazards must remain visible to management.
+
+If a hazard affects a project or machinery operation, the relevant project or equipment records should display the associated restriction or warning.
+
+Historical hazard records must remain available after closure.
+
+---
+
+## 5. Stop-Work and Operational Restrictions
+
+### 5.1 Immediate stop-work action
+
+The system must support immediate stop-work reporting.
+
+A person authorised to stop unsafe work must be able to record:
+
+- Who stopped the work.
+- Date and time.
+- Location.
+- Affected activity.
+- Reason.
+- Immediate protective measures.
+- People or machinery affected.
+- Management notification.
+
+The system must not require advance approval before recording a legitimate stop-work action.
+
+### 5.2 Scope of a stop-work action
+
+A stop-work action may affect:
+
+- One worker.
+- One machine.
+- A work team.
+- A particular work area.
+- An entire project.
+- A camp facility.
+- A wider operational activity.
+
+The system must record the actual scope rather than automatically suspending an entire project for every local hazard.
+
+### 5.3 Operational restriction
+
+A temporary restriction may remain in force after the immediate danger has been addressed.
+
+Examples include:
+
+- Machinery prohibited from operating.
+- Access to a location restricted.
+- Certain work methods prohibited.
+- A worker temporarily removed from a particular task.
+- A project activity suspended pending inspection.
+
+Restrictions must identify their scope, reason, responsible authority and review requirements.
+
+### 5.4 Restart and resumption
+
+Work must not automatically resume merely because time has passed or a report has been closed.
+
+The responsible person must verify that the relevant danger has been addressed.
+
+Management approval is required where the restriction was imposed at management level or where the risk requires management authorisation.
+
+The system must preserve:
+
+- Original stop-work decision.
+- Corrective actions.
+- Verification.
+- Restart decision.
+- Authorising person.
+- Date and time.
+
+### 5.5 Good-faith protection
+
+A worker or supervisor who stops unsafe work in good faith must not automatically receive a disciplinary warning or negative performance record.
+
+The system must distinguish legitimate safety intervention from unrelated conduct or performance matters.
+
+---
+
+## 6. Safety Incidents and Injury Records
+
+### 6.1 Incident record
+
+An incident record documents an event that caused, or could have caused, harm or operational disruption.
+
+Each incident must have a permanent internal ID.
+
+The record should include:
+
+- Incident ID.
+- Date and time of occurrence.
+- Date and time reported.
+- Reporting person.
+- Camp and location.
+- Related project or work activity.
+- People involved or affected.
+- Machinery, vehicles or equipment involved.
+- Incident category.
+- Factual description.
+- Immediate response.
+- Witnesses, where known.
+- Photographs, voice recordings and other evidence.
+- Initial severity.
+- Investigation status.
+- Corrective actions.
+- Closure information.
+
+The system must distinguish the time an event occurred from the time it was reported or entered.
+
+### 6.2 Incident categories
+
+Initial categories should include:
+
+- Workplace injury.
+- Machinery-related incident.
+- Vehicle or transport incident.
+- Falling timber or tree incident.
+- Construction incident.
+- Fire.
+- Electrical incident.
+- Environmental or ground-related incident.
+- Dangerous occurrence.
+- Property or equipment damage.
+- Other operational safety event.
+
+Categories must be configurable.
+
+### 6.3 Injury information
+
+An operational injury record may contain the minimum information necessary to manage the workplace incident.
+
+This may include:
+
+- Employee identity.
+- Incident date and location.
+- General injury type.
+- Body area affected, where necessary.
+- Whether first aid was provided.
+- Whether medical assistance was requested.
+- Whether evacuation was required.
+- Whether work was interrupted.
+- Whether temporary work restrictions were issued.
+- Follow-up status.
+
+Detailed diagnosis, clinical notes, prescriptions and medical history must not be entered into ordinary incident records.
+
+Those belong in the restricted clinical medical system.
+
+### 6.4 Incident severity
+
+Suggested incident severity levels:
+
+- **Critical:** Fatality, life-threatening event or major emergency.
+- **Serious:** Significant injury or event requiring urgent medical or management intervention.
+- **Moderate:** Injury or incident requiring treatment, investigation or meaningful corrective action.
+- **Minor:** Minor injury or event requiring limited intervention.
+- **No injury / damage only:** Event involving risk or damage without a reported injury.
+
+Severity may be revised as reliable information becomes available.
+
+The system must retain the original assessment and subsequent changes.
+
+### 6.5 First aid and medical escalation
+
+The operational record should capture whether first aid was provided and whether further assistance was requested.
+
+It should record:
+
+- First-aid response date and time.
+- Responsible responder, where known.
+- Whether medical personnel were contacted.
+- Whether transport or evacuation was arranged.
+- Whether the person was transferred to another medical facility.
+- Operational follow-up requirements.
+
+Clinical treatment details remain restricted to authorised medical personnel.
+
+### 6.6 Ordinary sickness
+
+Ordinary employee sickness must not be treated as a workplace incident unless there is a genuine connection to a workplace event or hazard.
+
+Attendance and approved sick leave remain part of the employee and attendance processes.
+
+The safety system must not become a general record of employees' illnesses.
+
+### 6.7 Near misses and dangerous occurrences
+
+The system may record near misses and dangerous occurrences where reporting provides useful safety information.
+
+However, reporting must remain practical.
+
+The company must not be forced into a burdensome compulsory near-miss reporting process for every minor event.
+
+Serious near misses and dangerous occurrences should be reported and retained.
+
+### 6.8 Incident investigation
+
+The system should support an investigation record linked to the original incident.
+
+It should allow authorised personnel to document:
+
+- What happened.
+- Where and when it happened.
+- People and equipment involved.
+- Known contributing conditions.
+- Witness accounts.
+- Photographic or other evidence.
+- Immediate response.
+- Findings.
+- Unresolved questions.
+- Recommended corrective measures.
+
+Investigations must distinguish confirmed facts, witness statements, preliminary observations and unverified assumptions.
+
+The system must not automatically determine negligence or disciplinary responsibility.
+
+### 6.9 Incident closure
+
+An incident may be closed when the required investigation and immediate follow-up have been completed or when management has formally accepted the remaining outstanding matters.
+
+Closure must record:
+
+- Responsible reviewer.
+- Closure date.
+- Findings summary.
+- Corrective actions completed.
+- Outstanding actions, if any.
+- Management decision where required.
+
+Closing an incident must not delete or close unrelated corrective actions that remain outstanding.
+
+---
+
+## 7. Corrective Actions and Follow-up
+
+### 7.1 Corrective action record
+
+Corrective actions must be recorded separately from the original hazard or incident.
+
+This allows one incident to generate several actions and allows an action to address more than one related hazard where appropriate.
+
+Each action should contain:
+
+- Action ID.
+- Linked hazard or incident.
+- Description of required action.
+- Responsible person.
+- Responsible department or team.
+- Priority.
+- Target completion date, where applicable.
+- Current status.
+- Evidence of completion.
+- Verification requirements.
+- Completion and verification dates.
+
+### 7.2 Action priorities
+
+Suggested priorities:
+
+- Urgent.
+- High.
+- Normal.
+
+Urgent actions must be brought to management attention immediately.
+
+The system must not allow a serious unresolved safety matter to become invisible simply because an action has been assigned.
+
+### 7.3 Action status
+
+Suggested statuses:
+
+- Assigned.
+- Acknowledged.
+- In progress.
+- Blocked.
+- Awaiting verification.
+- Completed.
+- Reopened.
+- Cancelled by authorised management decision.
+
+A blocked action must include an explanation.
+
+### 7.4 Verification
+
+Where an action addresses a significant hazard, completion must be verified by an appropriately authorised person.
+
+The person completing the physical work should not automatically be treated as the independent verifier.
+
+Verification requirements depend on the nature and severity of the hazard.
+
+### 7.5 Overdue actions
+
+Overdue high-priority and urgent safety actions must appear on management dashboards.
+
+The system should retain the original target date when an authorised person changes a deadline.
+
+Deadline changes must record the reason and the person making the change.
+
+### 7.6 Reopening
+
+A previously completed or closed safety matter may be reopened if:
+
+- The hazard returns.
+- The corrective measure proves ineffective.
+- New evidence changes the assessment.
+- A related incident occurs.
+- Verification identifies remaining problems.
+
+The system must preserve the original history.
+
+---
+
+## 8. Emergency Response and Evacuation
+
+### 8.1 Emergency record
+
+The system must support recording and managing emergencies affecting employees, contractors, visitors, camps, projects or company facilities.
+
+An emergency record should include:
+
+- Emergency ID.
+- Date and time.
+- Location.
+- Emergency type.
+- People affected.
+- Immediate danger.
+- Actions taken.
+- Emergency contacts notified.
+- Responsible management contact.
+- Evacuation or assistance arrangements.
+- Current status.
+- Supporting evidence.
+- Resolution and follow-up.
+
+Emergency categories should include:
+
+- Serious workplace injury.
+- Medical emergency.
+- Machinery or vehicle emergency.
+- Fire.
+- Flooding or severe weather.
+- Dangerous ground or access conditions.
+- Communications failure affecting emergency response.
+- Other serious threats to people or operations.
+
+### 8.2 Medical evacuation arrangements
+
+The company has a 24-hour, seven-day helicopter evacuation contract.
+
+The system must maintain a controlled emergency reference containing:
+
+- Service provider identity.
+- Contract and service details.
+- Emergency contact numbers.
+- Activation procedure.
+- Information required when requesting evacuation.
+- Contract coverage and limitations.
+- Relevant operational contacts.
+- Confirmed evacuation arrangements.
+- Review and expiry dates.
+
+The information must be accessible to authorised management and personnel responsible for emergency response.
+
+The system should make emergency contact information available quickly, including when normal internet connectivity is unavailable.
+
+### 8.3 Landing zones
+
+Potential helicopter landing zones must be recorded with their location and operational details.
+
+Each landing zone should contain:
+
+- Location name.
+- GPS coordinates, where available.
+- Access information.
+- Physical description.
+- Known hazards or obstructions.
+- Verification status.
+- Verification date.
+- Person or organisation confirming suitability.
+
+The beach must not be represented as an approved helicopter landing zone until its suitability has been confirmed by the evacuation operator.
+
+Unverified locations must be clearly identified as unverified.
+
+The system must not imply that a recorded location is safe for helicopter operations merely because GPS coordinates exist.
+
+### 8.4 Evacuation activation and cost classification
+
+The system must record each evacuation request and actual activation.
+
+Records should distinguish:
+
+- Company-related emergency evacuation.
+- Personal or non-company travel.
+- Other authorised arrangements.
+
+Where costs arise, they must be classified appropriately.
+
+A personal trip must not automatically be charged to company emergency operations.
+
+The financial treatment can later connect to the accounting system.
+
+### 8.5 Fire response
+
+The current camp fire-response capability is limited.
+
+The system must document actual available arrangements rather than presenting the camps as having a complete firefighting capability.
+
+The current identified fire assembly arrangement is the beach assembly point.
+
+Its location, access and practical suitability should be recorded and verified.
+
+The system must allow management to maintain emergency contact information, fire-response instructions and assembly arrangements.
+
+### 8.6 Tsunami and evacuation planning
+
+A complete tsunami response plan has not yet been established.
+
+The system must not present an unapproved or incomplete plan as an operationally validated emergency procedure.
+
+The known general direction is to move people towards higher ground inland or uphill when instructed or when circumstances require evacuation.
+
+A formal tsunami plan, evacuation routes, assembly points and responsibilities must be developed and validated separately before being marked as approved.
+
+### 8.7 Emergency instructions
+
+Emergency instructions must be distinguishable from ordinary management instructions and routine messages.
+
+They should support:
+
+- Emergency type.
+- Issuing authority.
+- Affected camp or location.
+- Immediate instructions.
+- Intended recipients.
+- Issue time.
+- Delivery status.
+- Acknowledgement where possible.
+- Updates and cancellation.
+- Record of actions taken.
+
+An offline device must not be shown as having received an emergency instruction when it has not synchronised.
+
+Where communication is unavailable, established radio and telephone arrangements remain essential.
+
+---
+
+## 9. Safety Restrictions and Authorisations
+
+### 9.1 Central authorisation records
+
+Machinery and operator competencies and authorisations are maintained centrally under DM-004.
+
+DM-008 must reference those records rather than create a second independent operator-authorisation database.
+
+This ensures that a restriction recorded through a safety incident is reflected in the relevant machinery and operator records.
+
+### 9.2 Immediate suspension by Team Clerk
+
+A Team Clerk may immediately suspend or remove an employee's operational authorisation when necessary to protect people.
+
+The system must allow this action without waiting for prior management approval.
+
+The record must identify:
+
+- Employee.
+- Affected authorisation or activity.
+- Reason.
+- Immediate risk.
+- Person imposing the suspension.
+- Date and time.
+- Related incident or hazard.
+- Management notification.
+
+The suspension must take effect immediately in the operational system.
+
+### 9.3 Management restoration authority
+
+Only the General Managers may restore an authorisation suspended through this safety process.
+
+Restoration must follow an appropriate review.
+
+The record must preserve:
+
+- Original suspension.
+- Review findings.
+- Any required corrective measures or training.
+- Restoration decision.
+- Authorising General Manager.
+- Date and time.
+- Any continuing limitations.
+
+The system must never silently restore a suspended authorisation because a related incident has been closed.
+
+### 9.4 Temporary work restrictions
+
+Temporary restrictions may also apply to:
+
+- Particular machinery.
+- Certain work environments.
+- Specific tasks.
+- A project or work area.
+- Particular operating conditions.
+
+The system must distinguish a safety restriction from a permanent change to an employee's occupation, employment status or competency profile.
+
+### 9.5 Work-related fitness information
+
+Where medical personnel provide a work-related fitness assessment, management may receive only the information necessary to make safe operational decisions.
+
+Examples include:
+
+- Fit for normal duties.
+- Fit with temporary restrictions.
+- Not fit for specified duties.
+- Review required before returning to a particular activity.
+
+The system must not expose confidential diagnoses or clinical notes to Team Leaders, Team Clerks or other ordinary operational users.
+
+---
+
+## 10. Contractors and Visitors
+
+### 10.1 Contractor safety records
+
+Contractors performing work for the company must be included in relevant safety reporting.
+
+The system should record:
+
+- Contractor or organisation.
+- Individual identity where known.
+- Work activity.
+- Project or camp.
+- Relevant machinery or equipment.
+- Safety induction or briefing status, where applicable.
+- Hazards and incidents involving the contractor.
+- Corrective actions and restrictions.
+
+Contractors must not automatically be treated as company employees for attendance or payroll purposes.
+
+### 10.2 Visitors
+
+Where relevant, safety incidents involving visitors must be recorded.
+
+The system should identify the visitor and their relationship to the company only to the extent necessary for safety management.
+
+Sensitive personal information must not be collected without a legitimate operational reason.
+
+### 10.3 Responsibility boundaries
+
+Recording a contractor or visitor incident does not automatically establish legal liability or contractual responsibility.
+
+The system must preserve the facts and allow management to review responsibility separately.
+
+---
+
+## 11. Confidential Clinical Medical Records and Privacy
+
+### 11.1 Separate medical information domain
+
+Clinical medical records must be maintained separately from ordinary operational safety records.
+
+The medical information domain must have its own access controls, storage protections and audit requirements.
+
+A safety incident may reference a medical record or treatment event where necessary, but must not expose the underlying clinical information.
+
+### 11.2 Authorised medical personnel
+
+Access to confidential clinical records is restricted to authorised medical personnel.
+
+This includes the company's medical staff, whose services cover the company-wide operation and who are currently based at Camp 1.
+
+The system must not assume that all management, administrative or supervisory users are entitled to read medical records.
+
+A future resident doctor may be accommodated without changing the basic privacy architecture.
+
+### 11.3 General Managers
+
+The General Managers may access work-related fitness information and operational restrictions necessary to manage the workforce safely.
+
+They must not receive unrestricted access to clinical notes, diagnoses, medical history or treatment records merely because they are company owners or administrators.
+
+### 11.4 Supervisors and Team Clerks
+
+Supervisors and Team Clerks may see operational restrictions relevant to their responsibilities.
+
+Examples include:
+
+- Employee temporarily restricted from operating machinery.
+- Employee not authorised for a particular task.
+- Temporary restriction requiring alternative work.
+- Requirement to obtain management clearance before returning to an activity.
+
+They must not see private clinical explanations behind those restrictions.
+
+### 11.5 Accountants and technical support
+
+Accountants must not have access to confidential clinical records.
+
+Technical support personnel must not automatically gain medical access through their technical administration privileges.
+
+System maintenance and database administration must be designed to avoid unnecessary exposure of clinical information.
+
+### 11.6 Encryption and audit
+
+Clinical records must be protected by encryption at rest and during transmission.
+
+Access must be individually authenticated and recorded.
+
+The audit record should include:
+
+- User identity.
+- Date and time.
+- Record accessed.
+- Type of access.
+- Action performed.
+- Reason where required by policy.
+
+Access attempts, unauthorised access and changes to clinical records must be auditable.
+
+### 11.7 Emergency access
+
+A controlled emergency-access mechanism may be provided where necessary to protect life or prevent serious harm.
+
+Emergency access must:
+
+- Require a valid individual account.
+- Record the reason.
+- Record the person granting or exercising access.
+- Be limited to the necessary information.
+- Generate a prominent audit event.
+- Be reviewed afterwards by authorised management.
+
+Emergency access must not become a routine method of bypassing privacy restrictions.
+
+### 11.8 Medical dashboard
+
+Medical personnel require a private medical dashboard for their authorised clinical work.
+
+It must be separate from ordinary management dashboards.
+
+The General Managers may receive appropriate operational alerts, such as an employee being unavailable for a particular safety-critical duty, without receiving private clinical details.
+
+### 11.9 Data minimisation and retention
+
+Clinical information must only be collected and retained where there is a legitimate medical or legal reason.
+
+Retention periods, employee access rights, disclosure rules and statutory obligations must be validated against applicable Solomon Islands law and professional requirements before implementation.
+
+The system must support authorised retention, correction and archival procedures without allowing unauthorised deletion or alteration.
+
+---
+
+## 12. Safety Dashboards and Management Alerts
+
+### 12.1 General Manager dashboard
+
+Both General Managers must have a company-wide safety overview.
+
+The dashboard should highlight:
+
+- Critical active hazards.
+- Serious incidents and injuries.
+- Emergency events.
+- Active stop-work restrictions.
+- Suspended machinery or operator authorisations.
+- Overdue urgent corrective actions.
+- Unresolved high-risk matters.
+- Emergency arrangements requiring review.
+- Significant incidents awaiting investigation.
+
+The dashboard must provide direct links to the underlying records.
+
+### 12.2 Camp-level overview
+
+Safety information must be filterable by:
+
+- Camp.
+- Project.
+- Department.
+- Work area.
+- Machinery or equipment.
+- Date range.
+- Incident or hazard category.
+
+Camp 1 and Camp 2 must remain part of one company-wide safety system.
+
+A hazard affecting both camps must not be hidden simply because it was reported at one location.
+
+### 12.3 Critical alerts
+
+Critical incidents and immediate threats must generate prominent alerts for both General Managers.
+
+Examples include:
+
+- Fatality or life-threatening injury.
+- Serious medical emergency.
+- Major fire.
+- Serious machinery incident.
+- Emergency evacuation activation.
+- Immediate danger affecting multiple people.
+- Other critical threats to company personnel.
+
+Alerts must remain visible until acknowledged and appropriately addressed.
+
+Acknowledgement means that the alert has been seen; it does not mean the incident has been resolved.
+
+### 12.4 Operational alerts
+
+Relevant supervisors and Team Clerks may receive alerts concerning their assigned teams, projects or activities.
+
+Examples include:
+
+- Work-area restrictions.
+- Machinery restrictions.
+- Corrective actions assigned to their team.
+- Safety inspections required.
+- Changes to authorised work activities.
+
+Users must not receive confidential medical details through ordinary operational notifications.
+
+### 12.5 Historical reporting
+
+The system should support safety reporting over time, including:
+
+- Incidents by category.
+- Hazards by location.
+- Injury frequency and severity.
+- Repeated hazard types.
+- Corrective action completion.
+- Repeated machinery-related incidents.
+- Outstanding safety matters.
+- Emergency response history.
+
+Reports must distinguish actual recorded events from estimates or incomplete information.
+
+The absence of a report must not be interpreted as proof that no incident occurred.
+
+---
+
+## 13. Data Relationships and Integration
+
+### 13.1 Core relationships
+
+The safety data model must connect to the existing company-wide data model.
+
+Principal relationships include:
+
+| Record | Relationship |
+|---|---|
+| Hazard | Camp, location, project, department, machinery, reporter |
+| Incident | Hazard, employee, contractor, visitor, project, machinery |
+| Injury record | Incident and affected employee |
+| Investigation | Incident and supporting evidence |
+| Corrective action | One or more hazards or incidents |
+| Stop-work record | Hazard, incident, project, activity or machinery |
+| Operational restriction | Employee, machinery, activity, project or location |
+| Emergency record | Camp, location, incident, affected people and response |
+| Evacuation record | Emergency, affected person, service provider and cost classification |
+| Landing zone | Physical location and verification record |
+| Safety inspection | Location, facility, machinery or activity |
+| Contractor safety record | Contractor, project, camp and relevant incident |
+| Clinical medical record | Separate restricted medical domain, with limited operational references |
+
+### 13.2 Employee integration
+
+Safety records must reference the central employee identity defined in DM-002.
+
+Employee identity must not be duplicated in the safety module.
+
+Where an employee leaves the company, historical safety records must remain intact.
+
+### 13.3 Project integration
+
+Safety hazards and incidents must reference the appropriate project or work activity under DM-003.
+
+A serious hazard may affect project status or require a work restriction.
+
+The safety module must not independently change a project's management status without the appropriate authorised decision.
+
+### 13.4 Machinery integration
+
+Machinery-related hazards, incidents, inspections and restrictions must link to DM-004.
+
+A safety restriction affecting a machine must be visible in its operational status.
+
+The safety module must not create a conflicting machinery readiness record.
+
+### 13.5 Facilities integration
+
+Hazards involving buildings, water, electricity, sanitation, camp infrastructure and communications must link to the relevant facilities records when that module is implemented.
+
+### 13.6 Inventory and purchasing integration
+
+Safety-related equipment, protective equipment, emergency supplies and replacement parts may reference DM-005 and DM-006.
+
+The safety module may identify required materials or equipment but must not independently authorise purchases outside established purchasing authority.
+
+### 13.7 Communications integration
+
+Serious safety matters may generate management instructions and operational notifications through the communications and reporting modules.
+
+The original safety record remains the authoritative record of the event.
+
+Messages must not replace formal hazard, incident or corrective-action records.
+
+### 13.8 Financial integration
+
+Where safety incidents create company costs, the system may reference relevant financial records in the future.
+
+Examples include:
+
+- Emergency evacuation.
+- External medical transport.
+- Equipment damage.
+- Repairs.
+- Replacement equipment.
+- Contractor services.
+
+Safety records must not become an accounting ledger.
+
+Financial amounts and cost allocation remain part of the financial management architecture.
+
+---
+
+## 14. Data Integrity, Audit and Security
+
+### 14.1 Permanent records
+
+Hazards, incidents, investigations, stop-work decisions, restrictions and corrective actions must have permanent identifiers.
+
+Closed records must remain available for historical review.
+
+Ordinary users must not be able to delete safety records.
+
+### 14.2 Change history
+
+Important safety records must preserve a history of changes.
+
+The audit history should include:
+
+- Original value.
+- Changed value.
+- User responsible.
+- Date and time.
+- Reason for change where appropriate.
+
+Changes to incident severity, investigation findings, restrictions, closure decisions and corrective-action deadlines must be traceable.
+
+### 14.3 Evidence preservation
+
+Original photographs, audio recordings, video and supporting documents should be retained as evidence.
+
+The system should preserve:
+
+- Original file.
+- Uploader.
+- Upload date and time.
+- Capture date and time where available.
+- Related record.
+- Any subsequent annotation or translation.
+
+Annotations must not overwrite original evidence.
+
+### 14.4 Offline operation
+
+Safety reporting must remain usable when internet connectivity or the central server is unavailable.
+
+A field device must be able to create a local safety report and retain it for synchronisation.
+
+The system must distinguish:
+
+- Created locally.
+- Awaiting synchronisation.
+- Synchronised successfully.
+- Synchronisation failed.
+- Requires review.
+
+A report must never appear centrally as received if it remains only on a disconnected device.
+
+### 14.5 Conflict handling
+
+Safety records must not be silently overwritten during synchronisation.
+
+If two users update the same record while offline, the system must preserve both versions and provide a controlled reconciliation process.
+
+Critical safety information, including stop-work actions and restrictions, must receive priority in synchronisation.
+
+### 14.6 Access control
+
+Access must be role-based and limited to legitimate operational responsibilities.
+
+The system must distinguish:
+
+- General Manager authority.
+- Team Leader operational access.
+- Team Clerk assigned-team access.
+- Employee reporting access.
+- Medical personnel clinical access.
+- Administrative support access.
+- Technical support access.
+
+Medical confidentiality rules take precedence over ordinary management access.
+
+### 14.7 Legal and regulatory compliance
+
+The system must support recording external notifications, inspections, reports and other regulatory interactions where required.
+
+Applicable Solomon Islands workplace safety, employment, medical privacy, reporting and record-retention obligations must be researched and validated before production implementation.
+
+No unverified legal deadline or reporting obligation should be hardcoded into the system.
+
+---
+
+## 15. Development Sequence
+
+The safety module should be introduced progressively.
+
+### Phase 1 — Basic safety reporting
+
+- Hazard reporting.
+- Photographs and voice reports.
+- Immediate protective actions.
+- Stop-work records.
+- Management alerts.
+- Basic incident and injury reporting.
+
+### Phase 2 — Investigation and corrective actions
+
+- Incident investigation.
+- Witness and evidence records.
+- Corrective actions.
+- Verification.
+- Overdue action alerts.
+- Safety dashboards.
+
+### Phase 3 — Operational restrictions
+
+- Employee and machinery restrictions.
+- Team Clerk suspension authority.
+- General Manager restoration controls.
+- Integration with DM-002 and DM-004.
+- Project and work-area restrictions.
+
+### Phase 4 — Emergency management
+
+- Emergency records.
+- Helicopter evacuation contract reference.
+- Emergency contact procedures.
+- Landing-zone records and verification.
+- Fire assembly arrangements.
+- Emergency notifications.
+
+### Phase 5 — Medical integration
+
+- Separate restricted clinical records.
+- Medical personnel dashboard.
+- Work-related fitness and restriction information.
+- Controlled emergency access.
+- Encryption and access auditing.
+
+This phase requires particular attention to privacy, professional obligations and legal validation.
+
+---
+
+## 16. Acceptance Criteria
+
+The safety module will be considered ready for initial operational use when the following conditions are satisfied:
+
+1. Any employee can raise a safety concern.
+2. A Team Clerk can immediately stop unsafe work and record the action without waiting for approval.
+3. Team Leaders can stop unsafe work.
+4. Operators can report machinery hazards and stop unsafe operation.
+5. Serious hazards and incidents reach both General Managers.
+6. Incident records preserve facts, evidence and investigation history.
+7. Corrective actions have clear ownership and follow-up.
+8. Unresolved serious hazards remain visible.
+9. Machinery and operator restrictions integrate with DM-004.
+10. A Team Clerk can immediately suspend an operational authorisation.
+11. Only a General Manager can restore an authorisation suspended through this process.
+12. Emergency arrangements and evacuation contacts are available to authorised personnel.
+13. Unverified helicopter landing zones are clearly identified.
+14. Company emergency evacuations can be distinguished from personal trips.
+15. Ordinary operational users cannot access confidential clinical records.
+16. Medical personnel have appropriately restricted clinical access.
+17. Offline safety reports synchronise without loss or silent overwriting.
+18. Original photographs, recordings and evidence remain traceable.
+19. Safety dashboards distinguish confirmed information from incomplete or unverified information.
+20. Historical safety records remain available for authorised review.
+
+---
+
+## 17. Outstanding Decisions and Validation
+
+The following matters remain open and must not be treated as approved operational policy:
+
+- Confirm applicable Solomon Islands legal reporting and record-retention obligations.
+- Verify helicopter evacuation contract details and activation procedure.
+- Confirm approved helicopter landing zones with the service provider.
+- Develop and validate a formal tsunami response plan.
+- Review fire-response capability and assembly arrangements.
+- Confirm the detailed clinical recordkeeping and professional access requirements.
+- Establish appropriate safety inspection schedules and responsibilities.
+- Confirm whether additional emergency equipment or training is required.
+
+These items should be reviewed with the appropriate management, medical and external specialists before production deployment.
+
+---
+
+## 18. Document Status
+
+**Document ID:** DM-008  
+**Version:** 0.1  
+**Status:** Initial working draft — not formally approved  
+**Scope:** Health, safety, hazards, incidents, injuries, corrective actions, operational restrictions and emergency response.
+
+This document establishes the initial logical data model for the Camp Operations Manager safety module.
+
+Future revisions must preserve the separation between operational safety information and confidential clinical medical records.
+

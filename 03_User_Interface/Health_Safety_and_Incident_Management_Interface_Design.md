@@ -1,0 +1,1338 @@
+# UI-010 — Health, Safety and Incident Management Interface Design
+
+**Document ID:** UI-010  
+**Version:** 0.1  
+**Status:** Initial working draft — not formally approved  
+**Document type:** User Interface Design  
+**Scope:** Health and safety, hazard reporting, incidents, emergency response and safety management
+
+# Part 1 — Safety Interface, Hazard Reporting and Safe Working
+
+## 1. Purpose
+
+This document defines the user interface requirements for health, safety and incident management within Camp Operations Manager.
+
+The system should help personnel identify hazards, report unsafe conditions, communicate incidents and take appropriate action.
+
+The interface must support rapid reporting in practical field conditions, including situations where users have limited literacy, unreliable connectivity or limited time to complete a report.
+
+Safety reporting must never become so complicated that personnel hesitate to report a problem.
+
+## 2. Safety design philosophy
+
+The system should encourage people to report problems early.
+
+Its primary objectives are:
+
+- Prevent injuries and accidents.
+- Identify unsafe conditions.
+- Make hazards visible to responsible personnel.
+- Support immediate protective action.
+- Preserve incident information.
+- Help management follow up unresolved problems.
+- Support learning and prevention.
+
+The system must not become a mechanism for automatically assigning blame.
+
+A person reporting a hazard or stopping unsafe work in good faith must not be penalised simply for raising the concern.
+
+## 3. Intended users
+
+The safety interface should support:
+
+- General Managers.
+- Team Leaders.
+- Team Clerks.
+- Mechanics.
+- Machine operators.
+- Drivers.
+- Construction personnel.
+- Kitchen personnel.
+- Security personnel.
+- Other employees and authorised contractors.
+
+Every person should have a straightforward way to raise a safety concern.
+
+Access to confidential medical information must remain separate from ordinary operational safety reporting.
+
+## 4. Common visual design
+
+The safety interface must follow the common application design:
+
+- Dark green.
+- Black.
+- White.
+- Muted reddish accent.
+
+The exact colour values will be defined in the shared design system.
+
+Safety-related colours and symbols must be consistent throughout the application.
+
+The interface should use:
+
+- Large, clearly identifiable controls.
+- Recognisable safety symbols.
+- Short instructions.
+- Simple reporting steps.
+- Clear confirmation messages.
+- Photographs and voice recording where useful.
+
+Safety warnings must be visually distinguishable from ordinary notifications.
+
+Critical warnings must never be hidden by dashboard customisation or ordinary filters.
+
+## 5. Safety dashboard
+
+The safety dashboard should provide a clear overview of current safety matters.
+
+It should display:
+
+- Critical active hazards.
+- Reported incidents.
+- Unresolved safety concerns.
+- Work stoppages.
+- Restricted equipment or work areas.
+- Suspended authorisations.
+- Outstanding corrective actions.
+- Important safety instructions.
+- Emergency information.
+
+The dashboard should distinguish between new reports, acknowledged issues, actions in progress and resolved matters.
+
+Old unresolved hazards must remain visible.
+
+A report should not disappear merely because it is no longer new.
+
+## 6. Simple safety reporting
+
+Every authorised user should be able to report a safety concern through a simple interface.
+
+The reporting process should require only essential information.
+
+A report should support:
+
+- Selecting a hazard category.
+- Taking a photograph.
+- Recording a voice message.
+- Adding a short description.
+- Identifying the location.
+- Identifying the affected equipment or activity, where applicable.
+- Submitting the report.
+
+The system should automatically record the reporting user's identity and the submission time.
+
+Users should not be required to complete a long form before reporting an immediate danger.
+
+## 7. Hazard categories
+
+The system should support configurable hazard categories.
+
+Examples include:
+
+- Machinery and equipment.
+- Vehicles and transport.
+- Working at height.
+- Excavation and ground conditions.
+- Electrical hazards.
+- Fire.
+- Fuel and chemicals.
+- Slips, trips and falls.
+- Water and flooding.
+- Road and access conditions.
+- Manual handling.
+- Food safety.
+- General workplace conditions.
+
+The categories should help organise reports without restricting what users can report.
+
+A user should always be able to describe a hazard that does not fit an existing category.
+
+## 8. Hazard location
+
+A safety report should identify where the hazard exists.
+
+Location information may include:
+
+- Camp.
+- Project.
+- Work area.
+- Workshop.
+- Warehouse.
+- Road or access route.
+- Building or facility.
+- GPS coordinates, where available.
+- Photograph showing the location.
+
+The system should use existing project and site location records where appropriate.
+
+Location information should remain available even when a report is created offline.
+
+## 9. Photographs and voice reporting
+
+Photographs and voice recordings should be normal reporting methods.
+
+A user should be able to photograph an unsafe condition and submit it without writing a detailed explanation.
+
+Voice recording should allow a person to explain what happened in their own language.
+
+Where transcription or translation is available, the original recording must be preserved.
+
+Uncertain transcription or translation must be identified rather than silently guessed.
+
+The system should support the languages used by the workforce, including Pijin and English, with Chinese and English support where relevant.
+
+Important safety translations must be reviewed by competent human speakers.
+
+## 10. Immediate danger
+
+The interface must distinguish ordinary hazard reporting from situations requiring immediate action.
+
+Examples include:
+
+- A person injured.
+- A machine operating dangerously.
+- A serious structural hazard.
+- An electrical danger.
+- Fire.
+- Flooding or dangerous ground conditions.
+- An unsafe vehicle or transport situation.
+- A condition presenting an immediate threat to life.
+
+The user should be able to identify an immediate danger with one prominent action.
+
+The interface should display clear instructions to stop, move away or seek immediate assistance where appropriate.
+
+The system must not give the impression that submitting an electronic report is a substitute for immediate verbal, radio or telephone communication.
+
+## 11. Stop-work authority
+
+Any person should be able to raise a safety concern and request that unsafe work stop.
+
+Team Leaders and Team Clerks must be able to stop work when they identify an unsafe condition.
+
+The interface should allow the person stopping work to record:
+
+- Activity affected.
+- Location.
+- Reason.
+- Immediate protective action.
+- People notified.
+- Photographs or voice explanation.
+
+The system should clearly record that the work was stopped for safety reasons.
+
+A good-faith safety intervention must not automatically be treated as misconduct or poor performance.
+
+## 12. Work stoppage management
+
+The system should support recording and following up work stoppages.
+
+Suggested statuses include:
+
+- Reported.
+- Work stopped.
+- Under assessment.
+- Corrective action required.
+- Awaiting verification.
+- Authorised to resume.
+- Closed.
+
+The person responsible for the work should not be able to bypass a valid safety restriction simply by changing an ordinary task status.
+
+The appropriate authorised person must review the issue before work resumes.
+
+Management decisions and reasons should remain traceable.
+
+## 13. Safety restrictions
+
+Where an identified hazard requires a temporary restriction, the system should make that restriction visible to affected personnel.
+
+Examples include:
+
+- Equipment must not be operated.
+- A work area must not be entered.
+- A machine must remain under repair.
+- A particular activity must not continue.
+- An employee must not perform a restricted task.
+
+Restrictions should identify:
+
+- What is restricted.
+- Why it is restricted.
+- Who imposed the restriction.
+- Date and time.
+- Who may review it.
+- Conditions for removal.
+
+The interface should make active restrictions difficult to overlook.
+
+## 14. Authorisation suspension
+
+The system should support immediate suspension of a relevant work or equipment authorisation when a serious safety concern requires it.
+
+A Team Clerk may suspend or remove an authorisation immediately where necessary to protect people.
+
+The suspension should be recorded with its reason and time.
+
+Restoration of the authorisation must remain under the authority of the General Managers.
+
+The system should distinguish between:
+
+- Qualification.
+- Demonstrated competence.
+- Formal authorisation.
+- Temporary suspension.
+- Restored authorisation.
+
+A training record or previous qualification must not automatically override an active restriction.
+
+## 15. Safety instructions
+
+Management should be able to issue safety instructions through the common Management Instructions workflow.
+
+Instructions may concern:
+
+- Machinery operation.
+- Restricted work areas.
+- Weather conditions.
+- Flooding.
+- Road or access hazards.
+- Fire precautions.
+- Personal protective equipment.
+- Temporary changes to working procedures.
+
+Important safety instructions should require acknowledgement where appropriate.
+
+Delivery of a notification must not be treated as proof that the recipient has read or acknowledged the instruction.
+
+The system should retain the instruction, its recipients, acknowledgement history and any subsequent changes.
+
+## 16. Acceptance criteria
+
+The first safety interface prototype should demonstrate that:
+
+- Any authorised user can report a hazard easily.
+- Reports can include photographs and voice recordings.
+- Reports identify the location and reporting person.
+- Immediate dangers can be identified clearly.
+- The interface does not delay emergency action.
+- Team Leaders and Team Clerks can record work stoppages.
+- Good-faith safety interventions are not automatically treated as misconduct.
+- Active restrictions remain visible.
+- Authorisation suspensions are recorded.
+- Only authorised management can restore suspended authorisations.
+- Safety instructions can be issued and acknowledged.
+- Critical hazards remain visible until appropriately resolved.
+- The interface is practical on mobile devices and usable offline.
+
+**End of Part 1 of 4.**
+# Part 2 — Incident Reporting, Investigation and Corrective Actions
+
+## 17. Purpose
+
+This section defines the interface requirements for recording, reviewing and following up workplace incidents.
+
+The system should make it easy to record what happened, identify immediate consequences and ensure that appropriate follow-up takes place.
+
+Incident reporting should focus on facts, safety and prevention rather than automatic blame.
+
+## 18. Incident reporting
+
+The system should provide a simple incident reporting workflow.
+
+An incident may involve:
+
+- Injury to a person.
+- Machinery damage.
+- Vehicle accidents.
+- Property damage.
+- Fire.
+- Environmental damage.
+- Dangerous occurrences.
+- Near misses.
+- Other significant operational events.
+
+The reporting interface should allow a user to submit an initial report quickly.
+
+Detailed information can be added later by an authorised person.
+
+## 19. Initial incident report
+
+The initial report should capture essential information:
+
+- Date and time of the incident, if known.
+- Date and time the report was submitted.
+- Location.
+- Camp or project.
+- People involved.
+- Type of incident.
+- Short description.
+- Immediate consequences.
+- Immediate action taken.
+- Photographs or voice recording.
+
+The system should distinguish the time an incident occurred from the time it was reported.
+
+Where the exact time is unknown, the user should be able to indicate an estimate.
+
+The system must not invent missing information.
+
+## 20. Injuries and affected persons
+
+Where an incident involves an injured person, the initial report should record only the information needed for operational follow-up.
+
+This may include:
+
+- Person involved.
+- Location.
+- Nature of the reported injury, at a basic operational level.
+- Immediate assistance provided.
+- Whether medical attention was required.
+- Whether the person was evacuated or transported.
+- Current operational status, where appropriate.
+
+Detailed clinical information must remain in the restricted medical records system.
+
+The ordinary incident record should not expose private medical details to users who do not have permission to access them.
+
+## 21. Immediate response
+
+The interface should support recording immediate actions taken after an incident.
+
+Examples include:
+
+- Stopping work.
+- Securing machinery.
+- Moving people away from danger.
+- Providing first aid.
+- Contacting medical personnel.
+- Arranging transport.
+- Notifying management.
+- Securing the affected area.
+
+The reporting user should not be expected to complete a detailed investigation before taking immediate protective action.
+
+The system should clearly distinguish immediate response from later investigation.
+
+## 22. Incident severity
+
+The system should support a configurable incident severity classification.
+
+Suggested categories include:
+
+- Critical.
+- Serious.
+- Moderate.
+- Minor.
+
+The classification should help management prioritise attention.
+
+Severity and investigation status should remain separate.
+
+A minor incident may still require follow-up, and a serious incident may remain unresolved for an extended period.
+
+The system should not automatically assign severity solely from a short description or an unverified report.
+
+## 23. Incident acknowledgement
+
+Significant incident reports should be brought to management attention.
+
+Either General Manager should be able to acknowledge an incident and take responsibility for coordinating its follow-up.
+
+The record should identify:
+
+- Acknowledging manager.
+- Date and time.
+- Initial assessment.
+- Immediate priorities.
+- Responsible follow-up personnel.
+
+The system should preserve the original report.
+
+Acknowledgement must not mean that the incident has been investigated or resolved.
+
+## 24. Incident investigation
+
+Authorised personnel should be able to add investigation information to an incident record.
+
+The investigation interface should support:
+
+- Description of events.
+- Timeline.
+- People involved or interviewed.
+- Witness information.
+- Photographs.
+- Relevant equipment or vehicle records.
+- Relevant project or work activity.
+- Supporting documents.
+- Findings.
+- Outstanding questions.
+
+The interface should allow information to be added progressively.
+
+It should not require all investigation details to be available at the time of the initial report.
+
+## 25. Facts, statements and conclusions
+
+The system should distinguish between:
+
+- Directly observed facts.
+- Statements from involved persons.
+- Witness accounts.
+- Preliminary assumptions.
+- Verified findings.
+- Final conclusions.
+
+These categories should not be mixed together.
+
+The system should preserve original statements and reports.
+
+Corrections or clarifications should be recorded as additional information rather than silently changing the original account.
+
+This is important for maintaining a reliable incident history.
+
+## 26. Incident photographs and evidence
+
+The incident record should support photographs, audio recordings and documents.
+
+Examples include:
+
+- Photographs of the scene.
+- Damaged equipment.
+- Vehicle damage.
+- Unsafe conditions.
+- Relevant work areas.
+- Supporting inspection records.
+- Relevant documents.
+
+Original files should be preserved.
+
+The system should record the uploader and upload time.
+
+Where the photograph was captured at a different time from its upload, both times should be distinguishable where available.
+
+Evidence should remain linked to the incident and protected against unauthorised alteration or deletion.
+
+## 27. Witness information
+
+The system should allow authorised personnel to record witness information.
+
+This may include:
+
+- Name.
+- Role.
+- Contact details where appropriate.
+- Relationship to the incident.
+- Date of statement.
+- Original statement.
+- Supporting audio or written record.
+
+Access to witness information should be restricted where confidentiality is necessary.
+
+The system should not automatically expose all witness details to every employee involved in the incident.
+
+## 28. Corrective actions
+
+An investigation may identify actions required to prevent recurrence.
+
+The system should allow corrective actions to be created and assigned.
+
+Each action should identify:
+
+- Required action.
+- Responsible person.
+- Related incident.
+- Priority.
+- Target date, where appropriate.
+- Current status.
+- Supporting information.
+- Completion evidence.
+
+Corrective actions should remain visible until properly completed or formally cancelled.
+
+## 29. Corrective action status
+
+Suggested statuses include:
+
+- Proposed.
+- Approved.
+- Assigned.
+- In progress.
+- Blocked.
+- Awaiting verification.
+- Completed.
+- Cancelled.
+
+The system should distinguish completion from verification.
+
+Where an action requires confirmation that a hazard has actually been removed, an authorised person should be able to verify the result.
+
+## 30. Incident closure
+
+An incident should not be closed merely because an initial report has been acknowledged.
+
+Closure should require the appropriate review of:
+
+- Investigation findings, where applicable.
+- Immediate consequences.
+- Corrective actions.
+- Outstanding risks.
+- Relevant management decisions.
+
+The system should preserve the closure date and responsible person.
+
+If new information emerges later, authorised users should be able to reopen the record while retaining the previous history.
+
+## 31. Near-miss reporting
+
+The system should support near-miss reporting without imposing excessive administrative requirements.
+
+A near miss is an event where harm or damage could have occurred but did not.
+
+The reporting interface should allow a person to describe the event briefly.
+
+A photograph or voice recording should be optional.
+
+The purpose is to identify patterns and prevent future incidents.
+
+Near-miss reporting should be encouraged, not turned into a burdensome paperwork exercise.
+
+## 32. Management review
+
+The General Managers should be able to review significant incidents and their follow-up.
+
+The management view should show:
+
+- Incident summary.
+- Severity.
+- Location.
+- People involved, subject to permissions.
+- Acknowledgement status.
+- Investigation status.
+- Corrective actions.
+- Outstanding issues.
+- Closure status.
+
+Significant unresolved incidents should remain visible on the management dashboard.
+
+Old incidents with incomplete corrective actions must not disappear from attention merely because they are no longer recent.
+
+## 33. Incident history and reporting
+
+The system should maintain a searchable incident history.
+
+Reports should support filtering by:
+
+- Date range.
+- Camp.
+- Project.
+- Incident category.
+- Severity.
+- Status.
+- Equipment or vehicle.
+- Responsible person.
+
+Management should be able to identify recurring incident types and repeated hazards.
+
+Historical reports should distinguish confirmed incidents from preliminary or unverified information.
+
+## 34. Acceptance criteria
+
+The incident reporting and investigation interface should be tested to confirm that:
+
+- Initial reports can be submitted quickly.
+- Occurrence time and report time remain distinct.
+- Injury-related operational information is recorded without exposing private clinical records.
+- Immediate actions can be recorded separately from investigation.
+- Incident severity and investigation status remain distinct.
+- Management can acknowledge and take responsibility for significant incidents.
+- Facts, statements and conclusions remain distinguishable.
+- Photographs and supporting evidence remain linked to the incident.
+- Witness information can be appropriately restricted.
+- Corrective actions can be assigned and tracked.
+- Completion and verification remain distinct.
+- Incidents cannot be silently erased or rewritten.
+- Near misses can be reported without excessive paperwork.
+- Significant unresolved incidents remain visible to management.
+
+**End of Part 2 of 4.**
+# Part 3 — Emergency Response, Medical Coordination and Safety Communication
+
+## 35. Purpose
+
+This section defines the interface requirements for emergency response, medical coordination and safety communication.
+
+The system should help personnel communicate emergencies, locate relevant information and coordinate assistance.
+
+It must remain clear that the software supports emergency response but does not replace radio communication, telephone calls, trained responders or established emergency procedures.
+
+## 36. Emergency access
+
+The application should provide a prominent emergency access area.
+
+It should be available from the main navigation without requiring users to search through menus.
+
+The emergency area should provide access to:
+
+- Emergency contact information.
+- Camp and project locations.
+- Emergency procedures.
+- Incident reporting.
+- Medical assistance information.
+- Evacuation information.
+- Relevant site maps and access details.
+
+Emergency information should be available offline wherever possible.
+
+The interface must not depend on an internet connection to display previously downloaded emergency procedures and contact information.
+
+## 37. Emergency reporting
+
+A user should be able to report an emergency through a simple action.
+
+The report should identify:
+
+- Nature of the emergency.
+- Location.
+- Person reporting.
+- People affected, where known.
+- Immediate danger.
+- Assistance required.
+- Available photographs or voice recording.
+
+The system should display a clear reminder that immediate radio or telephone contact must be used when necessary.
+
+Submitting an electronic report must not delay contacting emergency services or responsible personnel.
+
+## 38. Emergency notification
+
+Critical emergency reports should be brought to management attention immediately.
+
+Where the system is online, it should notify the designated responsible users.
+
+Where the system is offline, it should preserve the report locally and clearly show that it has not yet been transmitted.
+
+The interface should not display a false delivery or acknowledgement status.
+
+Emergency notification should distinguish:
+
+- Report created.
+- Notification sent.
+- Notification delivered.
+- Notification acknowledged.
+- Assistance coordinated.
+
+These are separate events.
+
+## 39. Emergency contact information
+
+The system should maintain authorised emergency contact information.
+
+This may include:
+
+- General Managers.
+- Camp management.
+- Medical personnel.
+- Emergency transport contacts.
+- Helicopter evacuation operator.
+- Relevant external emergency services.
+- Other designated contacts.
+
+Contact details should be configurable and periodically reviewed.
+
+The system should display when contact information was last verified.
+
+It should not assume that an old telephone number or contact arrangement remains valid.
+
+## 40. Medical assistance and evacuation
+
+The company has a 24-hour helicopter evacuation arrangement.
+
+The system should provide access to the relevant contractual and operational information.
+
+This may include:
+
+- Operator contact details.
+- Emergency activation procedure.
+- Contract reference.
+- Relevant limitations and conditions.
+- Required information when requesting evacuation.
+- Approved landing locations.
+- Access and coordination instructions.
+
+Landing locations must be verified with the helicopter operator before being treated as approved emergency landing zones.
+
+A beach or other open area must not automatically be considered suitable for helicopter operations.
+
+The system should preserve the distinction between an emergency company evacuation and a personal or non-emergency trip.
+
+## 41. Emergency landing locations
+
+The system should support recording and displaying approved emergency landing locations.
+
+Each location should include, where available:
+
+- Name or reference.
+- GPS coordinates.
+- Camp or project.
+- Access information.
+- Photographs.
+- Known restrictions.
+- Verification status.
+- Date last checked.
+- Responsible verifying person.
+
+The system should distinguish:
+
+- Verified and approved.
+- Proposed.
+- Unverified.
+- Temporarily unavailable.
+- Withdrawn.
+
+Only locations confirmed by the appropriate operator or competent authority should be presented as approved landing locations.
+
+## 42. Emergency evacuation records
+
+Where an evacuation takes place, the system should support recording the operational details.
+
+The record may include:
+
+- Incident reference.
+- Person evacuated.
+- Location.
+- Date and time.
+- Requesting person.
+- Operator contacted.
+- Activation time.
+- Transport arrangements.
+- Destination, where appropriate.
+- Relevant operational documents.
+- Completion status.
+
+Detailed medical information should remain in restricted medical records.
+
+The ordinary operational record should contain only the information necessary to document the emergency response.
+
+## 43. Fire response
+
+The interface should provide access to the company's current fire response instructions.
+
+The present operational arrangement includes a designated beach fire assembly area.
+
+The system should display the location and relevant instructions clearly.
+
+It should not invent a more extensive fire-response capability than the company actually has.
+
+Fire procedures should be reviewed and updated when equipment, trained personnel or response arrangements change.
+
+## 44. Tsunami and natural hazards
+
+The system should support access to approved natural-hazard information and emergency instructions.
+
+A formal tsunami response plan remains a future item requiring development and verification.
+
+The system should not present an unapproved procedure as an established company emergency plan.
+
+Where management establishes an approved evacuation procedure, the interface should display:
+
+- Warning signs or triggers.
+- Immediate actions.
+- Designated safe areas.
+- Evacuation routes.
+- Responsible personnel.
+- Communication arrangements.
+
+The current general principle is to move to higher ground inland or uphill when a tsunami threat requires evacuation, subject to official warnings and locally verified instructions.
+
+## 45. Weather and environmental hazards
+
+The safety interface should support reporting hazards caused by weather and site conditions.
+
+Examples include:
+
+- Heavy rainfall.
+- Flooding.
+- Unstable ground.
+- Landslides.
+- Dangerous river crossings.
+- Blocked access roads.
+- Falling trees or branches.
+- Reduced visibility.
+- Unsafe working conditions.
+
+Team Leaders and Team Clerks should be able to report conditions that require work to stop.
+
+Photographs and voice reports should be supported.
+
+The interface should distinguish a reported weather hazard from a formal management decision to suspend a project.
+
+## 46. Safety communication
+
+Safety communication should use the common company messaging and instruction system.
+
+The interface should support:
+
+- Emergency notices.
+- Safety instructions.
+- Hazard alerts.
+- Work restrictions.
+- Evacuation instructions.
+- Corrective-action updates.
+- Confirmation of acknowledgement.
+
+Critical safety instructions should be clearly distinguishable from ordinary messages.
+
+The system should identify who received and acknowledged an instruction.
+
+Delivery of a message must not be treated as proof that the recipient understood it.
+
+## 47. Safety briefings
+
+The system should support recording formal or informal safety briefings where appropriate.
+
+A briefing record may include:
+
+- Date.
+- Location.
+- Subject.
+- Person conducting the briefing.
+- Participants.
+- Main points discussed.
+- Supporting photographs or documents.
+- Acknowledgement, where required.
+
+The system should avoid imposing a formal briefing record for every ordinary conversation.
+
+The level of documentation should reflect the importance and nature of the activity.
+
+## 48. Language and interpretation
+
+Safety information must be understandable to the people expected to follow it.
+
+The system should support the relevant workforce languages, particularly Pijin and English.
+
+Chinese and English should also be supported where needed.
+
+Important safety instructions must be reviewed by competent human speakers.
+
+Automatic translation may assist with communication, but it must not be treated as authoritative where an inaccurate translation could create danger.
+
+Original audio should be retained when voice reporting or interpretation is used.
+
+Uncertain translations must be flagged.
+
+## 49. Offline emergency information
+
+Emergency information should be available locally on authorised devices.
+
+The system should retain essential information such as:
+
+- Emergency procedures.
+- Contact information.
+- Camp maps.
+- Project locations.
+- Relevant access routes.
+- Emergency instructions.
+
+Users should be able to consult this information even when Starlink or the central server is unavailable.
+
+Changes to emergency information should synchronise when connectivity returns.
+
+The application should indicate when locally stored emergency information was last synchronised.
+
+## 50. Acceptance criteria
+
+The emergency and safety communication interface should be tested to confirm that:
+
+- Emergency access is prominent and easy to find.
+- Emergency reports can be submitted quickly.
+- The system does not delay radio or telephone communication.
+- Critical reports are brought to management attention.
+- Offline reports are clearly identified as unsent.
+- Emergency contacts can be maintained and verified.
+- Helicopter evacuation information is accessible.
+- Proposed and approved landing locations are distinguishable.
+- Evacuation records protect private medical information.
+- Fire and natural-hazard procedures reflect approved company arrangements.
+- Weather hazards can be reported easily.
+- Safety instructions and acknowledgements are traceable.
+- Safety briefings can be recorded without excessive paperwork.
+- Important translations are subject to human review.
+- Essential emergency information remains available offline.
+
+**End of Part 3 of 4.**
+# Part 4 — Privacy, Oversight, Records and Final Acceptance Criteria
+
+## 51. Purpose
+
+This section defines the privacy, access control, management oversight and record-retention requirements for the health and safety interface.
+
+Safety records may contain sensitive personal information. The interface must make relevant operational information accessible without exposing confidential medical details unnecessarily.
+
+## 52. Separation of safety and medical records
+
+The system must distinguish between ordinary safety records and confidential medical records.
+
+Ordinary safety records may contain:
+
+- Incident references.
+- Basic injury-related operational information.
+- Work restrictions.
+- Fitness-for-work status where authorised.
+- Evacuation records.
+- Corrective actions.
+- Relevant safety decisions.
+
+Detailed medical information must remain in the restricted medical records area.
+
+This separation should apply throughout the application, including dashboards, reports, notifications, search results and exported documents.
+
+## 53. Access permissions
+
+Access should depend on the user's role and legitimate operational responsibilities.
+
+The intended access model is:
+
+**General Managers**
+
+- Access company-wide safety reports and operational incident records.
+- Review serious incidents and corrective actions.
+- Review work-related fitness restrictions where appropriate.
+- Access confidential medical information only under the separately defined medical access rules.
+
+**Team Leaders**
+
+- Report and review safety matters relevant to their responsibilities.
+- Review restrictions affecting their teams and activities.
+- Coordinate corrective actions assigned to them.
+- Access only the personal information necessary for their duties.
+
+**Team Clerks**
+
+- Report hazards and incidents.
+- Record immediate safety actions.
+- Suspend or remove an authorisation when necessary to protect people.
+- Review relevant restrictions and instructions.
+- Submit and follow up safety reports.
+
+**Mechanics**
+
+- Review machinery-related safety defects and restrictions.
+- Record technical findings and corrective actions.
+- Confirm relevant equipment repair and readiness information.
+
+**Other employees**
+
+- Report hazards and incidents.
+- Receive relevant safety instructions.
+- View information necessary to work safely.
+
+**Accountants and technical support**
+
+- No automatic access to confidential medical information.
+- Access to ordinary safety information only where specifically authorised and necessary.
+
+## 54. Medical confidentiality
+
+Medical information must be protected by strict access controls.
+
+Clinical records should be accessible only to authorised medical personnel and other specifically authorised persons under the medical access rules.
+
+General Managers should receive relevant work-related fitness information and restrictions without automatically receiving detailed clinical records.
+
+For example, management may need to know that an employee is temporarily restricted from operating machinery without needing access to the employee's diagnosis or treatment details.
+
+Medical information should not appear in ordinary notifications, general reports or management dashboards.
+
+## 55. Emergency access to confidential information
+
+The system should support controlled emergency access where disclosure of otherwise restricted medical information is genuinely necessary to protect life or provide urgent care.
+
+Emergency access must:
+
+- Require an authorised user.
+- Record the reason.
+- Record the person accessing the information.
+- Record the date and time.
+- Identify the information accessed.
+- Generate an auditable event.
+- Be subject to subsequent review.
+
+Emergency access must not become a routine alternative to normal permissions.
+
+## 56. Audit history
+
+Important safety actions must be recorded in the audit history.
+
+Examples include:
+
+- Hazard submission.
+- Incident submission.
+- Incident acknowledgement.
+- Severity changes.
+- Investigation updates.
+- Work stoppages.
+- Safety restrictions.
+- Authorisation suspensions.
+- Authorisation restoration.
+- Corrective-action assignment.
+- Corrective-action verification.
+- Incident closure or reopening.
+- Emergency access to restricted information.
+
+The audit history should identify the person responsible and the date and time of the action.
+
+Original reports and significant historical decisions must not be silently overwritten.
+
+## 57. Notifications and alerts
+
+The safety system should support configurable notifications.
+
+Critical notifications should include:
+
+- Serious incidents.
+- Immediate danger.
+- Emergency evacuation.
+- Critical unresolved hazards.
+- Serious machinery safety restrictions.
+- Significant safety instructions requiring acknowledgement.
+
+Routine notifications may include:
+
+- New hazard reports.
+- Assigned corrective actions.
+- Approaching action deadlines.
+- Investigation updates.
+- Routine inspection findings.
+
+The system should avoid unnecessary notification overload.
+
+Critical warnings must remain visible until appropriately acknowledged and addressed.
+
+Acknowledgement alone must not clear an unresolved hazard.
+
+## 58. Management dashboard and oversight
+
+The General Managers should have a company-wide safety overview.
+
+The dashboard should support:
+
+- Company-wide safety status.
+- Camp-level safety status.
+- Project-level safety status.
+- Active hazards.
+- Significant incidents.
+- Open investigations.
+- Work stoppages.
+- Active restrictions.
+- Outstanding corrective actions.
+- Emergency events.
+- Repeated hazard categories.
+
+Management should be able to open the underlying records directly.
+
+The dashboard should distinguish confirmed information from preliminary reports, estimates and unverified statements.
+
+Missing information must not be interpreted as evidence that no safety problem exists.
+
+## 59. Safety trends and reporting
+
+The system should support historical reporting to help management identify recurring problems.
+
+Possible reporting subjects include:
+
+- Incidents by category.
+- Incidents by location.
+- Machinery-related incidents.
+- Vehicle incidents.
+- Repeated hazards.
+- Corrective-action completion.
+- Work stoppages.
+- Near-miss reports.
+- Outstanding safety restrictions.
+
+Reports should distinguish the number of reported events from verified conclusions.
+
+The system should not use incident counts alone to judge individual employee performance.
+
+An increase in reporting may indicate better reporting behaviour rather than worsening safety.
+
+## 60. Record retention
+
+Safety and incident records should be retained according to company policy and applicable legal requirements.
+
+The system should support:
+
+- Permanent incident references.
+- Searchable historical records.
+- Supporting photographs and documents.
+- Investigation history.
+- Corrective-action history.
+- Audit records.
+- Controlled archival.
+
+Records must not be deleted merely because an employee leaves, a project finishes or a machine is retired.
+
+Any authorised correction or archival action must preserve the appropriate history.
+
+Retention periods and legal requirements should be confirmed before final implementation.
+
+## 61. Reports and document presentation
+
+Safety reports should use the shared company document and PDF presentation design.
+
+A report may include:
+
+- Incident reference.
+- Date and location.
+- Incident category and severity.
+- Initial description.
+- Investigation findings.
+- Photographs.
+- Corrective actions.
+- Management decisions.
+- Closure information.
+
+Reports must respect access permissions.
+
+Confidential medical details and restricted personal information must not be included in ordinary safety reports.
+
+The system should support controlled distribution to authorised recipients.
+
+Issued reports should retain their version, creation date and audit history.
+
+## 62. Mobile interface
+
+The safety interface must be practical on Android handheld devices and tablets.
+
+Important actions should remain accessible without navigating through multiple screens.
+
+The mobile interface should support:
+
+- Quick hazard reporting.
+- Incident reporting.
+- Photographs.
+- Voice recordings.
+- Location capture.
+- Safety instructions.
+- Acknowledgements.
+- Emergency information.
+- Offline access.
+
+Buttons and controls should be large enough for practical field use.
+
+The interface should remain usable in difficult lighting and ordinary outdoor working conditions.
+
+## 63. Offline operation and synchronisation
+
+Safety reporting must work when connectivity is unavailable.
+
+Users should be able to create reports and store supporting photographs or recordings locally.
+
+The application should display whether a record is:
+
+- Saved locally.
+- Waiting to synchronise.
+- Synchronising.
+- Successfully synchronised.
+- Affected by a synchronisation problem.
+
+The system must preserve the original report and prevent duplicate records during synchronisation.
+
+Conflicting updates must be handled through the common synchronisation rules.
+
+A safety report must never disappear because a device loses connectivity or an upload fails.
+
+## 64. Configuration and future development
+
+Safety categories, notification rules, severity classifications and report formats should be configurable through authorised system administration.
+
+The design should not hardcode assumptions that prevent future changes to company procedures.
+
+Future development may include:
+
+- Digital inspection checklists.
+- Scheduled safety inspections.
+- Equipment-specific safety procedures.
+- Training and competency links.
+- Safety induction records.
+- More advanced trend analysis.
+- Integration with approved external emergency services.
+
+These additions should build on the common safety and incident records rather than create disconnected systems.
+
+## 65. Prototype and testing requirements
+
+The first working prototype should be tested with realistic operational scenarios.
+
+Testing should include:
+
+1. A worker reports an unsafe condition using a photograph.
+2. A Team Clerk records an immediate work stoppage.
+3. A machine operator reports a serious equipment defect.
+4. A minor injury is reported and referred for appropriate assistance.
+5. A serious incident is acknowledged by a General Manager.
+6. An investigation is updated with witness information and photographs.
+7. Corrective actions are assigned and verified.
+8. An authorisation is suspended and later restored by management.
+9. An emergency report is created while the device is offline.
+10. A critical safety instruction is issued and acknowledgement is tracked.
+11. A user attempts to access confidential medical information without permission.
+12. A safety report is synchronised after a device reconnects.
+13. An unresolved hazard remains visible after several days.
+14. An issued safety report is retrieved from the historical records.
+
+Testing should involve people who will actually use the system.
+
+The objective is to identify confusing controls, unnecessary paperwork, missed warnings and practical difficulties before deployment.
+
+## 66. Final acceptance criteria
+
+UI-010 should be considered ready for formal design review when the following requirements have been addressed:
+
+- Simple hazard and incident reporting.
+- Photograph and voice-based reporting.
+- Clear immediate-danger handling.
+- Work stoppage recording and follow-up.
+- Safety restrictions and authorisation suspension.
+- Incident investigation and corrective-action tracking.
+- Emergency contact and evacuation information.
+- Access to approved emergency procedures.
+- Safety communication and acknowledgement.
+- Pijin and English support, with Chinese and English where relevant.
+- Offline reporting and synchronisation.
+- Strict separation of ordinary safety records and confidential medical information.
+- Role-based access permissions.
+- Auditable access to sensitive information.
+- Company-wide management oversight.
+- Searchable historical safety records.
+- Consistent reporting and PDF presentation.
+- Practical mobile operation.
+- Successful testing under realistic field conditions.
+
+## 67. Relationship with other project documents
+
+UI-010 must be implemented consistently with the following documents:
+
+- DM-008 — Health, Safety and Incident Management Data Model.
+- DM-016 — User Accounts, Roles and Permissions Data Model.
+- DM-018 — Training, Competency, Qualifications and Authorisations Data Model.
+- DM-020 — Operational Scheduling, Work Planning and Task Management Data Model.
+- DM-021 — Transport, Fleet Operations and Journey Management Data Model.
+- DM-024 — Environmental Management, Waste and Resource Monitoring Data Model.
+- DM-025 — Legal, Regulatory, Permits and Contractual Obligations Data Model.
+- SEC-001 — Security and Access Architecture.
+- SYNC-001 — Offline and Synchronisation Architecture.
+- UI-001 — User Interface, Dashboards and Navigation Design.
+- UI-004 — Reports, Documents and PDF Presentation Design.
+
+Any inconsistency should be referred to the relevant requirements, architecture or decision registers before implementation.
+
+---
+
+**End of UI-010 — Health, Safety and Incident Management Interface Design.**
+
+**Document status:** Version 0.1 — Initial working draft — not formally approved.
+
+**Completion:** Four parts supplied. Awaiting review and confirmation.
