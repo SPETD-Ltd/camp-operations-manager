@@ -26,3 +26,6 @@ venv/
 
 # Archived project material
 99_Archive/
+
+# Database backups (kept in MEGA, not Git)
+07_Implementation/Backups/
