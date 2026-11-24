@@ -329,3 +329,29 @@ def test_device_credential_is_stored_only_as_hash(api_context):
         assert stored.device_token_hash is not None
         assert stored.device_token_hash != device["_client_credential"]
         assert len(stored.device_token_hash) == 64
+
+def test_sync_payload_rejects_nested_null_characters(api_context):
+    device = _register_device(api_context)
+    change = _change()
+    change["payload"] = {"details": {"items": ["invalid\\x00value"]}}
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=_device_headers(api_context, device),
+        json={"changes": [change]},
+    )
+
+    assert response.status_code == 422
+
+
+def test_sync_batch_rejects_duplicate_change_ids(api_context):
+    device = _register_device(api_context)
+    change = _change()
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=_device_headers(api_context, device),
+        json={"changes": [change, change]},
+    )
+
+    assert response.status_code == 422

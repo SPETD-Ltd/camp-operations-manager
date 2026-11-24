@@ -55,6 +55,19 @@ class SyncDeviceCredentialRotate(BaseModel):
         return self
 
 
+def _contains_null_character(value: Any) -> bool:
+    if isinstance(value, str):
+        return "\\x00" in value
+    if isinstance(value, dict):
+        return any(
+            _contains_null_character(key) or _contains_null_character(item)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_contains_null_character(item) for item in value)
+    return False
+
+
 class SyncChangeSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -86,6 +99,8 @@ class SyncChangeSubmission(BaseModel):
     @field_validator("payload")
     @classmethod
     def limit_payload_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if _contains_null_character(value):
+            raise ValueError("Payload cannot contain null characters.")
         try:
             size = len(json.dumps(value, separators=(",", ":"), allow_nan=False).encode("utf-8"))
         except (TypeError, ValueError) as exc:
@@ -101,6 +116,13 @@ class SyncChangeBatch(BaseModel):
     changes: list[SyncChangeSubmission] = Field(
         min_length=1, max_length=100
     )
+
+    @model_validator(mode="after")
+    def validate_unique_change_ids(self):
+        change_ids = [change.change_id for change in self.changes]
+        if len(change_ids) != len(set(change_ids)):
+            raise ValueError("A batch cannot contain duplicate change IDs.")
+        return self
 
     @model_validator(mode="after")
     def limit_total_payload_size(self):
