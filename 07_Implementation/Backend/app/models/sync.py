@@ -129,6 +129,10 @@ class SyncChange(Base):
         Uuid, ForeignKey("users.id", name="fk_sync_changes_actor", ondelete="RESTRICT"),
         nullable=False,
     )
+    origin_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", name="fk_sync_changes_origin", ondelete="RESTRICT"),
+        nullable=False,
+    )
     entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
     entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     operation_type: Mapped[str] = mapped_column(String(20), nullable=False)

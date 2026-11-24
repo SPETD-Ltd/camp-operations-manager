@@ -77,6 +77,8 @@ class SyncChangeSubmission(BaseModel):
     operation_type: Literal["create", "update", "delete"]
     occurred_at: datetime
     base_revision: int | None = Field(default=None, ge=0)
+    # Optional for compatibility with clients that predate origin attribution.
+    origin_user_id: uuid.UUID | None = None
     payload: dict[str, Any]
 
     @field_validator("entity_type")

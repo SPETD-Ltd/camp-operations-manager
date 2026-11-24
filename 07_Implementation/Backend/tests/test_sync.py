@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import SyncChange, SyncDevice
+from app.models import CompanyMembership, SyncChange, SyncDevice, User
 from app.models.audit import AuditLog
 from tests.test_api import api_context, client
 
@@ -191,6 +191,58 @@ def test_sync_change_receipt_is_idempotent(api_context):
         ).all()
         assert len(records) == 1
         assert records[0].status == "received"
+        # Legacy clients omit origin_user_id; uploader becomes the originator.
+        assert records[0].actor_user_id == uuid.UUID(api_context["user_id"])
+        assert records[0].origin_user_id == uuid.UUID(api_context["user_id"])
+
+
+def test_sync_change_id_cannot_be_reused_with_different_originator(api_context):
+    suffix = uuid.uuid4().hex[:12]
+    origin_user = User(
+        username=f"sync_retry_origin_{suffix}",
+        password_hash="test-only-not-a-real-password-hash",
+        is_active=True,
+    )
+    with SessionLocal() as db:
+        db.add(origin_user)
+        db.flush()
+        membership = CompanyMembership(
+            user_id=origin_user.id,
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            is_active=True,
+        )
+        db.add(membership)
+        db.commit()
+        origin_id = origin_user.id
+        membership_id = membership.id
+
+    try:
+        device = _register_device(api_context)
+        change = _change()
+        change["origin_user_id"] = str(origin_id)
+        url = f"/api/v1/sync/devices/{device['id']}/changes"
+        headers = _device_headers(api_context, device)
+
+        first = client.post(url, headers=headers, json={"changes": [change]})
+        assert first.status_code == 200, first.text
+
+        # Same change ID and payload, but now attributed to the uploader.
+        retry = dict(change)
+        retry.pop("origin_user_id")
+        second = client.post(url, headers=headers, json={"changes": [retry]})
+        assert second.status_code == 409
+    finally:
+        with SessionLocal() as db:
+            db.query(SyncChange).filter(
+                SyncChange.origin_user_id == origin_id
+            ).delete(synchronize_session=False)
+            db.query(CompanyMembership).filter(
+                CompanyMembership.id == membership_id
+            ).delete(synchronize_session=False)
+            db.query(User).filter(
+                User.id == origin_id
+            ).delete(synchronize_session=False)
+            db.commit()
 
 
 def test_sync_change_id_cannot_be_reused_with_different_payload(api_context):
@@ -373,3 +425,102 @@ def test_sync_batch_rejects_duplicate_change_ids(api_context):
     )
 
     assert response.status_code == 422
+
+
+def test_sync_change_records_originator_separately_and_allows_inactive_membership(
+    api_context,
+):
+    suffix = uuid.uuid4().hex[:12]
+    origin_user = User(
+        username=f"sync_origin_{suffix}",
+        password_hash="test-only-not-a-real-password-hash",
+        is_active=False,
+    )
+
+    with SessionLocal() as db:
+        db.add(origin_user)
+        db.flush()
+        origin_membership = CompanyMembership(
+            user_id=origin_user.id,
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            is_active=False,
+        )
+        db.add(origin_membership)
+        db.commit()
+        origin_id = origin_user.id
+        membership_id = origin_membership.id
+
+    try:
+        device = _register_device(api_context)
+        change = _change()
+        change["origin_user_id"] = str(origin_id)
+
+        response = client.post(
+            f"/api/v1/sync/devices/{device['id']}/changes",
+            headers=_device_headers(api_context, device),
+            json={"changes": [change]},
+        )
+        assert response.status_code == 200, response.text
+
+        with SessionLocal() as db:
+            stored = db.scalar(
+                select(SyncChange).where(
+                    SyncChange.device_id == uuid.UUID(device["id"]),
+                    SyncChange.change_id == uuid.UUID(change["change_id"]),
+                )
+            )
+            assert stored is not None
+            assert stored.actor_user_id == uuid.UUID(api_context["user_id"])
+            assert stored.origin_user_id == origin_id
+            assert stored.actor_user_id != stored.origin_user_id
+    finally:
+        with SessionLocal() as db:
+            # Remove the test change before deleting its referenced test user.
+            db.query(SyncChange).filter(
+                SyncChange.origin_user_id == origin_id
+            ).delete(synchronize_session=False)
+            db.query(CompanyMembership).filter(
+                CompanyMembership.id == membership_id
+            ).delete(synchronize_session=False)
+            db.query(User).filter(
+                User.id == origin_id
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_sync_change_rejects_originator_without_company_membership(api_context):
+    suffix = uuid.uuid4().hex[:12]
+    outsider = User(
+        username=f"sync_outsider_{suffix}",
+        password_hash="test-only-not-a-real-password-hash",
+        is_active=True,
+    )
+    with SessionLocal() as db:
+        db.add(outsider)
+        db.commit()
+        outsider_id = outsider.id
+
+    try:
+        device = _register_device(api_context)
+        change = _change()
+        change["origin_user_id"] = str(outsider_id)
+
+        response = client.post(
+            f"/api/v1/sync/devices/{device['id']}/changes",
+            headers=_device_headers(api_context, device),
+            json={"changes": [change]},
+        )
+        assert response.status_code == 422
+
+        with SessionLocal() as db:
+            stored = db.scalar(
+                select(SyncChange).where(
+                    SyncChange.device_id == uuid.UUID(device["id"]),
+                    SyncChange.change_id == uuid.UUID(change["change_id"]),
+                )
+            )
+            assert stored is None
+    finally:
+        with SessionLocal() as db:
+            db.query(User).filter(User.id == outsider_id).delete()
+            db.commit()

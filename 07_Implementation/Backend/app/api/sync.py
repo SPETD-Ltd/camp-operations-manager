@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models import SyncChange, SyncDevice
+from app.models import CompanyMembership, SyncChange, SyncDevice
 from app.schemas.sync import (
     SyncChangeBatch,
     SyncChangeBatchReceipt,
@@ -336,6 +336,22 @@ def receive_changes(
 
     try:
         for item in data.changes:
+            origin_user_id = item.origin_user_id or auth.user.id
+
+            # Historical inactive memberships remain valid for attribution.
+            # A user without membership in this company cannot be claimed.
+            origin_membership = db.scalar(
+                select(CompanyMembership.id).where(
+                    CompanyMembership.user_id == origin_user_id,
+                    CompanyMembership.company_id == device.company_id,
+                )
+            )
+            if origin_membership is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="The change originator is not a member of this company.",
+                )
+
             existing = db.scalar(
                 select(SyncChange).where(
                     SyncChange.device_id == device.id,
@@ -347,6 +363,7 @@ def receive_changes(
                 same_submission = (
                     existing.company_id == device.company_id
                     and existing.actor_user_id == auth.user.id
+                    and existing.origin_user_id == origin_user_id
                     and existing.entity_type == item.entity_type
                     and existing.entity_id == item.entity_id
                     and existing.operation_type == item.operation_type
@@ -379,6 +396,7 @@ def receive_changes(
                 device_id=device.id,
                 change_id=item.change_id,
                 actor_user_id=auth.user.id,
+                origin_user_id=origin_user_id,
                 entity_type=item.entity_type,
                 entity_id=item.entity_id,
                 operation_type=item.operation_type,
