@@ -8,6 +8,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -48,6 +49,7 @@ class Company(TimestampMixin, Base):
 class Site(TimestampMixin, Base):
     __tablename__ = "sites"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_site_id_company"),
         UniqueConstraint("company_id", "code", name="uq_site_company_code"),
     )
 
@@ -66,6 +68,7 @@ class Site(TimestampMixin, Base):
 class Department(TimestampMixin, Base):
     __tablename__ = "departments"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_department_id_company"),
         UniqueConstraint(
             "company_id", "code", name="uq_department_company_code"
         ),
@@ -86,6 +89,7 @@ class Department(TimestampMixin, Base):
 class Project(TimestampMixin, Base):
     __tablename__ = "projects"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_project_id_company"),
         UniqueConstraint("company_id", "code", name="uq_project_company_code"),
     )
 
@@ -106,6 +110,7 @@ class Project(TimestampMixin, Base):
 class Position(TimestampMixin, Base):
     __tablename__ = "positions"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_position_id_company"),
         UniqueConstraint("company_id", "code", name="uq_position_company_code"),
     )
 
@@ -124,6 +129,7 @@ class Position(TimestampMixin, Base):
 class Employee(TimestampMixin, Base):
     __tablename__ = "employees"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_employee_id_company"),
         UniqueConstraint(
             "company_id", "employee_number",
             name="uq_employee_company_number",
@@ -152,11 +158,39 @@ class EmploymentAssignment(TimestampMixin, Base):
             "end_date IS NULL OR end_date >= start_date",
             name="ck_assignment_valid_dates",
         ),
+        ForeignKeyConstraint(
+            ["employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_assignment_employee_company",
+        ),
+        ForeignKeyConstraint(
+            ["site_id", "company_id"],
+            ["sites.id", "sites.company_id"],
+            name="fk_assignment_site_company",
+        ),
+        ForeignKeyConstraint(
+            ["department_id", "company_id"],
+            ["departments.id", "departments.company_id"],
+            name="fk_assignment_department_company",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "company_id"],
+            ["projects.id", "projects.company_id"],
+            name="fk_assignment_project_company",
+        ),
+        ForeignKeyConstraint(
+            ["position_id", "company_id"],
+            ["positions.id", "positions.company_id"],
+            name="fk_assignment_position_company",
+        ),
         Index("ix_assignment_employee_dates", "employee_id", "start_date"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid, primary_key=True, default=uuid.uuid4
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("companies.id"), nullable=False
     )
     employee_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("employees.id"), nullable=False

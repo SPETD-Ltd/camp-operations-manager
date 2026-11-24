@@ -2,12 +2,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.authorization import (
+    get_authorized_company_ids,
+    require_company_permission,
+)
 from app.database import get_db
 from app.models import Company
 from app.schemas.company import CompanyCreate, CompanyRead
+from app.security import CurrentAuth, get_current_auth
 
 router = APIRouter(prefix="/companies", tags=["Companies"])
 
@@ -19,27 +23,29 @@ router = APIRouter(prefix="/companies", tags=["Companies"])
 )
 def create_company(
     data: CompanyCreate,
-    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
 ):
-    company = Company(**data.model_dump())
-    db.add(company)
-
-    try:
-        db.commit()
-        db.refresh(company)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A company with this code already exists.",
-        )
-
-    return company
+    # Tenant creation is deliberately separate from ordinary company administration.
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Company creation requires the trusted provisioning process.",
+    )
 
 
 @router.get("", response_model=list[CompanyRead])
-def list_companies(db: Session = Depends(get_db)):
-    statement = select(Company).order_by(Company.name)
+def list_companies(
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    company_ids = get_authorized_company_ids(
+        db, auth, "company.read"
+    )
+
+    statement = (
+        select(Company)
+        .where(Company.id.in_(company_ids))
+        .order_by(Company.name)
+    )
     return db.scalars(statement).all()
 
 
@@ -47,7 +53,12 @@ def list_companies(db: Session = Depends(get_db)):
 def get_company(
     company_id: UUID,
     db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
 ):
+    require_company_permission(
+        db, auth, company_id, "company.read"
+    )
+
     company = db.get(Company, company_id)
 
     if company is None:

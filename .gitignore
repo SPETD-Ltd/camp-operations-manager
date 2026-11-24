@@ -29,3 +29,7 @@ venv/
 
 # Database backups (kept in MEGA, not Git)
 07_Implementation/Backups/
+
+# Generated code review artifacts
+**/codebase_bundle.txt
+07_Implementation/review_fixes_backup_*/

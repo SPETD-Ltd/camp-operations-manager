@@ -2,48 +2,203 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import Company, Employee
+from app.models import (
+    AuditLog,
+    AuthSession,
+    Company,
+    CompanyMembership,
+    Employee,
+    MembershipRole,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+)
+from app.security import hash_password
 
 
 client = TestClient(app)
 
 
 @pytest.fixture
-def test_company():
-    code = f"TST-{uuid.uuid4().hex[:10].upper()}"
+def api_context():
+    """Create an isolated company, user and permission set for API tests."""
 
-    response = client.post(
-        "/api/v1/companies",
-        json={
-            "code": code,
-            "name": "Temporary API Test Company",
-            "legal_name": "Temporary API Test Company Ltd",
-        },
+    suffix = uuid.uuid4().hex
+    company = Company(
+        id=uuid.uuid4(),
+        code=f"TST-{suffix[:10].upper()}",
+        name="Temporary API Test Company",
+        legal_name="Temporary API Test Company Ltd",
+    )
+    user = User(
+        username=f"api_test_{suffix[:12]}",
+        email=f"api_test_{suffix[:12]}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    role = Role(
+        company_id=company.id,
+        code=f"api_test_{suffix[:20]}",
+        name="API Test Administrator",
+        description="Temporary role used only by automated API tests.",
     )
 
-    assert response.status_code == 201, response.text
-    company = response.json()
+    permission_codes = [
+        "company.read",
+        "employees.read",
+        "employees.create",
+        "users.read",
+        "users.manage",
+        "roles.read",
+        "roles.manage",
+    ]
+    with SessionLocal() as db:
+        # Insert the company first because the role has a company FK.
+        db.add(company)
+        db.flush()
 
-    yield company
+        db.add_all([user, role])
+        db.flush()
 
-    # Remove only records created for this test company.
-    company_id = uuid.UUID(company["id"])
+        # Permissions are shared system records created by bootstrap.
+        # Reuse them; never create or delete duplicates in API tests.
+        permissions = db.scalars(
+            select(Permission).where(
+                Permission.code.in_(permission_codes)
+            )
+        ).all()
+
+        found_codes = {permission.code for permission in permissions}
+        missing_codes = set(permission_codes) - found_codes
+        if missing_codes:
+            raise RuntimeError(
+                f"Required permissions missing from database: {sorted(missing_codes)}"
+            )
+
+        membership = CompanyMembership(
+            user_id=user.id,
+            company_id=company.id,
+            is_active=True,
+        )
+        db.add(membership)
+        db.flush()
+
+        db.add(
+            MembershipRole(
+                membership_id=membership.id,
+                company_id=company.id,
+                role_id=role.id,
+                scope_type="company",
+            )
+        )
+
+        for permission in permissions:
+            db.add(
+                RolePermission(
+                    role_id=role.id,
+                    permission_id=permission.id,
+                )
+            )
+
+        db.commit()
+
+        company_id = company.id
+        user_id = user.id
+        role_id = role.id
+        membership_id = membership.id
+        company_data = {
+            "id": str(company.id),
+            "code": company.code,
+            "name": company.name,
+        }
+        username = user.username
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "identifier": username,
+            "password": "Test-Password-2026!",
+        },
+    )
+    assert login.status_code == 200, login.text
+
+    headers = {
+        "Authorization": f"Bearer {login.json()['access_token']}"
+    }
+
+    yield {
+        "company": company_data,
+        "headers": headers,
+        "user_id": str(user_id),
+        "role_id": str(role_id),
+        "membership_id": str(membership_id),
+    }
+
+    # Remove only records belonging to this temporary test identity.
     with SessionLocal() as db:
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )
         db.execute(
-            delete(Company).where(Company.id == company_id)
+            delete(AuthSession).where(AuthSession.user_id == user_id)
         )
+        db.execute(
+            delete(MembershipRole).where(
+                MembershipRole.membership_id == membership_id
+            )
+        )
+        db.execute(
+            delete(RolePermission).where(RolePermission.role_id == role_id)
+        )
+        db.execute(
+            delete(CompanyMembership).where(
+                CompanyMembership.id == membership_id
+            )
+        )
+        db.execute(delete(User).where(User.id == user_id))
+        db.execute(delete(Role).where(Role.id == role_id))
+        db.execute(delete(Company).where(Company.id == company_id))
         db.commit()
 
 
-def test_create_and_retrieve_company(test_company):
-    response = client.get(f"/api/v1/companies/{test_company['id']}")
+@pytest.fixture
+def test_company(api_context):
+    return api_context["company"]
+
+
+@pytest.fixture
+def auth_headers(api_context):
+    return api_context["headers"]
+
+
+def test_company_endpoints_require_authentication():
+    response = client.get("/api/v1/companies")
+    assert response.status_code == 401
+
+
+def test_company_creation_is_reserved_for_provisioning(auth_headers):
+    response = client.post(
+        "/api/v1/companies",
+        headers=auth_headers,
+        json={
+            "code": f"TST-{uuid.uuid4().hex[:10].upper()}",
+            "name": "Not Allowed Company",
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_create_and_retrieve_company(test_company, auth_headers):
+    response = client.get(
+        f"/api/v1/companies/{test_company['id']}",
+        headers=auth_headers,
+    )
 
     assert response.status_code == 200
     assert response.json()["id"] == test_company["id"]
@@ -51,21 +206,32 @@ def test_create_and_retrieve_company(test_company):
     assert response.json()["name"] == "Temporary API Test Company"
 
 
-def test_duplicate_company_code_returns_conflict(test_company):
-    response = client.post(
+def test_company_list_contains_authorized_company(test_company, auth_headers):
+    response = client.get(
         "/api/v1/companies",
-        json={
-            "code": test_company["code"].lower(),
-            "name": "Another Temporary Company",
-        },
+        headers=auth_headers,
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 200
+    assert any(
+        item["id"] == test_company["id"]
+        for item in response.json()
+    )
 
 
-def test_create_retrieve_and_list_employee(test_company):
+def test_company_outside_membership_is_not_visible(auth_headers):
+    response = client.get(
+        f"/api/v1/companies/{uuid.uuid4()}",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 404
+
+
+def test_create_retrieve_and_list_employee(test_company, auth_headers):
     response = client.post(
         "/api/v1/employees",
+        headers=auth_headers,
         json={
             "company_id": test_company["id"],
             "employee_number": "  tst-employee-001  ",
@@ -83,19 +249,25 @@ def test_create_retrieve_and_list_employee(test_company):
     assert employee["last_name"] == "Example"
     assert employee["preferred_name"] == "Al"
 
-    retrieved = client.get(f"/api/v1/employees/{employee['id']}")
+    retrieved = client.get(
+        f"/api/v1/employees/{employee['id']}",
+        headers=auth_headers,
+    )
     assert retrieved.status_code == 200
     assert retrieved.json()["id"] == employee["id"]
 
     listed = client.get(
         "/api/v1/employees",
+        headers=auth_headers,
         params={"company_id": test_company["id"]},
     )
     assert listed.status_code == 200
     assert any(item["id"] == employee["id"] for item in listed.json())
 
 
-def test_duplicate_employee_number_returns_conflict(test_company):
+def test_duplicate_employee_number_returns_conflict(
+    test_company, auth_headers
+):
     employee_data = {
         "company_id": test_company["id"],
         "employee_number": "TST-DUPLICATE-001",
@@ -103,21 +275,30 @@ def test_duplicate_employee_number_returns_conflict(test_company):
         "last_name": "Employee",
     }
 
-    first = client.post("/api/v1/employees", json=employee_data)
+    first = client.post(
+        "/api/v1/employees",
+        headers=auth_headers,
+        json=employee_data,
+    )
     assert first.status_code == 201, first.text
 
     duplicate_data = {
         **employee_data,
         "employee_number": "  tst-duplicate-001  ",
     }
-    second = client.post("/api/v1/employees", json=duplicate_data)
+    second = client.post(
+        "/api/v1/employees",
+        headers=auth_headers,
+        json=duplicate_data,
+    )
 
     assert second.status_code == 409
 
 
-def test_employee_requires_existing_company():
+def test_employee_requires_existing_company(auth_headers):
     response = client.post(
         "/api/v1/employees",
+        headers=auth_headers,
         json={
             "company_id": str(uuid.uuid4()),
             "employee_number": "TST-NO-COMPANY",
@@ -129,29 +310,25 @@ def test_employee_requires_existing_company():
     assert response.status_code == 404
 
 
-def test_missing_company_returns_404():
-    response = client.get(f"/api/v1/companies/{uuid.uuid4()}")
-    assert response.status_code == 404
-
-
-def test_missing_employee_returns_404():
-    response = client.get(f"/api/v1/employees/{uuid.uuid4()}")
-    assert response.status_code == 404
-
-
-def test_whitespace_only_company_name_is_rejected():
-    response = client.post(
-        "/api/v1/companies",
-        json={
-            "code": f"TST-{uuid.uuid4().hex[:10].upper()}",
-            "name": "     ",
-        },
+def test_missing_employee_returns_404(auth_headers):
+    response = client.get(
+        f"/api/v1/employees/{uuid.uuid4()}",
+        headers=auth_headers,
     )
+    assert response.status_code == 404
 
-    assert response.status_code == 422
+
+def test_employee_endpoints_require_authentication(test_company):
+    response = client.get(
+        "/api/v1/employees",
+        params={"company_id": test_company["id"]},
+    )
+    assert response.status_code == 401
 
 
-def test_whitespace_only_employee_fields_are_rejected(test_company):
+def test_whitespace_only_employee_fields_are_rejected(
+    test_company, auth_headers
+):
     base_data = {
         "company_id": test_company["id"],
         "employee_number": "TST-VALIDATION-001",
@@ -161,18 +338,716 @@ def test_whitespace_only_employee_fields_are_rejected(test_company):
 
     blank_number = client.post(
         "/api/v1/employees",
+        headers=auth_headers,
         json={**base_data, "employee_number": "     "},
     )
     assert blank_number.status_code == 422
 
     blank_first_name = client.post(
         "/api/v1/employees",
+        headers=auth_headers,
         json={**base_data, "first_name": "     "},
     )
     assert blank_first_name.status_code == 422
 
     blank_last_name = client.post(
         "/api/v1/employees",
+        headers=auth_headers,
         json={**base_data, "last_name": "     "},
     )
     assert blank_last_name.status_code == 422
+
+
+def test_company_access_requires_permission(api_context):
+    """Membership alone must not grant access without the required permission."""
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "company.read")
+        )
+        assert permission is not None
+
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.permission_id == permission.id,
+                RolePermission.role_id.in_(
+                    select(Role.id).where(
+                        Role.code.like("api_test_%")
+                    )
+                ),
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 403
+
+
+def test_employee_from_another_company_is_not_visible(
+    api_context,
+):
+    """A valid login must not expose another company's employee records."""
+    other_company = Company(
+        code=f"OTH-{uuid.uuid4().hex[:10].upper()}",
+        name="Separate Test Company",
+    )
+
+    with SessionLocal() as db:
+        db.add(other_company)
+        db.flush()
+
+        employee = Employee(
+            company_id=other_company.id,
+            employee_number="OTHER-001",
+            first_name="Private",
+            last_name="Employee",
+        )
+        db.add(employee)
+        db.commit()
+
+        other_company_id = other_company.id
+        employee_id = employee.id
+
+    try:
+        response = client.get(
+            f"/api/v1/employees/{employee_id}",
+            headers=api_context["headers"],
+        )
+        assert response.status_code == 404
+
+        # Explicitly requesting another company's employees must also fail.
+        explicit_list = client.get(
+            "/api/v1/employees",
+            headers=api_context["headers"],
+            params={"company_id": str(other_company_id)},
+        )
+        assert explicit_list.status_code == 404
+
+        # Creating an employee in another company must be rejected.
+        creation = client.post(
+            "/api/v1/employees",
+            headers=api_context["headers"],
+            json={
+                "company_id": str(other_company_id),
+                "employee_number": "UNAUTHORISED-001",
+                "first_name": "Private",
+                "last_name": "Employee",
+            },
+        )
+        assert creation.status_code == 404
+
+        # The company itself must not appear in the authorised company list.
+        companies = client.get(
+            "/api/v1/companies",
+            headers=api_context["headers"],
+        )
+        assert companies.status_code == 200
+        assert all(
+            item["id"] != str(other_company_id)
+            for item in companies.json()
+        )
+
+        listed = client.get(
+            "/api/v1/employees",
+            headers=api_context["headers"],
+        )
+        assert listed.status_code == 200
+        assert all(
+            item["company_id"] != str(other_company_id)
+            for item in listed.json()
+        )
+    finally:
+        with SessionLocal() as db:
+            db.execute(
+                delete(Employee).where(Employee.company_id == other_company_id)
+            )
+            db.execute(
+                delete(Company).where(Company.id == other_company_id)
+            )
+            db.commit()
+
+
+
+def test_employee_read_requires_permission(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "employees.read")
+        )
+        assert permission is not None
+
+        role = db.scalar(
+            select(Role).where(Role.company_id == company_id)
+        )
+        assert role is not None
+
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        "/api/v1/employees",
+        headers=api_context["headers"],
+        params={"company_id": str(company_id)},
+    )
+    assert response.status_code == 403
+
+
+def test_employee_creation_requires_permission(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "employees.create")
+        )
+        assert permission is not None
+
+        role = db.scalar(
+            select(Role).where(Role.company_id == company_id)
+        )
+        assert role is not None
+
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        "/api/v1/employees",
+        headers=api_context["headers"],
+        json={
+            "company_id": str(company_id),
+            "employee_number": "NO-PERMISSION-001",
+            "first_name": "Test",
+            "last_name": "Employee",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_company_user_account_lifecycle(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:12]
+    username = f"new_user_{suffix}"
+    email = f"new_user_{suffix}@example.invalid"
+    created_user_id = None
+    membership_id = None
+
+    try:
+        created = client.post(
+            f"/api/v1/companies/{company_id}/users",
+            headers=headers,
+            json={
+                "username": username,
+                "email": email,
+                "password": "Secure-Test-Password-2026!",
+            },
+        )
+        assert created.status_code == 201, created.text
+
+        membership = created.json()
+        created_user_id = membership["user_id"]
+        membership_id = membership["id"]
+
+        assert membership["company_id"] == company_id
+        assert membership["is_active"] is True
+
+        listed = client.get(
+            f"/api/v1/companies/{company_id}/users",
+            headers=headers,
+        )
+        assert listed.status_code == 200, listed.text
+
+        account = next(
+            item for item in listed.json()
+            if item["user_id"] == created_user_id
+        )
+        assert account["username"] == username
+        assert account["email"] == email
+        assert account["user_is_active"] is True
+        assert account["membership_is_active"] is True
+
+        deactivated = client.patch(
+            f"/api/v1/companies/{company_id}/memberships/{membership_id}",
+            headers=headers,
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200, deactivated.text
+        assert deactivated.json()["is_active"] is False
+
+        reactivated = client.patch(
+            f"/api/v1/companies/{company_id}/memberships/{membership_id}",
+            headers=headers,
+            json={"is_active": True},
+        )
+        assert reactivated.status_code == 200, reactivated.text
+        assert reactivated.json()["is_active"] is True
+
+    finally:
+        if created_user_id:
+            with SessionLocal() as db:
+                db.execute(
+                    delete(CompanyMembership).where(
+                        CompanyMembership.id == uuid.UUID(membership_id)
+                    )
+                )
+                db.execute(
+                    delete(AuthSession).where(
+                        AuthSession.user_id == uuid.UUID(created_user_id)
+                    )
+                )
+                db.execute(
+                    delete(User).where(
+                        User.id == uuid.UUID(created_user_id)
+                    )
+                )
+                db.commit()
+
+
+def test_company_user_creation_rejects_duplicate_username(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    existing_username = None
+
+    with SessionLocal() as db:
+        existing_username = db.scalar(
+            select(User.username).where(
+                User.id == uuid.UUID(
+                    # The authenticated test user belongs to this context.
+                    client.get(
+                        "/api/v1/auth/me",
+                        headers=headers,
+                    ).json()["id"]
+                )
+            )
+        )
+
+    response = client.post(
+        f"/api/v1/companies/{company_id}/users",
+        headers=headers,
+        json={
+            "username": existing_username,
+            "email": f"duplicate_{uuid.uuid4().hex[:12]}@example.invalid",
+            "password": "Secure-Test-Password-2026!",
+        },
+    )
+
+    assert response.status_code == 409
+
+
+
+def test_company_role_administration_lifecycle(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+        json={
+            "code": "field_supervisor",
+            "name": "Field Supervisor",
+            "description": "Supervises field operations.",
+            "permission_codes": ["employees.read", "users.read"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    role = created.json()
+    role_id = role["id"]
+
+    assert role["code"] == "field_supervisor"
+    assert role["permission_codes"] == ["employees.read", "users.read"]
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+    )
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == role_id for item in listed.json())
+
+    catalogue = client.get(
+        f"/api/v1/companies/{company_id}/permissions",
+        headers=headers,
+    )
+    assert catalogue.status_code == 200, catalogue.text
+    assert "employees.read" in {
+        item["code"] for item in catalogue.json()
+    }
+
+    updated = client.patch(
+        f"/api/v1/companies/{company_id}/roles/{role_id}",
+        headers=headers,
+        json={
+            "name": "Senior Field Supervisor",
+            "permission_codes": ["employees.read"],
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["name"] == "Senior Field Supervisor"
+    assert updated.json()["permission_codes"] == ["employees.read"]
+
+    fetched = client.get(
+        f"/api/v1/companies/{company_id}/roles/{role_id}",
+        headers=headers,
+    )
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["name"] == "Senior Field Supervisor"
+
+    with SessionLocal() as db:
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(role_id)
+            )
+        )
+        db.execute(
+            delete(Role).where(Role.id == uuid.UUID(role_id))
+        )
+        db.commit()
+
+
+def test_role_administrator_cannot_grant_unheld_permission(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    response = client.post(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+        json={
+            "code": "unauthorised_role",
+            "name": "Unauthorised Role",
+            "permission_codes": ["payroll.manage"],
+        },
+    )
+    assert response.status_code == 403, response.text
+
+    with SessionLocal() as db:
+        role = db.scalar(
+            select(Role).where(
+                Role.company_id == uuid.UUID(company_id),
+                Role.code == "unauthorised_role",
+            )
+        )
+        assert role is None
+
+
+def test_role_code_conflict_returns_409(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    payload = {
+        "code": "duplicate_role",
+        "name": "Duplicate Role",
+        "permission_codes": [],
+    }
+
+    first = client.post(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+        json=payload,
+    )
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+        json=payload,
+    )
+    assert second.status_code == 409, second.text
+
+    with SessionLocal() as db:
+        role = db.scalar(
+            select(Role).where(
+                Role.company_id == uuid.UUID(company_id),
+                Role.code == "duplicate_role",
+            )
+        )
+        if role is not None:
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == role.id
+                )
+            )
+            db.delete(role)
+            db.commit()
+
+
+
+def test_membership_role_assignment_lifecycle(api_context):
+    company_id = api_context["company"]["id"]
+    membership_id = api_context["membership_id"]
+    headers = api_context["headers"]
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "employees.read")
+        )
+        role = Role(
+            company_id=uuid.UUID(company_id),
+            code=f"assignment_test_{uuid.uuid4().hex[:12]}",
+            name="Assignment Lifecycle Test",
+        )
+        db.add(role)
+        db.flush()
+        db.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        db.commit()
+        role_id = str(role.id)
+
+    base_url = (
+        f"/api/v1/companies/{company_id}/memberships/"
+        f"{membership_id}/roles"
+    )
+
+    try:
+        created = client.post(
+            base_url,
+            headers=headers,
+            json={"role_id": role_id, "scope_type": "company"},
+        )
+        assert created.status_code == 201, created.text
+        assignment = created.json()
+        assignment_id = assignment["id"]
+        assert assignment["is_active"] is True
+        assert assignment["scope_type"] == "company"
+
+        duplicate = client.post(
+            base_url,
+            headers=headers,
+            json={"role_id": role_id, "scope_type": "company"},
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
+        listed = client.get(base_url, headers=headers)
+        assert listed.status_code == 200, listed.text
+        assert any(item["id"] == assignment_id for item in listed.json())
+
+        revoked = client.patch(
+            f"{base_url}/{assignment_id}",
+            headers=headers,
+            json={"is_active": False},
+        )
+        assert revoked.status_code == 200, revoked.text
+        assert revoked.json()["is_active"] is False
+
+        # The inactive historical assignment remains visible.
+        listed = client.get(base_url, headers=headers)
+        assert listed.status_code == 200, listed.text
+        historical = next(
+            item for item in listed.json()
+            if item["id"] == assignment_id
+        )
+        assert historical["is_active"] is False
+
+        reactivated = client.patch(
+            f"{base_url}/{assignment_id}",
+            headers=headers,
+            json={"is_active": True},
+        )
+        assert reactivated.status_code == 200, reactivated.text
+        assert reactivated.json()["is_active"] is True
+
+        with SessionLocal() as db:
+            actions = set(
+                db.scalars(
+                    select(AuditLog.action).where(
+                        AuditLog.entity_type == "membership_role",
+                        AuditLog.entity_id == assignment_id,
+                    )
+                ).all()
+            )
+            assert "membership_role.assigned" in actions
+            assert "membership_role.revoked" in actions
+            assert "membership_role.reactivated" in actions
+
+    finally:
+        with SessionLocal() as db:
+            db.execute(
+                delete(MembershipRole).where(
+                    MembershipRole.membership_id
+                    == uuid.UUID(membership_id),
+                    MembershipRole.role_id == uuid.UUID(role_id),
+                )
+            )
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == uuid.UUID(role_id)
+                )
+            )
+            db.execute(
+                delete(Role).where(Role.id == uuid.UUID(role_id))
+            )
+            db.commit()
+
+
+def test_membership_role_assignment_rejects_unheld_permission(api_context):
+    company_id = api_context["company"]["id"]
+    membership_id = api_context["membership_id"]
+    headers = api_context["headers"]
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "payroll.manage")
+        )
+        assert permission is not None
+
+        role = Role(
+            company_id=uuid.UUID(company_id),
+            code=f"forbidden_assignment_{uuid.uuid4().hex[:12]}",
+            name="Forbidden Assignment Test",
+        )
+        db.add(role)
+        db.flush()
+        db.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        db.commit()
+        role_id = str(role.id)
+
+    try:
+        response = client.post(
+            (
+                f"/api/v1/companies/{company_id}/memberships/"
+                f"{membership_id}/roles"
+            ),
+            headers=headers,
+            json={"role_id": role_id, "scope_type": "company"},
+        )
+        assert response.status_code == 403, response.text
+
+        with SessionLocal() as db:
+            assignment = db.scalar(
+                select(MembershipRole).where(
+                    MembershipRole.membership_id
+                    == uuid.UUID(membership_id),
+                    MembershipRole.role_id == uuid.UUID(role_id),
+                    MembershipRole.is_active.is_(True),
+                )
+            )
+            assert assignment is None
+
+    finally:
+        with SessionLocal() as db:
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == uuid.UUID(role_id)
+                )
+            )
+            db.execute(
+                delete(Role).where(Role.id == uuid.UUID(role_id))
+            )
+            db.commit()
+
+
+def test_revoked_administrator_role_does_not_prevent_last_admin_protection(
+    api_context,
+):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    suffix = uuid.uuid4().hex[:12]
+    secondary_user_id = None
+    secondary_membership_id = None
+    assignment_id = None
+
+    try:
+        with SessionLocal() as db:
+            secondary_user = User(
+                username=f"revoked_admin_{suffix}",
+                password_hash="test-only-not-a-real-password-hash",
+                is_active=True,
+            )
+            db.add(secondary_user)
+            db.flush()
+
+            secondary_membership = CompanyMembership(
+                user_id=secondary_user.id,
+                company_id=company_id,
+                is_active=True,
+            )
+            db.add(secondary_membership)
+            db.flush()
+
+            revoked_assignment = MembershipRole(
+                company_id=company_id,
+                membership_id=secondary_membership.id,
+                role_id=role_id,
+                scope_type="company",
+                is_active=False,
+            )
+            db.add(revoked_assignment)
+            db.commit()
+
+            secondary_user_id = secondary_user.id
+            secondary_membership_id = secondary_membership.id
+            assignment_id = revoked_assignment.id
+
+        response = client.patch(
+            (
+                f"/api/v1/companies/{company_id}/memberships/"
+                f"{membership_id}"
+            ),
+            headers=api_context["headers"],
+            json={"is_active": False},
+        )
+
+        assert response.status_code == 409, response.text
+        assert "last active administrator" in response.json()["detail"]
+
+    finally:
+        with SessionLocal() as db:
+            if assignment_id:
+                db.execute(
+                    delete(MembershipRole).where(
+                        MembershipRole.id == assignment_id
+                    )
+                )
+            if secondary_membership_id:
+                db.execute(
+                    delete(CompanyMembership).where(
+                        CompanyMembership.id == secondary_membership_id
+                    )
+                )
+            if secondary_user_id:
+                db.execute(
+                    delete(User).where(User.id == secondary_user_id)
+                )
+            db.commit()
+
+
+def test_role_update_cannot_remove_last_company_administrator(
+    api_context,
+):
+    company_id = api_context["company"]["id"]
+    role_id = api_context["role_id"]
+
+    response = client.patch(
+        f"/api/v1/companies/{company_id}/roles/{role_id}",
+        headers=api_context["headers"],
+        json={"permission_codes": ["users.read"]},
+    )
+
+    assert response.status_code == 409, response.text
+    assert "last active administrator" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        remaining_codes = set(
+            db.scalars(
+                select(Permission.code)
+                .join(
+                    RolePermission,
+                    RolePermission.permission_id == Permission.id,
+                )
+                .where(RolePermission.role_id == uuid.UUID(role_id))
+            ).all()
+        )
+
+    assert {"users.manage", "roles.manage"} <= remaining_codes

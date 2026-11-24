@@ -66,7 +66,7 @@ def test_api_root():
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json()["documentation"] == "/docs"
+    assert response.json()["documentation"] is None
 
 
 def test_api_database_health():

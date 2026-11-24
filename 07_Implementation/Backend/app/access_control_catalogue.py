@@ -1,0 +1,133 @@
+"""Central catalogue of permissions and standard role templates."""
+
+from sqlalchemy import select
+
+from app.models import Permission, Role, RolePermission
+
+
+PERMISSIONS = {
+    "company.read": "View company information",
+    "company.manage": "Manage company settings",
+    "users.read": "View user accounts",
+    "users.manage": "Manage user accounts and memberships",
+    "roles.read": "View roles and permissions",
+    "roles.manage": "Manage roles and permissions",
+    "sites.manage": "Manage operational sites",
+    "departments.manage": "Manage departments",
+    "projects.manage": "Manage projects",
+    "positions.manage": "Manage positions",
+    "employees.read": "View employee records",
+    "employees.create": "Create employee records",
+    "employees.update": "Update employee records",
+    "employees.deactivate": "Deactivate employee records",
+    "attendance.read": "View attendance records",
+    "attendance.manage": "Manage attendance records",
+    "payroll.read": "View payroll information",
+    "payroll.manage": "Manage payroll processing",
+    "purchasing.read": "View purchasing requests",
+    "purchasing.manage": "Manage purchasing requests",
+    "inventory.read": "View inventory",
+    "inventory.manage": "Manage inventory",
+    "fleet.read": "View fleet records",
+    "fleet.manage": "Manage fleet records",
+    "maintenance.read": "View maintenance records",
+    "maintenance.manage": "Manage maintenance records",
+    "reports.read": "View operational reports",
+    "audit.read": "View audit records",
+    "sessions.manage": "Manage user sessions",
+}
+
+
+ROLE_TEMPLATES = {
+    "company_admin": {
+        "name": "Company Administrator",
+        "description": (
+            "Full administrative authority within the assigned company."
+        ),
+        "permissions": tuple(PERMISSIONS),
+    },
+}
+
+
+def seed_access_control(db):
+    """Create or synchronise global permissions and system role templates.
+
+    System roles are templates only. MembershipRole's company-boundary
+    constraints intentionally prevent direct assignment of these roles.
+    """
+
+    permission_records = {}
+
+    for code, description in PERMISSIONS.items():
+        permission = db.scalar(
+            select(Permission).where(Permission.code == code)
+        )
+
+        if permission is None:
+            permission = Permission(
+                code=code,
+                name=description,
+                description=description,
+            )
+            db.add(permission)
+            db.flush()
+        else:
+            permission.name = description
+            permission.description = description
+
+        permission_records[code] = permission
+
+    templates = {}
+
+    for code, definition in ROLE_TEMPLATES.items():
+        role = db.scalar(
+            select(Role).where(
+                Role.is_system_role.is_(True),
+                Role.company_id.is_(None),
+                Role.code == code,
+            )
+        )
+
+        if role is None:
+            role = Role(
+                company_id=None,
+                code=code,
+                name=definition["name"],
+                description=definition["description"],
+                is_system_role=True,
+            )
+            db.add(role)
+            db.flush()
+        else:
+            role.name = definition["name"]
+            role.description = definition["description"]
+
+        desired_ids = {
+            permission_records[item].id
+            for item in definition["permissions"]
+        }
+
+        existing = db.scalars(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id
+            )
+        ).all()
+
+        existing_ids = {item.permission_id for item in existing}
+
+        for item in existing:
+            if item.permission_id not in desired_ids:
+                db.delete(item)
+
+        for permission_id in desired_ids - existing_ids:
+            db.add(
+                RolePermission(
+                    role_id=role.id,
+                    permission_id=permission_id,
+                )
+            )
+
+        templates[code] = role
+
+    db.flush()
+    return templates
