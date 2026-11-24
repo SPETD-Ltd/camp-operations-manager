@@ -33,3 +33,6 @@ venv/
 # Generated code review artifacts
 **/codebase_bundle.txt
 07_Implementation/review_fixes_backup_*/
+
+# Local pre-sync rollback archives
+/07_Implementation/Backend_pre_sync_*.tar.gz

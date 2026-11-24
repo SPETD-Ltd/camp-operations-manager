@@ -36,4 +36,8 @@ __all__ = [
     "AuthSession",
     "LoginRateLimit",
     "AuditLog",
+    "SyncDevice",
+    "SyncChange",
 ]
+
+from app.models.sync import SyncChange, SyncDevice

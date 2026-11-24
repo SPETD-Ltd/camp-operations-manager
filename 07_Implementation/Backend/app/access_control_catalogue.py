@@ -35,6 +35,8 @@ PERMISSIONS = {
     "reports.read": "View operational reports",
     "audit.read": "View audit records",
     "sessions.manage": "Manage user sessions",
+    "sync.connect": "Connect registered devices and submit synchronisation changes",
+    "sync.manage": "Register, inspect and revoke synchronisation devices",
 }
 
 

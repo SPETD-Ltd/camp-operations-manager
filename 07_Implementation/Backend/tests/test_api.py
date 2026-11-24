@@ -16,6 +16,8 @@ from app.models import (
     Permission,
     Role,
     RolePermission,
+    SyncChange,
+    SyncDevice,
     User,
 )
 from app.security import hash_password
@@ -56,6 +58,8 @@ def api_context():
         "users.manage",
         "roles.read",
         "roles.manage",
+        "sync.connect",
+        "sync.manage",
     ]
     with SessionLocal() as db:
         # Insert the company first because the role has a company FK.
@@ -141,6 +145,12 @@ def api_context():
 
     # Remove only records belonging to this temporary test identity.
     with SessionLocal() as db:
+        db.execute(
+            delete(SyncChange).where(SyncChange.company_id == company_id)
+        )
+        db.execute(
+            delete(SyncDevice).where(SyncDevice.company_id == company_id)
+        )
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )

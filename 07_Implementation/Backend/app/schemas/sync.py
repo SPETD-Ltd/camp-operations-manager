@@ -1,0 +1,114 @@
+import json
+import uuid
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class SyncDeviceRegister(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    installation_id: uuid.UUID
+    device_name: str = Field(min_length=1, max_length=120)
+    device_type: Literal["gm_desktop", "android"]
+    platform: str | None = Field(default=None, max_length=80)
+    app_version: str | None = Field(default=None, max_length=40)
+
+    @field_validator("device_name")
+    @classmethod
+    def normalize_device_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Device name cannot be blank.")
+        return value
+
+
+class SyncDeviceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    company_id: uuid.UUID
+    installation_id: uuid.UUID
+    device_name: str
+    device_type: str
+    platform: str | None
+    app_version: str | None
+    registered_at: datetime
+    last_seen_at: datetime | None
+    revoked_at: datetime | None
+
+
+class SyncChangeSubmission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    change_id: uuid.UUID
+    entity_type: str = Field(min_length=1, max_length=80)
+    entity_id: uuid.UUID
+    operation_type: Literal["create", "update", "delete"]
+    occurred_at: datetime
+    base_revision: int | None = Field(default=None, ge=0)
+    payload: dict[str, Any]
+
+    @field_validator("entity_type")
+    @classmethod
+    def normalize_entity_type(cls, value: str) -> str:
+        value = value.strip().casefold()
+        if not value or not all(
+            char.isalnum() or char in "_." for char in value
+        ):
+            raise ValueError("Invalid entity type.")
+        return value
+
+    @field_validator("occurred_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("occurred_at must include a timezone.")
+        return value
+
+    @field_validator("payload")
+    @classmethod
+    def limit_payload_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            size = len(json.dumps(value, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Payload must contain valid JSON data.") from exc
+        if size > 262144:
+            raise ValueError("Payload exceeds the 256 KB limit.")
+        return value
+
+
+class SyncChangeBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changes: list[SyncChangeSubmission] = Field(
+        min_length=1, max_length=100
+    )
+
+    @model_validator(mode="after")
+    def limit_total_payload_size(self):
+        total_size = sum(
+            len(json.dumps(
+                change.payload,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8"))
+            for change in self.changes
+        )
+        if total_size > 1_048_576:
+            raise ValueError("Combined batch payload exceeds the 1 MB limit.")
+        return self
+
+
+class SyncChangeReceipt(BaseModel):
+    change_id: uuid.UUID
+    server_change_id: uuid.UUID
+    status: str
+    received_at: datetime
+    duplicate: bool
+
+
+class SyncChangeBatchReceipt(BaseModel):
+    device_id: uuid.UUID
+    results: list[SyncChangeReceipt]
