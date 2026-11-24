@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ from tests.test_api import api_context, client
 
 def _register_device(context, installation_id=None):
     installation_id = installation_id or uuid.uuid4()
+    credential = secrets.token_urlsafe(32)
     response = client.post(
         f"/api/v1/sync/companies/{context['company']['id']}/devices",
         headers=context["headers"],
@@ -20,10 +22,22 @@ def _register_device(context, installation_id=None):
             "device_type": "gm_desktop",
             "platform": "Linux",
             "app_version": "test",
+            "device_credential": credential,
         },
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    result = response.json()
+    assert "device_credential" not in result
+    result["_client_credential"] = credential
+    return result
+
+
+def _device_headers(context, device):
+    return {
+        **context["headers"],
+        "X-Sync-Device-Token": device["_client_credential"],
+    }
+
 
 
 def _change(change_id=None):
@@ -49,11 +63,52 @@ def test_sync_device_registration_and_idempotency(api_context):
             "device_type": "gm_desktop",
             "platform": "Linux",
             "app_version": "test",
+            "device_credential": device["_client_credential"],
         },
     )
     assert same.status_code == 200, same.text
     assert same.json()["id"] == device["id"]
     assert same.json()["device_name"] == "Renamed GM Computer"
+    assert "device_credential" not in same.json()
+
+
+def test_legacy_device_without_credential_cannot_be_claimed(api_context):
+    device = _register_device(api_context)
+
+    with SessionLocal() as db:
+        stored = db.scalar(
+            select(SyncDevice).where(
+                SyncDevice.id == uuid.UUID(device["id"])
+            )
+        )
+        assert stored is not None
+        stored.device_token_hash = None
+        db.commit()
+
+    response = client.post(
+        f"/api/v1/sync/companies/{api_context['company']['id']}/devices",
+        headers=api_context["headers"],
+        json={
+            "installation_id": device["installation_id"],
+            "device_name": "Claim Attempt",
+            "device_type": "gm_desktop",
+            "platform": "Linux",
+            "app_version": "test",
+            "device_credential": secrets.token_urlsafe(32),
+        },
+    )
+
+    assert response.status_code == 409
+    assert "administrator-led recovery" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        stored = db.scalar(
+            select(SyncDevice).where(
+                SyncDevice.id == uuid.UUID(device["id"])
+            )
+        )
+        assert stored is not None
+        assert stored.device_token_hash is None
 
 
 def test_sync_device_type_cannot_be_changed(api_context):
@@ -67,6 +122,7 @@ def test_sync_device_type_cannot_be_changed(api_context):
             "device_type": "android",
             "platform": "Android",
             "app_version": "test",
+            "device_credential": device["_client_credential"],
         },
     )
     assert response.status_code == 409
@@ -78,7 +134,7 @@ def test_conflicting_batch_is_rolled_back_atomically(api_context):
 
     original = _change()
     first = client.post(
-        url, headers=api_context["headers"], json={"changes": [original]}
+        url, headers=_device_headers(api_context, device), json={"changes": [original]}
     )
     assert first.status_code == 200, first.text
 
@@ -88,7 +144,7 @@ def test_conflicting_batch_is_rolled_back_atomically(api_context):
 
     response = client.post(
         url,
-        headers=api_context["headers"],
+        headers=_device_headers(api_context, device),
         json={"changes": [new_change, altered_existing]},
     )
     assert response.status_code == 409
@@ -109,14 +165,14 @@ def test_sync_change_receipt_is_idempotent(api_context):
     url = f"/api/v1/sync/devices/{device['id']}/changes"
 
     first = client.post(
-        url, headers=api_context["headers"], json={"changes": [change]}
+        url, headers=_device_headers(api_context, device), json={"changes": [change]}
     )
     assert first.status_code == 200, first.text
     assert first.json()["results"][0]["status"] == "received"
     assert first.json()["results"][0]["duplicate"] is False
 
     second = client.post(
-        url, headers=api_context["headers"], json={"changes": [change]}
+        url, headers=_device_headers(api_context, device), json={"changes": [change]}
     )
     assert second.status_code == 200, second.text
     assert second.json()["results"][0]["duplicate"] is True
@@ -142,14 +198,16 @@ def test_sync_change_id_cannot_be_reused_with_different_payload(api_context):
     url = f"/api/v1/sync/devices/{device['id']}/changes"
 
     first = client.post(
-        url, headers=api_context["headers"], json={"changes": [change]}
+        url, headers=_device_headers(api_context, device), json={"changes": [change]}
     )
     assert first.status_code == 200, first.text
 
     altered = dict(change)
     altered["payload"] = {"first_name": "Different"}
     second = client.post(
-        url, headers=api_context["headers"], json={"changes": [altered]}
+        url,
+        headers=_device_headers(api_context, device),
+        json={"changes": [altered]},
     )
     assert second.status_code == 409
 
@@ -170,3 +228,104 @@ def test_revoked_device_cannot_submit_changes(api_context):
         json={"changes": [_change()]},
     )
     assert response.status_code == 403
+
+
+def test_sync_changes_require_valid_device_credential(api_context):
+    device = _register_device(api_context)
+    url = f"/api/v1/sync/devices/{device['id']}/changes"
+    payload = {"changes": [_change()]}
+
+    missing = client.post(url, headers=api_context["headers"], json=payload)
+    assert missing.status_code == 401
+
+    invalid_headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": "x" * 43,
+    }
+    invalid = client.post(url, headers=invalid_headers, json=payload)
+    assert invalid.status_code == 401
+
+    valid = client.post(
+        url,
+        headers=_device_headers(api_context, device),
+        json=payload,
+    )
+    assert valid.status_code == 200, valid.text
+
+
+def test_device_credential_rotation_is_versioned_and_retry_safe(api_context):
+    device = _register_device(api_context)
+    old_credential = device["_client_credential"]
+    new_credential = secrets.token_urlsafe(32)
+
+    url = (
+        f"/api/v1/sync/companies/{api_context['company']['id']}"
+        f"/devices/{device['id']}/credential/rotate"
+    )
+    payload = {
+        "current_credential": old_credential,
+        "new_credential": new_credential,
+        "expected_version": 0,
+    }
+
+    rotation = client.post(
+        url, headers=api_context["headers"], json=payload
+    )
+    assert rotation.status_code == 200, rotation.text
+    assert "device_credential" not in rotation.json()
+    assert rotation.json()["credential_version"] == 1
+
+    # A retry after a lost response must be safe.
+    retry = client.post(
+        url, headers=api_context["headers"], json=payload
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["credential_version"] == 1
+
+    # A competing request with a stale version cannot replace the credential.
+    competing = {
+        "current_credential": old_credential,
+        "new_credential": secrets.token_urlsafe(32),
+        "expected_version": 0,
+    }
+    stale = client.post(
+        url, headers=api_context["headers"], json=competing
+    )
+    assert stale.status_code == 409
+
+    changes_url = f"/api/v1/sync/devices/{device['id']}/changes"
+    old_result = client.post(
+        changes_url,
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": old_credential,
+        },
+        json={"changes": [_change()]},
+    )
+    assert old_result.status_code == 401
+
+    new_result = client.post(
+        changes_url,
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": new_credential,
+        },
+        json={"changes": [_change()]},
+    )
+    assert new_result.status_code == 200, new_result.text
+
+
+
+def test_device_credential_is_stored_only_as_hash(api_context):
+    device = _register_device(api_context)
+
+    with SessionLocal() as db:
+        stored = db.scalar(
+            select(SyncDevice).where(
+                SyncDevice.id == uuid.UUID(device["id"])
+            )
+        )
+        assert stored is not None
+        assert stored.device_token_hash is not None
+        assert stored.device_token_hash != device["_client_credential"]
+        assert len(stored.device_token_hash) == 64

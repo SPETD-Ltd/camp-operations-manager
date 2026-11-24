@@ -15,6 +15,7 @@ class SyncDeviceRegister(BaseModel):
     device_type: Literal["gm_desktop", "android"]
     platform: str | None = Field(default=None, max_length=80)
     app_version: str | None = Field(default=None, max_length=40)
+    device_credential: str = Field(min_length=32, max_length=128)
 
     @field_validator("device_name")
     @classmethod
@@ -32,11 +33,26 @@ class SyncDeviceRead(BaseModel):
     installation_id: uuid.UUID
     device_name: str
     device_type: str
+    credential_version: int
     platform: str | None
     app_version: str | None
     registered_at: datetime
     last_seen_at: datetime | None
     revoked_at: datetime | None
+
+
+class SyncDeviceCredentialRotate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_credential: str = Field(min_length=32, max_length=128)
+    new_credential: str = Field(min_length=32, max_length=128)
+    expected_version: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def credentials_must_differ(self):
+        if self.current_credential == self.new_credential:
+            raise ValueError("The new credential must differ from the current credential.")
+        return self
 
 
 class SyncChangeSubmission(BaseModel):

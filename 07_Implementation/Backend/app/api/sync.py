@@ -2,7 +2,7 @@ import uuid
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,8 +16,14 @@ from app.schemas.sync import (
     SyncChangeReceipt,
     SyncDeviceRead,
     SyncDeviceRegister,
+    SyncDeviceCredentialRotate,
 )
-from app.security import CurrentAuth, get_current_auth
+from app.security import (
+    CurrentAuth,
+    get_current_auth,
+    hash_sync_device_credential,
+    verify_sync_device_credential,
+)
 from app.services.audit import record_audit_event
 
 
@@ -33,6 +39,7 @@ def register_device(
     company_id: uuid.UUID,
     data: SyncDeviceRegister,
     response: Response,
+    request: Request,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -41,27 +48,48 @@ def register_device(
     )
 
     device = db.scalar(
-        select(SyncDevice).where(
+        select(SyncDevice)
+        .where(
             SyncDevice.company_id == company_id,
             SyncDevice.membership_id == membership.id,
             SyncDevice.installation_id == data.installation_id,
         )
+        .with_for_update()
     )
 
     if device is not None:
         if device.revoked_at is not None:
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
+                status_code=409,
                 detail="This device registration has been revoked. "
                        "Register a new installation identity.",
             )
         if device.device_type != data.device_type:
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
+                status_code=409,
                 detail="A registered device cannot change its device type.",
             )
+
+        submitted_hash = hash_sync_device_credential(data.device_credential)
+
+        if device.device_token_hash is not None:
+            if not verify_sync_device_credential(
+                data.device_credential, device.device_token_hash
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="This installation is already registered with "
+                           "a different credential.",
+                )
+        else:
+            raise HTTPException(
+                status_code=409,
+                detail="This older device registration requires an "
+                       "administrator-led recovery before credentials "
+                       "can be enrolled.",
+            )
+
         device.device_name = data.device_name
-        device.device_type = data.device_type
         device.platform = data.platform
         device.app_version = data.app_version
         response.status_code = status.HTTP_200_OK
@@ -77,6 +105,8 @@ def register_device(
         device_type=data.device_type,
         platform=data.platform,
         app_version=data.app_version,
+        device_token_hash=hash_sync_device_credential(data.device_credential),
+        credential_version=0,
     )
     db.add(device)
 
@@ -93,19 +123,100 @@ def register_device(
                 "device_type": device.device_type,
                 "device_name": device.device_name,
             },
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
         db.refresh(device)
     except IntegrityError:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Device registration already exists.",
+            status_code=409,
+            detail="Device registration already exists. Retry using the "
+                   "same installation identity and credential.",
         )
     except Exception:
         db.rollback()
         raise
 
+    return device
+
+
+@router.post(
+    "/companies/{company_id}/devices/{device_id}/credential/rotate",
+    response_model=SyncDeviceRead,
+)
+def rotate_device_credential(
+    company_id: uuid.UUID,
+    device_id: uuid.UUID,
+    data: SyncDeviceCredentialRotate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "sync.manage")
+
+    device = db.scalar(
+        select(SyncDevice)
+        .where(
+            SyncDevice.id == device_id,
+            SyncDevice.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device not found.")
+    if device.revoked_at is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="A revoked device cannot receive a new credential.",
+        )
+
+    new_hash = hash_sync_device_credential(data.new_credential)
+
+    # A retry after a lost response is successful only when this exact
+    # proposed credential is already current at the next version.
+    if (
+        device.device_token_hash == new_hash
+        and device.credential_version == data.expected_version + 1
+    ):
+        return device
+
+    if device.credential_version != data.expected_version:
+        raise HTTPException(
+            status_code=409,
+            detail="Credential version has changed. Refresh device state "
+                   "before attempting another rotation.",
+        )
+
+    if not verify_sync_device_credential(
+        data.current_credential, device.device_token_hash
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="The current device credential is invalid.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    device.device_token_hash = new_hash
+    device.credential_version += 1
+
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="sync.device_credential_rotated",
+        entity_type="sync_device",
+        entity_id=device.id,
+        details={
+            "device_type": device.device_type,
+            "credential_version": device.credential_version,
+        },
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    db.commit()
+    db.refresh(device)
     return device
 
 
@@ -159,6 +270,12 @@ def receive_changes(
     data: SyncChangeBatch,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
 ):
     device = db.scalar(
         select(SyncDevice).where(SyncDevice.id == device_id)
@@ -181,6 +298,15 @@ def receive_changes(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Device is not authorised for this account.",
+        )
+
+    if device_credential is None or not verify_sync_device_credential(
+        device_credential, device.device_token_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A valid device credential is required.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     results = []

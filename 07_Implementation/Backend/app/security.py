@@ -66,6 +66,20 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return password_hash.verify(password, stored_hash)
 
 
+def hash_sync_device_credential(credential: str) -> str:
+    return hashlib.sha256(credential.encode("utf-8")).hexdigest()
+
+
+def verify_sync_device_credential(
+    credential: str,
+    stored_hash: str | None,
+) -> bool:
+    if not stored_hash:
+        return False
+    candidate_hash = hash_sync_device_credential(credential)
+    return hmac.compare_digest(candidate_hash, stored_hash)
+
+
 def login_rate_limit_key_hash(scope: str, value: str) -> str:
     normalized = value.strip().casefold()
     message = f"{scope}:{normalized}".encode()
