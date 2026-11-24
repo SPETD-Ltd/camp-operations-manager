@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import SyncChange, SyncDevice
+from app.models.audit import AuditLog
 from tests.test_api import api_context, client
 
 
@@ -251,6 +252,23 @@ def test_sync_changes_require_valid_device_credential(api_context):
         json=payload,
     )
     assert valid.status_code == 200, valid.text
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "sync.device_authentication_failed",
+                AuditLog.entity_id == device["id"],
+            ).order_by(AuditLog.created_at)
+        ).all()
+
+        assert len(events) == 2
+        assert [event.details["reason"] for event in events] == [
+            "missing_credential",
+            "invalid_credential",
+        ]
+        assert all(event.actor_user_id is not None for event in events)
+        assert all(event.company_id == uuid.UUID(api_context["company"]["id"])
+                   for event in events)
 
 
 def test_device_credential_rotation_is_versioned_and_retry_safe(api_context):

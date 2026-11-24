@@ -268,6 +268,7 @@ def revoke_device(
 def receive_changes(
     device_id: uuid.UUID,
     data: SyncChangeBatch,
+    request: Request,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
     device_credential: str | None = Header(
@@ -303,6 +304,28 @@ def receive_changes(
     if device_credential is None or not verify_sync_device_credential(
         device_credential, device.device_token_hash
     ):
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=device.company_id,
+            action="sync.device_authentication_failed",
+            entity_type="sync_device",
+            entity_id=device.id,
+            details={
+                "reason": (
+                    "missing_credential"
+                    if device_credential is None
+                    else "invalid_credential"
+                ),
+            },
+            ip_address=request.client.host if request and request.client else None,
+            user_agent=(
+                request.headers.get("user-agent", "")[:500] or None
+                if request else None
+            ),
+        )
+        db.commit()
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="A valid device credential is required.",
