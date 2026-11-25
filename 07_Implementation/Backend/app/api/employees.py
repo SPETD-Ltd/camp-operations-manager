@@ -51,8 +51,6 @@ def create_employee(
             entity_id=employee.id,
             details={
                 "employee_number": employee.employee_number,
-                "first_name": employee.first_name,
-                "last_name": employee.last_name,
             },
             ip_address=request.client.host if request.client else None,
             user_agent=request.headers.get("user-agent", "")[:500] or None,

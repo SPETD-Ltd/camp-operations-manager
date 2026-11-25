@@ -131,8 +131,6 @@ def create_company_user(
             entity_type="user",
             entity_id=user.id,
             details={
-                "username": user.username,
-                "email": user.email,
                 "membership_id": str(membership.id),
             },
             **_request_audit_details(request),

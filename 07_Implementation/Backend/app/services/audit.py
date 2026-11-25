@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from uuid import UUID
 
@@ -24,7 +25,11 @@ def _redact_sensitive_values(value: Any) -> Any:
     if isinstance(value, dict):
         cleaned = {}
         for key, item in value.items():
-            key_text = str(key).casefold().replace("-", "_")
+            key_text = re.sub(
+                r"([a-z0-9])([A-Z])",
+                lambda match: f"{match.group(1)}_{match.group(2)}",
+                str(key),
+            ).casefold().replace("-", "_").replace(" ", "_")
             if any(part in key_text for part in _SENSITIVE_KEY_PARTS):
                 cleaned[str(key)] = "[REDACTED]"
             else:

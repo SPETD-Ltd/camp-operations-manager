@@ -75,3 +75,29 @@ def test_audit_log_has_database_immutability_trigger():
         ).scalar_one()
 
         assert result is True
+
+
+def test_audit_redaction_handles_camel_case_and_nested_secrets():
+    from app.services.audit import _redact_sensitive_values
+
+    cleaned = _redact_sensitive_values({
+        "apiKey": "secret",
+        "privateKey": "secret",
+        "clientSecret": "secret",
+        "refreshToken": "secret",
+        "access_token": "secret",
+        "ordinary_field": "preserved",
+        "nested": [
+            {"passwordHash": "secret"},
+            {"deviceCredential": "secret"},
+        ],
+    })
+
+    assert cleaned["apiKey"] == "[REDACTED]"
+    assert cleaned["privateKey"] == "[REDACTED]"
+    assert cleaned["clientSecret"] == "[REDACTED]"
+    assert cleaned["refreshToken"] == "[REDACTED]"
+    assert cleaned["access_token"] == "[REDACTED]"
+    assert cleaned["ordinary_field"] == "preserved"
+    assert cleaned["nested"][0]["passwordHash"] == "[REDACTED]"
+    assert cleaned["nested"][1]["deviceCredential"] == "[REDACTED]"
