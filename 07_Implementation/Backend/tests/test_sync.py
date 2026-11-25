@@ -3,7 +3,7 @@ import uuid
 
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.database import SessionLocal
 from app.models import CompanyMembership, SyncChange, SyncDevice, User
@@ -524,3 +524,94 @@ def test_sync_change_rejects_originator_without_company_membership(api_context):
         with SessionLocal() as db:
             db.query(User).filter(User.id == outsider_id).delete()
             db.commit()
+
+
+
+def test_sync_device_cannot_be_used_by_another_company_member(api_context):
+    from app.models import AuthSession, MembershipRole
+    from app.security import hash_password
+
+    device = _register_device(api_context)
+    company_id = uuid.UUID(api_context["company"]["id"])
+    secondary_user_id = None
+    secondary_membership_id = None
+
+    try:
+        suffix = uuid.uuid4().hex[:12]
+        password = "Secondary-Test-Password-2026!"
+
+        with SessionLocal() as db:
+            secondary_user = User(
+                username=f"sync_other_{suffix}",
+                email=f"sync_other_{suffix}@example.invalid",
+                password_hash=hash_password(password),
+                is_active=True,
+            )
+            db.add(secondary_user)
+            db.flush()
+
+            secondary_membership = CompanyMembership(
+                user_id=secondary_user.id,
+                company_id=company_id,
+                is_active=True,
+            )
+            db.add(secondary_membership)
+            db.flush()
+
+            db.add(
+                MembershipRole(
+                    company_id=company_id,
+                    membership_id=secondary_membership.id,
+                    role_id=uuid.UUID(api_context["role_id"]),
+                    scope_type="company",
+                )
+            )
+            db.commit()
+
+            secondary_user_id = secondary_user.id
+            secondary_membership_id = secondary_membership.id
+
+        login = client.post(
+            "/api/v1/auth/login",
+            json={
+                "identifier": f"sync_other_{suffix}",
+                "password": password,
+            },
+        )
+        assert login.status_code == 200, login.text
+
+        response = client.post(
+            f"/api/v1/sync/devices/{device['id']}/changes",
+            headers={
+                "Authorization": f"Bearer {login.json()['access_token']}",
+                "X-Sync-Device-Token": device["_client_credential"],
+            },
+            json={"changes": [_change()]},
+        )
+
+        assert response.status_code == 403, response.text
+
+    finally:
+        if secondary_user_id is not None:
+            with SessionLocal() as db:
+                db.execute(
+                    delete(AuthSession).where(
+                        AuthSession.user_id == secondary_user_id
+                    )
+                )
+                if secondary_membership_id is not None:
+                    db.execute(
+                        delete(MembershipRole).where(
+                            MembershipRole.membership_id
+                            == secondary_membership_id
+                        )
+                    )
+                    db.execute(
+                        delete(CompanyMembership).where(
+                            CompanyMembership.id == secondary_membership_id
+                        )
+                    )
+                db.execute(
+                    delete(User).where(User.id == secondary_user_id)
+                )
+                db.commit()
