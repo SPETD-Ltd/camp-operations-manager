@@ -332,6 +332,8 @@ def update_company_role(
     if not supplied:
         return _role_read(db, role)
 
+    previous_role = _role_read(db, role)
+
     if "permission_codes" in supplied:
         requested = set(data.permission_codes or [])
         actor_permissions = _actor_company_permissions(
@@ -349,6 +351,7 @@ def update_company_role(
             )
 
         _replace_permissions(db, role, list(requested))
+        db.flush()
 
         if _active_company_administrator_count(db, company_id) < 1:
             db.rollback()
@@ -381,11 +384,16 @@ def update_company_role(
         entity_id=role.id,
         details={
             "changed_fields": sorted(supplied),
-            "permission_codes": (
-                sorted(data.permission_codes or [])
-                if "permission_codes" in supplied
-                else None
-            ),
+            "before": {
+                "name": previous_role.name,
+                "description": previous_role.description,
+                "permission_codes": previous_role.permission_codes,
+            },
+            "after": {
+                "name": role.name,
+                "description": role.description,
+                "permission_codes": _role_read(db, role).permission_codes,
+            },
         },
         **_request_details(request),
     )

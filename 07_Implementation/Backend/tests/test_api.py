@@ -165,7 +165,11 @@ def api_context():
             )
         )
         db.execute(
-            delete(RolePermission).where(RolePermission.role_id == role_id)
+            delete(RolePermission).where(
+                RolePermission.role_id.in_(
+                    select(Role.id).where(Role.company_id == company_id)
+                )
+            )
         )
         db.execute(
             delete(CompanyMembership).where(
@@ -173,7 +177,7 @@ def api_context():
             )
         )
         db.execute(delete(User).where(User.id == user_id))
-        db.execute(delete(Role).where(Role.id == role_id))
+        db.execute(delete(Role).where(Role.company_id == company_id))
         db.execute(delete(Company).where(Company.id == company_id))
         db.commit()
 
@@ -709,6 +713,28 @@ def test_company_role_administration_lifecycle(api_context):
     assert updated.status_code == 200, updated.text
     assert updated.json()["name"] == "Senior Field Supervisor"
     assert updated.json()["permission_codes"] == ["employees.read"]
+
+    with SessionLocal() as db:
+        event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "role.updated",
+                AuditLog.entity_id == role_id,
+            )
+        )
+        assert event is not None
+        assert event.details == {
+            "changed_fields": ["name", "permission_codes"],
+            "before": {
+                "name": "Field Supervisor",
+                "description": "Supervises field operations.",
+                "permission_codes": ["employees.read", "users.read"],
+            },
+            "after": {
+                "name": "Senior Field Supervisor",
+                "description": "Supervises field operations.",
+                "permission_codes": ["employees.read"],
+            },
+        }
 
     fetched = client.get(
         f"/api/v1/companies/{company_id}/roles/{role_id}",

@@ -90,9 +90,48 @@ def register_device(
                        "can be enrolled.",
             )
 
-        device.device_name = data.device_name
-        device.platform = data.platform
-        device.app_version = data.app_version
+        previous_metadata = {
+            "device_name": device.device_name,
+            "platform": device.platform,
+            "app_version": device.app_version,
+        }
+        updated_metadata = {
+            "device_name": data.device_name,
+            "platform": data.platform,
+            "app_version": data.app_version,
+        }
+        changed_fields = sorted(
+            key for key in previous_metadata
+            if previous_metadata[key] != updated_metadata[key]
+        )
+
+        if changed_fields:
+            device.device_name = data.device_name
+            device.platform = data.platform
+            device.app_version = data.app_version
+
+            record_audit_event(
+                db,
+                actor_user_id=auth.user.id,
+                company_id=company_id,
+                action="sync.device_updated",
+                entity_type="sync_device",
+                entity_id=device.id,
+                details={
+                    "changed_fields": changed_fields,
+                    "before": {
+                        key: previous_metadata[key]
+                        for key in changed_fields
+                    },
+                    "after": {
+                        key: updated_metadata[key]
+                        for key in changed_fields
+                    },
+                },
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent", "")[:500] or None,
+            )
+
         response.status_code = status.HTTP_200_OK
         db.commit()
         db.refresh(device)

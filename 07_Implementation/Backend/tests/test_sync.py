@@ -72,6 +72,20 @@ def test_sync_device_registration_and_idempotency(api_context):
     assert same.json()["device_name"] == "Renamed GM Computer"
     assert "device_credential" not in same.json()
 
+    with SessionLocal() as db:
+        event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "sync.device_updated",
+                AuditLog.entity_id == device["id"],
+            )
+        )
+        assert event is not None
+        assert event.details == {
+            "changed_fields": ["device_name"],
+            "before": {"device_name": "Test GM Computer"},
+            "after": {"device_name": "Renamed GM Computer"},
+        }
+
 
 def test_legacy_device_without_credential_cannot_be_claimed(api_context):
     device = _register_device(api_context)
