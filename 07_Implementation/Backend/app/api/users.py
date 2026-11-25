@@ -19,6 +19,7 @@ from app.schemas.users import (
 )
 from app.security import CurrentAuth, get_current_auth, hash_password
 from app.services.audit import record_audit_event
+from app.services.membership_admin import active_company_permission_holder_count
 
 
 router = APIRouter(tags=["User Administration"])
@@ -175,6 +176,19 @@ def add_existing_company_member(
 ):
     require_company_permission(db, auth, company_id, "users.manage")
 
+    company = db.scalar(
+        select(Company)
+        .where(Company.id == company_id)
+        .with_for_update()
+    )
+    if company is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Company not found.",
+        )
+
+    require_company_permission(db, auth, company_id, "users.manage")
+
     user = db.get(User, data.user_id)
     if user is None:
         raise HTTPException(
@@ -268,6 +282,10 @@ def update_company_membership(
         return membership
 
     if not data.is_active:
+        auditors_before = active_company_permission_holder_count(
+            db, company_id, "audit.read"
+        )
+
         administrator_memberships = (
             select(MembershipRole.membership_id)
             .join(Role, Role.id == MembershipRole.role_id)
@@ -314,6 +332,21 @@ def update_company_membership(
             )
 
     membership.is_active = data.is_active
+
+    if not data.is_active:
+        db.flush()
+        auditors_after = active_company_permission_holder_count(
+            db, company_id, "audit.read"
+        )
+        if auditors_before > 0 and auditors_after < 1:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The company's last active auditor cannot be deactivated. "
+                    "Assign audit access to another active company member first."
+                ),
+            )
 
     _record_membership_event(
         db,

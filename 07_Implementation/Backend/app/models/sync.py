@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.database import Base
+from app.db_base import Base
 
 
 class SyncDevice(Base):
@@ -149,4 +149,25 @@ class SyncChange(Base):
     )
     processed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
+    )
+
+
+
+class SyncAuthAuditThrottle(Base):
+    """Limits permanent failed-authentication audit events per device."""
+
+    __tablename__ = "sync_auth_audit_throttles"
+
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey(
+            "sync_devices.id",
+            name="fk_sync_auth_audit_throttle_device",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+    last_audit_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
     )

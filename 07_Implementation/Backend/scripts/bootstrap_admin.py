@@ -14,6 +14,7 @@ from app.models import (
     User,
 )
 from app.security import hash_password
+from app.services.audit import record_audit_event
 
 
 def bootstrap_admin(
@@ -75,7 +76,7 @@ def bootstrap_admin(
                 raise RuntimeError("That company code already exists.")
 
             # Seed the global templates and permissions in this transaction.
-            templates = seed_access_control(db)
+            templates = seed_access_control(db, audit_changes=True)
             admin_template = templates["company_admin"]
 
             company = Company(
@@ -137,6 +138,25 @@ def bootstrap_admin(
             )
 
             db.flush()
+
+            record_audit_event(
+                db,
+                actor_user_id=None,
+                company_id=company.id,
+                action="system.bootstrap_completed",
+                entity_type="company",
+                entity_id=company.id,
+                details={
+                    "company_code": company.code,
+                    "company_name": company.name,
+                    "initial_admin_user_id": str(user.id),
+                    "initial_admin_username": user.username,
+                    "membership_id": str(membership.id),
+                    "role_id": str(role.id),
+                    "role_code": role.code,
+                    "permission_count": len(template_permission_ids),
+                },
+            )
 
             result = {
                 "company_id": str(company.id),

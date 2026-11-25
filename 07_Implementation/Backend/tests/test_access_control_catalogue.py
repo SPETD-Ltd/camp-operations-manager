@@ -52,3 +52,71 @@ def test_access_control_catalogue_is_repeatable():
         }
 
         assert assigned_permission_ids == expected_permission_ids
+
+
+def test_catalogue_seed_audits_actual_changes_only():
+    from sqlalchemy import func
+    from app.models.audit import AuditLog
+
+    with SessionLocal() as db:
+        try:
+            with db.begin_nested():
+                seed_access_control(db, audit_changes=True)
+                db.flush()
+
+                first_count = db.scalar(
+                    select(func.count()).select_from(AuditLog).where(
+                        AuditLog.action
+                        == "system.access_control_catalogue_synced"
+                    )
+                )
+
+                seed_access_control(db, audit_changes=True)
+                db.flush()
+
+                second_count = db.scalar(
+                    select(func.count()).select_from(AuditLog).where(
+                        AuditLog.action
+                        == "system.access_control_catalogue_synced"
+                    )
+                )
+
+                assert first_count == second_count
+        finally:
+            db.rollback()
+
+
+def test_catalogue_seed_audits_real_permission_change():
+    from app.models import Permission
+    from app.models.audit import AuditLog
+
+    with SessionLocal() as db:
+        try:
+            with db.begin_nested():
+                permission = db.scalar(
+                    select(Permission).where(
+                        Permission.code == "company.read"
+                    )
+                )
+                assert permission is not None
+
+                permission.description = "Temporary test description"
+
+                seed_access_control(db, audit_changes=True)
+                db.flush()
+
+                events = db.scalars(
+                    select(AuditLog).where(
+                        AuditLog.action
+                        == "system.access_control_catalogue_synced"
+                    )
+                ).all()
+
+                assert any(
+                    "company.read" in (
+                        event.details.get("permissions_updated", [])
+                    )
+                    for event in events
+                )
+        finally:
+            db.rollback()

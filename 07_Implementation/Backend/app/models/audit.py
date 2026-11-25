@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, Index, String, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.database import Base
+from app.db_base import Base
 
 
 class AuditLog(Base):

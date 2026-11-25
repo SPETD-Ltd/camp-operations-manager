@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.auth import AuthSession
 from app.schemas.auth import AuthUserRead, LoginRequest, TokenResponse
+from app.services.audit import record_audit_event
 from app.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     CurrentAuth,
@@ -45,14 +46,29 @@ def login(
     token_jti = uuid.uuid4().hex
     token, expires_at = create_access_token(user.id, token_jti)
 
-    db.add(
-        AuthSession(
-            user_id=user.id,
-            token_jti=token_jti,
-            expires_at=expires_at,
-            ip_address=client_ip,
-            user_agent=request.headers.get("user-agent", "")[:500] or None,
-        )
+    auth_session = AuthSession(
+        user_id=user.id,
+        token_jti=token_jti,
+        expires_at=expires_at,
+        ip_address=client_ip,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    db.add(auth_session)
+    db.flush()
+
+    record_audit_event(
+        db,
+        actor_user_id=user.id,
+        company_id=None,
+        action="auth.login_succeeded",
+        entity_type="auth_session",
+        entity_id=auth_session.id,
+        details={
+            "session_id": str(auth_session.id),
+            "expires_at": expires_at.isoformat(),
+        },
+        ip_address=client_ip,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 
     try:
@@ -74,9 +90,23 @@ def get_me(auth: CurrentAuth = Depends(get_current_auth)):
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
+    request: Request,
     auth: CurrentAuth = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ):
     auth.session.revoked_at = datetime.now(timezone.utc)
+
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=None,
+        action="auth.logout",
+        entity_type="auth_session",
+        entity_id=auth.session.id,
+        details={"session_id": str(auth.session.id)},
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

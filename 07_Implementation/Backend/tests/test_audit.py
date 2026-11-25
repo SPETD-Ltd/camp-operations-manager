@@ -82,6 +82,8 @@ def test_audit_redaction_handles_camel_case_and_nested_secrets():
 
     cleaned = _redact_sensitive_values({
         "apiKey": "secret",
+        "APIKey": "secret",
+        "apikey": "secret",
         "privateKey": "secret",
         "clientSecret": "secret",
         "refreshToken": "secret",
@@ -94,6 +96,8 @@ def test_audit_redaction_handles_camel_case_and_nested_secrets():
     })
 
     assert cleaned["apiKey"] == "[REDACTED]"
+    assert cleaned["APIKey"] == "[REDACTED]"
+    assert cleaned["apikey"] == "[REDACTED]"
     assert cleaned["privateKey"] == "[REDACTED]"
     assert cleaned["clientSecret"] == "[REDACTED]"
     assert cleaned["refreshToken"] == "[REDACTED]"
@@ -101,3 +105,41 @@ def test_audit_redaction_handles_camel_case_and_nested_secrets():
     assert cleaned["ordinary_field"] == "preserved"
     assert cleaned["nested"][0]["passwordHash"] == "[REDACTED]"
     assert cleaned["nested"][1]["deviceCredential"] == "[REDACTED]"
+
+
+
+def test_audit_redaction_preserves_safe_counters_and_handles_sets():
+    from app.services.audit import _redact_sensitive_values
+
+    cleaned = _redact_sensitive_values({
+        "credential_version": 3,
+        "token_count": 12,
+        "tokens_used": 4,
+        "secretariat_id": "CAMP-01",
+        "values": {"first", "second"},
+    })
+
+    assert cleaned["credential_version"] == 3
+    assert cleaned["token_count"] == 12
+    assert cleaned["tokens_used"] == 4
+    assert cleaned["secretariat_id"] == "CAMP-01"
+    assert isinstance(cleaned["values"], list)
+    assert set(cleaned["values"]) == {"first", "second"}
+
+
+def test_audit_log_has_truncate_protection_trigger():
+    with SessionLocal() as db:
+        result = db.execute(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_trigger
+                    WHERE tgrelid = 'audit_logs'::regclass
+                      AND tgname = 'trg_audit_logs_no_truncate'
+                      AND NOT tgisinternal
+                      AND tgenabled = 'O'
+                )
+            """)
+        ).scalar_one()
+
+        assert result is True

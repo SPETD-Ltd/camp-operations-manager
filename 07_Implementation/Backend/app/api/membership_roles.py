@@ -25,6 +25,10 @@ from app.schemas.membership_roles import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.membership_admin import (
+    active_company_administrator_count,
+    active_company_permission_holder_count,
+)
 
 
 router = APIRouter(tags=["Membership Role Assignments"])
@@ -242,7 +246,10 @@ def assign_membership_role(
             entity_id=assignment.id,
             details={
                 "membership_id": str(membership_id),
+                "member_user_id": str(membership.user_id),
                 "role_id": str(role.id),
+                "role_code": role.code,
+                "role_name": role.name,
                 "scope_type": data.scope_type,
                 "site_id": str(data.site_id) if data.site_id else None,
                 "department_id": (
@@ -315,7 +322,55 @@ def update_membership_role(
         role = _get_assignable_role(db, company_id, assignment.role_id)
         _check_delegation(db, auth, company_id, role)
 
-    assignment.is_active = data.is_active
+    if not data.is_active and assignment.scope_type == "company":
+        administrators_before = active_company_administrator_count(
+            db, company_id
+        )
+        auditors_before = active_company_permission_holder_count(
+            db, company_id, "audit.read"
+        )
+
+        assignment.is_active = False
+        db.flush()
+
+        administrators_after = active_company_administrator_count(
+            db, company_id
+        )
+        auditors_after = active_company_permission_holder_count(
+            db, company_id, "audit.read"
+        )
+
+        if administrators_before >= 1 and administrators_after < 1:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The company's last active administrator assignment "
+                    "cannot be revoked. Assign another company administrator "
+                    "first."
+                ),
+            )
+
+        if auditors_before > 0 and auditors_after < 1:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "The company's last active auditor assignment cannot be "
+                    "revoked. Assign audit access to another active company "
+                    "member first."
+                ),
+            )
+    else:
+        assignment.is_active = data.is_active
+
+    role = db.get(Role, assignment.role_id)
+    if role is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The assigned role no longer exists.",
+        )
+
     action = (
         "membership_role.reactivated"
         if data.is_active
@@ -332,7 +387,10 @@ def update_membership_role(
             entity_id=assignment.id,
             details={
                 "membership_id": str(membership_id),
+                "member_user_id": str(membership.user_id),
                 "role_id": str(assignment.role_id),
+                "role_code": role.code,
+                "role_name": role.name,
                 "previous_is_active": previous,
                 "is_active": data.is_active,
             },

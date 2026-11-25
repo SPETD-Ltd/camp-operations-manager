@@ -7,7 +7,7 @@ from app.database import SessionLocal
 def main():
     with SessionLocal() as db:
         with db.begin():
-            templates = seed_access_control(db)
+            templates = seed_access_control(db, audit_changes=True)
 
     print("Access-control catalogue synchronised.")
     print(f"Standard role templates: {len(templates)}")

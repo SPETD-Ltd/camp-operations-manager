@@ -57,7 +57,7 @@ class SyncDeviceCredentialRotate(BaseModel):
 
 def _contains_null_character(value: Any) -> bool:
     if isinstance(value, str):
-        return "\\x00" in value
+        return "\x00" in value
     if isinstance(value, dict):
         return any(
             _contains_null_character(key) or _contains_null_character(item)

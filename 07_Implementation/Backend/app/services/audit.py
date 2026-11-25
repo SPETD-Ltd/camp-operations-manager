@@ -7,36 +7,50 @@ from sqlalchemy.orm import Session
 from app.models.audit import AuditLog
 
 
+_SAFE_AUDIT_DETAIL_KEYS = {
+    "credentialversion",
+    "tokencount",
+    "tokensused",
+    "tokenpresent",
+}
+
 _SENSITIVE_KEY_PARTS = (
     "password",
     "passwd",
     "token",
-    "secret",
     "credential",
     "authorization",
     "cookie",
-    "api_key",
-    "private_key",
-    "password_hash",
+    "apikey",
+    "privatekey",
 )
 
 
 def _redact_sensitive_values(value: Any) -> Any:
+    if isinstance(value, UUID):
+        return str(value)
+
     if isinstance(value, dict):
         cleaned = {}
+
         for key, item in value.items():
-            key_text = re.sub(
-                r"([a-z0-9])([A-Z])",
-                lambda match: f"{match.group(1)}_{match.group(2)}",
-                str(key),
-            ).casefold().replace("-", "_").replace(" ", "_")
-            if any(part in key_text for part in _SENSITIVE_KEY_PARTS):
-                cleaned[str(key)] = "[REDACTED]"
-            else:
-                cleaned[str(key)] = _redact_sensitive_values(item)
+            compact = re.sub(r"[^a-z0-9]", "", str(key).casefold())
+
+            sensitive = compact not in _SAFE_AUDIT_DETAIL_KEYS and (
+                any(part in compact for part in _SENSITIVE_KEY_PARTS)
+                or compact == "secret"
+                or compact.endswith("secret")
+            )
+
+            cleaned[str(key)] = (
+                "[REDACTED]"
+                if sensitive
+                else _redact_sensitive_values(item)
+            )
+
         return cleaned
 
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [_redact_sensitive_values(item) for item in value]
 
     return value

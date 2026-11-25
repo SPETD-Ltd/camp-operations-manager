@@ -18,6 +18,11 @@ from app.models.auth import (
     RolePermission,
     User,
 )
+from app.models.sync import (
+    SyncAuthAuditThrottle,
+    SyncChange,
+    SyncDevice,
+)
 
 __all__ = [
     "Company",
@@ -36,8 +41,7 @@ __all__ = [
     "AuthSession",
     "LoginRateLimit",
     "AuditLog",
+    "SyncAuthAuditThrottle",
     "SyncDevice",
     "SyncChange",
 ]
-
-from app.models.sync import SyncChange, SyncDevice

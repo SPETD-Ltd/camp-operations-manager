@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, select
 
 from app.database import SessionLocal
-from app.models import CompanyMembership, SyncChange, SyncDevice, User
+from app.models import (
+    CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User
+)
 from app.models.audit import AuditLog
 from tests.test_api import api_context, client
 
@@ -350,14 +352,50 @@ def test_sync_changes_require_valid_device_credential(api_context):
             ).order_by(AuditLog.created_at)
         ).all()
 
-        assert len(events) == 2
-        assert [event.details["reason"] for event in events] == [
-            "missing_credential",
-            "invalid_credential",
-        ]
+        assert len(events) == 1
+        assert events[0].details["reason"] == "missing_credential"
         assert all(event.actor_user_id is not None for event in events)
         assert all(event.company_id == uuid.UUID(api_context["company"]["id"])
                    for event in events)
+
+
+def test_sync_auth_failure_audit_resumes_after_cooldown(api_context):
+    from datetime import timedelta
+
+    device = _register_device(api_context)
+    url = f"/api/v1/sync/devices/{device['id']}/changes"
+    payload = {"changes": [_change()]}
+    invalid_headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": "x" * 43,
+    }
+
+    first = client.post(url, headers=invalid_headers, json=payload)
+    second = client.post(url, headers=invalid_headers, json=payload)
+    assert first.status_code == 401
+    assert second.status_code == 401
+
+    with SessionLocal() as db:
+        throttle = db.get(
+            SyncAuthAuditThrottle, uuid.UUID(device["id"])
+        )
+        assert throttle is not None
+        throttle.last_audit_at = datetime.now(timezone.utc) - timedelta(
+            minutes=16
+        )
+        db.commit()
+
+    third = client.post(url, headers=invalid_headers, json=payload)
+    assert third.status_code == 401
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "sync.device_authentication_failed",
+                AuditLog.entity_id == device["id"],
+            )
+        ).all()
+        assert len(events) == 2
 
 
 def test_device_credential_rotation_is_versioned_and_retry_safe(api_context):
@@ -440,7 +478,7 @@ def test_device_credential_is_stored_only_as_hash(api_context):
 def test_sync_payload_rejects_nested_null_characters(api_context):
     device = _register_device(api_context)
     change = _change()
-    change["payload"] = {"details": {"items": ["invalid\\x00value"]}}
+    change["payload"] = {"details": {"items": ["invalid\u0000value"]}}
 
     response = client.post(
         f"/api/v1/sync/devices/{device['id']}/changes",

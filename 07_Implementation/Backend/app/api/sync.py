@@ -430,7 +430,23 @@ def receive_changes(
                 "submitted_count": len(data.changes),
                 "new_count": sum(not item.duplicate for item in results),
                 "duplicate_count": sum(item.duplicate for item in results),
+                "changes": [
+                    {
+                        "change_id": str(item.change_id),
+                        "server_change_id": str(result.server_change_id),
+                        "origin_user_id": str(
+                            item.origin_user_id or auth.user.id
+                        ),
+                        "entity_type": item.entity_type,
+                        "entity_id": item.entity_id,
+                        "operation_type": item.operation_type,
+                        "duplicate": result.duplicate,
+                    }
+                    for item, result in zip(data.changes, results)
+                ],
             },
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
 

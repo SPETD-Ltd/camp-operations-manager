@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import distinct, func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,10 @@ from app.schemas.roles import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.membership_admin import (
+    active_company_administrator_count,
+    active_company_permission_holder_count,
+)
 
 
 router = APIRouter(tags=["Role Administration"])
@@ -88,37 +92,6 @@ def _get_role(
             detail="Role not found.",
         )
     return role
-
-
-def _active_company_administrator_count(
-    db: Session, company_id: UUID
-) -> int:
-    administrator_memberships = (
-        select(MembershipRole.membership_id)
-        .join(Role, Role.id == MembershipRole.role_id)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .join(
-            CompanyMembership,
-            CompanyMembership.id == MembershipRole.membership_id,
-        )
-        .where(
-            MembershipRole.company_id == company_id,
-            MembershipRole.scope_type == "company",
-            MembershipRole.is_active.is_(True),
-            CompanyMembership.company_id == company_id,
-            CompanyMembership.is_active.is_(True),
-            Role.company_id == company_id,
-            Role.is_system_role.is_(False),
-            Permission.code.in_(("users.manage", "roles.manage")),
-        )
-        .group_by(MembershipRole.membership_id)
-        .having(func.count(distinct(Permission.code)) == 2)
-        .subquery()
-    )
-    return db.scalar(
-        select(func.count()).select_from(administrator_memberships)
-    ) or 0
 
 
 def _role_read(db: Session, role: Role) -> RoleRead:
@@ -350,19 +323,49 @@ def update_company_role(
                 ),
             )
 
-        _replace_permissions(db, role, list(requested))
-        db.flush()
-
-        if _active_company_administrator_count(db, company_id) < 1:
-            db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "The company's last active administrator cannot lose "
-                    "administrator permissions. Assign another company "
-                    "administrator first."
-                ),
+        if requested != set(previous_role.permission_codes):
+            removes_audit_access = (
+                "audit.read" in previous_role.permission_codes
+                and "audit.read" not in requested
             )
+            auditors_before = (
+                active_company_permission_holder_count(
+                    db, company_id, "audit.read"
+                )
+                if removes_audit_access
+                else 0
+            )
+
+            _replace_permissions(db, role, list(requested))
+            db.flush()
+
+            if active_company_administrator_count(db, company_id) < 1:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "The company's last active administrator cannot lose "
+                        "administrator permissions. Assign another company "
+                        "administrator first."
+                    ),
+                )
+
+            if (
+                removes_audit_access
+                and auditors_before > 0
+                and active_company_permission_holder_count(
+                    db, company_id, "audit.read"
+                ) < 1
+            ):
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "The company's last active auditor cannot lose audit "
+                        "access. Assign audit access to another active company "
+                        "member first."
+                    ),
+                )
 
     if "name" in supplied:
         if data.name is None:
@@ -375,6 +378,25 @@ def update_company_role(
     if "description" in supplied:
         role.description = data.description
 
+    updated_role = _role_read(db, role)
+
+    before = {
+        "name": previous_role.name,
+        "description": previous_role.description,
+        "permission_codes": previous_role.permission_codes,
+    }
+    after = {
+        "name": updated_role.name,
+        "description": updated_role.description,
+        "permission_codes": updated_role.permission_codes,
+    }
+    changed_fields = sorted(
+        field for field in before if before[field] != after[field]
+    )
+
+    if not changed_fields:
+        return updated_role
+
     record_audit_event(
         db,
         actor_user_id=auth.user.id,
@@ -383,17 +405,9 @@ def update_company_role(
         entity_type="role",
         entity_id=role.id,
         details={
-            "changed_fields": sorted(supplied),
-            "before": {
-                "name": previous_role.name,
-                "description": previous_role.description,
-                "permission_codes": previous_role.permission_codes,
-            },
-            "after": {
-                "name": role.name,
-                "description": role.description,
-                "permission_codes": _role_read(db, role).permission_codes,
-            },
+            "changed_fields": changed_fields,
+            "before": before,
+            "after": after,
         },
         **_request_details(request),
     )

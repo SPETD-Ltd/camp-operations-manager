@@ -1,0 +1,42 @@
+# Production PostgreSQL Role Separation
+
+## Roles
+
+- `campops_owner`: owns objects created by Alembic and runs migrations.
+- `campops_app`: used by the running application; it must not own application tables.
+
+Neither role should be a superuser or have database/role creation privileges.
+
+## Initial production setup
+
+1. Create the production database using the database administrator.
+2. Connect to that database as its administrator.
+3. Run `scripts/production_database_roles.sql`.
+4. Set each role's password interactively with psql:
+
+   \password campops_owner
+   \password campops_app
+
+5. Configure the application environment with `DB_USER=campops_app` and
+   `DB_PASSWORD` set to the application role's password.
+6. Set `APP_ENV=production`. Alembic refuses to run without both migration credentials.
+7. In the migration environment, additionally configure
+   `MIGRATION_DB_USER=campops_owner` and `MIGRATION_DB_PASSWORD`.
+8. Run Alembic migrations using that migration environment.
+9. Run `scripts/production_database_roles.sql` again as the administrator.
+   This applies permissions to tables and sequences created by migrations.
+10. Verify that `campops_app` can SELECT and INSERT into `audit_logs`, but
+   cannot UPDATE, DELETE or TRUNCATE it. Also verify it does not own that table
+   and cannot CREATE objects in schema `public`.
+
+## Operational rules
+
+- Never put migration-owner credentials in the application runtime environment.
+- Keep production secrets in the deployment secret manager or protected
+  environment configuration, not in source control.
+- Run schema migrations as `campops_owner`, never as `campops_app`.
+- Re-run the permission script after migrations that create new database objects.
+- Verify ownership and effective privileges during deployment.
+- This setup is for a fresh production database. Do not use it as an automatic
+  ownership-transfer procedure for an existing database.
+- Local development can continue using the existing single-role `.env`.

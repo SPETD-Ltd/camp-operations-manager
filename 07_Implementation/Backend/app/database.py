@@ -4,14 +4,13 @@ from collections.abc import Generator
 
 from dotenv import load_dotenv
 from sqlalchemy import URL, create_engine, text
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(ENV_FILE)
 
 
-class Base(DeclarativeBase):
-    pass
+from app.db_base import Base
 
 
 database_url = URL.create(

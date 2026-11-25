@@ -1,0 +1,60 @@
+-- Production PostgreSQL role separation.
+-- Run as a database administrator while connected to the application database.
+-- Run once before initial migrations and again after migrations to apply grants
+-- to newly-created objects. Set passwords separately with psql's \\password.
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campops_owner') THEN
+        CREATE ROLE campops_owner LOGIN;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'campops_app') THEN
+        CREATE ROLE campops_app LOGIN;
+    END IF;
+END
+$$;
+
+ALTER ROLE campops_owner NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE campops_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+
+REVOKE campops_owner FROM campops_app;
+
+DO $$
+BEGIN
+    EXECUTE format(
+        'GRANT CONNECT ON DATABASE %I TO campops_owner, campops_app',
+        current_database()
+    );
+END
+$$;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO campops_owner;
+GRANT USAGE ON SCHEMA public TO campops_app;
+REVOKE CREATE ON SCHEMA public FROM campops_app;
+
+-- Existing objects.
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON ALL TABLES IN SCHEMA public TO campops_app;
+
+GRANT USAGE, SELECT
+    ON ALL SEQUENCES IN SCHEMA public TO campops_app;
+
+-- Future objects created by the migration owner.
+ALTER DEFAULT PRIVILEGES FOR ROLE campops_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO campops_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE campops_owner IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO campops_app;
+
+-- The application may read and append audit events, never rewrite or erase them.
+DO $$
+BEGIN
+    IF to_regclass('public.audit_logs') IS NOT NULL THEN
+        REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM PUBLIC;
+        REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM campops_app;
+        GRANT SELECT, INSERT ON TABLE public.audit_logs TO campops_app;
+    END IF;
+END
+$$;

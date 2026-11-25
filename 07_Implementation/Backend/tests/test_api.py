@@ -1,4 +1,6 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -156,12 +158,21 @@ def api_context():
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )
+        company_user_ids = list(
+            db.scalars(
+                select(CompanyMembership.user_id).where(
+                    CompanyMembership.company_id == company_id
+                )
+            ).all()
+        )
         db.execute(
-            delete(AuthSession).where(AuthSession.user_id == user_id)
+            delete(AuthSession).where(
+                AuthSession.user_id.in_(company_user_ids)
+            )
         )
         db.execute(
             delete(MembershipRole).where(
-                MembershipRole.membership_id == membership_id
+                MembershipRole.company_id == company_id
             )
         )
         db.execute(
@@ -173,10 +184,12 @@ def api_context():
         )
         db.execute(
             delete(CompanyMembership).where(
-                CompanyMembership.id == membership_id
+                CompanyMembership.company_id == company_id
             )
         )
-        db.execute(delete(User).where(User.id == user_id))
+        db.execute(
+            delete(User).where(User.id.in_(company_user_ids))
+        )
         db.execute(delete(Role).where(Role.company_id == company_id))
         db.execute(delete(Company).where(Company.id == company_id))
         db.commit()
@@ -822,6 +835,96 @@ def test_role_code_conflict_returns_409(api_context):
 
 
 
+
+def test_cannot_revoke_last_active_company_administrator_assignment(
+    api_context,
+):
+    company_id = api_context["company"]["id"]
+    membership_id = api_context["membership_id"]
+    role_id = api_context["role_id"]
+
+    with SessionLocal() as db:
+        assignment = db.scalar(
+            select(MembershipRole).where(
+                MembershipRole.membership_id == uuid.UUID(membership_id),
+                MembershipRole.role_id == uuid.UUID(role_id),
+                MembershipRole.scope_type == "company",
+                MembershipRole.is_active.is_(True),
+            )
+        )
+        assert assignment is not None
+        assignment_id = str(assignment.id)
+
+    response = client.patch(
+        (
+            f"/api/v1/companies/{company_id}/memberships/"
+            f"{membership_id}/roles/{assignment_id}"
+        ),
+        headers=api_context["headers"],
+        json={"is_active": False},
+    )
+
+    assert response.status_code == 409, response.text
+    assert "last active administrator" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        assignment = db.get(MembershipRole, uuid.UUID(assignment_id))
+        assert assignment is not None
+        assert assignment.is_active is True
+
+
+def test_add_existing_company_member_and_reject_duplicate(api_context):
+    company_id = api_context["company"]["id"]
+    suffix = uuid.uuid4().hex[:12]
+    user = User(
+        username=f"existing_member_{suffix}",
+        email=f"existing_member_{suffix}@example.invalid",
+        password_hash="test-only-not-a-real-password-hash",
+        is_active=True,
+    )
+
+    with SessionLocal() as db:
+        db.add(user)
+        db.commit()
+        user_id = user.id
+
+    try:
+        url = f"/api/v1/companies/{company_id}/memberships"
+        payload = {"user_id": str(user_id)}
+
+        created = client.post(
+            url,
+            headers=api_context["headers"],
+            json=payload,
+        )
+        assert created.status_code == 201, created.text
+        membership_id = created.json()["id"]
+
+        duplicate = client.post(
+            url,
+            headers=api_context["headers"],
+            json=payload,
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
+    finally:
+        with SessionLocal() as db:
+            db.execute(
+                delete(MembershipRole).where(
+                    MembershipRole.membership_id == membership_id
+                )
+            ) if "membership_id" in locals() else None
+            db.execute(
+                delete(CompanyMembership).where(
+                    CompanyMembership.user_id == user_id,
+                    CompanyMembership.company_id
+                    == uuid.UUID(company_id),
+                )
+            )
+            db.execute(delete(User).where(User.id == user_id))
+            db.commit()
+
+
 def test_membership_role_assignment_lifecycle(api_context):
     company_id = api_context["company"]["id"]
     membership_id = api_context["membership_id"]
@@ -1196,3 +1299,306 @@ def test_audit_history_rejects_invalid_date_range(api_context):
     )
 
     assert response.status_code == 422
+
+
+def test_noop_role_update_does_not_create_audit_event(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    code = f"noop_test_{uuid.uuid4().hex[:8]}"
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/roles",
+        headers=headers,
+        json={
+            "code": code,
+            "name": "No-op Test Role",
+            "description": "Unchanged description.",
+            "permission_codes": ["employees.read"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    role_id = created.json()["id"]
+
+    try:
+        updated = client.patch(
+            f"/api/v1/companies/{company_id}/roles/{role_id}",
+            headers=headers,
+            json={
+                "name": "No-op Test Role",
+                "description": "Unchanged description.",
+                "permission_codes": ["employees.read"],
+            },
+        )
+        assert updated.status_code == 200, updated.text
+
+        with SessionLocal() as db:
+            events = db.scalars(
+                select(AuditLog).where(
+                    AuditLog.action == "role.updated",
+                    AuditLog.entity_id == role_id,
+                )
+            ).all()
+            assert events == []
+    finally:
+        with SessionLocal() as db:
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == uuid.UUID(role_id)
+                )
+            )
+            db.execute(
+                delete(Role).where(Role.id == uuid.UUID(role_id))
+            )
+            db.commit()
+
+
+def test_audit_history_rejects_company_without_membership(api_context):
+    other_company_id = uuid.uuid4()
+
+    response = client.get(
+        f"/api/v1/companies/{other_company_id}/audit-logs",
+        headers=api_context["headers"],
+    )
+
+    assert response.status_code == 404
+
+
+def test_audit_history_enforces_page_size_limit(api_context):
+    response = client.get(
+        f"/api/v1/companies/{api_context['company']['id']}/audit-logs",
+        headers=api_context["headers"],
+        params={"limit": 101},
+    )
+
+    assert response.status_code == 422
+
+
+def _create_secondary_auditor(api_context):
+    suffix = uuid.uuid4().hex[:12]
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    user = User(
+        username=f"audit_test_{suffix}",
+        email=f"audit_test_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    role = Role(
+        company_id=company_id,
+        code=f"audit_test_{suffix}",
+        name="Temporary Audit Test Role",
+        description="Temporary role for auditor safeguard tests.",
+    )
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "audit.read")
+        )
+        assert permission is not None
+
+        db.add(user)
+        db.flush()
+
+        membership = CompanyMembership(
+            user_id=user.id,
+            company_id=company_id,
+            is_active=True,
+        )
+        db.add_all([membership, role])
+        db.flush()
+
+        db.add_all([
+            RolePermission(
+                role_id=role.id,
+                permission_id=permission.id,
+            ),
+            MembershipRole(
+                membership_id=membership.id,
+                company_id=company_id,
+                role_id=role.id,
+                scope_type="company",
+                is_active=True,
+            ),
+        ])
+        db.commit()
+
+        return {
+            "membership_id": str(membership.id),
+            "role_id": str(role.id),
+        }
+
+
+def _remove_audit_permission_from_fixture_role(api_context):
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        codes = set(
+            db.scalars(
+                select(Permission.code)
+                .join(
+                    RolePermission,
+                    RolePermission.permission_id == Permission.id,
+                )
+                .where(RolePermission.role_id == role_id)
+            ).all()
+        )
+
+    assert "audit.read" in codes
+    codes.remove("audit.read")
+
+    response = client.patch(
+        (
+            f"/api/v1/companies/{api_context['company']['id']}"
+            f"/roles/{api_context['role_id']}"
+        ),
+        headers=api_context["headers"],
+        json={"permission_codes": sorted(codes)},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_role_update_cannot_remove_last_company_audit_access(api_context):
+    secondary = _create_secondary_auditor(api_context)
+    _remove_audit_permission_from_fixture_role(api_context)
+
+    response = client.patch(
+        (
+            f"/api/v1/companies/{api_context['company']['id']}"
+            f"/roles/{secondary['role_id']}"
+        ),
+        headers=api_context["headers"],
+        json={"permission_codes": []},
+    )
+
+    assert response.status_code == 409, response.text
+    assert "last active auditor" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        remaining = set(
+            db.scalars(
+                select(Permission.code)
+                .join(
+                    RolePermission,
+                    RolePermission.permission_id == Permission.id,
+                )
+                .where(
+                    RolePermission.role_id == uuid.UUID(secondary["role_id"])
+                )
+            ).all()
+        )
+    assert "audit.read" in remaining
+
+
+def test_cannot_revoke_last_active_auditor_assignment(api_context):
+    secondary = _create_secondary_auditor(api_context)
+    _remove_audit_permission_from_fixture_role(api_context)
+
+    with SessionLocal() as db:
+        assignment = db.scalar(
+            select(MembershipRole).where(
+                MembershipRole.membership_id
+                == uuid.UUID(secondary["membership_id"]),
+                MembershipRole.role_id == uuid.UUID(secondary["role_id"]),
+                MembershipRole.is_active.is_(True),
+            )
+        )
+        assert assignment is not None
+        assignment_id = str(assignment.id)
+
+    response = client.patch(
+        (
+            f"/api/v1/companies/{api_context['company']['id']}/memberships/"
+            f"{secondary['membership_id']}/roles/{assignment_id}"
+        ),
+        headers=api_context["headers"],
+        json={"is_active": False},
+    )
+
+    assert response.status_code == 409, response.text
+    assert "last active auditor assignment" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        assignment = db.get(MembershipRole, uuid.UUID(assignment_id))
+        assert assignment is not None
+        assert assignment.is_active is True
+
+
+def test_cannot_deactivate_last_active_auditor_membership(api_context):
+    secondary = _create_secondary_auditor(api_context)
+    _remove_audit_permission_from_fixture_role(api_context)
+
+    response = client.patch(
+        (
+            f"/api/v1/companies/{api_context['company']['id']}/memberships/"
+            f"{secondary['membership_id']}"
+        ),
+        headers=api_context["headers"],
+        json={"is_active": False},
+    )
+
+    assert response.status_code == 409, response.text
+    assert "last active auditor" in response.json()["detail"]
+
+    with SessionLocal() as db:
+        membership = db.get(
+            CompanyMembership, uuid.UUID(secondary["membership_id"])
+        )
+        assert membership is not None
+        assert membership.is_active is True
+
+
+def test_concurrent_auditor_revocations_cannot_remove_last_auditor(api_context):
+    first = _create_secondary_auditor(api_context)
+    second = _create_secondary_auditor(api_context)
+
+    # Leave exactly two active company-level auditors.
+    _remove_audit_permission_from_fixture_role(api_context)
+
+    assignment_ids = []
+    with SessionLocal() as db:
+        for auditor in (first, second):
+            assignment = db.scalar(
+                select(MembershipRole).where(
+                    MembershipRole.membership_id
+                    == uuid.UUID(auditor["membership_id"]),
+                    MembershipRole.role_id == uuid.UUID(auditor["role_id"]),
+                    MembershipRole.is_active.is_(True),
+                )
+            )
+            assert assignment is not None
+            assignment_ids.append(str(assignment.id))
+
+    barrier = Barrier(2)
+
+    def revoke(assignment):
+        concurrent_client = TestClient(app)
+        barrier.wait(timeout=10)
+        return concurrent_client.patch(
+            (
+                f"/api/v1/companies/{api_context['company']['id']}"
+                f"/memberships/{assignment['membership_id']}"
+                f"/roles/{next_id[assignment['membership_id']]}"
+            ),
+            headers=api_context["headers"],
+            json={"is_active": False},
+        )
+
+    next_id = {
+        first["membership_id"]: assignment_ids[0],
+        second["membership_id"]: assignment_ids[1],
+    }
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(revoke, (first, second)))
+
+    assert sorted(response.status_code for response in responses) == [200, 409]
+
+    with SessionLocal() as db:
+        remaining = db.scalars(
+            select(MembershipRole.is_active).where(
+                MembershipRole.id.in_(
+                    [uuid.UUID(value) for value in assignment_ids]
+                )
+            )
+        ).all()
+
+    assert sum(remaining) == 1
