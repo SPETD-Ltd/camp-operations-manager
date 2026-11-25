@@ -204,6 +204,7 @@ def assign_membership_role(
 ):
     require_company_permission(db, auth, company_id, "roles.manage")
     _lock_company(db, company_id)
+    require_company_permission(db, auth, company_id, "roles.manage")
     membership = _get_membership(
         db, company_id, membership_id, lock=True
     )
@@ -282,6 +283,7 @@ def update_membership_role(
 ):
     require_company_permission(db, auth, company_id, "roles.manage")
     _lock_company(db, company_id)
+    require_company_permission(db, auth, company_id, "roles.manage")
     membership = _get_membership(
         db, company_id, membership_id, lock=True
     )

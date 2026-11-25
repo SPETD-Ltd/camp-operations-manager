@@ -323,6 +323,9 @@ def update_company_role(
             detail="Company not found.",
         )
 
+    # Recheck authority after acquiring the company lock.
+    require_company_permission(db, auth, company_id, "roles.manage")
+
     role = _get_role(db, company_id, role_id, lock=True)
     supplied = data.model_fields_set
 

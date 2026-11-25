@@ -248,6 +248,9 @@ def update_company_membership(
             detail="Company not found.",
         )
 
+    # Recheck authority after acquiring the company lock.
+    require_company_permission(db, auth, company_id, "users.manage")
+
     membership = db.scalar(
         select(CompanyMembership).where(
             CompanyMembership.id == membership_id,
