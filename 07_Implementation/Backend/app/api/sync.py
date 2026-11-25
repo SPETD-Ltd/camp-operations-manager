@@ -228,6 +228,7 @@ def rotate_device_credential(
 def revoke_device(
     company_id: uuid.UUID,
     device_id: uuid.UUID,
+    request: Request,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -255,6 +256,8 @@ def revoke_device(
             entity_type="sync_device",
             entity_id=device.id,
             details={"device_type": device.device_type},
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
         db.refresh(device)

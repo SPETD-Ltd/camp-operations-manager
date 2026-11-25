@@ -270,10 +270,25 @@ def test_revoked_device_cannot_submit_changes(api_context):
     revoke = client.post(
         f"/api/v1/sync/companies/{api_context['company']['id']}"
         f"/devices/{device['id']}/revoke",
-        headers=api_context["headers"],
+        headers={
+            **api_context["headers"],
+            "User-Agent": "sync-revoke-test/1.0",
+        },
     )
     assert revoke.status_code == 200, revoke.text
     assert revoke.json()["revoked_at"] is not None
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "sync.device_revoked",
+                AuditLog.entity_id == device["id"],
+            )
+        ).all()
+
+        assert len(events) == 1
+        assert events[0].ip_address
+        assert events[0].user_agent == "sync-revoke-test/1.0"
 
     response = client.post(
         f"/api/v1/sync/devices/{device['id']}/changes",
