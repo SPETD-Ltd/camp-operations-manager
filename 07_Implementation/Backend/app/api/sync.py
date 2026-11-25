@@ -235,10 +235,12 @@ def revoke_device(
     require_company_permission(db, auth, company_id, "sync.manage")
 
     device = db.scalar(
-        select(SyncDevice).where(
+        select(SyncDevice)
+        .where(
             SyncDevice.id == device_id,
             SyncDevice.company_id == company_id,
         )
+        .with_for_update()
     )
     if device is None:
         raise HTTPException(
