@@ -1,0 +1,74 @@
+import uuid
+
+from fastapi import HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.models import SyncDevice
+from app.security import (
+    CurrentAuth,
+    verify_sync_device_credential,
+)
+from app.services.audit import record_audit_event
+
+
+def authenticate_sync_device(
+    db: Session,
+    auth: CurrentAuth,
+    device_id: uuid.UUID,
+    device_credential: str | None,
+    request: Request,
+) -> SyncDevice:
+    device = db.scalar(
+        select(SyncDevice).where(SyncDevice.id == device_id)
+    )
+
+    if device is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found.",
+        )
+
+    membership = require_company_permission(
+        db, auth, device.company_id, "sync.connect"
+    )
+
+    if (
+        device.membership_id != membership.id
+        or device.revoked_at is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Device is not authorised for this account.",
+        )
+
+    if device_credential is None or not verify_sync_device_credential(
+        device_credential, device.device_token_hash
+    ):
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=device.company_id,
+            action="sync.device_authentication_failed",
+            entity_type="sync_device",
+            entity_id=device.id,
+            details={
+                "reason": (
+                    "missing_credential"
+                    if device_credential is None
+                    else "invalid_credential"
+                ),
+            },
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A valid device credential is required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return device
