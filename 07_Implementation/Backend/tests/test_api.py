@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,6 +59,7 @@ def api_context():
         "users.manage",
         "roles.read",
         "roles.manage",
+        "audit.read",
         "sync.connect",
         "sync.manage",
     ]
@@ -1061,3 +1063,110 @@ def test_role_update_cannot_remove_last_company_administrator(
         )
 
     assert {"users.manage", "roles.manage"} <= remaining_codes
+
+
+def test_audit_history_is_company_scoped_filtered_and_paginated(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add_all([
+            AuditLog(
+                actor_user_id=actor_id,
+                company_id=company_id,
+                action="employee.created",
+                entity_type="employee",
+                entity_id="EMP-AUDIT-001",
+                details={"employee_number": "EMP-AUDIT-001"},
+                ip_address="192.0.2.10",
+                user_agent="Audit test client",
+                created_at=now,
+            ),
+            AuditLog(
+                actor_user_id=actor_id,
+                company_id=company_id,
+                action="employee.created",
+                entity_type="employee",
+                entity_id="EMP-AUDIT-002",
+                details={"employee_number": "EMP-AUDIT-002"},
+                created_at=now - timedelta(minutes=1),
+            ),
+            AuditLog(
+                actor_user_id=actor_id,
+                company_id=uuid.uuid4(),
+                action="employee.created",
+                entity_type="employee",
+                entity_id="OTHER-COMPANY-001",
+                details={"must_not_be_visible": True},
+                created_at=now,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/audit-logs",
+        headers=api_context["headers"],
+        params={
+            "action": "employee.created",
+            "entity_type": "employee",
+            "actor_user_id": str(actor_id),
+            "limit": 1,
+            "offset": 0,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["total"] == 2
+    assert payload["limit"] == 1
+    assert payload["offset"] == 0
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["company_id"] == str(company_id)
+    assert payload["items"][0]["entity_id"] == "EMP-AUDIT-001"
+    assert payload["items"][0]["ip_address"] == "192.0.2.10"
+    assert payload["items"][0]["user_agent"] == "Audit test client"
+
+    unfiltered = client.get(
+        f"/api/v1/companies/{company_id}/audit-logs",
+        headers=api_context["headers"],
+    )
+    assert unfiltered.status_code == 200
+    assert all(
+        item["company_id"] == str(company_id)
+        for item in unfiltered.json()["items"]
+    )
+
+
+def test_audit_history_requires_audit_read_permission(api_context):
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "audit.read")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{api_context['company']['id']}/audit-logs",
+        headers=api_context["headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_audit_history_rejects_invalid_date_range(api_context):
+    response = client.get(
+        f"/api/v1/companies/{api_context['company']['id']}/audit-logs",
+        headers=api_context["headers"],
+        params={
+            "start_at": "2026-11-25T12:00:00+11:00",
+            "end_at": "2026-11-25T11:00:00+11:00",
+        },
+    )
+
+    assert response.status_code == 422
