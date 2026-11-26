@@ -21,6 +21,10 @@ from app.models import (
     RolePermission,
     SyncChange,
     SyncDevice,
+    Site,
+    Department,
+    Project,
+    Position,
     User,
 )
 from app.security import hash_password
@@ -57,6 +61,10 @@ def api_context():
         "company.read",
         "employees.read",
         "employees.create",
+        "sites.read", "sites.manage",
+        "departments.read", "departments.manage",
+        "projects.read", "projects.manage",
+        "positions.read", "positions.manage",
         "users.read",
         "users.manage",
         "roles.read",
@@ -155,6 +163,10 @@ def api_context():
         db.execute(
             delete(SyncDevice).where(SyncDevice.company_id == company_id)
         )
+        db.execute(delete(Project).where(Project.company_id == company_id))
+        db.execute(delete(Position).where(Position.company_id == company_id))
+        db.execute(delete(Department).where(Department.company_id == company_id))
+        db.execute(delete(Site).where(Site.company_id == company_id))
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )
@@ -203,6 +215,185 @@ def test_company(api_context):
 @pytest.fixture
 def auth_headers(api_context):
     return api_context["headers"]
+
+
+@pytest.mark.parametrize(
+    ("resource", "payload"),
+    [
+        ("sites", {"code": "NORTH", "name": "Northern Site"}),
+        ("departments", {"code": "OPS", "name": "Operations"}),
+        ("projects", {"code": "ROAD-01", "name": "Road Project"}),
+        ("positions", {"code": "OPERATOR", "name": "Equipment Operator"}),
+    ],
+)
+def test_organisation_register_lifecycle(
+    test_company, auth_headers, resource, payload
+):
+    base = f"/api/v1/companies/{test_company['id']}/{resource}"
+
+    created = client.post(base, headers=auth_headers, json=payload)
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["code"] == payload["code"]
+    assert item["is_active"] is True
+
+    listed = client.get(base, headers=auth_headers)
+    assert listed.status_code == 200
+    assert any(row["id"] == item["id"] for row in listed.json())
+
+    updated = client.patch(
+        f"{base}/{item['id']}",
+        headers=auth_headers,
+        json={"name": "Updated Register Name"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["name"] == "Updated Register Name"
+
+    deactivated = client.patch(
+        f"{base}/{item['id']}",
+        headers=auth_headers,
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    assert deactivated.json()["is_active"] is False
+
+    active_list = client.get(base, headers=auth_headers)
+    assert all(row["id"] != item["id"] for row in active_list.json())
+
+    all_list = client.get(
+        base, headers=auth_headers, params={"include_inactive": True}
+    )
+    assert any(row["id"] == item["id"] for row in all_list.json())
+
+
+@pytest.mark.parametrize("resource", ["sites", "departments", "projects", "positions"])
+def test_organisation_duplicate_code_returns_conflict(
+    test_company, auth_headers, resource
+):
+    base = f"/api/v1/companies/{test_company['id']}/{resource}"
+    payload = {"code": "DUPLICATE", "name": "Duplicate Test"}
+
+    first = client.post(base, headers=auth_headers, json=payload)
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        base,
+        headers=auth_headers,
+        json={"code": " duplicate ", "name": "Another Record"},
+    )
+    assert second.status_code == 409
+
+
+def test_project_date_update_cannot_create_invalid_range(
+    test_company, auth_headers
+):
+    base = f"/api/v1/companies/{test_company['id']}/projects"
+    created = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "code": "DATES",
+            "name": "Date Validation Project",
+            "start_date": "2026-01-10",
+            "end_date": "2026-01-20",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    invalid = client.patch(
+        f"{base}/{created.json()['id']}",
+        headers=auth_headers,
+        json={"start_date": "2026-02-01"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_organisation_read_permission_does_not_allow_changes(api_context):
+    from sqlalchemy import delete, select
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "sites.manage")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/sites"
+
+    assert client.get(base, headers=headers).status_code == 200
+
+    denied = client.post(
+        base,
+        headers=headers,
+        json={"code": "NO-CREATE", "name": "Must Not Be Created"},
+    )
+    assert denied.status_code == 403
+
+
+def test_organisation_read_permission_is_required(api_context):
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "sites.read")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{api_context['company']['id']}/sites",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 403
+
+
+def test_organisation_register_is_company_isolated(auth_headers):
+    response = client.get(
+        f"/api/v1/companies/{uuid.uuid4()}/sites",
+        headers=auth_headers,
+    )
+    assert response.status_code == 404
+
+
+def test_organisation_changes_are_audited(test_company, auth_headers):
+    base = f"/api/v1/companies/{test_company['id']}/sites"
+    created = client.post(
+        base,
+        headers=auth_headers,
+        json={"code": "AUDIT", "name": "Audit Test Site"},
+    )
+    assert created.status_code == 201, created.text
+    item_id = created.json()["id"]
+
+    updated = client.patch(
+        f"{base}/{item_id}",
+        headers=auth_headers,
+        json={"name": "Audited Site"},
+    )
+    assert updated.status_code == 200, updated.text
+
+    with SessionLocal() as db:
+        actions = set(
+            db.scalars(
+                select(AuditLog.action).where(
+                    AuditLog.company_id == uuid.UUID(test_company["id"]),
+                    AuditLog.entity_id == item_id,
+                )
+            ).all()
+        )
+
+    assert "sites.created" in actions
+    assert "sites.updated" in actions
 
 
 def test_company_endpoints_require_authentication():

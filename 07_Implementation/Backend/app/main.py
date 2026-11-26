@@ -3,7 +3,10 @@ import os
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import audit, auth, companies, employees, membership_roles, roles, users, sync
+from app.api import (
+    audit, auth, companies, employees, membership_roles,
+    organisation, roles, users, sync,
+)
 from app.database import test_database_connection
 
 ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").strip().lower() in {
@@ -22,6 +25,7 @@ app = FastAPI(
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(companies.router, prefix="/api/v1")
 app.include_router(employees.router, prefix="/api/v1")
+app.include_router(organisation.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(roles.router, prefix="/api/v1")
 app.include_router(membership_roles.router, prefix="/api/v1")
