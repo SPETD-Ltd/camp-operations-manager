@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -12,6 +13,7 @@ from app.models import (
     AttendanceRecord,
     AttendanceReviewEvent,
     AttendanceWorkEntry,
+    CompanyPayrollSettings,
     Employee,
     EmploymentAssignment,
     Position,
@@ -27,6 +29,7 @@ from app.schemas.attendance import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.pay_rates import PayRateNotFoundError, resolve_pay_rate
 
 
 router = APIRouter(
@@ -140,6 +143,56 @@ def _validate_work_entry(db, employee, work_date, entry):
     )
 
 
+def _rain_rate_snapshot(db, employee, work_date, shift_type, entry):
+    if entry.rain_hours <= 0:
+        return None
+
+    if shift_type in ("security_day", "security_night"):
+        raise HTTPException(
+            status_code=409,
+            detail="Rain hours are not permitted on security shifts.",
+        )
+
+    position = db.scalar(
+        select(Position).where(
+            Position.id == entry.position_id,
+            Position.company_id == employee.company_id,
+        )
+    )
+    if position is None or not position.rain_day_eligible:
+        raise HTTPException(
+            status_code=409,
+            detail="This position is not eligible for rain-day hours.",
+        )
+
+    try:
+        pay_rate = resolve_pay_rate(
+            db,
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            position_id=entry.position_id,
+            work_date=work_date,
+        )
+    except PayRateNotFoundError:
+        raise HTTPException(
+            status_code=409,
+            detail="A valid pay rate is required to confirm rain-day eligibility.",
+        )
+
+    if pay_rate.pay_type != "hourly":
+        raise HTTPException(
+            status_code=409,
+            detail="Fixed-pay employees are not eligible for rain-day hours.",
+        )
+
+    settings = db.get(CompanyPayrollSettings, employee.company_id)
+    return (
+        Decimal(str(settings.rain_day_hourly_rate))
+        if settings is not None
+        else Decimal("7.50")
+    )
+
+
 def _audit(db, auth, request, record, action, details):
     record_audit_event(
         db,
@@ -165,8 +218,14 @@ def create_attendance(
     employee = _get_employee(db, employee_id)
     _require_permission(db, auth, employee, "attendance.manage")
 
+    rain_rates = []
     for entry in payload.work_entries:
         _validate_work_entry(db, employee, payload.work_date, entry)
+        rain_rates.append(
+            _rain_rate_snapshot(
+                db, employee, payload.work_date, payload.shift_type, entry
+            )
+        )
 
     record = AttendanceRecord(
         company_id=employee.company_id,
@@ -181,7 +240,7 @@ def create_attendance(
     try:
         db.flush()
 
-        for entry in payload.work_entries:
+        for entry, rain_rate in zip(payload.work_entries, rain_rates):
             db.add(AttendanceWorkEntry(
                 company_id=employee.company_id,
                 attendance_id=record.id,
@@ -191,6 +250,8 @@ def create_attendance(
                 position_id=entry.position_id,
                 project_id=entry.project_id,
                 ordinary_hours=entry.ordinary_hours,
+                rain_hours=entry.rain_hours,
+                rain_rate_snapshot=rain_rate,
                 notes=entry.notes,
             ))
 
@@ -321,6 +382,11 @@ def _attendance_snapshot(db, record):
                 "position_id": str(entry.position_id),
                 "project_id": str(entry.project_id) if entry.project_id else None,
                 "ordinary_hours": str(entry.ordinary_hours),
+                "rain_hours": str(entry.rain_hours),
+                "rain_rate_snapshot": (
+                    str(entry.rain_rate_snapshot)
+                    if entry.rain_rate_snapshot is not None else None
+                ),
                 "notes": entry.notes,
             }
             for entry in entries
@@ -445,8 +511,14 @@ def correct_approved_attendance(
             detail="Only approved attendance records can be corrected.",
         )
 
+    rain_rates = []
     for entry in payload.work_entries:
         _validate_work_entry(db, employee, payload.work_date, entry)
+        rain_rates.append(
+            _rain_rate_snapshot(
+                db, employee, payload.work_date, payload.shift_type, entry
+            )
+        )
 
     before = _attendance_snapshot(db, record)
     after = {
@@ -461,9 +533,13 @@ def correct_approved_attendance(
                 "position_id": str(entry.position_id),
                 "project_id": str(entry.project_id) if entry.project_id else None,
                 "ordinary_hours": str(entry.ordinary_hours),
+                "rain_hours": str(entry.rain_hours),
+                "rain_rate_snapshot": (
+                    str(rain_rate) if rain_rate is not None else None
+                ),
                 "notes": entry.notes,
             }
-            for entry in payload.work_entries
+            for entry, rain_rate in zip(payload.work_entries, rain_rates)
         ],
     }
 
@@ -486,7 +562,7 @@ def correct_approved_attendance(
         record.approved_by = None
         record.approved_at = None
 
-        for entry in payload.work_entries:
+        for entry, rain_rate in zip(payload.work_entries, rain_rates):
             db.add(AttendanceWorkEntry(
                 company_id=employee.company_id,
                 attendance_id=record.id,
@@ -496,6 +572,8 @@ def correct_approved_attendance(
                 position_id=entry.position_id,
                 project_id=entry.project_id,
                 ordinary_hours=entry.ordinary_hours,
+                rain_hours=entry.rain_hours,
+                rain_rate_snapshot=rain_rate,
                 notes=entry.notes,
             ))
 

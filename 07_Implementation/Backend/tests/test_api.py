@@ -3580,3 +3580,157 @@ def test_attendance_correction_requires_review_permission(
     assert detail.status_code == 200, detail.text
     assert detail.json()["workflow_status"] == "approved"
     assert detail.json()["revision"] == 1
+
+
+def _configure_rain_test_rate(records, amount="10.00", pay_type="hourly"):
+    with SessionLocal() as db:
+        company_id = db.get(Employee, uuid.UUID(records["employee_id"])).company_id
+        db.add(
+            PositionPayRate(
+                company_id=company_id,
+                position_id=uuid.UUID(records["position_id"]),
+                pay_type=pay_type,
+                pay_period="fortnightly" if pay_type == "fixed" else None,
+                amount=amount,
+                effective_from=date(2026, 1, 1),
+            )
+        )
+        db.add(
+            CompanyPayrollSettings(
+                company_id=company_id,
+                currency_code="SBD",
+                rain_day_hourly_rate=Decimal("8.25"),
+            )
+        )
+        db.commit()
+
+
+def test_attendance_rain_hours_capture_configured_rate_snapshot(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["ordinary_hours"] = "4.00"
+    payload["work_entries"][0]["rain_hours"] = "4.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 201, response.text
+
+    morning = next(
+        entry for entry in response.json()["work_entries"]
+        if entry["notes"] == "Morning"
+    )
+    assert morning["ordinary_hours"] == "4.00"
+    assert morning["rain_hours"] == "4.00"
+    assert morning["rain_rate_snapshot"] == "8.25"
+
+    afternoon = next(
+        entry for entry in response.json()["work_entries"]
+        if entry["notes"] == "Afternoon"
+    )
+    assert afternoon["rain_hours"] == "0.00"
+    assert afternoon["rain_rate_snapshot"] is None
+
+
+def test_attendance_rejects_rain_for_ineligible_position(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    with SessionLocal() as db:
+        position = db.get(Position, uuid.UUID(records["position_id"]))
+        position.rain_day_eligible = False
+        db.commit()
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "2.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409
+
+
+def test_attendance_rejects_rain_for_fixed_pay_employee(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records, pay_type="fixed")
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "2.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409
+
+
+def test_attendance_rejects_rain_on_security_shift(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    payload = _attendance_payload(records)
+    payload["shift_type"] = "security_day"
+    payload["work_entries"][0]["rain_hours"] = "2.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409
+
+
+def test_attendance_supports_rain_only_work_entry(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["ordinary_hours"] = "0.00"
+    payload["work_entries"][0]["rain_hours"] = "8.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 201, response.text
+
+    morning = next(
+        entry for entry in response.json()["work_entries"]
+        if entry["notes"] == "Morning"
+    )
+    assert morning["ordinary_hours"] == "0.00"
+    assert morning["rain_hours"] == "8.00"
+    assert morning["rain_rate_snapshot"] == "8.25"
+
+
+def test_attendance_rejects_rain_without_applicable_pay_rate(
+    api_context, attendance_records
+):
+    records = attendance_records
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "2.00"
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409

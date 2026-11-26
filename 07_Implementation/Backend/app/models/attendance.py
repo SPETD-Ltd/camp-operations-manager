@@ -145,8 +145,16 @@ class AttendanceWorkEntry(TimestampMixin, Base):
             name="fk_attendance_work_entry_project_company",
         ),
         CheckConstraint(
-            "ordinary_hours > 0 AND ordinary_hours <= 24",
+            "ordinary_hours >= 0 AND rain_hours >= 0 "
+            "AND ordinary_hours + rain_hours > 0 "
+            "AND ordinary_hours + rain_hours <= 24",
             name="ck_attendance_work_entry_hours",
+        ),
+        CheckConstraint(
+            "(rain_hours = 0 AND rain_rate_snapshot IS NULL) OR "
+            "(rain_hours > 0 AND rain_rate_snapshot IS NOT NULL "
+            "AND rain_rate_snapshot >= 0)",
+            name="ck_attendance_work_entry_rain_snapshot",
         ),
         Index("ix_attendance_work_entry_record", "company_id", "attendance_id"),
         Index("ix_attendance_work_entry_assignment", "company_id", "assignment_id"),
@@ -163,4 +171,9 @@ class AttendanceWorkEntry(TimestampMixin, Base):
     position_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     ordinary_hours: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    rain_hours: Mapped[Decimal] = mapped_column(
+        Numeric(6, 2), nullable=False, default=Decimal("0"),
+        server_default="0",
+    )
+    rain_rate_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     notes: Mapped[str | None] = mapped_column(Text)

@@ -11,8 +11,20 @@ class AttendanceWorkEntryCreate(BaseModel):
     site_id: UUID
     position_id: UUID
     project_id: UUID | None = None
-    ordinary_hours: Decimal = Field(gt=0, le=24, max_digits=6, decimal_places=2)
+    ordinary_hours: Decimal = Field(ge=0, le=24, max_digits=6, decimal_places=2)
+    rain_hours: Decimal = Field(
+        default=Decimal("0"), ge=0, le=24,
+        max_digits=6, decimal_places=2,
+    )
     notes: str | None = Field(default=None, max_length=5000)
+
+    @model_validator(mode="after")
+    def validate_hours(self):
+        if self.ordinary_hours + self.rain_hours <= 0:
+            raise ValueError("An entry must contain ordinary hours or rain hours.")
+        if self.ordinary_hours + self.rain_hours > 24:
+            raise ValueError("Combined ordinary and rain hours cannot exceed 24.")
+        return self
 
     @model_validator(mode="after")
     def clean_notes(self):
@@ -36,8 +48,12 @@ class AttendanceCreate(BaseModel):
             raise ValueError("Present attendance requires at least one work entry.")
         if self.status != "present" and self.work_entries:
             raise ValueError("Work entries are only allowed for present attendance.")
-        if sum((entry.ordinary_hours for entry in self.work_entries), Decimal("0")) > 24:
-            raise ValueError("Total ordinary hours cannot exceed 24 per attendance record.")
+        total_hours = sum(
+            (entry.ordinary_hours + entry.rain_hours for entry in self.work_entries),
+            Decimal("0"),
+        )
+        if total_hours > 24:
+            raise ValueError("Combined ordinary and rain hours cannot exceed 24 per attendance record.")
         return self
 
 
@@ -61,6 +77,8 @@ class AttendanceWorkEntryRead(BaseModel):
     position_id: UUID
     project_id: UUID | None
     ordinary_hours: Decimal
+    rain_hours: Decimal
+    rain_rate_snapshot: Decimal | None
     notes: str | None
 
 
