@@ -30,6 +30,7 @@ PERMISSIONS = {
     "assignments.manage": "Create, update and end employment assignments",
     "attendance.read": "View attendance records",
     "attendance.manage": "Manage attendance records",
+    "attendance.review": "Review and approve attendance records",
     "payroll.read": "View payroll information and pay rates",
     "payroll.manage": "Manage pay rates and payroll processing",
     "purchasing.read": "View purchasing requests",

@@ -13,6 +13,7 @@ from app.main import app
 from app.models import (
     AuditLog,
     AttendanceRecord,
+    AttendanceReviewEvent,
     AttendanceWorkEntry,
     AuthSession,
     Company,
@@ -76,7 +77,7 @@ def api_context():
         "employees.deactivate",
         "employees.activate",
         "assignments.read", "assignments.manage",
-        "attendance.read", "attendance.manage",
+        "attendance.read", "attendance.manage", "attendance.review",
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
         "projects.read", "projects.manage",
@@ -183,6 +184,7 @@ def api_context():
         db.execute(delete(PositionPayRate).where(PositionPayRate.company_id == company_id))
         db.execute(delete(CompanyPayrollSettings).where(CompanyPayrollSettings.company_id == company_id))
         db.execute(delete(AttendanceWorkEntry).where(AttendanceWorkEntry.company_id == company_id))
+        db.execute(delete(AttendanceReviewEvent).where(AttendanceReviewEvent.company_id == company_id))
         db.execute(delete(AttendanceRecord).where(AttendanceRecord.company_id == company_id))
         db.execute(
             delete(EmploymentAssignment).where(
@@ -3251,3 +3253,330 @@ def test_attendance_permissions_are_required(
         response = client.get(base, headers=api_context["headers"])
 
     assert response.status_code == 403, response.text
+
+
+def test_attendance_submission_approval_and_review_history(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base, headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+    record = created.json()
+    record_url = f"{base}/{record['id']}"
+
+    assert record["workflow_status"] == "draft"
+    assert record["submitted_at"] is None
+    assert record["approved_at"] is None
+
+    # A draft cannot be approved directly.
+    premature = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Premature approval"},
+    )
+    assert premature.status_code == 409, premature.text
+
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Submitted for review"},
+    )
+    assert submitted.status_code == 200, submitted.text
+    submitted_data = submitted.json()
+    assert submitted_data["workflow_status"] == "submitted"
+    assert submitted_data["submitted_by"] == api_context["user_id"]
+    assert submitted_data["submitted_at"] is not None
+
+    # A record cannot be submitted twice.
+    duplicate_submit = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert duplicate_submit.status_code == 409, duplicate_submit.text
+
+    approved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Attendance checked and approved"},
+    )
+    assert approved.status_code == 200, approved.text
+    approved_data = approved.json()
+    assert approved_data["workflow_status"] == "approved"
+    assert approved_data["approved_by"] == api_context["user_id"]
+    assert approved_data["approved_at"] is not None
+
+    duplicate_approval = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert duplicate_approval.status_code == 409, duplicate_approval.text
+
+    history = client.get(
+        f"{record_url}/review-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    assert [event["action"] for event in history.json()] == [
+        "submitted", "approved"
+    ]
+    assert [event["revision"] for event in history.json()] == [1, 1]
+
+    with SessionLocal() as db:
+        actions = set(db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.entity_type == "attendance_record",
+                AuditLog.entity_id == record["id"],
+            )
+        ).all())
+
+    assert "attendance.created" in actions
+    assert "attendance.submitted" in actions
+    assert "attendance.approved" in actions
+
+
+def test_attendance_approval_requires_review_permission(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base, headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "attendance.review"
+            )
+        )
+        assert permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    denied = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert denied.status_code == 403, denied.text
+
+    # The record remains submitted after the denied approval.
+    detail = client.get(record_url, headers=api_context["headers"])
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["workflow_status"] == "submitted"
+
+
+def test_approved_attendance_correction_preserves_history_and_requires_reapproval(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base,
+        headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Original submission"},
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    approved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Original approval"},
+    )
+    assert approved.status_code == 200, approved.text
+
+    correction = _attendance_payload(records)
+    correction["work_entries"][0]["ordinary_hours"] = "5.00"
+    correction["work_entries"][0]["notes"] = "Corrected morning hours"
+    correction["reason"] = "Supervisor confirmed the original hours were incorrect"
+
+    corrected = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert corrected.status_code == 200, corrected.text
+    corrected_data = corrected.json()
+
+    assert corrected_data["revision"] == 2
+    assert corrected_data["workflow_status"] == "draft"
+    assert corrected_data["submitted_at"] is None
+    assert corrected_data["approved_at"] is None
+    assert corrected_data["approved_by"] is None
+    corrected_morning = next(
+        entry for entry in corrected_data["work_entries"]
+        if entry["notes"] == "Corrected morning hours"
+    )
+    assert corrected_morning["ordinary_hours"] == "5.00"
+
+    history = client.get(
+        f"{record_url}/review-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+
+    assert [event["action"] for event in events] == [
+        "submitted", "approved", "corrected"
+    ]
+    assert [event["revision"] for event in events] == [1, 1, 2]
+
+    correction_event = events[2]
+    assert correction_event["notes"] == correction["reason"]
+    assert correction_event["details"]["reason"] == correction["reason"]
+    before_hours = {
+        entry["ordinary_hours"]
+        for entry in correction_event["details"]["before"]["work_entries"]
+    }
+    after_hours = {
+        entry["ordinary_hours"]
+        for entry in correction_event["details"]["after"]["work_entries"]
+    }
+    assert before_hours == {"4.00", "3.50"}
+    assert after_hours == {"5.00", "3.50"}
+
+    # The corrected revision must pass through review again.
+    resubmitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Corrected revision submitted"},
+    )
+    assert resubmitted.status_code == 200, resubmitted.text
+    assert resubmitted.json()["revision"] == 2
+
+    reapproved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Corrected revision approved"},
+    )
+    assert reapproved.status_code == 200, reapproved.text
+    assert reapproved.json()["workflow_status"] == "approved"
+
+    final_history = client.get(
+        f"{record_url}/review-history",
+        headers=api_context["headers"],
+    )
+    assert final_history.status_code == 200, final_history.text
+    assert [event["action"] for event in final_history.json()] == [
+        "submitted", "approved", "corrected", "submitted", "approved"
+    ]
+    assert [event["revision"] for event in final_history.json()] == [
+        1, 1, 2, 2, 2
+    ]
+
+
+def test_attendance_correction_rejects_unapproved_record(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base,
+        headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+
+    correction = _attendance_payload(records)
+    correction["reason"] = "Attempted correction before approval"
+
+    response = client.post(
+        f"{base}/{created.json()['id']}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert response.status_code == 409, response.text
+
+
+def test_attendance_correction_requires_review_permission(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base,
+        headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    approved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={},
+    )
+    assert approved.status_code == 200, approved.text
+
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "attendance.review"
+            )
+        )
+        assert permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    correction = _attendance_payload(records)
+    correction["reason"] = "This user must not be allowed to correct"
+
+    denied = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert denied.status_code == 403, denied.text
+
+    detail = client.get(record_url, headers=api_context["headers"])
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["workflow_status"] == "approved"
+    assert detail.json()["revision"] == 1

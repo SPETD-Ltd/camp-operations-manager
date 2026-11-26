@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -41,6 +41,17 @@ class AttendanceCreate(BaseModel):
         return self
 
 
+class AttendanceCorrection(AttendanceCreate):
+    reason: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def clean_reason(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("A correction reason is required.")
+        return self
+
+
 class AttendanceWorkEntryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -64,4 +75,33 @@ class AttendanceRead(BaseModel):
     status: str
     notes: str | None
     revision: int
+    workflow_status: str
+    submitted_by: UUID | None
+    submitted_at: datetime | None
+    approved_by: UUID | None
+    approved_at: datetime | None
     work_entries: list[AttendanceWorkEntryRead]
+
+
+
+class AttendanceReviewAction(BaseModel):
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @model_validator(mode="after")
+    def clean_notes(self):
+        if self.notes is not None:
+            self.notes = self.notes.strip() or None
+        return self
+
+
+class AttendanceReviewEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    attendance_id: UUID
+    actor_user_id: UUID
+    action: str
+    revision: int
+    notes: str | None
+    details: dict | None
+    created_at: datetime

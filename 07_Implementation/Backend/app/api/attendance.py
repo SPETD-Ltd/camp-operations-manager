@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     AttendanceRecord,
+    AttendanceReviewEvent,
     AttendanceWorkEntry,
     Employee,
     EmploymentAssignment,
@@ -17,7 +18,13 @@ from app.models import (
     Project,
     Site,
 )
-from app.schemas.attendance import AttendanceCreate, AttendanceRead
+from app.schemas.attendance import (
+    AttendanceCreate,
+    AttendanceCorrection,
+    AttendanceRead,
+    AttendanceReviewAction,
+    AttendanceReviewEventRead,
+)
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 
@@ -71,6 +78,11 @@ def _read_record(db: Session, record: AttendanceRecord) -> AttendanceRead:
         "status": record.status,
         "notes": record.notes,
         "revision": record.revision,
+        "workflow_status": record.workflow_status,
+        "submitted_by": record.submitted_by,
+        "submitted_at": record.submitted_at,
+        "approved_by": record.approved_by,
+        "approved_at": record.approved_at,
         "work_entries": entries,
     })
 
@@ -256,3 +268,260 @@ def get_attendance(
         db,
         _record_for_employee(db, employee_id, employee.company_id, record_id),
     )
+
+
+
+def _locked_record(db, employee_id, company_id, record_id):
+    record = db.scalar(
+        select(AttendanceRecord)
+        .where(
+            AttendanceRecord.id == record_id,
+            AttendanceRecord.employee_id == employee_id,
+            AttendanceRecord.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Attendance record not found.")
+    return record
+
+
+def _record_review_event(db, auth, record, action, notes, details=None):
+    db.add(AttendanceReviewEvent(
+        company_id=record.company_id,
+        attendance_id=record.id,
+        actor_user_id=auth.user.id,
+        action=action,
+        revision=record.revision,
+        notes=notes,
+        details=details,
+        created_at=datetime.now(timezone.utc),
+    ))
+
+
+def _attendance_snapshot(db, record):
+    entries = db.scalars(
+        select(AttendanceWorkEntry)
+        .where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == record.id,
+        )
+        .order_by(AttendanceWorkEntry.created_at, AttendanceWorkEntry.id)
+    ).all()
+
+    return {
+        "work_date": record.work_date.isoformat(),
+        "shift_type": record.shift_type,
+        "status": record.status,
+        "notes": record.notes,
+        "work_entries": [
+            {
+                "assignment_id": str(entry.assignment_id),
+                "site_id": str(entry.site_id),
+                "position_id": str(entry.position_id),
+                "project_id": str(entry.project_id) if entry.project_id else None,
+                "ordinary_hours": str(entry.ordinary_hours),
+                "notes": entry.notes,
+            }
+            for entry in entries
+        ],
+    }
+
+
+@router.post("/{record_id}/submit", response_model=AttendanceRead)
+def submit_attendance(
+    employee_id: UUID,
+    record_id: UUID,
+    payload: AttendanceReviewAction,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.manage")
+    record = _locked_record(db, employee_id, employee.company_id, record_id)
+
+    if record.workflow_status != "draft":
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft attendance records can be submitted.",
+        )
+
+    now = datetime.now(timezone.utc)
+    record.workflow_status = "submitted"
+    record.submitted_by = auth.user.id
+    record.submitted_at = now
+    _record_review_event(db, auth, record, "submitted", payload.notes)
+    _audit(
+        db, auth, request, record, "attendance.submitted",
+        {"revision": record.revision, "notes": payload.notes},
+    )
+
+    db.commit()
+    db.refresh(record)
+    return _read_record(db, record)
+
+
+@router.post("/{record_id}/approve", response_model=AttendanceRead)
+def approve_attendance(
+    employee_id: UUID,
+    record_id: UUID,
+    payload: AttendanceReviewAction,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.review")
+    record = _locked_record(db, employee_id, employee.company_id, record_id)
+
+    if record.workflow_status != "submitted":
+        raise HTTPException(
+            status_code=409,
+            detail="Only submitted attendance records can be approved.",
+        )
+
+    now = datetime.now(timezone.utc)
+    record.workflow_status = "approved"
+    record.approved_by = auth.user.id
+    record.approved_at = now
+    _record_review_event(db, auth, record, "approved", payload.notes)
+    _audit(
+        db, auth, request, record, "attendance.approved",
+        {"revision": record.revision, "notes": payload.notes},
+    )
+
+    db.commit()
+    db.refresh(record)
+    return _read_record(db, record)
+
+
+@router.get(
+    "/{record_id}/review-history",
+    response_model=list[AttendanceReviewEventRead],
+)
+def get_attendance_review_history(
+    employee_id: UUID,
+    record_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.read")
+    record = _record_for_employee(
+        db, employee_id, employee.company_id, record_id
+    )
+
+    return db.scalars(
+        select(AttendanceReviewEvent)
+        .where(
+            AttendanceReviewEvent.company_id == employee.company_id,
+            AttendanceReviewEvent.attendance_id == record.id,
+        )
+        .order_by(
+            AttendanceReviewEvent.created_at,
+            AttendanceReviewEvent.id,
+        )
+    ).all()
+
+
+
+@router.post("/{record_id}/correct", response_model=AttendanceRead)
+def correct_approved_attendance(
+    employee_id: UUID,
+    record_id: UUID,
+    payload: AttendanceCorrection,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.review")
+    record = _locked_record(db, employee_id, employee.company_id, record_id)
+
+    if record.workflow_status != "approved":
+        raise HTTPException(
+            status_code=409,
+            detail="Only approved attendance records can be corrected.",
+        )
+
+    for entry in payload.work_entries:
+        _validate_work_entry(db, employee, payload.work_date, entry)
+
+    before = _attendance_snapshot(db, record)
+    after = {
+        "work_date": payload.work_date.isoformat(),
+        "shift_type": payload.shift_type,
+        "status": payload.status,
+        "notes": payload.notes,
+        "work_entries": [
+            {
+                "assignment_id": str(entry.assignment_id),
+                "site_id": str(entry.site_id),
+                "position_id": str(entry.position_id),
+                "project_id": str(entry.project_id) if entry.project_id else None,
+                "ordinary_hours": str(entry.ordinary_hours),
+                "notes": entry.notes,
+            }
+            for entry in payload.work_entries
+        ],
+    }
+
+    try:
+        db.execute(
+            delete(AttendanceWorkEntry).where(
+                AttendanceWorkEntry.company_id == record.company_id,
+                AttendanceWorkEntry.attendance_id == record.id,
+            )
+        )
+
+        record.work_date = payload.work_date
+        record.shift_type = payload.shift_type
+        record.status = payload.status
+        record.notes = payload.notes
+        record.revision += 1
+        record.workflow_status = "draft"
+        record.submitted_by = None
+        record.submitted_at = None
+        record.approved_by = None
+        record.approved_at = None
+
+        for entry in payload.work_entries:
+            db.add(AttendanceWorkEntry(
+                company_id=employee.company_id,
+                attendance_id=record.id,
+                employee_id=employee.id,
+                assignment_id=entry.assignment_id,
+                site_id=entry.site_id,
+                position_id=entry.position_id,
+                project_id=entry.project_id,
+                ordinary_hours=entry.ordinary_hours,
+                notes=entry.notes,
+            ))
+
+        details = {
+            "reason": payload.reason,
+            "before": before,
+            "after": after,
+        }
+        _record_review_event(
+            db, auth, record, "corrected", payload.reason, details
+        )
+        _audit(
+            db, auth, request, record, "attendance.corrected",
+            {"revision": record.revision, **details},
+        )
+
+        db.commit()
+        db.refresh(record)
+        return _read_record(db, record)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="The correction conflicts with an existing attendance record or an invalid reference.",
+        )
+    except Exception:
+        db.rollback()
+        raise
