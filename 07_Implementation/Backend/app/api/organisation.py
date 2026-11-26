@@ -14,11 +14,12 @@ from app.schemas.organisation import (
     OrganisationRead,
     OrganisationShortNameCreate,
     OrganisationShortNameUpdate,
-    OrganisationShortNameCreate,
-    OrganisationShortNameUpdate,
     ProjectCreate,
     ProjectUpdate,
     ProjectRead,
+    PositionCreate,
+    PositionUpdate,
+    PositionRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -88,7 +89,7 @@ def _update(
     changes = payload.model_dump(exclude_unset=True)
 
     # Null cannot be used to clear required fields.
-    for field in ("code", "name", "is_active"):
+    for field in ("code", "name", "is_active", "rain_day_eligible"):
         if field in changes and changes[field] is None:
             changes.pop(field)
 
@@ -214,6 +215,6 @@ _register(
     "projects", Project, ProjectRead, ProjectCreate, ProjectUpdate
 )
 _register(
-    "positions", Position, OrganisationRead,
-    OrganisationShortNameCreate, OrganisationShortNameUpdate,
+    "positions", Position, PositionRead,
+    PositionCreate, PositionUpdate,
 )

@@ -107,3 +107,15 @@ class OrganisationRead(BaseModel):
 class ProjectRead(OrganisationRead):
     start_date: date | None
     end_date: date | None
+
+
+class PositionCreate(OrganisationShortNameCreate):
+    rain_day_eligible: bool = True
+
+
+class PositionUpdate(OrganisationShortNameUpdate):
+    rain_day_eligible: bool | None = None
+
+
+class PositionRead(OrganisationRead):
+    rain_day_eligible: bool

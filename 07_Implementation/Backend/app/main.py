@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import (
     audit, auth, companies, employees, assignments, membership_roles,
-    organisation, roles, users, sync,
+    organisation, roles, users, sync, compensation,
 )
 from app.database import test_database_connection
 
@@ -32,6 +32,7 @@ app.include_router(roles.router, prefix="/api/v1")
 app.include_router(membership_roles.router, prefix="/api/v1")
 app.include_router(sync.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
+app.include_router(compensation.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])

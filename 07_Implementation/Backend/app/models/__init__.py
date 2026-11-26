@@ -1,3 +1,8 @@
+from app.models.compensation import (
+    CompanyPayrollSettings,
+    EmployeePayRate,
+    PositionPayRate,
+)
 from app.models.core import (
     Company,
     Department,
@@ -25,6 +30,9 @@ from app.models.sync import (
 )
 
 __all__ = [
+    "CompanyPayrollSettings",
+    "PositionPayRate",
+    "EmployeePayRate",
     "Company",
     "Site",
     "Department",

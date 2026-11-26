@@ -1,7 +1,8 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +14,9 @@ from app.models import (
     AuditLog,
     AuthSession,
     Company,
+    CompanyPayrollSettings,
+    EmployeePayRate,
+    PositionPayRate,
     CompanyMembership,
     Employee,
     EmploymentAssignment,
@@ -29,6 +33,10 @@ from app.models import (
     User,
 )
 from app.security import hash_password
+from app.services.pay_rates import (
+    PayRateNotFoundError,
+    resolve_pay_rate,
+)
 
 
 client = TestClient(app)
@@ -168,6 +176,9 @@ def api_context():
         db.execute(
             delete(SyncDevice).where(SyncDevice.company_id == company_id)
         )
+        db.execute(delete(EmployeePayRate).where(EmployeePayRate.company_id == company_id))
+        db.execute(delete(PositionPayRate).where(PositionPayRate.company_id == company_id))
+        db.execute(delete(CompanyPayrollSettings).where(CompanyPayrollSettings.company_id == company_id))
         db.execute(
             delete(EmploymentAssignment).where(
                 EmploymentAssignment.company_id == company_id
@@ -1278,6 +1289,11 @@ def test_membership_role_assignment_rejects_unheld_permission(api_context):
 
     finally:
         with SessionLocal() as db:
+            db.execute(
+                delete(MembershipRole).where(
+                    MembershipRole.role_id == uuid.UUID(role_id)
+                )
+            )
             db.execute(
                 delete(RolePermission).where(
                     RolePermission.role_id == uuid.UUID(role_id)
@@ -2436,3 +2452,528 @@ def test_employee_onboarding_requires_both_permissions(
             )
         )
     assert saved is None
+
+
+@pytest.fixture
+def payroll_api_context(api_context):
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permissions = db.scalars(
+            select(Permission).where(
+                Permission.code.in_(["payroll.read", "payroll.manage"])
+            )
+        ).all()
+        for permission in permissions:
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        db.commit()
+    return api_context
+
+
+def test_payroll_settings_defaults_update_and_audit(payroll_api_context):
+    company_id = payroll_api_context["company"]["id"]
+    headers = payroll_api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/payroll-settings"
+
+    default = client.get(base, headers=headers)
+    assert default.status_code == 200, default.text
+    assert default.json()["currency_code"] == "SBD"
+    assert default.json()["rain_day_hourly_rate"] == "7.50"
+
+    updated = client.put(
+        base,
+        headers=headers,
+        json={
+            "currency_code": "sbd",
+            "rain_day_hourly_rate": "8.25",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["currency_code"] == "SBD"
+    assert updated.json()["rain_day_hourly_rate"] == "8.25"
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "company_payroll_settings",
+            )
+        ).all()
+
+    assert "payroll_settings.created" in events
+
+
+def test_payroll_settings_reject_invalid_currency_and_rain_rate(payroll_api_context):
+    base = (
+        f"/api/v1/companies/{payroll_api_context['company']['id']}"
+        "/payroll-settings"
+    )
+    headers = payroll_api_context["headers"]
+
+    invalid_currency = client.put(
+        base,
+        headers=headers,
+        json={"currency_code": "US dollars", "rain_day_hourly_rate": "7.50"},
+    )
+    assert invalid_currency.status_code == 422
+
+    invalid_rate = client.put(
+        base,
+        headers=headers,
+        json={"currency_code": "SBD", "rain_day_hourly_rate": "-1"},
+    )
+    assert invalid_rate.status_code == 422
+
+
+def test_position_rain_day_eligibility_is_configurable(payroll_api_context):
+    company_id = payroll_api_context["company"]["id"]
+    headers = payroll_api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/positions"
+
+    default = client.post(
+        base,
+        headers=headers,
+        json={"code": "RAIN-DEFAULT", "name": "General Labour"},
+    )
+    assert default.status_code == 201, default.text
+    assert default.json()["rain_day_eligible"] is True
+
+    security = client.post(
+        base,
+        headers=headers,
+        json={
+            "code": "RAIN-SECURITY",
+            "name": "Security",
+            "rain_day_eligible": False,
+        },
+    )
+    assert security.status_code == 201, security.text
+    assert security.json()["rain_day_eligible"] is False
+
+    position_id = security.json()["id"]
+    changed = client.patch(
+        f"{base}/{position_id}",
+        headers=headers,
+        json={"rain_day_eligible": True},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["rain_day_eligible"] is True
+
+    with SessionLocal() as db:
+        details = db.scalars(
+            select(AuditLog.details).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_id == position_id,
+                AuditLog.action == "positions.updated",
+            )
+        ).all()
+
+    assert any(
+        "rain_day_eligible" in item.get("changed_fields", [])
+        for item in details
+    )
+
+
+def test_position_pay_rate_lifecycle_overlap_and_audit(
+    payroll_api_context, assignment_records
+):
+    company_id = payroll_api_context["company"]["id"]
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+    base = (
+        f"/api/v1/companies/{company_id}/pay-rates/positions/{position_id}"
+    )
+
+    created = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "10.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+    rate = created.json()
+    assert rate["amount"] == "10.00"
+    assert rate["pay_period"] is None
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    overlap = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "11.00",
+            "effective_from": "2026-06-01",
+        },
+    )
+    assert overlap.status_code == 409
+
+    ended = client.post(
+        f"{base}/{rate['id']}/end",
+        headers=headers,
+        json={"effective_to": "2026-06-30"},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["effective_to"] == "2026-06-30"
+
+    replacement = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "11.00",
+            "effective_from": "2026-07-01",
+        },
+    )
+    assert replacement.status_code == 201, replacement.text
+
+    with SessionLocal() as db:
+        actions = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "position_pay_rate",
+            )
+        ).all()
+
+    assert "position_pay_rate.created" in actions
+    assert "position_pay_rate.ended" in actions
+
+
+def test_employee_pay_rate_is_specific_to_employee_and_position(
+    payroll_api_context, assignment_records
+):
+    employee_id = assignment_records["employee_id"]
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+    base = f"/api/v1/employees/{employee_id}/pay-rates"
+
+    created = client.post(
+        f"{base}/{position_id}",
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "11.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["employee_id"] == employee_id
+    assert created.json()["position_id"] == position_id
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["amount"] == "11.00"
+
+    overlap = client.post(
+        f"{base}/{position_id}",
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "12.00",
+            "effective_from": "2026-02-01",
+        },
+    )
+    assert overlap.status_code == 409
+
+
+def test_position_pay_rate_can_end_after_position_deactivation(
+    payroll_api_context, assignment_records
+):
+    company_id = payroll_api_context["company"]["id"]
+    position_id = uuid.UUID(assignment_records["position_id"])
+    headers = payroll_api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/pay-rates/positions/{position_id}"
+
+    created = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "10.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    with SessionLocal() as db:
+        position = db.get(Position, position_id)
+        position.is_active = False
+        db.commit()
+
+    ended = client.post(
+        f"{base}/{created.json()['id']}/end",
+        headers=headers,
+        json={"effective_to": "2026-06-30"},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["effective_to"] == "2026-06-30"
+
+
+def test_inactive_employee_cannot_receive_new_pay_rate(
+    payroll_api_context, assignment_records
+):
+    employee_id = uuid.UUID(assignment_records["employee_id"])
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, employee_id)
+        employee.is_active = False
+        db.commit()
+
+    response = client.post(
+        f"/api/v1/employees/{employee_id}/pay-rates/{position_id}",
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "11.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+
+    assert response.status_code == 409, response.text
+
+
+def test_employee_pay_rate_can_end_after_employee_deactivation(
+    payroll_api_context, assignment_records
+):
+    employee_id = uuid.UUID(assignment_records["employee_id"])
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+    base = f"/api/v1/employees/{employee_id}/pay-rates"
+
+    created = client.post(
+        f"{base}/{position_id}",
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "11.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, employee_id)
+        employee.is_active = False
+        db.commit()
+
+    ended = client.post(
+        f"{base}/{position_id}/{created.json()['id']}/end",
+        headers=headers,
+        json={"effective_to": "2026-06-30"},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["effective_to"] == "2026-06-30"
+
+
+
+
+def test_pay_rate_resolver_prefers_employee_override_and_respects_dates(
+    payroll_api_context, assignment_records
+):
+    company_id = uuid.UUID(payroll_api_context["company"]["id"])
+    employee_id = uuid.UUID(assignment_records["employee_id"])
+    position_id = uuid.UUID(assignment_records["position_id"])
+
+    default_rate = PositionPayRate(
+        company_id=company_id,
+        position_id=position_id,
+        pay_type="hourly",
+        pay_period=None,
+        amount="10.00",
+        effective_from=date(2026, 1, 1),
+    )
+    override = EmployeePayRate(
+        company_id=company_id,
+        employee_id=employee_id,
+        position_id=position_id,
+        pay_type="hourly",
+        pay_period=None,
+        amount="11.00",
+        effective_from=date(2026, 3, 1),
+        effective_to=date(2026, 6, 30),
+    )
+
+    with SessionLocal() as db:
+        db.add_all([default_rate, override])
+        db.commit()
+
+        before_override = resolve_pay_rate(
+            db,
+            company_id=company_id,
+            employee_id=employee_id,
+            position_id=position_id,
+            work_date=date(2026, 2, 15),
+        )
+        during_override = resolve_pay_rate(
+            db,
+            company_id=company_id,
+            employee_id=employee_id,
+            position_id=position_id,
+            work_date=date(2026, 4, 15),
+        )
+        after_override = resolve_pay_rate(
+            db,
+            company_id=company_id,
+            employee_id=employee_id,
+            position_id=position_id,
+            work_date=date(2026, 7, 1),
+        )
+
+    assert before_override.source == "position_default"
+    assert before_override.amount == Decimal("10.00")
+    assert during_override.source == "employee_override"
+    assert during_override.amount == Decimal("11.00")
+    assert after_override.source == "position_default"
+    assert after_override.amount == Decimal("10.00")
+
+
+def test_pay_rate_resolver_does_not_carry_override_to_another_position(
+    payroll_api_context, assignment_records
+):
+    company_id = uuid.UUID(payroll_api_context["company"]["id"])
+    employee_id = uuid.UUID(assignment_records["employee_id"])
+    original_position_id = uuid.UUID(assignment_records["position_id"])
+
+    other_position = Position(
+        company_id=company_id,
+        code=f"ALT-{uuid.uuid4().hex[:10].upper()}",
+        name="Temporary Alternate Position",
+    )
+
+    with SessionLocal() as db:
+        db.add(other_position)
+        db.flush()
+
+        db.add_all([
+            PositionPayRate(
+                company_id=company_id,
+                position_id=original_position_id,
+                pay_type="hourly",
+                amount="10.00",
+                effective_from=date(2026, 1, 1),
+            ),
+            PositionPayRate(
+                company_id=company_id,
+                position_id=other_position.id,
+                pay_type="hourly",
+                amount="17.00",
+                effective_from=date(2026, 1, 1),
+            ),
+            EmployeePayRate(
+                company_id=company_id,
+                employee_id=employee_id,
+                position_id=original_position_id,
+                pay_type="hourly",
+                amount="11.00",
+                effective_from=date(2026, 1, 1),
+            ),
+        ])
+        db.commit()
+
+        result = resolve_pay_rate(
+            db,
+            company_id=company_id,
+            employee_id=employee_id,
+            position_id=other_position.id,
+            work_date=date(2026, 4, 1),
+        )
+
+    assert result.source == "position_default"
+    assert result.amount == Decimal("17.00")
+
+
+def test_pay_rate_resolver_rejects_missing_rate(
+    payroll_api_context, assignment_records
+):
+    with SessionLocal() as db:
+        with pytest.raises(PayRateNotFoundError):
+            resolve_pay_rate(
+                db,
+                company_id=uuid.UUID(payroll_api_context["company"]["id"]),
+                employee_id=uuid.UUID(assignment_records["employee_id"]),
+                position_id=uuid.UUID(assignment_records["position_id"]),
+                work_date=date(2026, 4, 1),
+            )
+
+def test_pay_rate_validation_rejects_invalid_fixed_period_and_dates(
+    payroll_api_context, assignment_records
+):
+    company_id = payroll_api_context["company"]["id"]
+    position_id = assignment_records["position_id"]
+    base = (
+        f"/api/v1/companies/{company_id}/pay-rates/positions/{position_id}"
+    )
+    headers = payroll_api_context["headers"]
+
+    missing_period = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "fixed",
+            "amount": "1000",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert missing_period.status_code == 422
+
+    invalid_dates = client.post(
+        base,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "10",
+            "effective_from": "2026-03-01",
+            "effective_to": "2026-02-28",
+        },
+    )
+    assert invalid_dates.status_code == 422
+
+
+def test_payroll_permissions_are_required_and_separate(payroll_api_context):
+    company_id = payroll_api_context["company"]["id"]
+    headers = payroll_api_context["headers"]
+    role_id = uuid.UUID(payroll_api_context["role_id"])
+
+    with SessionLocal() as db:
+        manage_id = db.scalar(
+            select(Permission.id).where(Permission.code == "payroll.manage")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == manage_id,
+            )
+        )
+        db.commit()
+
+    settings_url = f"/api/v1/companies/{company_id}/payroll-settings"
+    assert client.get(settings_url, headers=headers).status_code == 200
+
+    denied = client.put(
+        settings_url,
+        headers=headers,
+        json={"currency_code": "SBD", "rain_day_hourly_rate": "7.50"},
+    )
+    assert denied.status_code == 403
+
+    with SessionLocal() as db:
+        read_id = db.scalar(
+            select(Permission.id).where(Permission.code == "payroll.read")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == read_id,
+            )
+        )
+        db.commit()
+
+    denied_read = client.get(settings_url, headers=headers)
+    assert denied_read.status_code == 403
