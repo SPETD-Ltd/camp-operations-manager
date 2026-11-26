@@ -62,6 +62,9 @@ def api_context():
         "company.read",
         "employees.read",
         "employees.create",
+        "employees.update",
+        "employees.deactivate",
+        "employees.activate",
         "assignments.read", "assignments.manage",
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
@@ -2054,3 +2057,205 @@ def test_assignment_manage_permission_is_required(
         },
     )
     assert response.status_code == 403
+
+
+def test_employee_profile_update_and_audit(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    created = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": "EDIT-001",
+            "first_name": "Original",
+            "middle_name": "Middle",
+            "last_name": "Employee",
+            "preferred_name": "Old",
+        },
+    )
+    assert created.status_code == 201, created.text
+    employee_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/employees/{employee_id}",
+        headers=headers,
+        json={
+            "employee_number": " edit-001 ",
+            "first_name": "  Updated  ",
+            "middle_name": None,
+            "preferred_name": "  New  ",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    payload = updated.json()
+    assert payload["employee_number"] == "EDIT-001"
+    assert payload["first_name"] == "Updated"
+    assert payload["middle_name"] is None
+    assert payload["preferred_name"] == "New"
+    assert payload["last_name"] == "Employee"
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.entity_type == "employee",
+                AuditLog.entity_id == employee_id,
+                AuditLog.action == "employee.updated",
+            )
+        ).all()
+        assert len(events) == 1
+        assert set(events[0].details["changed_fields"]) == {
+            "first_name", "middle_name", "preferred_name"
+        }
+
+
+def test_employee_update_rejects_duplicate_number(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    first = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": "UPDATE-DUP-001",
+            "first_name": "First",
+            "last_name": "Employee",
+        },
+    )
+    second = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": "UPDATE-DUP-002",
+            "first_name": "Second",
+            "last_name": "Employee",
+        },
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+
+    response = client.patch(
+        f"/api/v1/employees/{second.json()['id']}",
+        headers=headers,
+        json={"employee_number": "UPDATE-DUP-001"},
+    )
+    assert response.status_code == 409
+
+
+def test_employee_deactivation_reactivation_and_status_filter(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    created = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": "LIFECYCLE-001",
+            "first_name": "Lifecycle",
+            "last_name": "Employee",
+        },
+    )
+    assert created.status_code == 201, created.text
+    employee_id = created.json()["id"]
+
+    deactivated = client.post(
+        f"/api/v1/employees/{employee_id}/deactivate",
+        headers=headers,
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    assert deactivated.json()["is_active"] is False
+
+    inactive = client.get(
+        "/api/v1/employees",
+        headers=headers,
+        params={"company_id": company_id, "is_active": False},
+    )
+    assert inactive.status_code == 200
+    assert any(item["id"] == employee_id for item in inactive.json())
+
+    active = client.get(
+        "/api/v1/employees",
+        headers=headers,
+        params={"company_id": company_id, "is_active": True},
+    )
+    assert active.status_code == 200
+    assert all(item["id"] != employee_id for item in active.json())
+
+    reactivated = client.post(
+        f"/api/v1/employees/{employee_id}/reactivate",
+        headers=headers,
+    )
+    assert reactivated.status_code == 200, reactivated.text
+    assert reactivated.json()["is_active"] is True
+
+    with SessionLocal() as db:
+        actions = set(db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.entity_type == "employee",
+                AuditLog.entity_id == employee_id,
+            )
+        ).all())
+        assert {"employee.deactivated", "employee.reactivated"} <= actions
+
+
+def test_employee_management_requires_company_permissions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    headers = api_context["headers"]
+
+    created = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": str(company_id),
+            "employee_number": "NO-MANAGE-001",
+            "first_name": "Permission",
+            "last_name": "Test",
+        },
+    )
+    assert created.status_code == 201, created.text
+    employee_id = created.json()["id"]
+
+    with SessionLocal() as db:
+        role = db.scalar(
+            select(Role).where(Role.company_id == company_id)
+        )
+        assert role is not None
+        denied_permissions = db.scalars(
+            select(Permission.id).where(
+                Permission.code.in_([
+                    "employees.update",
+                    "employees.deactivate",
+                    "employees.activate",
+                ])
+            )
+        ).all()
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id.in_(denied_permissions),
+            )
+        )
+        db.commit()
+
+    update = client.patch(
+        f"/api/v1/employees/{employee_id}",
+        headers=headers,
+        json={"first_name": "Blocked"},
+    )
+    assert update.status_code == 403
+
+    deactivate = client.post(
+        f"/api/v1/employees/{employee_id}/deactivate",
+        headers=headers,
+    )
+    assert deactivate.status_code == 403
+
+    reactivate = client.post(
+        f"/api/v1/employees/{employee_id}/reactivate",
+        headers=headers,
+    )
+    assert reactivate.status_code == 403

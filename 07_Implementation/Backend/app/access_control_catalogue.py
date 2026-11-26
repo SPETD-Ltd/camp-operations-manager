@@ -25,6 +25,7 @@ PERMISSIONS = {
     "employees.create": "Create employee records",
     "employees.update": "Update employee records",
     "employees.deactivate": "Deactivate employee records",
+    "employees.activate": "Reactivate employee records",
     "assignments.read": "View employee employment assignments",
     "assignments.manage": "Create, update and end employment assignments",
     "attendance.read": "View attendance records",
