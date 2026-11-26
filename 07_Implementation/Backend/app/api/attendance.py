@@ -1,0 +1,258 @@
+from datetime import date
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models import (
+    AttendanceRecord,
+    AttendanceWorkEntry,
+    Employee,
+    EmploymentAssignment,
+    Position,
+    Project,
+    Site,
+)
+from app.schemas.attendance import AttendanceCreate, AttendanceRead
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+
+
+router = APIRouter(
+    prefix="/employees/{employee_id}/attendance",
+    tags=["Attendance"],
+)
+
+
+def _get_employee(db: Session, employee_id: UUID) -> Employee:
+    employee = db.get(Employee, employee_id)
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+    return employee
+
+
+def _require_permission(db, auth, employee, permission):
+    require_company_permission(db, auth, employee.company_id, permission)
+
+
+def _record_for_employee(db, employee_id, company_id, record_id):
+    record = db.scalar(
+        select(AttendanceRecord).where(
+            AttendanceRecord.id == record_id,
+            AttendanceRecord.employee_id == employee_id,
+            AttendanceRecord.company_id == company_id,
+        )
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Attendance record not found.")
+    return record
+
+
+def _read_record(db: Session, record: AttendanceRecord) -> AttendanceRead:
+    entries = db.scalars(
+        select(AttendanceWorkEntry)
+        .where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == record.id,
+        )
+        .order_by(AttendanceWorkEntry.created_at, AttendanceWorkEntry.id)
+    ).all()
+
+    return AttendanceRead.model_validate({
+        "id": record.id,
+        "company_id": record.company_id,
+        "employee_id": record.employee_id,
+        "work_date": record.work_date,
+        "shift_type": record.shift_type,
+        "status": record.status,
+        "notes": record.notes,
+        "revision": record.revision,
+        "work_entries": entries,
+    })
+
+
+def _validate_company_reference(db, model, item_id, company_id, label):
+    if item_id is None:
+        return
+
+    item = db.scalar(
+        select(model).where(
+            model.id == item_id,
+            model.company_id == company_id,
+        )
+    )
+    if item is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"{label} not found in this company.",
+        )
+    if not item.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Inactive {label.lower()} cannot be used for new attendance.",
+        )
+
+
+def _validate_work_entry(db, employee, work_date, entry):
+    assignment = db.scalar(
+        select(EmploymentAssignment).where(
+            EmploymentAssignment.id == entry.assignment_id,
+            EmploymentAssignment.company_id == employee.company_id,
+            EmploymentAssignment.employee_id == employee.id,
+        )
+    )
+    if assignment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Employment assignment not found for this employee.",
+        )
+
+    if work_date < assignment.start_date or (
+        assignment.end_date is not None and work_date > assignment.end_date
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Attendance date falls outside the selected employment assignment.",
+        )
+
+    _validate_company_reference(db, Site, entry.site_id, employee.company_id, "Site")
+    _validate_company_reference(
+        db, Position, entry.position_id, employee.company_id, "Position"
+    )
+    _validate_company_reference(
+        db, Project, entry.project_id, employee.company_id, "Project"
+    )
+
+
+def _audit(db, auth, request, record, action, details):
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=record.company_id,
+        action=action,
+        entity_type="attendance_record",
+        entity_id=record.id,
+        details=details,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+
+
+@router.post("", response_model=AttendanceRead, status_code=status.HTTP_201_CREATED)
+def create_attendance(
+    employee_id: UUID,
+    payload: AttendanceCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.manage")
+
+    for entry in payload.work_entries:
+        _validate_work_entry(db, employee, payload.work_date, entry)
+
+    record = AttendanceRecord(
+        company_id=employee.company_id,
+        employee_id=employee.id,
+        work_date=payload.work_date,
+        shift_type=payload.shift_type,
+        status=payload.status,
+        notes=payload.notes,
+    )
+    db.add(record)
+
+    try:
+        db.flush()
+
+        for entry in payload.work_entries:
+            db.add(AttendanceWorkEntry(
+                company_id=employee.company_id,
+                attendance_id=record.id,
+                employee_id=employee.id,
+                assignment_id=entry.assignment_id,
+                site_id=entry.site_id,
+                position_id=entry.position_id,
+                project_id=entry.project_id,
+                ordinary_hours=entry.ordinary_hours,
+                notes=entry.notes,
+            ))
+
+        db.flush()
+        _audit(
+            db, auth, request, record, "attendance.created",
+            {
+                "work_date": record.work_date.isoformat(),
+                "shift_type": record.shift_type,
+                "status": record.status,
+                "work_entry_count": len(payload.work_entries),
+            },
+        )
+        db.commit()
+        db.refresh(record)
+        return _read_record(db, record)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An attendance record already exists for this employee, date and shift, or a reference is invalid.",
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("", response_model=list[AttendanceRead])
+def list_attendance(
+    employee_id: UUID,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.read")
+
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(
+            status_code=422,
+            detail="from_date cannot be after to_date.",
+        )
+
+    statement = select(AttendanceRecord).where(
+        AttendanceRecord.company_id == employee.company_id,
+        AttendanceRecord.employee_id == employee.id,
+    )
+    if from_date is not None:
+        statement = statement.where(AttendanceRecord.work_date >= from_date)
+    if to_date is not None:
+        statement = statement.where(AttendanceRecord.work_date <= to_date)
+
+    records = db.scalars(
+        statement.order_by(
+            AttendanceRecord.work_date.desc(),
+            AttendanceRecord.shift_type,
+        )
+    ).all()
+
+    return [_read_record(db, record) for record in records]
+
+
+@router.get("/{record_id}", response_model=AttendanceRead)
+def get_attendance(
+    employee_id: UUID,
+    record_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    _require_permission(db, auth, employee, "attendance.read")
+    return _read_record(
+        db,
+        _record_for_employee(db, employee_id, employee.company_id, record_id),
+    )

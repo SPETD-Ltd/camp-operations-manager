@@ -12,6 +12,8 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import (
     AuditLog,
+    AttendanceRecord,
+    AttendanceWorkEntry,
     AuthSession,
     Company,
     CompanyPayrollSettings,
@@ -74,6 +76,7 @@ def api_context():
         "employees.deactivate",
         "employees.activate",
         "assignments.read", "assignments.manage",
+        "attendance.read", "attendance.manage",
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
         "projects.read", "projects.manage",
@@ -179,6 +182,8 @@ def api_context():
         db.execute(delete(EmployeePayRate).where(EmployeePayRate.company_id == company_id))
         db.execute(delete(PositionPayRate).where(PositionPayRate.company_id == company_id))
         db.execute(delete(CompanyPayrollSettings).where(CompanyPayrollSettings.company_id == company_id))
+        db.execute(delete(AttendanceWorkEntry).where(AttendanceWorkEntry.company_id == company_id))
+        db.execute(delete(AttendanceRecord).where(AttendanceRecord.company_id == company_id))
         db.execute(
             delete(EmploymentAssignment).where(
                 EmploymentAssignment.company_id == company_id
@@ -2977,3 +2982,272 @@ def test_payroll_permissions_are_required_and_separate(payroll_api_context):
 
     denied_read = client.get(settings_url, headers=headers)
     assert denied_read.status_code == 403
+
+
+@pytest.fixture
+def attendance_records(api_context, assignment_records):
+    records = dict(assignment_records)
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": records["site_id"],
+            "position_id": records["position_id"],
+            "project_id": records["project_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert response.status_code == 201, response.text
+    records["assignment_id"] = response.json()["id"]
+    return records
+
+
+def _attendance_payload(records, work_date="2026-11-26"):
+    return {
+        "work_date": work_date,
+        "shift_type": "standard",
+        "status": "present",
+        "notes": "Daily attendance",
+        "work_entries": [
+            {
+                "assignment_id": records["assignment_id"],
+                "site_id": records["site_id"],
+                "position_id": records["position_id"],
+                "project_id": records["project_id"],
+                "ordinary_hours": "4.00",
+                "notes": "Morning",
+            },
+            {
+                "assignment_id": records["assignment_id"],
+                "site_id": records["site_id"],
+                "position_id": records["position_id"],
+                "project_id": records["project_id"],
+                "ordinary_hours": "3.50",
+                "notes": "Afternoon",
+            },
+        ],
+    }
+
+
+def test_attendance_recording_foundation_and_audit(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base,
+        headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert created.status_code == 201, created.text
+    result = created.json()
+
+    assert result["employee_id"] == records["employee_id"]
+    assert result["work_date"] == "2026-11-26"
+    assert result["status"] == "present"
+    assert result["revision"] == 1
+    assert len(result["work_entries"]) == 2
+    assert sum(
+        float(entry["ordinary_hours"]) for entry in result["work_entries"]
+    ) == 7.5
+
+    listed = client.get(
+        base,
+        headers=api_context["headers"],
+        params={"from_date": "2026-11-26", "to_date": "2026-11-26"},
+    )
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [result["id"]]
+
+    detail = client.get(
+        f"{base}/{result['id']}", headers=api_context["headers"]
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["id"] == result["id"]
+
+    with SessionLocal() as db:
+        actions = set(db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.entity_type == "attendance_record",
+                AuditLog.entity_id == result["id"],
+            )
+        ).all())
+
+    assert "attendance.created" in actions
+
+
+def test_attendance_rejects_work_outside_assignment_dates(
+    api_context, attendance_records
+):
+    records = attendance_records
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=_attendance_payload(records, work_date="2025-12-31"),
+    )
+    assert response.status_code == 409, response.text
+
+
+def test_attendance_rejects_assignment_owned_by_another_employee(
+    api_context, attendance_records
+):
+    from datetime import date
+
+    records = attendance_records
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        other_employee = Employee(
+            company_id=company_id,
+            employee_number=f"OTHER-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Other",
+            last_name="Employee",
+        )
+        db.add(other_employee)
+        db.flush()
+
+        other_assignment = EmploymentAssignment(
+            company_id=company_id,
+            employee_id=other_employee.id,
+            site_id=uuid.UUID(records["site_id"]),
+            position_id=uuid.UUID(records["position_id"]),
+            project_id=uuid.UUID(records["project_id"]),
+            start_date=date(2026, 1, 1),
+        )
+        db.add(other_assignment)
+        db.commit()
+        other_assignment_id = str(other_assignment.id)
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["assignment_id"] = other_assignment_id
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 404, response.text
+
+
+@pytest.mark.parametrize(
+    "reference_field",
+    ["site_id", "position_id", "project_id"],
+)
+def test_attendance_rejects_inactive_register_references(
+    api_context, attendance_records, reference_field
+):
+    records = attendance_records
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    if reference_field == "site_id":
+        inactive_id = records["inactive_site_id"]
+    else:
+        with SessionLocal() as db:
+            suffix = uuid.uuid4().hex[:10].upper()
+
+            if reference_field == "position_id":
+                item = Position(
+                    company_id=company_id,
+                    code=f"INPOS-{suffix}",
+                    name="Inactive Attendance Position",
+                    is_active=False,
+                )
+            else:
+                item = Project(
+                    company_id=company_id,
+                    code=f"INPROJ-{suffix}",
+                    name="Inactive Attendance Project",
+                    is_active=False,
+                )
+
+            db.add(item)
+            db.commit()
+            inactive_id = str(item.id)
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][0][reference_field] = inactive_id
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409, response.text
+
+
+@pytest.mark.parametrize(
+    "status_value,include_entries",
+    [("present", False), ("absent", True)],
+)
+def test_attendance_status_and_work_entry_validation(
+    api_context, attendance_records, status_value, include_entries
+):
+    records = attendance_records
+    payload = _attendance_payload(records)
+    payload["status"] = status_value
+
+    if not include_entries:
+        payload["work_entries"] = []
+
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_attendance_duplicate_employee_date_shift_returns_conflict(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+
+    first = client.post(base, headers=api_context["headers"], json=payload)
+    assert first.status_code == 201, first.text
+
+    second = client.post(base, headers=api_context["headers"], json=payload)
+    assert second.status_code == 409, second.text
+
+
+@pytest.mark.parametrize(
+    "permission_code,operation",
+    [
+        ("attendance.manage", "create"),
+        ("attendance.read", "read"),
+    ],
+)
+def test_attendance_permissions_are_required(
+    api_context, attendance_records, permission_code, operation
+):
+    records = attendance_records
+    role_id = uuid.UUID(api_context["role_id"])
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == permission_code)
+        )
+        assert permission_id is not None
+
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    if operation == "create":
+        response = client.post(
+            base,
+            headers=api_context["headers"],
+            json=_attendance_payload(records),
+        )
+    else:
+        response = client.get(base, headers=api_context["headers"])
+
+    assert response.status_code == 403, response.text

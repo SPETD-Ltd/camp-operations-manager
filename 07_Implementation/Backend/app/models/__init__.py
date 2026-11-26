@@ -1,3 +1,4 @@
+from app.models.attendance import AttendanceRecord, AttendanceWorkEntry
 from app.models.compensation import (
     CompanyPayrollSettings,
     EmployeePayRate,
@@ -30,6 +31,8 @@ from app.models.sync import (
 )
 
 __all__ = [
+    "AttendanceRecord",
+    "AttendanceWorkEntry",
     "CompanyPayrollSettings",
     "PositionPayRate",
     "EmployeePayRate",

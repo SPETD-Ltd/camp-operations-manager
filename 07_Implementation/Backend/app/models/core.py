@@ -161,6 +161,14 @@ class EmploymentAssignment(TimestampMixin, Base):
             "end_date IS NULL OR end_date >= start_date",
             name="ck_assignment_valid_dates",
         ),
+        UniqueConstraint(
+            "id", "company_id", "employee_id",
+            name="uq_assignment_id_company_employee",
+        ),
+        UniqueConstraint(
+            "id", "company_id", "employee_id",
+            name="uq_assignment_id_company_employee",
+        ),
         ForeignKeyConstraint(
             ["employee_id", "company_id"],
             ["employees.id", "employees.company_id"],
