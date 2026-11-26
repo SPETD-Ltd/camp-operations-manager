@@ -12,8 +12,9 @@ from app.authorization import (
     require_employee_permission,
 )
 from app.database import get_db
-from app.models import Employee
+from app.models import Employee, EmploymentAssignment, Site, Department, Project, Position
 from app.schemas.employee import EmployeeCreate, EmployeeRead, EmployeeUpdate
+from app.schemas.onboarding import EmployeeOnboardCreate, EmployeeOnboardRead
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 
@@ -95,6 +96,139 @@ def list_employees(
     statement = statement.offset(offset).limit(limit)
 
     return db.scalars(statement).unique().all()
+
+
+def _validate_onboarding_references(db, company_id, payload):
+    references = (
+        ("site_id", Site, "Site"),
+        ("department_id", Department, "Department"),
+        ("project_id", Project, "Project"),
+        ("position_id", Position, "Position"),
+    )
+    for field, model, label in references:
+        item_id = getattr(payload, field)
+        if item_id is None:
+            continue
+
+        item = db.scalar(
+            select(model).where(
+                model.id == item_id,
+                model.company_id == company_id,
+            )
+        )
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"{label} not found in this company.",
+            )
+        if not item.is_active:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Inactive {label.lower()} cannot be assigned.",
+            )
+
+
+@router.post(
+    "/onboard",
+    response_model=EmployeeOnboardRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def onboard_employee(
+    data: EmployeeOnboardCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(
+        db, auth, data.company_id, "employees.create"
+    )
+    require_company_permission(
+        db, auth, data.company_id, "assignments.manage"
+    )
+
+    _validate_onboarding_references(db, data.company_id, data)
+
+    employee_fields = {
+        "company_id", "employee_number", "first_name", "middle_name",
+        "last_name", "preferred_name",
+    }
+    employee = Employee(
+        **data.model_dump(include=employee_fields)
+    )
+    db.add(employee)
+
+    try:
+        db.flush()
+
+        assignment = EmploymentAssignment(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            site_id=data.site_id,
+            department_id=data.department_id,
+            project_id=data.project_id,
+            position_id=data.position_id,
+            start_date=data.start_date,
+            notes=data.notes,
+        )
+        db.add(assignment)
+        db.flush()
+
+        audit_details = {
+            "employee_number": employee.employee_number,
+        }
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=employee.company_id,
+            action="employee.created",
+            entity_type="employee",
+            entity_id=employee.id,
+            details=audit_details,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=employee.company_id,
+            action="assignment.created",
+            entity_type="employment_assignment",
+            entity_id=assignment.id,
+            details={
+                "site_id": str(assignment.site_id),
+                "department_id": (
+                    str(assignment.department_id)
+                    if assignment.department_id else None
+                ),
+                "project_id": (
+                    str(assignment.project_id)
+                    if assignment.project_id else None
+                ),
+                "position_id": str(assignment.position_id),
+                "start_date": assignment.start_date.isoformat(),
+                "end_date": None,
+            },
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+
+        db.commit()
+        db.refresh(employee)
+        db.refresh(assignment)
+        return {"employee": employee, "assignment": assignment}
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The employee number already exists, or the onboarding "
+                "records conflict with existing data."
+            ),
+        )
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/{employee_id}", response_model=EmployeeRead)

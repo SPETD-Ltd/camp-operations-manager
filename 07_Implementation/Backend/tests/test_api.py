@@ -2259,3 +2259,180 @@ def test_employee_management_requires_company_permissions(api_context):
         headers=headers,
     )
     assert reactivate.status_code == 403
+
+
+def test_employee_onboarding_creates_employee_assignment_and_audit(
+    api_context, assignment_records
+):
+    company_id = api_context["company"]["id"]
+    records = assignment_records
+    employee_number = f"ONB-{uuid.uuid4().hex[:10].upper()}"
+
+    response = client.post(
+        "/api/v1/employees/onboard",
+        headers=api_context["headers"],
+        json={
+            "company_id": company_id,
+            "employee_number": employee_number.lower(),
+            "first_name": "  Alex  ",
+            "last_name": "  Worker  ",
+            "site_id": records["site_id"],
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-11-26",
+            "notes": "  Initial placement  ",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    result = response.json()
+    employee = result["employee"]
+    assignment = result["assignment"]
+
+    assert employee["employee_number"] == employee_number
+    assert employee["first_name"] == "Alex"
+    assert employee["last_name"] == "Worker"
+    assert assignment["employee_id"] == employee["id"]
+    assert assignment["company_id"] == company_id
+    assert assignment["site_id"] == records["site_id"]
+    assert assignment["department_id"] == records["department_id"]
+    assert assignment["project_id"] == records["project_id"]
+    assert assignment["position_id"] == records["position_id"]
+    assert assignment["notes"] == "Initial placement"
+
+    with SessionLocal() as db:
+        actions = set(
+            db.scalars(
+                select(AuditLog.action).where(
+                    AuditLog.entity_id.in_([
+                        employee["id"], assignment["id"]
+                    ])
+                )
+            ).all()
+        )
+        saved_employee = db.get(Employee, uuid.UUID(employee["id"]))
+        saved_assignment = db.get(
+            EmploymentAssignment, uuid.UUID(assignment["id"])
+        )
+
+    assert saved_employee is not None
+    assert saved_assignment is not None
+    assert {"employee.created", "assignment.created"} <= actions
+
+
+def test_employee_onboarding_invalid_reference_rolls_back_employee(
+    api_context, assignment_records
+):
+    company_id = api_context["company"]["id"]
+    employee_number = f"ROLL-{uuid.uuid4().hex[:10].upper()}"
+
+    response = client.post(
+        "/api/v1/employees/onboard",
+        headers=api_context["headers"],
+        json={
+            "company_id": company_id,
+            "employee_number": employee_number,
+            "first_name": "Rollback",
+            "last_name": "Test",
+            "site_id": str(uuid.uuid4()),
+            "position_id": assignment_records["position_id"],
+            "start_date": "2026-11-26",
+        },
+    )
+
+    assert response.status_code == 404, response.text
+    with SessionLocal() as db:
+        saved = db.scalar(
+            select(Employee).where(
+                Employee.company_id == uuid.UUID(company_id),
+                Employee.employee_number == employee_number,
+            )
+        )
+    assert saved is None
+
+
+def test_employee_onboarding_duplicate_number_returns_conflict(
+    api_context, assignment_records
+):
+    company_id = api_context["company"]["id"]
+    employee_number = f"DUP-{uuid.uuid4().hex[:10].upper()}"
+    payload = {
+        "company_id": company_id,
+        "employee_number": employee_number,
+        "first_name": "Duplicate",
+        "last_name": "Test",
+        "site_id": assignment_records["site_id"],
+        "position_id": assignment_records["position_id"],
+        "start_date": "2026-11-26",
+    }
+
+    first = client.post(
+        "/api/v1/employees/onboard",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert first.status_code == 201, first.text
+
+    second = client.post(
+        "/api/v1/employees/onboard",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert second.status_code == 409, second.text
+
+    with SessionLocal() as db:
+        count = len(db.scalars(
+            select(Employee).where(
+                Employee.company_id == uuid.UUID(company_id),
+                Employee.employee_number == employee_number,
+            )
+        ).all())
+    assert count == 1
+
+
+@pytest.mark.parametrize("permission_code", [
+    "employees.create",
+    "assignments.manage",
+])
+def test_employee_onboarding_requires_both_permissions(
+    api_context, assignment_records, permission_code
+):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_number = f"NOPERM-{uuid.uuid4().hex[:10].upper()}"
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == permission_code)
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        "/api/v1/employees/onboard",
+        headers=api_context["headers"],
+        json={
+            "company_id": str(company_id),
+            "employee_number": employee_number,
+            "first_name": "Permission",
+            "last_name": "Test",
+            "site_id": assignment_records["site_id"],
+            "position_id": assignment_records["position_id"],
+            "start_date": "2026-11-26",
+        },
+    )
+    assert response.status_code == 403, response.text
+
+    with SessionLocal() as db:
+        saved = db.scalar(
+            select(Employee).where(
+                Employee.company_id == company_id,
+                Employee.employee_number == employee_number,
+            )
+        )
+    assert saved is None
