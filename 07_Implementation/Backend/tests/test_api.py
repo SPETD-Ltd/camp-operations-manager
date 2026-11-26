@@ -15,6 +15,8 @@ from app.models import (
     AttendanceRecord,
     AttendanceReviewEvent,
     AttendanceWorkEntry,
+    OvertimeRecord,
+    OvertimeReviewEvent,
     AuthSession,
     Company,
     CompanyPayrollSettings,
@@ -78,6 +80,7 @@ def api_context():
         "employees.activate",
         "assignments.read", "assignments.manage",
         "attendance.read", "attendance.manage", "attendance.review",
+        "overtime.read", "overtime.manage", "overtime.review",
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
         "projects.read", "projects.manage",
@@ -185,10 +188,17 @@ def api_context():
         db.execute(delete(CompanyPayrollSettings).where(CompanyPayrollSettings.company_id == company_id))
         db.execute(delete(AttendanceWorkEntry).where(AttendanceWorkEntry.company_id == company_id))
         db.execute(delete(AttendanceReviewEvent).where(AttendanceReviewEvent.company_id == company_id))
+        db.execute(delete(OvertimeReviewEvent).where(OvertimeReviewEvent.company_id == company_id))
+        db.execute(delete(OvertimeRecord).where(OvertimeRecord.company_id == company_id))
         db.execute(delete(AttendanceRecord).where(AttendanceRecord.company_id == company_id))
         db.execute(
             delete(EmploymentAssignment).where(
                 EmploymentAssignment.company_id == company_id
+            )
+        )
+        db.execute(
+            delete(MembershipRole).where(
+                MembershipRole.company_id == company_id
             )
         )
         db.execute(delete(Project).where(Project.company_id == company_id))
@@ -208,11 +218,6 @@ def api_context():
         db.execute(
             delete(AuthSession).where(
                 AuthSession.user_id.in_(company_user_ids)
-            )
-        )
-        db.execute(
-            delete(MembershipRole).where(
-                MembershipRole.company_id == company_id
             )
         )
         db.execute(
@@ -3734,3 +3739,269 @@ def test_attendance_rejects_rain_without_applicable_pay_rate(
         json=payload,
     )
     assert response.status_code == 409
+
+
+
+def _create_overtime_test_record(records, headers, requested="2.00", actual="0.00"):
+    attendance_url = (
+        f"/api/v1/employees/{records['employee_id']}/attendance"
+    )
+    attendance = client.post(
+        attendance_url,
+        headers=headers,
+        json=_attendance_payload(records),
+    )
+    assert attendance.status_code == 201, attendance.text
+
+    attendance_id = attendance.json()["id"]
+    overtime_url = f"{attendance_url}/{attendance_id}/overtime"
+    payload = {
+        "assignment_id": records["assignment_id"],
+        "site_id": records["site_id"],
+        "position_id": records["position_id"],
+        "project_id": records["project_id"],
+        "category": "weekday",
+        "requested_hours": requested,
+        "actual_hours": actual,
+        "notes": "Overtime workflow test",
+    }
+    created = client.post(overtime_url, headers=headers, json=payload)
+    return attendance_url, attendance_id, overtime_url, created
+
+
+def test_overtime_actual_hours_review_and_approval_workflow(
+    api_context, attendance_records
+):
+    records = attendance_records
+    attendance_url, attendance_id, overtime_url, created = (
+        _create_overtime_test_record(
+            records, api_context["headers"], actual="2.50"
+        )
+    )
+    assert created.status_code == 201, created.text
+    overtime = created.json()
+
+    assert overtime["requested_hours"] == "2.00"
+    assert overtime["actual_hours"] == "2.50"
+    assert overtime["approval_status"] == "pending"
+    assert overtime["review_required"] is True
+    assert overtime["attendance_reconciliation_required"] is False
+
+    approved = client.post(
+        f"{overtime_url}/{overtime['id']}/approve",
+        headers=api_context["headers"],
+        json={"approved_hours": "2.00", "notes": "Approved for testing"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approval_status"] == "approved"
+    assert approved.json()["actual_hours"] == "2.50"
+    assert approved.json()["review_required"] is True
+    assert "exceeds approved hours" in approved.json()["review_reason"]
+
+    updated = client.patch(
+        f"{overtime_url}/{overtime['id']}/actual",
+        headers=api_context["headers"],
+        json={"actual_hours": "1.50"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["actual_hours"] == "1.50"
+    assert updated.json()["review_required"] is False
+    assert updated.json()["review_reason"] is None
+
+
+def test_overtime_context_must_match_attendance_work_entry(
+    api_context, attendance_records
+):
+    records = attendance_records
+    attendance_url = (
+        f"/api/v1/employees/{records['employee_id']}/attendance"
+    )
+    attendance = client.post(
+        attendance_url,
+        headers=api_context["headers"],
+        json=_attendance_payload(records),
+    )
+    assert attendance.status_code == 201, attendance.text
+
+    # The assignment's project is recorded on the work entries.
+    # Supplying no project must not create unrelated overtime.
+    payload = {
+        "assignment_id": records["assignment_id"],
+        "site_id": records["site_id"],
+        "position_id": records["position_id"],
+        "project_id": None,
+        "category": "weekday",
+        "requested_hours": "2.00",
+        "actual_hours": "0.00",
+    }
+    response = client.post(
+        f"{attendance_url}/{attendance.json()['id']}/overtime",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert response.status_code == 409, response.text
+    assert "match a work entry" in response.json()["detail"]
+
+
+def test_rejected_overtime_preserves_actual_hours(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _, _, overtime_url, created = _create_overtime_test_record(
+        records, api_context["headers"], actual="1.25"
+    )
+    assert created.status_code == 201, created.text
+    overtime = created.json()
+
+    rejected = client.post(
+        f"{overtime_url}/{overtime['id']}/reject",
+        headers=api_context["headers"],
+        json={"reason": "Not authorised in advance"},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["approval_status"] == "rejected"
+    assert rejected.json()["approved_hours"] == "0.00"
+    assert rejected.json()["actual_hours"] == "1.25"
+    assert rejected.json()["review_required"] is True
+
+
+def test_attendance_correction_keeps_overtime_reconciliation_flag(
+    api_context, attendance_records
+):
+    records = attendance_records
+    attendance_url, attendance_id, overtime_url, created = (
+        _create_overtime_test_record(records, api_context["headers"])
+    )
+    assert created.status_code == 201, created.text
+    overtime_id = created.json()["id"]
+
+    record_url = f"{attendance_url}/{attendance_id}"
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Submit before correction"},
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    approved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Approve before correction"},
+    )
+    assert approved.status_code == 200, approved.text
+
+    correction = _attendance_payload(records)
+    correction["reason"] = "Correcting attendance for overtime test"
+    corrected = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert corrected.status_code == 200, corrected.text
+
+    listed = client.get(overtime_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    overtime = next(item for item in listed.json() if item["id"] == overtime_id)
+    assert overtime["attendance_reconciliation_required"] is True
+    assert overtime["review_required"] is True
+    assert overtime["attendance_revision"] == 1
+
+    history = client.get(
+        f"{overtime_url}/{overtime_id}/review-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    reconciliation_events = [
+        event for event in history.json()
+        if event["action"] == "reconciliation_required"
+    ]
+    assert len(reconciliation_events) == 1
+
+    # A later actual-hours edit must not clear the correction flag.
+    updated = client.patch(
+        f"{overtime_url}/{overtime_id}/actual",
+        headers=api_context["headers"],
+        json={"actual_hours": "1.00"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["attendance_reconciliation_required"] is True
+    assert updated.json()["review_required"] is True
+    assert "Attendance was corrected" in updated.json()["review_reason"]
+
+
+def test_site_scoped_reviewer_can_approve_overtime_for_their_site(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _, _, overtime_url, created = _create_overtime_test_record(
+        records, api_context["headers"]
+    )
+    assert created.status_code == 201, created.text
+    overtime_id = created.json()["id"]
+
+    suffix = uuid.uuid4().hex[:12]
+    reviewer = User(
+        username=f"ot_reviewer_{suffix}",
+        email=f"ot_reviewer_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    reviewer_role = Role(
+        company_id=uuid.UUID(api_context["company"]["id"]),
+        code=f"ot_reviewer_{suffix}",
+        name="Site Overtime Reviewer",
+        description="Test-only site-scoped overtime reviewer",
+    )
+
+    with SessionLocal() as db:
+        db.add_all([reviewer, reviewer_role])
+        db.flush()
+
+        membership = CompanyMembership(
+            user_id=reviewer.id,
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            is_active=True,
+        )
+        db.add(membership)
+        db.flush()
+
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            role_id=reviewer_role.id,
+            scope_type="site",
+            site_id=uuid.UUID(records["site_id"]),
+        ))
+
+        permission = db.scalar(
+            select(Permission).where(
+                Permission.code == "overtime.review"
+            )
+        )
+        db.add(RolePermission(
+            role_id=reviewer_role.id,
+            permission_id=permission.id,
+        ))
+        reviewer_username = reviewer.username
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "identifier": reviewer_username,
+            "password": "Test-Password-2026!",
+        },
+    )
+    assert login.status_code == 200, login.text
+    reviewer_headers = {
+        "Authorization": f"Bearer {login.json()['access_token']}"
+    }
+
+    approved = client.post(
+        f"{overtime_url}/{overtime_id}/approve",
+        headers=reviewer_headers,
+        json={"approved_hours": "2.00"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approval_status"] == "approved"
+    assert approved.json()["approved_hours"] == "2.00"

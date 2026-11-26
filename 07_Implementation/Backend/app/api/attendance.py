@@ -16,6 +16,8 @@ from app.models import (
     CompanyPayrollSettings,
     Employee,
     EmploymentAssignment,
+    OvertimeRecord,
+    OvertimeReviewEvent,
     Position,
     Project,
     Site,
@@ -555,6 +557,7 @@ def correct_approved_attendance(
         record.shift_type = payload.shift_type
         record.status = payload.status
         record.notes = payload.notes
+        previous_revision = record.revision
         record.revision += 1
         record.workflow_status = "draft"
         record.submitted_by = None
@@ -577,10 +580,57 @@ def correct_approved_attendance(
                 notes=entry.notes,
             ))
 
+        # Attendance corrections must never silently leave related overtime
+        # records looking reconciled against an older attendance revision.
+        related_overtime = db.scalars(
+            select(OvertimeRecord)
+            .where(
+                OvertimeRecord.company_id == record.company_id,
+                OvertimeRecord.attendance_id == record.id,
+            )
+            .with_for_update()
+        ).all()
+
+        for overtime in related_overtime:
+            overtime.attendance_reconciliation_required = True
+            overtime.review_required = True
+            overtime.review_reason = (
+                "Attendance was corrected after overtime was recorded; "
+                "reconcile overtime against the revised attendance."
+            )
+            db.add(OvertimeReviewEvent(
+                company_id=overtime.company_id,
+                overtime_id=overtime.id,
+                actor_user_id=auth.user.id,
+                action="reconciliation_required",
+                notes=payload.reason,
+                details={
+                    "attendance_revision_before": previous_revision,
+                    "attendance_revision_after": record.revision,
+                },
+                created_at=datetime.now(timezone.utc),
+            ))
+            record_audit_event(
+                db,
+                actor_user_id=auth.user.id,
+                company_id=overtime.company_id,
+                action="overtime.reconciliation_required",
+                entity_type="overtime_record",
+                entity_id=overtime.id,
+                details={
+                    "attendance_revision_before": previous_revision,
+                    "attendance_revision_after": record.revision,
+                    "reason": payload.reason,
+                },
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent", "")[:500] or None,
+            )
+
         details = {
             "reason": payload.reason,
             "before": before,
             "after": after,
+            "overtime_records_flagged_for_reconciliation": len(related_overtime),
         }
         _record_review_event(
             db, auth, record, "corrected", payload.reason, details

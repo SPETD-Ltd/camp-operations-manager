@@ -1,3 +1,4 @@
+from app.models.overtime import OvertimeRecord, OvertimeReviewEvent
 from app.models.attendance import AttendanceRecord, AttendanceReviewEvent, AttendanceWorkEntry
 from app.models.compensation import (
     CompanyPayrollSettings,
@@ -34,6 +35,8 @@ __all__ = [
     "AttendanceRecord",
     "AttendanceReviewEvent",
     "AttendanceWorkEntry",
+    "OvertimeRecord",
+    "OvertimeReviewEvent",
     "CompanyPayrollSettings",
     "PositionPayRate",
     "EmployeePayRate",
