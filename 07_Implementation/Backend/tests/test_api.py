@@ -15,6 +15,7 @@ from app.models import (
     Company,
     CompanyMembership,
     Employee,
+    EmploymentAssignment,
     MembershipRole,
     Permission,
     Role,
@@ -61,6 +62,7 @@ def api_context():
         "company.read",
         "employees.read",
         "employees.create",
+        "assignments.read", "assignments.manage",
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
         "projects.read", "projects.manage",
@@ -162,6 +164,11 @@ def api_context():
         )
         db.execute(
             delete(SyncDevice).where(SyncDevice.company_id == company_id)
+        )
+        db.execute(
+            delete(EmploymentAssignment).where(
+                EmploymentAssignment.company_id == company_id
+            )
         )
         db.execute(delete(Project).where(Project.company_id == company_id))
         db.execute(delete(Position).where(Position.company_id == company_id))
@@ -1793,3 +1800,257 @@ def test_concurrent_auditor_revocations_cannot_remove_last_auditor(api_context):
         ).all()
 
     assert sum(remaining) == 1
+
+
+@pytest.fixture
+def assignment_records(api_context):
+    """Create employee and company registers for assignment API tests."""
+    suffix = uuid.uuid4().hex[:10].upper()
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        site = Site(
+            company_id=company_id,
+            code=f"S-{suffix}",
+            name="Assignment Test Site",
+        )
+        inactive_site = Site(
+            company_id=company_id,
+            code=f"SI-{suffix}",
+            name="Inactive Test Site",
+            is_active=False,
+        )
+        department = Department(
+            company_id=company_id,
+            code=f"D-{suffix}",
+            name="Assignment Test Department",
+        )
+        project = Project(
+            company_id=company_id,
+            code=f"P-{suffix}",
+            name="Assignment Test Project",
+        )
+        position = Position(
+            company_id=company_id,
+            code=f"POS-{suffix}",
+            name="Assignment Test Position",
+        )
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"E-{suffix}",
+            first_name="Test",
+            last_name="Employee",
+        )
+        db.add_all([
+            site, inactive_site, department, project, position, employee
+        ])
+        db.commit()
+
+        return {
+            "employee_id": str(employee.id),
+            "site_id": str(site.id),
+            "inactive_site_id": str(inactive_site.id),
+            "department_id": str(department.id),
+            "project_id": str(project.id),
+            "position_id": str(position.id),
+        }
+
+
+def test_employment_assignment_lifecycle_and_audit(
+    api_context, assignment_records
+):
+    headers = api_context["headers"]
+    records = assignment_records
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+
+    created = client.post(
+        base,
+        headers=headers,
+        json={
+            "site_id": records["site_id"],
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+            "notes": "  Initial assignment  ",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assignment = created.json()
+    assignment_id = assignment["id"]
+
+    assert assignment["notes"] == "Initial assignment"
+    assert assignment["employee_id"] == records["employee_id"]
+    assert assignment["end_date"] is None
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert any(row["id"] == assignment_id for row in listed.json())
+
+    detail = client.get(
+        f"{base}/{assignment_id}", headers=headers
+    )
+    assert detail.status_code == 200
+    assert detail.json()["id"] == assignment_id
+
+    updated = client.patch(
+        f"{base}/{assignment_id}",
+        headers=headers,
+        json={"notes": "Updated assignment notes", "project_id": None},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["notes"] == "Updated assignment notes"
+    assert updated.json()["project_id"] is None
+
+    # Existing assignment history remains editable even if its site
+    # is subsequently deactivated.
+    with SessionLocal() as db:
+        site = db.get(Site, uuid.UUID(records["site_id"]))
+        site.is_active = False
+        db.commit()
+
+    notes_update = client.patch(
+        f"{base}/{assignment_id}",
+        headers=headers,
+        json={"notes": "Updated after site deactivation"},
+    )
+    assert notes_update.status_code == 200, notes_update.text
+
+    ended = client.post(
+        f"{base}/{assignment_id}/end",
+        headers=headers,
+        json={"end_date": "2026-01-10"},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["end_date"] == "2026-01-10"
+
+    repeated_end = client.post(
+        f"{base}/{assignment_id}/end",
+        headers=headers,
+        json={"end_date": "2026-01-11"},
+    )
+    assert repeated_end.status_code == 409
+
+    edit_ended = client.patch(
+        f"{base}/{assignment_id}",
+        headers=headers,
+        json={"notes": "Must not change"},
+    )
+    assert edit_ended.status_code == 409
+
+    with SessionLocal() as db:
+        saved = db.get(
+            EmploymentAssignment, uuid.UUID(assignment_id)
+        )
+        assert saved is not None
+        assert saved.end_date.isoformat() == "2026-01-10"
+
+        actions = set(
+            db.scalars(
+                select(AuditLog.action).where(
+                    AuditLog.company_id == uuid.UUID(
+                        api_context["company"]["id"]
+                    ),
+                    AuditLog.entity_id == assignment_id,
+                )
+            ).all()
+        )
+
+    assert "assignment.created" in actions
+    assert "assignment.updated" in actions
+    assert "assignment.ended" in actions
+
+
+def test_assignment_rejects_inactive_new_references(
+    api_context, assignment_records
+):
+    records = assignment_records
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+
+    response = client.post(
+        base,
+        headers=api_context["headers"],
+        json={
+            "site_id": records["inactive_site_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert response.status_code == 409
+
+
+def test_assignment_rejects_invalid_date_range(
+    api_context, assignment_records
+):
+    records = assignment_records
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+
+    response = client.post(
+        base,
+        headers=api_context["headers"],
+        json={
+            "site_id": records["site_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-02-01",
+            "end_date": "2026-01-31",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_assignment_read_permission_is_required(
+    api_context, assignment_records
+):
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "assignments.read"
+            )
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(
+                    api_context["role_id"]
+                ),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/employees/{assignment_records['employee_id']}/assignments",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 403
+
+
+def test_assignment_manage_permission_is_required(
+    api_context, assignment_records
+):
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "assignments.manage"
+            )
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(
+                    api_context["role_id"]
+                ),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    records = assignment_records
+    response = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": records["site_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert response.status_code == 403
