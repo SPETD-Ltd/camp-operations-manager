@@ -230,7 +230,7 @@ def create_overtime(
             EmploymentAssignment.id == payload.assignment_id,
             EmploymentAssignment.company_id == employee.company_id,
             EmploymentAssignment.employee_id == employee.id,
-        )
+        ).with_for_update()
     )
     if assignment is None:
         raise HTTPException(404, "Employment assignment not found for this employee.")

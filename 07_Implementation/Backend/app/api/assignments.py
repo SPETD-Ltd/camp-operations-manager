@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,9 @@ from app.database import get_db
 from app.models import (
     Employee,
     EmploymentAssignment,
+    AttendanceRecord,
+    AttendanceWorkEntry,
+    OvertimeRecord,
     Site,
     Department,
     Project,
@@ -44,16 +47,44 @@ def _require_permission(db, auth, employee, permission):
     )
 
 
-def _get_assignment(db, employee_id, assignment_id):
-    assignment = db.scalar(
-        select(EmploymentAssignment).where(
-            EmploymentAssignment.id == assignment_id,
-            EmploymentAssignment.employee_id == employee_id,
-        )
+def _get_assignment(db, employee_id, assignment_id, lock=False):
+    statement = select(EmploymentAssignment).where(
+        EmploymentAssignment.id == assignment_id,
+        EmploymentAssignment.employee_id == employee_id,
     )
+    if lock:
+        statement = statement.with_for_update()
+    assignment = db.scalar(statement)
     if assignment is None:
         raise HTTPException(status_code=404, detail="Assignment not found.")
     return assignment
+
+
+
+def _assignment_usage(db, assignment):
+    """Return whether an assignment has history and its latest work date."""
+    attendance_date = db.scalar(
+        select(func.max(AttendanceRecord.work_date))
+        .join(
+            AttendanceWorkEntry,
+            AttendanceWorkEntry.attendance_id == AttendanceRecord.id,
+        )
+        .where(
+            AttendanceWorkEntry.company_id == assignment.company_id,
+            AttendanceWorkEntry.employee_id == assignment.employee_id,
+            AttendanceWorkEntry.assignment_id == assignment.id,
+        )
+    )
+    overtime_date = db.scalar(
+        select(func.max(OvertimeRecord.work_date)).where(
+            OvertimeRecord.company_id == assignment.company_id,
+            OvertimeRecord.employee_id == assignment.employee_id,
+            OvertimeRecord.assignment_id == assignment.id,
+        )
+    )
+    dates = [value for value in (attendance_date, overtime_date)
+             if value is not None]
+    return bool(dates), max(dates) if dates else None
 
 
 def _validate_reference(db, model, item_id, company_id, label):
@@ -226,7 +257,7 @@ def update_assignment(
 ):
     employee = _get_employee(db, employee_id)
     _require_permission(db, auth, employee, "assignments.manage")
-    assignment = _get_assignment(db, employee_id, assignment_id)
+    assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
 
     if assignment.end_date is not None:
         raise HTTPException(
@@ -255,6 +286,21 @@ def update_assignment(
     }
     if not changed:
         return assignment
+
+    defining_fields = {
+        "site_id", "department_id", "project_id", "position_id", "start_date"
+    }
+    if defining_fields.intersection(changed):
+        has_history, _ = _assignment_usage(db, assignment)
+        if has_history:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "An assignment referenced by attendance or overtime history "
+                    "cannot have its site, department, project, position, or "
+                    "start date changed. End it and create a replacement assignment."
+                ),
+            )
 
     for key, value in changed.items():
         setattr(assignment, key, value)
@@ -290,7 +336,7 @@ def end_assignment(
 ):
     employee = _get_employee(db, employee_id)
     _require_permission(db, auth, employee, "assignments.manage")
-    assignment = _get_assignment(db, employee_id, assignment_id)
+    assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
 
     if assignment.end_date is not None:
         raise HTTPException(
@@ -301,6 +347,16 @@ def end_assignment(
         raise HTTPException(
             status_code=422,
             detail="End date cannot be before the assignment start date.",
+        )
+
+    has_history, latest_work_date = _assignment_usage(db, assignment)
+    if has_history and payload.end_date < latest_work_date:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Assignment cannot end before its latest recorded work date "
+                f"({latest_work_date.isoformat()})."
+            ),
         )
 
     assignment.end_date = payload.end_date

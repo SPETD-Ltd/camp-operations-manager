@@ -4252,3 +4252,52 @@ def test_site_scoped_reviewer_can_approve_overtime_for_their_site(
     assert approved.status_code == 200, approved.text
     assert approved.json()["approval_status"] == "approved"
     assert approved.json()["approved_hours"] == "2.00"
+
+
+def test_assignment_history_protects_allocation_and_end_date(
+    api_context, attendance_records
+):
+    records = attendance_records
+    headers = api_context["headers"]
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+    assignment_url = f"{base}/{records['assignment_id']}"
+    attendance_url = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    attendance = client.post(
+        attendance_url,
+        headers=headers,
+        json=_attendance_payload(records, work_date="2026-11-26"),
+    )
+    assert attendance.status_code == 201, attendance.text
+
+    protected_edit = client.patch(
+        assignment_url,
+        headers=headers,
+        json={"project_id": None},
+    )
+    assert protected_edit.status_code == 409, protected_edit.text
+
+    notes_edit = client.patch(
+        assignment_url,
+        headers=headers,
+        json={"notes": "Administrative note update"},
+    )
+    assert notes_edit.status_code == 200, notes_edit.text
+    assert notes_edit.json()["notes"] == "Administrative note update"
+    assert notes_edit.json()["project_id"] == records["project_id"]
+
+    early_end = client.post(
+        f"{assignment_url}/end",
+        headers=headers,
+        json={"end_date": "2026-11-25"},
+    )
+    assert early_end.status_code == 409, early_end.text
+    assert "2026-11-26" in early_end.text
+
+    valid_end = client.post(
+        f"{assignment_url}/end",
+        headers=headers,
+        json={"end_date": "2026-11-26"},
+    )
+    assert valid_end.status_code == 200, valid_end.text
+    assert valid_end.json()["end_date"] == "2026-11-26"

@@ -120,7 +120,7 @@ def _validate_work_entry(db, employee, work_date, entry):
             EmploymentAssignment.id == entry.assignment_id,
             EmploymentAssignment.company_id == employee.company_id,
             EmploymentAssignment.employee_id == employee.id,
-        )
+        ).with_for_update()
     )
     if assignment is None:
         raise HTTPException(
