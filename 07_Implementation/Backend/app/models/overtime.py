@@ -138,7 +138,7 @@ class OvertimeReviewEvent(Base):
         ),
         CheckConstraint(
             "action IN ('created', 'approved', 'rejected', "
-            "'actual_recorded', 'reconciliation_required')",
+            "'actual_recorded', 'reconciliation_required', 'reconciled')",
             name="ck_overtime_review_action",
         ),
     )

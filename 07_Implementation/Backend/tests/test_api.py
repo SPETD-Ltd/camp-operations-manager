@@ -3742,6 +3742,208 @@ def test_attendance_rejects_rain_without_applicable_pay_rate(
 
 
 
+
+def test_attendance_correction_preserves_historical_rain_rate_snapshot(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "4.00"
+
+    created = client.post(base, headers=api_context["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    record_id = created.json()["id"]
+    record_url = f"{base}/{record_id}"
+
+    assert next(
+        entry for entry in created.json()["work_entries"]
+        if entry["notes"] == "Morning"
+    )["rain_rate_snapshot"] == "8.25"
+
+    assert client.post(
+        f"{record_url}/submit", headers=api_context["headers"], json={}
+    ).status_code == 200
+    approved = client.post(
+        f"{record_url}/approve", headers=api_context["headers"], json={}
+    )
+    assert approved.status_code == 200, approved.text
+
+    with SessionLocal() as db:
+        company_id = db.get(
+            Employee, uuid.UUID(records["employee_id"])
+        ).company_id
+        settings = db.get(CompanyPayrollSettings, company_id)
+        settings.rain_day_hourly_rate = Decimal("12.50")
+        db.commit()
+
+    correction = _attendance_payload(records)
+    correction["work_entries"][0]["ordinary_hours"] = "5.00"
+    correction["work_entries"][0]["rain_hours"] = "4.00"
+    correction["work_entries"][0]["notes"] = "Corrected morning"
+    correction["reason"] = "Correct ordinary hours; retain historical rain rate"
+
+    corrected = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert corrected.status_code == 200, corrected.text
+
+    morning = next(
+        entry for entry in corrected.json()["work_entries"]
+        if entry["notes"] == "Corrected morning"
+    )
+    assert morning["ordinary_hours"] == "5.00"
+    assert morning["rain_hours"] == "4.00"
+    assert morning["rain_rate_snapshot"] == "8.25"
+
+
+def test_attendance_correction_rejects_ambiguous_historical_rain_snapshots(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+    for entry in payload["work_entries"]:
+        entry["rain_hours"] = "2.00"
+
+    created = client.post(base, headers=api_context["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    assert client.post(
+        f"{record_url}/submit", headers=api_context["headers"], json={}
+    ).status_code == 200
+    approved = client.post(
+        f"{record_url}/approve", headers=api_context["headers"], json={}
+    )
+    assert approved.status_code == 200, approved.text
+
+    correction = _attendance_payload(records)
+    correction["work_entries"][0]["rain_hours"] = "2.00"
+    correction["work_entries"][1]["rain_hours"] = "2.00"
+    correction["work_entries"][0]["notes"] = "Corrected morning"
+    correction["work_entries"][1]["notes"] = "Corrected afternoon"
+    correction["reason"] = "Correct notes without changing historical rain rates"
+
+    response = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert response.status_code == 409, response.text
+    assert "cannot be matched unambiguously" in response.json()["detail"]
+
+    unchanged = client.get(record_url, headers=api_context["headers"])
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["workflow_status"] == "approved"
+    assert unchanged.json()["revision"] == 1
+    assert {
+        entry["notes"]: entry["rain_rate_snapshot"]
+        for entry in unchanged.json()["work_entries"]
+    } == {"Morning": "8.25", "Afternoon": "8.25"}
+
+
+def test_attendance_correction_uses_unique_rain_entry_not_exact_non_rain_match(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "2.00"
+
+    created = client.post(base, headers=api_context["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    assert client.post(
+        f"{record_url}/submit", headers=api_context["headers"], json={}
+    ).status_code == 200
+    approved = client.post(
+        f"{record_url}/approve", headers=api_context["headers"], json={}
+    )
+    assert approved.status_code == 200, approved.text
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, uuid.UUID(records["employee_id"]))
+        settings = db.get(CompanyPayrollSettings, employee.company_id)
+        settings.rain_day_hourly_rate = Decimal("12.50")
+        db.commit()
+
+    correction = _attendance_payload(records)
+    # Exact note match points to the old non-rain entry.
+    correction["work_entries"][0]["notes"] = "Afternoon"
+    correction["work_entries"][0]["rain_hours"] = "2.00"
+    correction["work_entries"][1]["notes"] = "Corrected afternoon"
+    correction["reason"] = "Preserve the original rain-rate snapshot"
+
+    corrected = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert corrected.status_code == 200, corrected.text
+    rain_entry = next(
+        entry for entry in corrected.json()["work_entries"]
+        if entry["rain_hours"] == "2.00"
+    )
+    assert rain_entry["rain_rate_snapshot"] == "8.25"
+
+
+def test_attendance_correction_rejects_new_rain_without_company_settings(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+
+    created = client.post(base, headers=api_context["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    assert client.post(
+        f"{record_url}/submit", headers=api_context["headers"], json={}
+    ).status_code == 200
+    approved = client.post(
+        f"{record_url}/approve", headers=api_context["headers"], json={}
+    )
+    assert approved.status_code == 200, approved.text
+
+    with SessionLocal() as db:
+        company_id = db.get(
+            Employee, uuid.UUID(records["employee_id"])
+        ).company_id
+        settings = db.get(CompanyPayrollSettings, company_id)
+        db.delete(settings)
+        db.commit()
+
+    correction = _attendance_payload(records)
+    correction["work_entries"][0]["rain_hours"] = "2.00"
+    correction["reason"] = "Add rain hours"
+
+    response = client.post(
+        f"{record_url}/correct",
+        headers=api_context["headers"],
+        json=correction,
+    )
+    assert response.status_code == 409, response.text
+    assert "payroll settings" in response.json()["detail"].lower()
+
+    unchanged = client.get(record_url, headers=api_context["headers"])
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["workflow_status"] == "approved"
+    assert unchanged.json()["revision"] == 1
+
+
 def _create_overtime_test_record(records, headers, requested="2.00", actual="0.00"):
     attendance_url = (
         f"/api/v1/employees/{records['employee_id']}/attendance"
@@ -3927,6 +4129,51 @@ def test_attendance_correction_keeps_overtime_reconciliation_flag(
     assert updated.json()["attendance_reconciliation_required"] is True
     assert updated.json()["review_required"] is True
     assert "Attendance was corrected" in updated.json()["review_reason"]
+
+    # A draft correction cannot be used to clear the reconciliation requirement.
+    reconcile_url = f"{overtime_url}/{overtime_id}/reconcile"
+    blocked = client.post(
+        reconcile_url,
+        headers=api_context["headers"],
+        json={"reason": "Checked corrected attendance"},
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert "approved" in blocked.json()["detail"].lower()
+
+    resubmitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Resubmit corrected attendance"},
+    )
+    assert resubmitted.status_code == 200, resubmitted.text
+
+    reapproved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Approve corrected attendance"},
+    )
+    assert reapproved.status_code == 200, reapproved.text
+    assert reapproved.json()["revision"] == 2
+
+    reconciled = client.post(
+        reconcile_url,
+        headers=api_context["headers"],
+        json={"reason": "Verified allocation against approved attendance revision 2"},
+    )
+    assert reconciled.status_code == 200, reconciled.text
+    assert reconciled.json()["attendance_reconciliation_required"] is False
+    assert reconciled.json()["attendance_revision"] == 2
+    # The actual hours were entered without an approved overtime amount.
+    # Resolving attendance reconciliation must not clear that separate review.
+    assert reconciled.json()["review_required"] is True
+    assert "without approval" in reconciled.json()["review_reason"]
+
+    history = client.get(
+        f"{overtime_url}/{overtime_id}/review-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    assert any(event["action"] == "reconciled" for event in history.json())
 
 
 def test_site_scoped_reviewer_can_approve_overtime_for_their_site(

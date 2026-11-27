@@ -31,6 +31,7 @@ from app.schemas.overtime import (
     OvertimeDecision,
     OvertimeRead,
     OvertimeReject,
+    OvertimeReconciliation,
     OvertimeReviewEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -57,14 +58,15 @@ def _employee(db, employee_id):
     return employee
 
 
-def _attendance(db, employee, attendance_id):
-    record = db.scalar(
-        select(AttendanceRecord).where(
-            AttendanceRecord.id == attendance_id,
-            AttendanceRecord.company_id == employee.company_id,
-            AttendanceRecord.employee_id == employee.id,
-        )
+def _attendance(db, employee, attendance_id, lock=False):
+    statement = select(AttendanceRecord).where(
+        AttendanceRecord.id == attendance_id,
+        AttendanceRecord.company_id == employee.company_id,
+        AttendanceRecord.employee_id == employee.id,
     )
+    if lock:
+        statement = statement.with_for_update()
+    record = db.scalar(statement)
     if record is None:
         raise HTTPException(404, "Attendance record not found.")
     return record
@@ -218,7 +220,7 @@ def create_overtime(
 ):
     employee = _employee(db, employee_id)
     _permission(db, auth, employee, "overtime.manage")
-    attendance = _attendance(db, employee, attendance_id)
+    attendance = _attendance(db, employee, attendance_id, lock=True)
 
     if attendance.status != "present":
         raise HTTPException(409, "Overtime requires a present attendance record.")
@@ -499,6 +501,89 @@ def reject_overtime(
         db, auth, request, record, "overtime.rejected",
         {"reason": payload.reason, "actual_hours": str(record.actual_hours)},
     )
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+@router.post("/{overtime_id}/reconcile", response_model=OvertimeRead)
+def reconcile_overtime_attendance(
+    employee_id: UUID,
+    attendance_id: UUID,
+    overtime_id: UUID,
+    payload: OvertimeReconciliation,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _employee(db, employee_id)
+    # Lock order matches attendance correction: attendance first, overtime second.
+    attendance = _attendance(db, employee, attendance_id, lock=True)
+    record = _overtime(db, employee, attendance, overtime_id, lock=True)
+    _require_review_scope(db, auth, record)
+
+    if not record.attendance_reconciliation_required:
+        raise HTTPException(409, "This overtime record does not require attendance reconciliation.")
+
+    if attendance.workflow_status != "approved":
+        raise HTTPException(
+            409,
+            "Corrected attendance must be submitted and approved before overtime can be reconciled.",
+        )
+
+    if attendance.revision <= record.attendance_revision:
+        raise HTTPException(
+            409,
+            "The approved attendance revision does not advance the overtime record's recorded revision.",
+        )
+
+    if attendance.status != "present":
+        raise HTTPException(
+            409,
+            "Corrected attendance is not marked present; this overtime record requires separate manual resolution.",
+        )
+
+    matching_work_entry = db.scalar(
+        select(AttendanceWorkEntry.id).where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == attendance.id,
+            AttendanceWorkEntry.employee_id == employee.id,
+            AttendanceWorkEntry.assignment_id == record.assignment_id,
+            AttendanceWorkEntry.site_id == record.site_id,
+            AttendanceWorkEntry.position_id == record.position_id,
+            AttendanceWorkEntry.project_id.is_not_distinct_from(record.project_id),
+        ).limit(1)
+    )
+    if matching_work_entry is None:
+        raise HTTPException(
+            409,
+            "Corrected attendance no longer contains this overtime work allocation; separate manual resolution is required.",
+        )
+
+    previous_revision = record.attendance_revision
+    previous_reason = record.review_reason
+    record.attendance_revision = attendance.revision
+    record.attendance_reconciliation_required = False
+
+    remaining_reason = _manual_review_reason(
+        record.category,
+        record.actual_hours,
+        record.approved_hours,
+        record.approval_status,
+    )
+    record.review_required = remaining_reason is not None
+    record.review_reason = remaining_reason
+
+    details = {
+        "attendance_revision_before": previous_revision,
+        "attendance_revision_after": attendance.revision,
+        "previous_review_reason": previous_reason,
+        "review_required_after": record.review_required,
+        "review_reason_after": record.review_reason,
+    }
+    _event(db, auth, record, "reconciled", payload.reason, details)
+    _audit(db, auth, request, record, "overtime.attendance_reconciled", details)
+
     db.commit()
     db.refresh(record)
     return record

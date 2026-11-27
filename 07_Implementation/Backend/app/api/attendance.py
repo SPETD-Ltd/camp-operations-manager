@@ -188,11 +188,12 @@ def _rain_rate_snapshot(db, employee, work_date, shift_type, entry):
         )
 
     settings = db.get(CompanyPayrollSettings, employee.company_id)
-    return (
-        Decimal(str(settings.rain_day_hourly_rate))
-        if settings is not None
-        else Decimal("7.50")
-    )
+    if settings is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Company payroll settings must be configured before rain-day hours can be recorded.",
+        )
+    return Decimal(str(settings.rain_day_hourly_rate))
 
 
 def _audit(db, auth, request, record, action, details):
@@ -513,14 +514,104 @@ def correct_approved_attendance(
             detail="Only approved attendance records can be corrected.",
         )
 
+    # Load the original entries before replacing them. Historical rain rates
+    # are immutable when a correction retains the same work date and shift.
+    original_entries = db.scalars(
+        select(AttendanceWorkEntry)
+        .where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == record.id,
+        )
+        .order_by(AttendanceWorkEntry.created_at, AttendanceWorkEntry.id)
+        .with_for_update()
+    ).all()
+    unmatched_originals = list(original_entries)
+
     rain_rates = []
     for entry in payload.work_entries:
         _validate_work_entry(db, employee, payload.work_date, entry)
-        rain_rates.append(
-            _rain_rate_snapshot(
+
+        allocation = (
+            entry.assignment_id,
+            entry.site_id,
+            entry.position_id,
+            entry.project_id,
+        )
+        candidates = [
+            original for original in unmatched_originals
+            if (
+                original.assignment_id,
+                original.site_id,
+                original.position_id,
+                original.project_id,
+            ) == allocation
+        ]
+
+        # Match identical notes first; this disambiguates multiple entries
+        # against the same allocation (for example, morning and afternoon).
+        exact_match = next(
+            (item for item in candidates if item.notes == entry.notes),
+            None,
+        )
+        rain_matches = [
+            item for item in candidates if item.rain_hours > 0
+        ]
+        exact_rain_match = next(
+            (item for item in rain_matches if item.notes == entry.notes),
+            None,
+        )
+        same_historical_period = (
+            record.work_date == payload.work_date
+            and record.shift_type == payload.shift_type
+        )
+
+        if entry.rain_hours > 0 and same_historical_period:
+            if exact_rain_match is not None:
+                original = exact_rain_match
+            elif len(rain_matches) == 1:
+                original = rain_matches[0]
+            elif len(rain_matches) > 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Historical rain-rate snapshots cannot be matched "
+                        "unambiguously. This attendance correction needs "
+                        "administrative review."
+                    ),
+                )
+            else:
+                original = exact_match or (candidates[0] if candidates else None)
+        else:
+            original = exact_match or (candidates[0] if candidates else None)
+        if original is not None:
+            unmatched_originals.remove(original)
+
+        preserve_snapshot = (
+            original is not None
+            and record.work_date == payload.work_date
+            and record.shift_type == payload.shift_type
+            and original.rain_hours > 0
+            and entry.rain_hours > 0
+        )
+
+        if entry.rain_hours <= 0:
+            rain_rate = None
+        elif preserve_snapshot:
+            if original.rain_rate_snapshot is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "The original rain-rate snapshot is missing. "
+                        "This attendance record needs administrative review."
+                    ),
+                )
+            rain_rate = original.rain_rate_snapshot
+        else:
+            rain_rate = _rain_rate_snapshot(
                 db, employee, payload.work_date, payload.shift_type, entry
             )
-        )
+
+        rain_rates.append(rain_rate)
 
     before = _attendance_snapshot(db, record)
     after = {

@@ -41,6 +41,17 @@ class OvertimeDecision(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
 
 
+class OvertimeReconciliation(BaseModel):
+    reason: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def clean_reason(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("A reconciliation reason is required.")
+        return self
+
+
 class OvertimeReject(BaseModel):
     reason: str = Field(min_length=1, max_length=5000)
 
