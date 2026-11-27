@@ -92,7 +92,9 @@ def _read_record(db: Session, record: AttendanceRecord) -> AttendanceRead:
     })
 
 
-def _validate_company_reference(db, model, item_id, company_id, label):
+def _validate_company_reference(
+    db, model, item_id, company_id, label, allow_inactive=False
+):
     if item_id is None:
         return
 
@@ -107,14 +109,16 @@ def _validate_company_reference(db, model, item_id, company_id, label):
             status_code=404,
             detail=f"{label} not found in this company.",
         )
-    if not item.is_active:
+    if not item.is_active and not allow_inactive:
         raise HTTPException(
             status_code=409,
             detail=f"Inactive {label.lower()} cannot be used for new attendance.",
         )
 
 
-def _validate_work_entry(db, employee, work_date, entry):
+def _validate_work_entry(
+    db, employee, work_date, entry, allow_inactive=False
+):
     assignment = db.scalar(
         select(EmploymentAssignment).where(
             EmploymentAssignment.id == entry.assignment_id,
@@ -136,12 +140,16 @@ def _validate_work_entry(db, employee, work_date, entry):
             detail="Attendance date falls outside the selected employment assignment.",
         )
 
-    _validate_company_reference(db, Site, entry.site_id, employee.company_id, "Site")
     _validate_company_reference(
-        db, Position, entry.position_id, employee.company_id, "Position"
+        db, Site, entry.site_id, employee.company_id, "Site", allow_inactive
     )
     _validate_company_reference(
-        db, Project, entry.project_id, employee.company_id, "Project"
+        db, Position, entry.position_id, employee.company_id,
+        "Position", allow_inactive
+    )
+    _validate_company_reference(
+        db, Project, entry.project_id, employee.company_id,
+        "Project", allow_inactive
     )
 
 
@@ -529,8 +537,6 @@ def correct_approved_attendance(
 
     rain_rates = []
     for entry in payload.work_entries:
-        _validate_work_entry(db, employee, payload.work_date, entry)
-
         allocation = (
             entry.assignment_id,
             entry.site_id,
@@ -546,6 +552,13 @@ def correct_approved_attendance(
                 original.project_id,
             ) == allocation
         ]
+
+        # An inactive register item is permitted only when retaining an
+        # allocation already present in this approved attendance record.
+        _validate_work_entry(
+            db, employee, payload.work_date, entry,
+            allow_inactive=bool(candidates),
+        )
 
         # Match identical notes first; this disambiguates multiple entries
         # against the same allocation (for example, morning and afternoon).

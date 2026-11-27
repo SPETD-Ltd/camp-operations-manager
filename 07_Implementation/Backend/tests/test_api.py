@@ -4301,3 +4301,79 @@ def test_assignment_history_protects_allocation_and_end_date(
     )
     assert valid_end.status_code == 200, valid_end.text
     assert valid_end.json()["end_date"] == "2026-11-26"
+
+def test_attendance_correction_preserves_deactivated_historical_references(
+    api_context, attendance_records
+):
+    records = attendance_records
+    headers = api_context["headers"]
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base, headers=headers, json=_attendance_payload(records)
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    assert client.post(
+        f"{record_url}/submit", headers=headers, json={}
+    ).status_code == 200
+    approved = client.post(
+        f"{record_url}/approve", headers=headers, json={}
+    )
+    assert approved.status_code == 200, approved.text
+
+    with SessionLocal() as db:
+        for model, key in (
+            (Site, "site_id"),
+            (Position, "position_id"),
+            (Project, "project_id"),
+        ):
+            item = db.get(model, uuid.UUID(records[key]))
+            item.is_active = False
+        db.commit()
+
+    correction = _attendance_payload(records)
+    correction["reason"] = "Retain original historical work allocation"
+    corrected = client.post(
+        f"{record_url}/correct", headers=headers, json=correction
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["revision"] == 2
+
+
+def test_overtime_accepts_deactivated_references_on_matching_attendance(
+    api_context, attendance_records
+):
+    records = attendance_records
+    headers = api_context["headers"]
+    attendance_url = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    attendance = client.post(
+        attendance_url, headers=headers, json=_attendance_payload(records)
+    )
+    assert attendance.status_code == 201, attendance.text
+
+    with SessionLocal() as db:
+        for model, key in (
+            (Site, "site_id"),
+            (Position, "position_id"),
+            (Project, "project_id"),
+        ):
+            item = db.get(model, uuid.UUID(records[key]))
+            item.is_active = False
+        db.commit()
+
+    overtime_url = f"{attendance_url}/{attendance.json()['id']}/overtime"
+    payload = {
+        "assignment_id": records["assignment_id"],
+        "site_id": records["site_id"],
+        "position_id": records["position_id"],
+        "project_id": records["project_id"],
+        "category": "weekday",
+        "requested_hours": "2.00",
+        "actual_hours": "0.00",
+        "notes": "Historical allocation overtime",
+    }
+    created = client.post(overtime_url, headers=headers, json=payload)
+    assert created.status_code == 201, created.text

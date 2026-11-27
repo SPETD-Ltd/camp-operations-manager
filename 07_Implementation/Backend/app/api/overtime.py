@@ -117,7 +117,9 @@ def _audit(db, auth, request, record, action, details=None):
     )
 
 
-def _validate_reference(db, model, item_id, company_id, label):
+def _validate_reference(
+    db, model, item_id, company_id, label, allow_inactive=False
+):
     item = db.scalar(
         select(model).where(
             model.id == item_id,
@@ -126,7 +128,7 @@ def _validate_reference(db, model, item_id, company_id, label):
     )
     if item is None:
         raise HTTPException(404, f"{label} not found in this company.")
-    if not item.is_active:
+    if not item.is_active and not allow_inactive:
         raise HTTPException(409, f"Inactive {label.lower()} cannot be used.")
 
 
@@ -241,15 +243,6 @@ def create_overtime(
     ):
         raise HTTPException(409, "Attendance date falls outside the selected assignment.")
 
-    _validate_reference(db, Site, payload.site_id, employee.company_id, "Site")
-    _validate_reference(
-        db, Position, payload.position_id, employee.company_id, "Position"
-    )
-    if payload.project_id is not None:
-        _validate_reference(
-            db, Project, payload.project_id, employee.company_id, "Project"
-        )
-
     matching_work_entry = db.scalar(
         select(AttendanceWorkEntry.id).where(
             AttendanceWorkEntry.company_id == employee.company_id,
@@ -267,6 +260,22 @@ def create_overtime(
         raise HTTPException(
             409,
             "Overtime context must match a work entry on this attendance record.",
+        )
+
+    # Exact attendance-entry matching establishes that these references
+    # belong to recorded historical work, even if later deactivated.
+    _validate_reference(
+        db, Site, payload.site_id, employee.company_id, "Site",
+        allow_inactive=True,
+    )
+    _validate_reference(
+        db, Position, payload.position_id, employee.company_id, "Position",
+        allow_inactive=True,
+    )
+    if payload.project_id is not None:
+        _validate_reference(
+            db, Project, payload.project_id, employee.company_id, "Project",
+            allow_inactive=True,
         )
 
     now = datetime.now(timezone.utc)
