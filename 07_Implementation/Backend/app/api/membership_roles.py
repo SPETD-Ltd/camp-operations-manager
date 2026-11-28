@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -179,6 +179,8 @@ def _validate_scope(
 def list_membership_roles(
     company_id: UUID,
     membership_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     auth: CurrentAuth = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ):
@@ -191,6 +193,8 @@ def list_membership_roles(
             MembershipRole.membership_id == membership_id,
         )
         .order_by(MembershipRole.created_at, MembershipRole.id)
+        .offset(offset)
+        .limit(limit)
     ).all()
 
 

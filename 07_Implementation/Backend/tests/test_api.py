@@ -4623,3 +4623,65 @@ def test_overtime_duplicate_allocation_is_rejected(
     listed = client.get(overtime_url, headers=api_context["headers"])
     assert listed.status_code == 200, listed.text
     assert len(listed.json()) == 1
+
+def test_attendance_and_review_history_pagination(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    headers = api_context["headers"]
+
+    older = client.post(
+        base,
+        headers=headers,
+        json=_attendance_payload(records, work_date="2026-11-26"),
+    )
+    newer = client.post(
+        base,
+        headers=headers,
+        json=_attendance_payload(records, work_date="2026-11-27"),
+    )
+    assert older.status_code == 201, older.text
+    assert newer.status_code == 201, newer.text
+
+    first_page = client.get(
+        base, headers=headers, params={"limit": 1, "offset": 0}
+    )
+    second_page = client.get(
+        base, headers=headers, params={"limit": 1, "offset": 1}
+    )
+    assert first_page.status_code == 200, first_page.text
+    assert second_page.status_code == 200, second_page.text
+    assert [row["id"] for row in first_page.json()] == [newer.json()["id"]]
+    assert [row["id"] for row in second_page.json()] == [older.json()["id"]]
+
+    record_url = f"{base}/{newer.json()['id']}"
+    submitted = client.post(
+        f"{record_url}/submit", headers=headers, json={"notes": "Review"}
+    )
+    assert submitted.status_code == 200, submitted.text
+    approved = client.post(
+        f"{record_url}/approve", headers=headers, json={"notes": "Approved"}
+    )
+    assert approved.status_code == 200, approved.text
+
+    history_url = f"{record_url}/review-history"
+    history_first = client.get(
+        history_url, headers=headers, params={"limit": 1, "offset": 0}
+    )
+    history_second = client.get(
+        history_url, headers=headers, params={"limit": 1, "offset": 1}
+    )
+    assert history_first.status_code == 200, history_first.text
+    assert history_second.status_code == 200, history_second.text
+    assert [event["action"] for event in history_first.json()] == ["submitted"]
+    assert [event["action"] for event in history_second.json()] == ["approved"]
+
+    invalid_limit = client.get(
+        base, headers=headers, params={"limit": 201}
+    )
+    invalid_offset = client.get(
+        base, headers=headers, params={"offset": -1}
+    )
+    assert invalid_limit.status_code == 422
+    assert invalid_offset.status_code == 422

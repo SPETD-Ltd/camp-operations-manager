@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -172,6 +172,8 @@ def update_payroll_settings(
 def list_position_pay_rates(
     company_id: UUID,
     position_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -190,7 +192,9 @@ def list_position_pay_rates(
             PositionPayRate.company_id == company_id,
             PositionPayRate.position_id == position_id,
         )
-        .order_by(PositionPayRate.effective_from.desc())
+        .order_by(PositionPayRate.effective_from.desc(), PositionPayRate.id)
+        .offset(offset)
+        .limit(limit)
     ).all()
 
 
@@ -303,6 +307,8 @@ def end_position_pay_rate(
 )
 def list_employee_pay_rates(
     employee_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -319,7 +325,10 @@ def list_employee_pay_rates(
         .order_by(
             EmployeePayRate.position_id,
             EmployeePayRate.effective_from.desc(),
+            EmployeePayRate.id,
         )
+        .offset(offset)
+        .limit(limit)
     ).all()
 
 

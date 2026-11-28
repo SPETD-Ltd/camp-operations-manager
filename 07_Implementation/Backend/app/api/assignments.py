@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -206,6 +206,8 @@ def create_assignment(
 def list_assignments(
     employee_id: UUID,
     include_future: bool = True,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -232,6 +234,8 @@ def list_assignments(
             EmploymentAssignment.start_date.desc(),
             EmploymentAssignment.id,
         )
+        .offset(offset)
+        .limit(limit)
     ).all()
 
 

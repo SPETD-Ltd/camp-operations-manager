@@ -297,6 +297,8 @@ def list_attendance(
     employee_id: UUID,
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -322,7 +324,10 @@ def list_attendance(
         statement.order_by(
             AttendanceRecord.work_date.desc(),
             AttendanceRecord.shift_type,
+            AttendanceRecord.id,
         )
+        .offset(offset)
+        .limit(limit)
     ).all()
 
     return [_read_record(db, record) for record in records]
@@ -481,6 +486,8 @@ def approve_attendance(
 def get_attendance_review_history(
     employee_id: UUID,
     record_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -500,6 +507,8 @@ def get_attendance_review_history(
             AttendanceReviewEvent.created_at,
             AttendanceReviewEvent.id,
         )
+        .offset(offset)
+        .limit(limit)
     ).all()
 
 

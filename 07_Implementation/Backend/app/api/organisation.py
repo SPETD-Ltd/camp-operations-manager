@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -141,6 +141,8 @@ def _register(resource, model, read_schema, create_schema, update_schema):
     def list_items(
         company_id: UUID,
         include_inactive: bool = False,
+        limit: int = Query(default=100, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
         db: Session = Depends(get_db),
         auth: CurrentAuth = Depends(get_current_auth),
     ):
@@ -148,7 +150,11 @@ def _register(resource, model, read_schema, create_schema, update_schema):
         statement = select(model).where(model.company_id == company_id)
         if not include_inactive:
             statement = statement.where(model.is_active.is_(True))
-        return db.scalars(statement.order_by(model.code)).all()
+        return db.scalars(
+            statement.order_by(model.code, model.id)
+            .offset(offset)
+            .limit(limit)
+        ).all()
 
     def create_item(
         company_id: UUID,

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -169,6 +169,8 @@ def list_permissions(
 )
 def list_company_roles(
     company_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     auth: CurrentAuth = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ):
@@ -180,7 +182,9 @@ def list_company_roles(
             Role.company_id == company_id,
             Role.is_system_role.is_(False),
         )
-        .order_by(Role.name)
+        .order_by(Role.name, Role.id)
+        .offset(offset)
+        .limit(limit)
     ).all()
 
     return [_role_read(db, role) for role in roles]

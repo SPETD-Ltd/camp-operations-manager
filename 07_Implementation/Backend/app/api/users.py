@@ -72,7 +72,7 @@ def list_company_users(
         select(User, CompanyMembership)
         .join(CompanyMembership, CompanyMembership.user_id == User.id)
         .where(CompanyMembership.company_id == company_id)
-        .order_by(User.username)
+        .order_by(User.username, User.id)
         .offset(offset)
         .limit(limit)
     ).all()

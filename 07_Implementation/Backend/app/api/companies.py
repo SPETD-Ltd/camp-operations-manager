@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,6 +34,8 @@ def create_company(
 
 @router.get("", response_model=list[CompanyRead])
 def list_companies(
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -44,7 +46,9 @@ def list_companies(
     statement = (
         select(Company)
         .where(Company.id.in_(company_ids))
-        .order_by(Company.name)
+        .order_by(Company.name, Company.id)
+        .offset(offset)
+        .limit(limit)
     )
     return db.scalars(statement).all()
 

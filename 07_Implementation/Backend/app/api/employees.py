@@ -93,7 +93,7 @@ def list_employees(
     )
     if is_active is not None:
         statement = statement.where(Employee.is_active.is_(is_active))
-    statement = statement.order_by(Employee.last_name, Employee.first_name)
+    statement = statement.order_by(Employee.last_name, Employee.first_name, Employee.id)
     statement = statement.offset(offset).limit(limit)
 
     return db.scalars(statement).unique().all()
