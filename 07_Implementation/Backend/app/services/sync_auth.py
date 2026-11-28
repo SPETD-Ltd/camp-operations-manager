@@ -25,7 +25,9 @@ def authenticate_sync_device(
     request: Request,
 ) -> SyncDevice:
     device = db.scalar(
-        select(SyncDevice).where(SyncDevice.id == device_id)
+        select(SyncDevice)
+        .where(SyncDevice.id == device_id)
+        .with_for_update()
     )
 
     if device is None:
