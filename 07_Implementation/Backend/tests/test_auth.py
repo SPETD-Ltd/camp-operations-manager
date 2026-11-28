@@ -5,12 +5,13 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from fastapi import HTTPException
 
 from app.database import SessionLocal
 from app.main import app
 from app.models.auth import AuthSession, LoginRateLimit, User
+from app.models.audit import AuditLog
 from app.security import (
     JWT_ALGORITHM,
     JWT_AUDIENCE,
@@ -103,6 +104,41 @@ def test_invalid_password_is_rejected(test_user):
     response = login(test_user["username"], "Wrong-Password")
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid username/email or password."
+
+
+
+def test_failed_logins_are_audited_without_exposing_identifiers(test_user):
+    unknown_identifier = f"unknown-{uuid.uuid4().hex}@example.invalid"
+    identifiers = [test_user["username"], unknown_identifier]
+    hashes = [
+        login_rate_limit_key_hash("identifier", value)
+        for value in identifiers
+    ]
+
+    for identifier in identifiers:
+        response = login(identifier, "Incorrect-Password")
+        assert response.status_code == 401
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "auth.login_failed",
+                AuditLog.entity_id.in_(hashes),
+            )
+        ).all()
+
+        assert len(events) == 2
+        for event in events:
+            assert event.actor_user_id is None
+            assert event.company_id is None
+            assert event.entity_type == "authentication_attempt"
+            assert event.details["identifier_hash"] == event.entity_id
+            assert event.details["reason"] == "invalid_credentials"
+            assert event.ip_address is not None
+            assert event.user_agent is not None
+
+        stored_details = repr([event.details for event in events])
+        assert all(identifier not in stored_details for identifier in identifiers)
 
 
 def test_unknown_user_is_rejected():

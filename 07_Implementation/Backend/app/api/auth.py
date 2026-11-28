@@ -16,6 +16,7 @@ from app.security import (
     create_access_token,
     ensure_login_not_rate_limited,
     get_current_auth,
+    login_rate_limit_key_hash,
     record_failed_login,
 )
 from app.request_context import get_client_ip
@@ -37,6 +38,23 @@ def login(
 
     if user is None:
         record_failed_login(db, data.identifier, client_ip)
+        identifier_hash = login_rate_limit_key_hash(
+            "identifier", data.identifier
+        )
+        record_audit_event(
+            db,
+            actor_user_id=None,
+            company_id=None,
+            action="auth.login_failed",
+            entity_type="authentication_attempt",
+            entity_id=identifier_hash,
+            details={
+                "identifier_hash": identifier_hash,
+                "reason": "invalid_credentials",
+            },
+            ip_address=client_ip,
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
         db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
