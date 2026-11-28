@@ -20,6 +20,7 @@ from app.schemas.users import (
 from app.security import CurrentAuth, get_current_auth, hash_password
 from app.services.audit import record_audit_event
 from app.services.membership_admin import active_company_permission_holder_count
+from app.request_context import get_client_ip
 
 
 router = APIRouter(tags=["User Administration"])
@@ -27,7 +28,7 @@ router = APIRouter(tags=["User Administration"])
 
 def _request_audit_details(request: Request) -> dict:
     return {
-        "ip_address": request.client.host if request.client else None,
+        "ip_address": get_client_ip(request),
         "user_agent": request.headers.get("user-agent", "")[:500] or None,
     }
 

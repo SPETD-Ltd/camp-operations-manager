@@ -29,6 +29,7 @@ from app.services.membership_admin import (
     active_company_administrator_count,
     active_company_permission_holder_count,
 )
+from app.request_context import get_client_ip
 
 
 router = APIRouter(tags=["Membership Role Assignments"])
@@ -36,7 +37,7 @@ router = APIRouter(tags=["Membership Role Assignments"])
 
 def _request_details(request: Request) -> dict:
     return {
-        "ip_address": request.client.host if request.client else None,
+        "ip_address": get_client_ip(request),
         "user_agent": request.headers.get("user-agent", "")[:500] or None,
     }
 

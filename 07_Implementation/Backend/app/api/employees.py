@@ -17,6 +17,7 @@ from app.schemas.employee import EmployeeCreate, EmployeeRead, EmployeeUpdate
 from app.schemas.onboarding import EmployeeOnboardCreate, EmployeeOnboardRead
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
 
 router = APIRouter(prefix="/employees", tags=["Employees"])
 
@@ -53,7 +54,7 @@ def create_employee(
             details={
                 "employee_number": employee.employee_number,
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
@@ -184,7 +185,7 @@ def onboard_employee(
             entity_type="employee",
             entity_id=employee.id,
             details=audit_details,
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         record_audit_event(
@@ -208,7 +209,7 @@ def onboard_employee(
                 "start_date": assignment.start_date.isoformat(),
                 "end_date": None,
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
 
@@ -263,7 +264,7 @@ def _employee_audit(db, auth, request, employee, action, details):
         entity_type="employee",
         entity_id=employee.id,
         details=details,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 

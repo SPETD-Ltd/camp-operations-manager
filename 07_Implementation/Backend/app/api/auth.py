@@ -18,6 +18,7 @@ from app.security import (
     get_current_auth,
     record_failed_login,
 )
+from app.request_context import get_client_ip
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -28,7 +29,7 @@ def login(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    client_ip = request.client.host if request.client else None
+    client_ip = get_client_ip(request)
 
     ensure_login_not_rate_limited(db, data.identifier, client_ip)
 
@@ -104,7 +105,7 @@ def logout(
         entity_type="auth_session",
         entity_id=auth.session.id,
         details={"session_id": str(auth.session.id)},
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 

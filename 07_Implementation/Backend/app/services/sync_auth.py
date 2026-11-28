@@ -14,6 +14,7 @@ from app.security import (
     verify_sync_device_credential,
 )
 from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
 
 
 def authenticate_sync_device(
@@ -80,7 +81,7 @@ def authenticate_sync_device(
                         else "invalid_credential"
                     ),
                 },
-                ip_address=request.client.host if request.client else None,
+                ip_address=get_client_ip(request),
                 user_agent=request.headers.get("user-agent", "")[:500] or None,
             )
 

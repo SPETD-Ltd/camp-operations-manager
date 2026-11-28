@@ -25,6 +25,7 @@ from app.schemas.compensation import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
 
 
 router = APIRouter(tags=["Payroll and Compensation"])
@@ -39,7 +40,7 @@ def _audit(db, auth, request, company_id, action, entity_type, entity_id, detail
         entity_type=entity_type,
         entity_id=entity_id,
         details=details,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 

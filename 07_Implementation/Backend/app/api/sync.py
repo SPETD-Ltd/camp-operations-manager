@@ -26,6 +26,7 @@ from app.security import (
 )
 from app.services.audit import record_audit_event
 from app.services.sync_auth import authenticate_sync_device
+from app.request_context import get_client_ip
 
 
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
@@ -128,7 +129,7 @@ def register_device(
                         for key in changed_fields
                     },
                 },
-                ip_address=request.client.host if request.client else None,
+                ip_address=get_client_ip(request),
                 user_agent=request.headers.get("user-agent", "")[:500] or None,
             )
 
@@ -163,7 +164,7 @@ def register_device(
                 "device_type": device.device_type,
                 "device_name": device.device_name,
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
@@ -252,7 +253,7 @@ def rotate_device_credential(
             "device_type": device.device_type,
             "credential_version": device.credential_version,
         },
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
     db.commit()
@@ -297,7 +298,7 @@ def revoke_device(
             entity_type="sync_device",
             entity_id=device.id,
             details={"device_type": device.device_type},
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
@@ -445,7 +446,7 @@ def receive_changes(
                     for item, result in zip(data.changes, results)
                 ],
             },
-            ip_address=request.client.host if request.client else None,
+            ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()

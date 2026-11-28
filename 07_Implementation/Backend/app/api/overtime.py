@@ -37,6 +37,7 @@ from app.schemas.overtime import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
 
 
 router = APIRouter(
@@ -113,7 +114,7 @@ def _audit(db, auth, request, record, action, details=None):
         entity_type="overtime_record",
         entity_id=record.id,
         details=details,
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 
