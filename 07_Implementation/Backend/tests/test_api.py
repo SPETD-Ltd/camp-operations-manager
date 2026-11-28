@@ -4377,3 +4377,217 @@ def test_overtime_accepts_deactivated_references_on_matching_attendance(
     }
     created = client.post(overtime_url, headers=headers, json=payload)
     assert created.status_code == 201, created.text
+
+
+def test_site_scoped_reviewer_cannot_approve_overtime_at_another_site(
+    api_context, attendance_records
+):
+    records = dict(attendance_records)
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    # Create a second site in the same company.
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:10].upper()
+        other_site = Site(
+            company_id=company_id,
+            code=f"OS-{suffix}",
+            name="Other Overtime Test Site",
+        )
+        db.add(other_site)
+        db.commit()
+        other_site_id = str(other_site.id)
+
+    # Give the same employee a separate assignment at the second site,
+    # retaining the original department, project and position.
+    assignment = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": other_site_id,
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert assignment.status_code == 201, assignment.text
+
+    other_site_records = dict(records)
+    other_site_records["site_id"] = other_site_id
+    other_site_records["assignment_id"] = assignment.json()["id"]
+
+    _, _, overtime_url, created = _create_overtime_test_record(
+        other_site_records, api_context["headers"]
+    )
+    assert created.status_code == 201, created.text
+    overtime_id = created.json()["id"]
+
+    # Create a reviewer whose only review grant is for the original site.
+    suffix = uuid.uuid4().hex[:12]
+    reviewer = User(
+        username=f"ot_site_boundary_{suffix}",
+        email=f"ot_site_boundary_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    reviewer_role = Role(
+        company_id=company_id,
+        code=f"ot_site_boundary_{suffix}",
+        name="Site Boundary Reviewer",
+        description="Test-only site-scoped overtime reviewer",
+    )
+
+    with SessionLocal() as db:
+        db.add_all([reviewer, reviewer_role])
+        db.flush()
+
+        membership = CompanyMembership(
+            user_id=reviewer.id,
+            company_id=company_id,
+            is_active=True,
+        )
+        db.add(membership)
+        db.flush()
+
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=company_id,
+            role_id=reviewer_role.id,
+            scope_type="site",
+            site_id=uuid.UUID(records["site_id"]),
+        ))
+
+        permission = db.scalar(
+            select(Permission).where(
+                Permission.code == "overtime.review"
+            )
+        )
+        db.add(RolePermission(
+            role_id=reviewer_role.id,
+            permission_id=permission.id,
+        ))
+        reviewer_username = reviewer.username
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "identifier": reviewer_username,
+            "password": "Test-Password-2026!",
+        },
+    )
+    assert login.status_code == 200, login.text
+    reviewer_headers = {
+        "Authorization": f"Bearer {login.json()['access_token']}"
+    }
+
+    denied = client.post(
+        f"{overtime_url}/{overtime_id}/approve",
+        headers=reviewer_headers,
+        json={"approved_hours": "2.00"},
+    )
+    assert denied.status_code == 403, denied.text
+
+
+def test_project_scoped_reviewer_can_approve_same_project_across_sites(
+    api_context, attendance_records
+):
+    records = dict(attendance_records)
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:10].upper()
+        other_site = Site(
+            company_id=company_id,
+            code=f"PS-{suffix}",
+            name="Project Scope Test Site",
+        )
+        db.add(other_site)
+        db.commit()
+        other_site_id = str(other_site.id)
+
+    assignment = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": other_site_id,
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert assignment.status_code == 201, assignment.text
+
+    other_records = {
+        **records,
+        "site_id": other_site_id,
+        "assignment_id": assignment.json()["id"],
+    }
+    _, _, overtime_url, created = _create_overtime_test_record(
+        other_records, api_context["headers"]
+    )
+    assert created.status_code == 201, created.text
+
+    suffix = uuid.uuid4().hex[:12]
+    reviewer = User(
+        username=f"ot_project_{suffix}",
+        email=f"ot_project_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    role = Role(
+        company_id=company_id,
+        code=f"ot_project_{suffix}",
+        name="Project Overtime Reviewer",
+        description="Test-only project reviewer",
+    )
+
+    with SessionLocal() as db:
+        db.add_all([reviewer, role])
+        db.flush()
+        membership = CompanyMembership(
+            user_id=reviewer.id,
+            company_id=company_id,
+            is_active=True,
+        )
+        db.add(membership)
+        db.flush()
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=company_id,
+            role_id=role.id,
+            scope_type="project",
+            project_id=uuid.UUID(records["project_id"]),
+        ))
+        permission = db.scalar(
+            select(Permission).where(
+                Permission.code == "overtime.review"
+            )
+        )
+        db.add(RolePermission(
+            role_id=role.id,
+            permission_id=permission.id,
+        ))
+        username = reviewer.username
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "identifier": username,
+            "password": "Test-Password-2026!",
+        },
+    )
+    assert login.status_code == 200, login.text
+    headers = {
+        "Authorization": f"Bearer {login.json()['access_token']}"
+    }
+
+    approved = client.post(
+        f"{overtime_url}/{created.json()['id']}/approve",
+        headers=headers,
+        json={"approved_hours": "2.00"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approval_status"] == "approved"
