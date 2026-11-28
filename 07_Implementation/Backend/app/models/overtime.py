@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, JSON, Numeric, String, Text, Uuid, Date, UniqueConstraint,
+    Index, JSON, Numeric, String, Text, Uuid, Date, UniqueConstraint, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -75,6 +75,20 @@ class OvertimeRecord(TimestampMixin, Base):
         Index("ix_overtime_attendance", "company_id", "attendance_id"),
         Index("ix_overtime_employee_date", "company_id", "employee_id", "work_date"),
         Index("ix_overtime_review_queue", "company_id", "review_required", "approval_status"),
+        Index(
+            "uq_overtime_allocation_no_project",
+            "company_id", "attendance_id", "employee_id", "assignment_id",
+            "site_id", "position_id",
+            unique=True,
+            postgresql_where=text("project_id IS NULL"),
+        ),
+        Index(
+            "uq_overtime_allocation_with_project",
+            "company_id", "attendance_id", "employee_id", "assignment_id",
+            "site_id", "position_id", "project_id",
+            unique=True,
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

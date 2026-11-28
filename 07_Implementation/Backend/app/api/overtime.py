@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
@@ -278,6 +279,23 @@ def create_overtime(
             allow_inactive=True,
         )
 
+    existing_overtime = db.scalar(
+        select(OvertimeRecord.id).where(
+            OvertimeRecord.company_id == employee.company_id,
+            OvertimeRecord.attendance_id == attendance.id,
+            OvertimeRecord.employee_id == employee.id,
+            OvertimeRecord.assignment_id == assignment.id,
+            OvertimeRecord.site_id == payload.site_id,
+            OvertimeRecord.position_id == payload.position_id,
+            OvertimeRecord.project_id.is_not_distinct_from(payload.project_id),
+        ).limit(1)
+    )
+    if existing_overtime is not None:
+        raise HTTPException(
+            409,
+            "An overtime record already exists for this attendance work allocation.",
+        )
+
     now = datetime.now(timezone.utc)
     requested = payload.requested_hours > 0
     actual = payload.actual_hours > 0
@@ -316,7 +334,23 @@ def create_overtime(
     db.add(record)
 
     try:
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError as exc:
+            db.rollback()
+            constraint_name = getattr(
+                getattr(exc.orig, "diag", None), "constraint_name", None
+            )
+            if constraint_name in {
+                "uq_overtime_allocation_no_project",
+                "uq_overtime_allocation_with_project",
+            }:
+                raise HTTPException(
+                    409,
+                    "An overtime record already exists for this attendance work allocation.",
+                ) from exc
+            raise
+
         _event(
             db, auth, record, "created", payload.notes,
             {

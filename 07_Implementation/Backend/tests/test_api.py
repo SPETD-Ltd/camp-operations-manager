@@ -4591,3 +4591,35 @@ def test_project_scoped_reviewer_can_approve_same_project_across_sites(
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["approval_status"] == "approved"
+
+
+def test_overtime_duplicate_allocation_is_rejected(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _, _, overtime_url, created = _create_overtime_test_record(
+        records, api_context["headers"]
+    )
+    assert created.status_code == 201, created.text
+
+    duplicate_payload = {
+        "assignment_id": records["assignment_id"],
+        "site_id": records["site_id"],
+        "position_id": records["position_id"],
+        "project_id": records["project_id"],
+        "category": "weekday",
+        "requested_hours": "2.00",
+        "actual_hours": "0.00",
+        "notes": "Duplicate submission",
+    }
+    duplicate = client.post(
+        overtime_url,
+        headers=api_context["headers"],
+        json=duplicate_payload,
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert "already exists" in duplicate.json()["detail"]
+
+    listed = client.get(overtime_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 1
