@@ -690,3 +690,36 @@ def test_sync_device_cannot_be_used_by_another_company_member(api_context):
                     delete(User).where(User.id == secondary_user_id)
                 )
                 db.commit()
+
+
+def test_invalid_sync_device_credential_is_audited(api_context):
+    device = _register_device(api_context)
+    url = f"/api/v1/sync/devices/{device['id']}/changes"
+    invalid_credential = secrets.token_urlsafe(32)
+
+    response = client.post(
+        url,
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": invalid_credential,
+        },
+        json={"changes": [_change()]},
+    )
+
+    assert response.status_code == 401
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "sync.device_authentication_failed",
+                AuditLog.entity_id == device["id"],
+            )
+        ).all()
+
+        assert len(events) == 1
+        assert events[0].details == {"reason": "invalid_credential"}
+        assert events[0].actor_user_id is not None
+        assert events[0].company_id == uuid.UUID(
+            api_context["company"]["id"]
+        )
+        assert invalid_credential not in str(events[0].details)
