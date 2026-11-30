@@ -100,6 +100,7 @@ from app.models import (
     InventoryStockAdjustment, InventoryStockAdjustmentLine,
     InventoryContainerReclassification, InventoryContainerReclassificationLine,
     InventoryToolAsset, InventoryToolEvent,
+    InventoryToolCustodyHandover, InventoryToolCustodyHandoverLine,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -162,6 +163,7 @@ def api_context():
         "inventory.containers.read", "inventory.containers.reclassify",
         "inventory.containers.review", "inventory.containers.post",
         "inventory.tools.read", "inventory.tools.register",
+        "inventory.tools.handover", "inventory.tools.handover.acknowledge",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -312,6 +314,8 @@ def api_context():
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
         delete_guarded(InventoryToolEvent, "inventory_tool_events")
+        delete_guarded(InventoryToolCustodyHandoverLine, "inventory_tool_custody_handover_lines")
+        delete_guarded(InventoryToolCustodyHandover, "inventory_tool_custody_handovers")
         delete_guarded(InventoryStockTransactionLine, "inventory_stock_transaction_lines")
         delete_guarded(InventoryToolAsset, "inventory_tool_assets")
         delete_guarded(InventoryContainerReclassificationLine, "inventory_container_reclassification_lines")
@@ -11937,8 +11941,24 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             last_name="Receiver",
         )
         db.add(receiver)
+        incoming_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"TOOL-IN-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Incoming",
+            last_name="Team Clerk",
+        )
+        db.add(incoming_employee)
+        project = Project(
+            company_id=uuid.UUID(company_id),
+            code=f"TOOL-PROJ-{uuid.uuid4().hex[:8].upper()}",
+            name="Reusable Tool Handover Test Project",
+            status="in_progress",
+        )
+        db.add(project)
         db.commit()
         receiver_id = str(receiver.id)
+        incoming_employee_id = str(incoming_employee.id)
+        project_id = str(project.id)
 
     item_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/items",
@@ -12208,6 +12228,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         json={
             "request_code": "TOOL-REQ-001",
             "requested_by_employee_id": receiver_id,
+            "project_id": project_id,
             "requested_at": now,
             "needed_by": now,
             "purpose": "Issue company cordless drills to the project Team Clerk.",
@@ -12322,6 +12343,103 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     assert issue_ack.json()["status"] == "acknowledged"
     assert issue_ack.json()["acknowledged_by_user_id"] == api_context["user_id"]
 
+    availability_before_handover = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability_before_handover.status_code == 200, availability_before_handover.text
+    balance_before_handover = availability_before_handover.json()
+
+    handover_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers",
+        headers=clerk_headers,
+        json={
+            "handover_code": "TOOL-HO-001",
+            "project_id": project_id,
+            "outgoing_employee_id": receiver_id,
+            "incoming_employee_id": incoming_employee_id,
+            "notes": "Outgoing Team Clerk transfers all outstanding company tools.",
+        },
+    )
+    assert handover_response.status_code == 201, handover_response.text
+    handover_id = handover_response.json()["id"]
+    assert handover_response.json()["status"] == "pending"
+
+    handover_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/lines",
+        headers=headers,
+    )
+    assert handover_lines.status_code == 200, handover_lines.text
+    assert {line["asset_tag"] for line in handover_lines.json()} == {"DRILL-001", "DRILL-002"}
+    assert all(line["from_employee_id"] == receiver_id for line in handover_lines.json())
+    assert all(line["to_employee_id"] == incoming_employee_id for line in handover_lines.json())
+
+    # The outgoing preparer cannot accept their own handover.
+    self_handover_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
+        headers=clerk_headers,
+        json={"acknowledgement_notes": "Self-acceptance must be blocked."},
+    )
+    assert self_handover_ack.status_code == 403
+
+    acknowledged_handover = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
+        headers=headers,
+        json={"acknowledgement_notes": "I accept responsibility for both listed drills."},
+    )
+    assert acknowledged_handover.status_code == 200, acknowledged_handover.text
+    assert acknowledged_handover.json()["status"] == "acknowledged"
+    assert acknowledged_handover.json()["acknowledged_by_user_id"] == api_context["user_id"]
+
+    duplicate_handover_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
+        headers=clerk_headers,
+        json={},
+    )
+    assert duplicate_handover_ack.status_code == 409
+
+    with SessionLocal() as db:
+        handed_over_assets = db.scalars(select(InventoryToolAsset).where(
+            InventoryToolAsset.company_id == uuid.UUID(company_id),
+            InventoryToolAsset.id.in_([uuid.UUID(asset["id"]) for asset in registered_assets]),
+        )).all()
+        assert all(asset.current_custodian_employee_id == uuid.UUID(incoming_employee_id) for asset in handed_over_assets)
+        handover_events = db.scalars(select(InventoryToolEvent).where(
+            InventoryToolEvent.company_id == uuid.UUID(company_id),
+            InventoryToolEvent.event_type == "handed_over",
+        )).all()
+        assert len(handover_events) == 2
+        assert all(event.project_id == uuid.UUID(project_id) for event in handover_events)
+
+    availability_after_handover = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability_after_handover.status_code == 200, availability_after_handover.text
+    assert availability_after_handover.json() == balance_before_handover
+
+    # A subsequent handover may be prepared and cancelled without changing custody.
+    cancelled_handover = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers",
+        headers=headers,
+        json={
+            "handover_code": "TOOL-HO-002",
+            "project_id": project_id,
+            "outgoing_employee_id": incoming_employee_id,
+            "incoming_employee_id": receiver_id,
+            "notes": "Test pending handover cancellation.",
+        },
+    )
+    assert cancelled_handover.status_code == 201, cancelled_handover.text
+    cancelled_id = cancelled_handover.json()["id"]
+    cancellation = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{cancelled_id}/cancel",
+        headers=headers,
+        json={"cancellation_reason": "The planned transfer was postponed."},
+    )
+    assert cancellation.status_code == 200, cancellation.text
+    assert cancellation.json()["status"] == "cancelled"
+
     return_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
         headers=clerk_headers,
@@ -12330,7 +12448,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "original_issue_id": issue_id,
             "location_id": location_id,
             "returned_at": now,
-            "returned_by_employee_id": receiver_id,
+            "returned_by_employee_id": incoming_employee_id,
             "received_by_employee_id": storekeeper_employee_id,
             "notes": "Both drills physically returned; one requires repair inspection.",
             "lines": [
@@ -12399,7 +12517,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "original_issue_id": issue_id,
             "location_id": location_id,
             "returned_at": now,
-            "returned_by_employee_id": receiver_id,
+            "returned_by_employee_id": incoming_employee_id,
             "received_by_employee_id": storekeeper_employee_id,
             "lines": [{
                 "original_issue_transaction_line_id": issue_line_ids[0],
@@ -12432,8 +12550,8 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             )).all())
             for asset in final_assets
         }
-        assert event_types["DRILL-001"] == {"registered", "issued", "returned"}
-        assert event_types["DRILL-002"] == {"registered", "issued", "returned"}
+        assert event_types["DRILL-001"] == {"registered", "issued", "handed_over", "returned"}
+        assert event_types["DRILL-002"] == {"registered", "issued", "handed_over", "returned"}
         assert event_types["DRILL-DMG-001"] == {"registered"}
 
     final_availability = client.get(

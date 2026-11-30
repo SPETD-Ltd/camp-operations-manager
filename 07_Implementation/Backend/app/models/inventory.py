@@ -1072,10 +1072,18 @@ class InventoryToolEvent(Base):
         ForeignKeyConstraint(["to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_event_to_employee_company"),
         ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_event_project_company"),
         ForeignKeyConstraint(["stock_transaction_line_id", "company_id"], ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"], name="fk_inventory_tool_event_stock_line_company"),
+        ForeignKeyConstraint(["custody_handover_line_id", "company_id"], ["inventory_tool_custody_handover_lines.id", "inventory_tool_custody_handover_lines.company_id"], name="fk_inventory_tool_event_handover_line_company"),
         CheckConstraint("event_type IN ('registered', 'issued', 'returned', 'handed_over', 'missing_reported', 'recovered', 'repair_started', 'repair_completed', 'retired')", name="ck_inventory_tool_event_type"),
+        CheckConstraint(
+            "(event_type IN ('issued','returned') AND stock_transaction_line_id IS NOT NULL AND custody_handover_line_id IS NULL) OR "
+            "(event_type='handed_over' AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NOT NULL) OR "
+            "(event_type NOT IN ('issued','returned','handed_over') AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NULL)",
+            name="ck_inventory_tool_event_source_shape",
+        ),
         Index("ix_inventory_tool_event_asset_date", "company_id", "tool_asset_id", "occurred_at"),
         Index("uq_inventory_tool_event_registered", "company_id", "tool_asset_id", unique=True, postgresql_where=text("event_type = 'registered'")),
         Index("uq_inventory_tool_event_stock_line_type", "company_id", "stock_transaction_line_id", "event_type", unique=True, postgresql_where=text("stock_transaction_line_id IS NOT NULL")),
+        Index("uq_inventory_tool_event_handover_line", "company_id", "custody_handover_line_id", unique=True, postgresql_where=text("custody_handover_line_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -1089,6 +1097,74 @@ class InventoryToolEvent(Base):
     to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_transaction_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    custody_handover_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+class InventoryToolCustodyHandover(TimestampMixin, Base):
+    """Project-level transfer of outstanding reusable-tool custody between Team Clerks."""
+
+    __tablename__ = "inventory_tool_custody_handovers"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_tool_handover_id_company"),
+        UniqueConstraint("company_id", "handover_code", name="uq_inventory_tool_handover_company_code"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_handover_project_company"),
+        ForeignKeyConstraint(["outgoing_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_handover_outgoing_company"),
+        ForeignKeyConstraint(["incoming_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_handover_incoming_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_handover_creator_membership"),
+        ForeignKeyConstraint(["acknowledged_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_handover_ack_membership"),
+        ForeignKeyConstraint(["cancelled_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_handover_canceller_membership"),
+        CheckConstraint("handover_code = upper(handover_code) AND length(trim(handover_code)) > 0", name="ck_inventory_tool_handover_code"),
+        CheckConstraint("outgoing_employee_id <> incoming_employee_id", name="ck_inventory_tool_handover_distinct_employees"),
+        CheckConstraint("status IN ('pending','acknowledged','cancelled')", name="ck_inventory_tool_handover_status"),
+        CheckConstraint(
+            "(status='pending' AND acknowledged_at IS NULL AND acknowledged_by_user_id IS NULL AND cancelled_at IS NULL AND cancelled_by_user_id IS NULL AND cancellation_reason IS NULL) OR "
+            "(status='acknowledged' AND acknowledged_at IS NOT NULL AND acknowledged_by_user_id IS NOT NULL AND cancelled_at IS NULL AND cancelled_by_user_id IS NULL AND cancellation_reason IS NULL) OR "
+            "(status='cancelled' AND acknowledged_at IS NULL AND acknowledged_by_user_id IS NULL AND cancelled_at IS NOT NULL AND cancelled_by_user_id IS NOT NULL AND cancellation_reason IS NOT NULL AND length(trim(cancellation_reason)) >= 3)",
+            name="ck_inventory_tool_handover_lifecycle_evidence",
+        ),
+        Index("ix_inventory_tool_handover_project_status_date", "company_id", "project_id", "status", "created_at"),
+        Index("uq_inventory_tool_handover_pending_project", "company_id", "project_id", unique=True, postgresql_where=text("status='pending'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    handover_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    outgoing_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    incoming_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    acknowledgement_notes: Mapped[str | None] = mapped_column(Text)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryToolCustodyHandoverLine(Base):
+    """Immutable snapshot of one outstanding tool included in a custody handover."""
+
+    __tablename__ = "inventory_tool_custody_handover_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_tool_handover_line_id_company"),
+        UniqueConstraint("company_id", "handover_id", "tool_asset_id", name="uq_inventory_tool_handover_line_asset"),
+        ForeignKeyConstraint(["handover_id", "company_id"], ["inventory_tool_custody_handovers.id", "inventory_tool_custody_handovers.company_id"], name="fk_inventory_tool_handover_line_header_company"),
+        ForeignKeyConstraint(["tool_asset_id", "company_id"], ["inventory_tool_assets.id", "inventory_tool_assets.company_id"], name="fk_inventory_tool_handover_line_asset_company"),
+        ForeignKeyConstraint(["from_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_handover_line_from_employee"),
+        ForeignKeyConstraint(["to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_handover_line_to_employee"),
+        CheckConstraint("from_employee_id <> to_employee_id", name="ck_inventory_tool_handover_line_distinct_employees"),
+        Index("ix_inventory_tool_handover_line_header", "company_id", "handover_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    handover_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    tool_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    asset_tag: Mapped[str] = mapped_column(String(60), nullable=False)
+    from_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    to_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)

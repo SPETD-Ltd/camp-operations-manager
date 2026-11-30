@@ -113,6 +113,8 @@ PERMISSIONS = {
     "inventory.containers.post": "Post approved container reclassifications to the immutable stock ledger",
     "inventory.tools.read": "View individually tracked reusable tools and custody history",
     "inventory.tools.register": "Register individually tracked tools against verified stock on hand",
+    "inventory.tools.handover": "Prepare and cancel project-level reusable-tool custody handovers",
+    "inventory.tools.handover.acknowledge": "Acknowledge and accept a pending reusable-tool custody handover",
     "inventory.issues.read": "View physical stock issue records and acknowledgement status",
     "inventory.issues.acknowledge": "Acknowledge receipt of issued project materials and tools",
     "inventory.thresholds.manage": "Configure per-item and per-location reorder thresholds",

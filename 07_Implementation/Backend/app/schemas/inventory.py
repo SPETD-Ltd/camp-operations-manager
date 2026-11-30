@@ -133,6 +133,7 @@ class InventoryToolEventRead(BaseModel):
     to_employee_id: UUID | None
     project_id: UUID | None
     stock_transaction_line_id: UUID | None
+    custody_handover_line_id: UUID | None
     actor_user_id: UUID
     notes: str | None
     created_at: datetime
@@ -1179,3 +1180,90 @@ class InventoryStockTransferDiscrepancyCancel(BaseModel):
         if len(value) < 5:
             raise ValueError("Cancellation reason must contain at least five characters")
         return value
+
+
+class InventoryToolCustodyHandoverCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    handover_code: str = Field(min_length=1, max_length=60)
+    project_id: UUID
+    outgoing_employee_id: UUID
+    incoming_employee_id: UUID
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("handover_code")
+    @classmethod
+    def clean_handover_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Handover code cannot be blank")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_handover_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_people(self):
+        if self.outgoing_employee_id == self.incoming_employee_id:
+            raise ValueError("Outgoing and incoming custodians must be different employees")
+        return self
+
+
+class InventoryToolCustodyHandoverAcknowledge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledgement_notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("acknowledgement_notes")
+    @classmethod
+    def clean_acknowledgement_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class InventoryToolCustodyHandoverCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cancellation_reason: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("cancellation_reason")
+    @classmethod
+    def clean_cancellation_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("A meaningful cancellation reason is required")
+        return value
+
+
+class InventoryToolCustodyHandoverRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    handover_code: str
+    project_id: UUID
+    outgoing_employee_id: UUID
+    incoming_employee_id: UUID
+    status: str
+    created_by_user_id: UUID
+    created_at: datetime
+    acknowledged_at: datetime | None
+    acknowledged_by_user_id: UUID | None
+    acknowledgement_notes: str | None
+    cancelled_at: datetime | None
+    cancelled_by_user_id: UUID | None
+    cancellation_reason: str | None
+    notes: str | None
+
+
+class InventoryToolCustodyHandoverLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    handover_id: UUID
+    tool_asset_id: UUID
+    asset_tag: str
+    from_employee_id: UUID
+    to_employee_id: UUID

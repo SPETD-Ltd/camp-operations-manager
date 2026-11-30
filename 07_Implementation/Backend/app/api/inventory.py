@@ -40,6 +40,10 @@ from app.models import (
     InventoryReorderThreshold,
     InventoryToolAsset,
     InventoryToolEvent,
+    InventoryToolCustodyHandover,
+    InventoryToolCustodyHandoverLine,
+    Employee,
+    Project,
 )
 from app.request_context import get_client_ip
 from app.schemas.inventory import (
@@ -51,6 +55,11 @@ from app.schemas.inventory import (
     InventoryToolAssetCreate,
     InventoryToolAssetRead,
     InventoryToolEventRead,
+    InventoryToolCustodyHandoverCreate,
+    InventoryToolCustodyHandoverAcknowledge,
+    InventoryToolCustodyHandoverCancel,
+    InventoryToolCustodyHandoverRead,
+    InventoryToolCustodyHandoverLineRead,
     InventoryLocationCreate,
     InventoryLocationRead,
     InventoryReorderAlertEventRead,
@@ -482,6 +491,316 @@ def list_inventory_tool_asset_events(
             InventoryToolEvent.tool_asset_id == asset.id,
         ).order_by(InventoryToolEvent.occurred_at, InventoryToolEvent.id)
     ).all()
+
+
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-custody-handovers",
+    response_model=list[InventoryToolCustodyHandoverRead],
+)
+def list_inventory_tool_custody_handovers(
+    company_id: UUID,
+    project_id: UUID,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(pending|acknowledged|cancelled)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_project_permission(db, auth, company_id, project_id, "inventory.tools.read")
+    statement = select(InventoryToolCustodyHandover).where(
+        InventoryToolCustodyHandover.company_id == company_id,
+        InventoryToolCustodyHandover.project_id == project_id,
+    )
+    if status_filter is not None:
+        statement = statement.where(InventoryToolCustodyHandover.status == status_filter)
+    return db.scalars(
+        statement.order_by(InventoryToolCustodyHandover.created_at.desc(), InventoryToolCustodyHandover.id)
+    ).all()
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/lines",
+    response_model=list[InventoryToolCustodyHandoverLineRead],
+)
+def list_inventory_tool_custody_handover_lines(
+    company_id: UUID,
+    handover_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    handover = db.scalar(select(InventoryToolCustodyHandover).where(
+        InventoryToolCustodyHandover.id == handover_id,
+        InventoryToolCustodyHandover.company_id == company_id,
+    ))
+    if handover is None:
+        raise HTTPException(status_code=404, detail="Tool custody handover not found.")
+    require_project_permission(db, auth, company_id, handover.project_id, "inventory.tools.read")
+    return db.scalars(
+        select(InventoryToolCustodyHandoverLine).where(
+            InventoryToolCustodyHandoverLine.company_id == company_id,
+            InventoryToolCustodyHandoverLine.handover_id == handover.id,
+        ).order_by(InventoryToolCustodyHandoverLine.asset_tag)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-custody-handovers",
+    response_model=InventoryToolCustodyHandoverRead,
+    status_code=201,
+)
+def create_inventory_tool_custody_handover(
+    company_id: UUID,
+    payload: InventoryToolCustodyHandoverCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_project_permission(db, auth, company_id, payload.project_id, "inventory.tools.handover")
+    project = db.scalar(select(Project).where(
+        Project.id == payload.project_id,
+        Project.company_id == company_id,
+    ))
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    db.execute(
+        text("""
+            SELECT pg_advisory_xact_lock(hashtextextended(
+                'inventory-tool-project:' || :company_id || ':' || :project_id, 0
+            ))
+        """),
+        {"company_id": str(company_id), "project_id": str(payload.project_id)},
+    )
+
+    people = db.scalars(select(Employee).where(
+        Employee.company_id == company_id,
+        Employee.id.in_((payload.outgoing_employee_id, payload.incoming_employee_id)),
+        Employee.is_active.is_(True),
+    )).all()
+    if len(people) != 2:
+        raise HTTPException(status_code=422, detail="Both outgoing and incoming custodians must be active employees of this company.")
+
+    try:
+        # Lock the project's currently issued tools in stable order. The same
+        # row locks are used by the acknowledgement path and stock return path.
+        assets = db.scalars(
+            select(InventoryToolAsset)
+            .where(
+                InventoryToolAsset.company_id == company_id,
+                InventoryToolAsset.current_project_id == payload.project_id,
+                InventoryToolAsset.status == "issued",
+            )
+            .order_by(InventoryToolAsset.id)
+            .with_for_update()
+        ).all()
+        if not assets:
+            raise HTTPException(status_code=409, detail="There are no outstanding individually tracked company tools to hand over for this project.")
+        if any(asset.current_custodian_employee_id != payload.outgoing_employee_id for asset in assets):
+            raise HTTPException(status_code=409, detail="Not every outstanding project tool is recorded under the outgoing custodian. Reconcile custody before creating the handover.")
+
+        handover = InventoryToolCustodyHandover(
+            company_id=company_id,
+            handover_code=payload.handover_code,
+            project_id=payload.project_id,
+            outgoing_employee_id=payload.outgoing_employee_id,
+            incoming_employee_id=payload.incoming_employee_id,
+            status="pending",
+            created_by_user_id=auth.user.id,
+            notes=payload.notes,
+        )
+        db.add(handover)
+        db.flush()
+        for asset in assets:
+            db.add(InventoryToolCustodyHandoverLine(
+                company_id=company_id,
+                handover_id=handover.id,
+                tool_asset_id=asset.id,
+                asset_tag=asset.asset_tag,
+                from_employee_id=payload.outgoing_employee_id,
+                to_employee_id=payload.incoming_employee_id,
+            ))
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.tool_custody_handover_created",
+            "inventory_tool_custody_handover", handover.id,
+            {
+                "handover_code": handover.handover_code,
+                "project_id": str(handover.project_id),
+                "outgoing_employee_id": str(handover.outgoing_employee_id),
+                "incoming_employee_id": str(handover.incoming_employee_id),
+                "tool_count": len(assets),
+            },
+        )
+        db.commit()
+        db.refresh(handover)
+        return handover
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Handover code is already used, another handover is pending, or project tool custody changed concurrently.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
+    response_model=InventoryToolCustodyHandoverRead,
+)
+def acknowledge_inventory_tool_custody_handover(
+    company_id: UUID,
+    handover_id: UUID,
+    payload: InventoryToolCustodyHandoverAcknowledge,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    handover = db.scalar(
+        select(InventoryToolCustodyHandover)
+        .where(
+            InventoryToolCustodyHandover.id == handover_id,
+            InventoryToolCustodyHandover.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if handover is None:
+        raise HTTPException(status_code=404, detail="Tool custody handover not found.")
+    require_project_permission(
+        db, auth, company_id, handover.project_id, "inventory.tools.handover.acknowledge"
+    )
+    if handover.status != "pending":
+        raise HTTPException(status_code=409, detail="Only a pending tool custody handover can be acknowledged.")
+    if handover.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=403, detail="The user who prepared the handover cannot acknowledge acceptance of the same handover.")
+
+    db.execute(
+        text("""
+            SELECT pg_advisory_xact_lock(hashtextextended(
+                'inventory-tool-project:' || :company_id || ':' || :project_id, 0
+            ))
+        """),
+        {"company_id": str(company_id), "project_id": str(handover.project_id)},
+    )
+
+    lines = db.scalars(
+        select(InventoryToolCustodyHandoverLine)
+        .where(
+            InventoryToolCustodyHandoverLine.company_id == company_id,
+            InventoryToolCustodyHandoverLine.handover_id == handover.id,
+        )
+        .order_by(InventoryToolCustodyHandoverLine.tool_asset_id)
+    ).all()
+    if not lines:
+        raise HTTPException(status_code=409, detail="The pending handover contains no tool assets.")
+
+    assets = db.scalars(
+        select(InventoryToolAsset)
+        .where(
+            InventoryToolAsset.company_id == company_id,
+            InventoryToolAsset.id.in_([line.tool_asset_id for line in lines]),
+        )
+        .order_by(InventoryToolAsset.id)
+        .with_for_update()
+    ).all()
+    if len(assets) != len(lines):
+        raise HTTPException(status_code=409, detail="One or more handover tools no longer exist.")
+    if {
+        asset.id for asset in assets
+        if asset.status == "issued"
+        and asset.current_project_id == handover.project_id
+        and asset.current_custodian_employee_id == handover.outgoing_employee_id
+    } != {line.tool_asset_id for line in lines}:
+        raise HTTPException(status_code=409, detail="One or more tools have changed custody since the handover was prepared.")
+
+    current_project_assets = set(db.scalars(
+        select(InventoryToolAsset.id).where(
+            InventoryToolAsset.company_id == company_id,
+            InventoryToolAsset.current_project_id == handover.project_id,
+            InventoryToolAsset.status == "issued",
+        )
+    ).all())
+    if current_project_assets != {line.tool_asset_id for line in lines}:
+        raise HTTPException(status_code=409, detail="The project's outstanding tool list changed after preparation. Cancel and prepare a fresh handover.")
+
+    now = datetime.now(timezone.utc)
+    handover.status = "acknowledged"
+    handover.acknowledged_at = now
+    handover.acknowledged_by_user_id = auth.user.id
+    handover.acknowledgement_notes = payload.acknowledgement_notes
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.tool_custody_handover_acknowledged",
+            "inventory_tool_custody_handover", handover.id,
+            {
+                "handover_code": handover.handover_code,
+                "project_id": str(handover.project_id),
+                "tool_count": len(lines),
+                "outgoing_employee_id": str(handover.outgoing_employee_id),
+                "incoming_employee_id": str(handover.incoming_employee_id),
+            },
+        )
+        db.commit()
+        db.refresh(handover)
+        return handover
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Handover acknowledgement conflicts with current tool custody or lifecycle evidence.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/cancel",
+    response_model=InventoryToolCustodyHandoverRead,
+)
+def cancel_inventory_tool_custody_handover(
+    company_id: UUID,
+    handover_id: UUID,
+    payload: InventoryToolCustodyHandoverCancel,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    handover = db.scalar(
+        select(InventoryToolCustodyHandover)
+        .where(
+            InventoryToolCustodyHandover.id == handover_id,
+            InventoryToolCustodyHandover.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if handover is None:
+        raise HTTPException(status_code=404, detail="Tool custody handover not found.")
+    require_project_permission(db, auth, company_id, handover.project_id, "inventory.tools.handover")
+    if handover.status != "pending":
+        raise HTTPException(status_code=409, detail="Only a pending tool custody handover can be cancelled.")
+    if handover.created_by_user_id != auth.user.id:
+        raise HTTPException(status_code=403, detail="Only the user who prepared this handover may cancel it.")
+
+    handover.status = "cancelled"
+    handover.cancelled_at = datetime.now(timezone.utc)
+    handover.cancelled_by_user_id = auth.user.id
+    handover.cancellation_reason = payload.cancellation_reason
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.tool_custody_handover_cancelled",
+            "inventory_tool_custody_handover", handover.id,
+            {"handover_code": handover.handover_code, "cancellation_reason": handover.cancellation_reason},
+        )
+        db.commit()
+        db.refresh(handover)
+        return handover
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Handover cancellation conflicts with its current lifecycle state.") from exc
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/companies/{company_id}/inventory/locations", response_model=list[InventoryLocationRead])
@@ -1083,6 +1402,15 @@ def create_inventory_stock_issue(
     )
     if stock_request is None:
         raise HTTPException(status_code=404, detail="Stock request not found.")
+    if stock_request.project_id is not None:
+        db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    'inventory-tool-project:' || :company_id || ':' || :project_id, 0
+                ))
+            """),
+            {"company_id": str(company_id), "project_id": str(stock_request.project_id)},
+        )
     if stock_request.status not in ("approved", "partially_approved"):
         raise HTTPException(status_code=409, detail="Only an approved stock request can be issued.")
     if stock_request.approved_by_user_id == auth.user.id:
@@ -1637,6 +1965,19 @@ def create_inventory_stock_return(
         raise HTTPException(status_code=404, detail="Original stock issue not found.")
     if original_issue.status not in ("posted", "acknowledged"):
         raise HTTPException(status_code=409, detail="Only a posted stock issue can be returned.")
+    original_request = db.scalar(select(InventoryStockRequest).where(
+        InventoryStockRequest.id == original_issue.request_id,
+        InventoryStockRequest.company_id == company_id,
+    ))
+    if original_request is not None and original_request.project_id is not None:
+        db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    'inventory-tool-project:' || :company_id || ':' || :project_id, 0
+                ))
+            """),
+            {"company_id": str(company_id), "project_id": str(original_request.project_id)},
+        )
 
     location = db.scalar(
         select(InventoryLocation).where(
