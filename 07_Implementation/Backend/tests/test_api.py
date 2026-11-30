@@ -147,6 +147,8 @@ def api_context():
         "inventory.returns.read", "inventory.returns.receive",
         "inventory.transfers.read", "inventory.transfers.create",
         "inventory.transfers.dispatch", "inventory.transfers.receive",
+        "inventory.counts.read", "inventory.counts.create",
+        "inventory.counts.review", "inventory.counts.post",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -276,6 +278,7 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
+            "inventory_stock_counts", "inventory_stock_count_lines",
             "inventory_stock_transfers", "inventory_stock_transfer_lines",
             "inventory_stock_transfer_receipts", "inventory_stock_transfer_receipt_lines",
             "inventory_stock_returns", "inventory_stock_return_lines", "inventory_stock_issues",
@@ -299,8 +302,9 @@ def api_context():
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
-        db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
+        db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
+        db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
         db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
         db.execute(delete(InventoryStockReturn).where(InventoryStockReturn.company_id == company_id))
         db.execute(delete(InventoryStockTransferReceiptLine).where(InventoryStockTransferReceiptLine.company_id == company_id))
@@ -316,7 +320,6 @@ def api_context():
         db.execute(delete(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id))
         db.execute(delete(InventoryStockRequest).where(InventoryStockRequest.company_id == company_id))
         db.execute(delete(InventoryReorderThreshold).where(InventoryReorderThreshold.company_id == company_id))
-        db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
         db.execute(delete(InventoryStockTransaction).where(InventoryStockTransaction.company_id == company_id))
         db.execute(delete(InventoryLocation).where(InventoryLocation.company_id == company_id))
         db.execute(delete(InventoryItem).where(InventoryItem.company_id == company_id))
@@ -10379,6 +10382,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.transfers.create",
                 "inventory.transfers.dispatch",
                 "inventory.transfers.receive",
+                "inventory.counts.create",
             ]))
         ).all()
         db.add_all([
@@ -11092,6 +11096,148 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     destination_damaged = next(row for row in destination_stock.json() if row["stock_condition"] == "damaged")
     assert destination_available["quantity_on_hand"] == "3.000"
     assert destination_damaged["quantity_on_hand"] == "1.000"
+
+    # A count snapshot is protected against stock movements made while the
+    # physical count is underway. The reviewer must be a different user.
+    stale_count = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts",
+        headers=storekeeper_headers,
+        json={
+            "count_code": "CNT-API-STALE",
+            "location_id": location_id,
+            "counted_at": now,
+            "counted_by_employee_id": storekeeper_employee_id,
+            "lines": [
+                {"item_id": item_id, "counted_quantity": "3", "unit": "pcs", "stock_condition": "available"},
+                {"item_id": item_id, "counted_quantity": "1", "unit": "pcs", "stock_condition": "damaged"},
+            ],
+        },
+    )
+    assert stale_count.status_code == 201, stale_count.text
+    stale_count_id = stale_count.json()["id"]
+
+    count_intervening_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": "RCPT-COUNT-STALE",
+            "location_id": location_id,
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "supplier_name": "Count movement test",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_received": "1",
+                "quantity_accepted": "1",
+                "quantity_rejected": "0",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert count_intervening_receipt.status_code == 201, count_intervening_receipt.text
+    count_intervening_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts/{count_intervening_receipt.json()['id']}/post",
+        headers=headers,
+    )
+    assert count_intervening_post.status_code == 200, count_intervening_post.text
+
+    stale_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{stale_count_id}/review",
+        headers=headers,
+    )
+    assert stale_review.status_code == 409
+    stale_cancel = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{stale_count_id}/cancel",
+        headers=storekeeper_headers,
+        json={"reason": "Stock moved after snapshot; count must be repeated."},
+    )
+    assert stale_cancel.status_code == 200, stale_cancel.text
+    assert stale_cancel.json()["status"] == "cancelled"
+
+    reconciled_count = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts",
+        headers=storekeeper_headers,
+        json={
+            "count_code": "CNT-API-001",
+            "location_id": location_id,
+            "counted_at": now,
+            "counted_by_employee_id": storekeeper_employee_id,
+            "notes": "Physical count after receipt movement.",
+            "lines": [
+                {"item_id": item_id, "counted_quantity": "4", "unit": "pcs", "stock_condition": "available"},
+                {"item_id": item_id, "counted_quantity": "1", "unit": "pcs", "stock_condition": "damaged"},
+            ],
+        },
+    )
+    assert reconciled_count.status_code == 201, reconciled_count.text
+    reconciled_count_id = reconciled_count.json()["id"]
+    count_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{reconciled_count_id}/lines",
+        headers=headers,
+    )
+    assert count_lines.status_code == 200, count_lines.text
+    available_count_line = next(row for row in count_lines.json() if row["stock_condition"] == "available")
+    assert available_count_line["system_quantity"] == "4.000"
+    assert available_count_line["variance"] == "0.000"
+
+    corrected_count_line = client.put(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{reconciled_count_id}/lines/{available_count_line['id']}",
+        headers=storekeeper_headers,
+        json={"counted_quantity": "3"},
+    )
+    assert corrected_count_line.status_code == 200, corrected_count_line.text
+    assert corrected_count_line.json()["variance"] == "-1.000"
+
+    count_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{reconciled_count_id}/review",
+        headers=headers,
+    )
+    assert count_review.status_code == 200, count_review.text
+    assert count_review.json()["status"] == "reviewed"
+    count_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{reconciled_count_id}/post",
+        headers=headers,
+    )
+    assert count_post.status_code == 200, count_post.text
+    assert count_post.json()["status"] == "posted"
+    assert count_post.json()["posted_transaction_id"] is not None
+
+    source_after_count = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    source_available_after_count = next(row for row in source_after_count.json() if row["stock_condition"] == "available")
+    assert source_available_after_count["quantity_on_hand"] == "3.000"
+
+    zero_variance_count = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts",
+        headers=storekeeper_headers,
+        json={
+            "count_code": "CNT-API-ZERO",
+            "location_id": destination_id,
+            "counted_at": now,
+            "counted_by_employee_id": storekeeper_employee_id,
+            "lines": [
+                {"item_id": item_id, "counted_quantity": "3", "unit": "pcs", "stock_condition": "available"},
+                {"item_id": item_id, "counted_quantity": "1", "unit": "pcs", "stock_condition": "damaged"},
+            ],
+        },
+    )
+    assert zero_variance_count.status_code == 201, zero_variance_count.text
+    zero_count_id = zero_variance_count.json()["id"]
+    zero_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{zero_count_id}/review",
+        headers=headers,
+    )
+    assert zero_review.status_code == 200, zero_review.text
+    zero_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-counts/{zero_count_id}/post",
+        headers=headers,
+    )
+    assert zero_post.status_code == 200, zero_post.text
+    assert zero_post.json()["status"] == "posted"
+    assert zero_post.json()["posted_transaction_id"] is None
 
     # Company scope is checked independently of a valid bearer token.
     wrong_company = str(uuid.uuid4())

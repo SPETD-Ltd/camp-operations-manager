@@ -727,3 +727,96 @@ class InventoryStockTransferReceiptLineRead(BaseModel):
     stock_condition: str
     container_state: str | None
     notes: str | None
+
+
+class InventoryStockCountLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    counted_quantity: Decimal = Field(ge=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available", "quarantined", "damaged"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockCountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    count_code: str = Field(min_length=1, max_length=60)
+    location_id: UUID
+    counted_at: datetime
+    counted_by_employee_id: UUID
+    notes: str | None = None
+    lines: list[InventoryStockCountLineCreate] = Field(min_length=1)
+
+    @field_validator("count_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Count code cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_buckets(self):
+        keys = [(line.item_id, line.stock_condition, line.container_state, line.unit) for line in self.lines]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Each item/condition/container/unit bucket may appear only once in a count")
+        return self
+
+
+class InventoryStockCountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    count_code: str
+    location_id: UUID
+    counted_at: datetime
+    counted_by_employee_id: UUID
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    reviewed_at: datetime | None
+    reviewed_by_user_id: UUID | None
+    posted_transaction_id: UUID | None
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+
+
+class InventoryStockCountLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    count_id: UUID
+    line_number: int
+    item_id: UUID
+    system_quantity: Decimal
+    counted_quantity: Decimal
+    variance: Decimal
+    unit: str
+    stock_condition: str
+    container_state: str | None
+
+
+class InventoryStockCountLineUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    counted_quantity: Decimal = Field(ge=0)
+
+
+class InventoryStockCountCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Cancellation reason must contain at least five characters")
+        return value

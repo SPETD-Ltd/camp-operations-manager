@@ -27,6 +27,8 @@ from app.models import (
     CompanyMembership, MembershipRole, Role, RolePermission, Permission,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
+    InventoryStockCount,
+    InventoryStockCountLine,
     InventoryReorderAlert,
     InventoryReorderAlertEvent,
     InventoryReorderThreshold,
@@ -62,6 +64,11 @@ from app.schemas.inventory import (
     InventoryStockTransferReceiptCreate,
     InventoryStockTransferReceiptRead,
     InventoryStockTransferReceiptLineRead,
+    InventoryStockCountCreate,
+    InventoryStockCountRead,
+    InventoryStockCountLineRead,
+    InventoryStockCountLineUpdate,
+    InventoryStockCountCancel,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2025,3 +2032,426 @@ def receive_inventory_stock_transfer(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-counts",
+    response_model=list[InventoryStockCountRead],
+)
+def list_inventory_stock_counts(
+    company_id: UUID,
+    location_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|reviewed|posted|cancelled)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    statement = select(InventoryStockCount).where(
+        InventoryStockCount.company_id == company_id
+    )
+    if location_id is not None:
+        statement = statement.where(InventoryStockCount.location_id == location_id)
+    if status_filter:
+        statement = statement.where(InventoryStockCount.status == status_filter)
+    counts = db.scalars(
+        statement.order_by(InventoryStockCount.counted_at.desc(), InventoryStockCount.id)
+    ).all()
+    visible = []
+    for count in counts:
+        location = db.get(InventoryLocation, count.location_id)
+        if location is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.read")
+        except HTTPException:
+            continue
+        visible.append(count)
+    return visible
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-counts/{count_id}/lines",
+    response_model=list[InventoryStockCountLineRead],
+)
+def list_inventory_stock_count_lines(
+    company_id: UUID,
+    count_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    count = db.scalar(select(InventoryStockCount).where(
+        InventoryStockCount.id == count_id,
+        InventoryStockCount.company_id == company_id,
+    ))
+    if count is None:
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    location = db.get(InventoryLocation, count.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock count location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.read")
+    lines = db.scalars(select(InventoryStockCountLine).where(
+        InventoryStockCountLine.company_id == company_id,
+        InventoryStockCountLine.count_id == count_id,
+    ).order_by(InventoryStockCountLine.line_number)).all()
+    return [
+        {
+            "id": line.id,
+            "company_id": line.company_id,
+            "count_id": line.count_id,
+            "line_number": line.line_number,
+            "item_id": line.item_id,
+            "system_quantity": line.system_quantity,
+            "counted_quantity": line.counted_quantity,
+            "variance": line.counted_quantity - line.system_quantity,
+            "unit": line.unit,
+            "stock_condition": line.stock_condition,
+            "container_state": line.container_state,
+        }
+        for line in lines
+    ]
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-counts",
+    response_model=InventoryStockCountRead,
+    status_code=201,
+)
+def create_inventory_stock_count(
+    company_id: UUID,
+    payload: InventoryStockCountCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active stock count location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.create")
+    employee_count = db.execute(text("""
+        SELECT count(*) FROM employees
+        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
+    """), {"company_id": company_id, "employee_id": payload.counted_by_employee_id}).scalar_one()
+    if employee_count != 1:
+        raise HTTPException(status_code=422, detail="Counting employee must be active in this company.")
+
+    count = InventoryStockCount(
+        company_id=company_id,
+        count_code=payload.count_code,
+        location_id=location.id,
+        counted_at=payload.counted_at,
+        counted_by_employee_id=payload.counted_by_employee_id,
+        status="draft",
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(count)
+    try:
+        # The database count-header trigger takes a location advisory lock before
+        # this snapshot query. Stock postings use the same lock.
+        db.flush()
+        balances = db.execute(text("""
+            SELECT item_id, stock_condition, container_state, unit, quantity_on_hand
+            FROM inventory_stock_balances
+            WHERE company_id=:company_id AND location_id=:location_id
+              AND quantity_on_hand > 0
+        """), {"company_id": company_id, "location_id": location.id}).mappings().all()
+        system_by_bucket = {
+            (row["item_id"], row["stock_condition"], row["container_state"], row["unit"]): row["quantity_on_hand"]
+            for row in balances
+        }
+        supplied_keys = {
+            (line.item_id, line.stock_condition, line.container_state, line.unit)
+            for line in payload.lines
+        }
+        missing_buckets = set(system_by_bucket) - supplied_keys
+        if missing_buckets:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Count must include every positive stock bucket at this location; {len(missing_buckets)} bucket(s) were omitted.",
+            )
+
+        for index, line in enumerate(payload.lines, start=1):
+            item = db.scalar(select(InventoryItem).where(
+                InventoryItem.id == line.item_id,
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            ))
+            if item is None:
+                raise HTTPException(status_code=404, detail="An active count item was not found.")
+            if line.unit != item.base_unit:
+                raise HTTPException(status_code=422, detail="Count unit must match the item's base unit.")
+            if item.stock_method == "full_empty_containers":
+                if line.container_state is None or line.counted_quantity != line.counted_quantity.to_integral_value():
+                    raise HTTPException(status_code=422, detail="Drum counts require a full/empty state and whole container quantities.")
+            elif line.container_state is not None:
+                raise HTTPException(status_code=422, detail="Container state is only valid for full/empty container items.")
+            key = (line.item_id, line.stock_condition, line.container_state, line.unit)
+            db.add(InventoryStockCountLine(
+                company_id=company_id,
+                count_id=count.id,
+                line_number=index,
+                item_id=item.id,
+                system_quantity=system_by_bucket.get(key, Decimal("0")),
+                counted_quantity=line.counted_quantity,
+                unit=item.base_unit,
+                stock_condition=line.stock_condition,
+                container_state=line.container_state,
+            ))
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_count_created",
+               "inventory_stock_count", count.id,
+               {"count_code": count.count_code, "location_id": str(location.id),
+                "counted_by_employee_id": str(count.counted_by_employee_id),
+                "line_count": len(payload.lines),
+                "snapshot_at": count.created_at.isoformat()})
+        db.commit()
+        db.refresh(count)
+        return count
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock count conflicts with an existing count code, item bucket or count lifecycle rule.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.put(
+    "/companies/{company_id}/inventory/stock-counts/{count_id}/lines/{line_id}",
+    response_model=InventoryStockCountLineRead,
+)
+def update_inventory_stock_count_line(
+    company_id: UUID,
+    count_id: UUID,
+    line_id: UUID,
+    payload: InventoryStockCountLineUpdate,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    count = db.scalar(select(InventoryStockCount).where(
+        InventoryStockCount.id == count_id,
+        InventoryStockCount.company_id == company_id,
+    ).with_for_update())
+    if count is None:
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    if count.status != "draft":
+        raise HTTPException(status_code=409, detail="Only draft count quantities can be corrected.")
+    location = db.get(InventoryLocation, count.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock count location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.create")
+    line = db.scalar(select(InventoryStockCountLine).where(
+        InventoryStockCountLine.id == line_id,
+        InventoryStockCountLine.company_id == company_id,
+        InventoryStockCountLine.count_id == count_id,
+    ).with_for_update())
+    if line is None:
+        raise HTTPException(status_code=404, detail="Stock count line not found.")
+    item = db.scalar(select(InventoryItem).where(
+        InventoryItem.id == line.item_id,
+        InventoryItem.company_id == company_id,
+    ))
+    if item and item.stock_method == "full_empty_containers" and payload.counted_quantity != payload.counted_quantity.to_integral_value():
+        raise HTTPException(status_code=422, detail="Full/empty container counts require whole container quantities.")
+    line.counted_quantity = payload.counted_quantity
+    try:
+        db.commit()
+        db.refresh(line)
+        return {
+            "id": line.id,
+            "company_id": line.company_id,
+            "count_id": line.count_id,
+            "line_number": line.line_number,
+            "item_id": line.item_id,
+            "system_quantity": line.system_quantity,
+            "counted_quantity": line.counted_quantity,
+            "variance": line.counted_quantity - line.system_quantity,
+            "unit": line.unit,
+            "stock_condition": line.stock_condition,
+            "container_state": line.container_state,
+        }
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Count line can only be changed while its count remains a draft.") from exc
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-counts/{count_id}/review",
+    response_model=InventoryStockCountRead,
+)
+def review_inventory_stock_count(
+    company_id: UUID,
+    count_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    count = db.scalar(select(InventoryStockCount).where(
+        InventoryStockCount.id == count_id,
+        InventoryStockCount.company_id == company_id,
+    ).with_for_update())
+    if count is None:
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    if count.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft stock count can be reviewed.")
+    location = db.get(InventoryLocation, count.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock count location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.review")
+    if count.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="The person who prepared the count cannot review their own count.")
+    count.reviewed_by_user_id = auth.user.id
+    count.reviewed_at = datetime.now(timezone.utc)
+    count.status = "reviewed"
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_count_reviewed",
+               "inventory_stock_count", count.id,
+               {"count_code": count.count_code, "line_count": db.scalar(select(func.count()).select_from(InventoryStockCountLine).where(
+                   InventoryStockCountLine.company_id == company_id,
+                   InventoryStockCountLine.count_id == count.id,
+               ))})
+        db.commit()
+        db.refresh(count)
+        return count
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock count cannot be reviewed because stock moved after its snapshot or the review evidence is invalid. Recount the location.") from exc
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-counts/{count_id}/post",
+    response_model=InventoryStockCountRead,
+)
+def post_inventory_stock_count(
+    company_id: UUID,
+    count_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    count = db.scalar(select(InventoryStockCount).where(
+        InventoryStockCount.id == count_id,
+        InventoryStockCount.company_id == company_id,
+    ).with_for_update())
+    if count is None:
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    if count.status != "reviewed":
+        raise HTTPException(status_code=409, detail="Only a reviewed stock count can be posted.")
+    location = db.get(InventoryLocation, count.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock count location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.post")
+    if count.reviewed_by_user_id != auth.user.id:
+        raise HTTPException(status_code=409, detail="The reviewer must post the reconciliation they approved.")
+
+    lines = db.scalars(select(InventoryStockCountLine).where(
+        InventoryStockCountLine.company_id == company_id,
+        InventoryStockCountLine.count_id == count.id,
+    ).order_by(InventoryStockCountLine.line_number)).all()
+    variances = [line for line in lines if line.counted_quantity != line.system_quantity]
+    transaction = None
+    try:
+        if variances:
+            transaction = InventoryStockTransaction(
+                company_id=company_id,
+                transaction_code=f"CNT-{count.id.hex[:24].upper()}",
+                transaction_type="adjustment",
+                status="draft",
+                occurred_at=count.counted_at,
+                source_reference=count.count_code,
+                notes=count.notes,
+                created_by_user_id=auth.user.id,
+            )
+            db.add(transaction)
+            db.flush()
+            for index, line in enumerate(variances, start=1):
+                variance = line.counted_quantity - line.system_quantity
+                inbound = variance > 0
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id,
+                    transaction_id=transaction.id,
+                    line_number=index,
+                    item_id=line.item_id,
+                    movement_type="adjustment_in" if inbound else "adjustment_out",
+                    from_location_id=None if inbound else count.location_id,
+                    to_location_id=count.location_id if inbound else None,
+                    quantity=abs(variance),
+                    unit=line.unit,
+                    stock_condition=line.stock_condition,
+                    from_container_state=None if inbound else line.container_state,
+                    to_container_state=line.container_state if inbound else None,
+                    stock_count_line_id=line.id,
+                ))
+            db.flush()
+            transaction.status = "posted"
+            transaction.posted_at = datetime.now(timezone.utc)
+            transaction.posted_by_user_id = auth.user.id
+            db.flush()
+            count.posted_transaction_id = transaction.id
+        count.status = "posted"
+        count.posted_at = datetime.now(timezone.utc)
+        count.posted_by_user_id = auth.user.id
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_count_posted",
+               "inventory_stock_count", count.id,
+               {"count_code": count.count_code,
+                "posted_transaction_id": str(transaction.id) if transaction else None,
+                "variance_line_count": len(variances),
+                "net_variance": str(sum((line.counted_quantity - line.system_quantity for line in variances), Decimal("0")))})
+        db.commit()
+        db.refresh(count)
+        return count
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Count reconciliation failed because stock moved after the snapshot or the adjustment transaction does not exactly match the reviewed variances.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-counts/{count_id}/cancel",
+    response_model=InventoryStockCountRead,
+)
+def cancel_inventory_stock_count(
+    company_id: UUID,
+    count_id: UUID,
+    payload: InventoryStockCountCancel,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    count = db.scalar(select(InventoryStockCount).where(
+        InventoryStockCount.id == count_id,
+        InventoryStockCount.company_id == company_id,
+    ).with_for_update())
+    if count is None:
+        raise HTTPException(status_code=404, detail="Stock count not found.")
+    if count.status not in ("draft", "reviewed"):
+        raise HTTPException(status_code=409, detail="Only a draft or reviewed count can be cancelled.")
+    location = db.get(InventoryLocation, count.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock count location not found.")
+    permission = "inventory.counts.create" if count.status == "draft" else "inventory.counts.review"
+    _require_inventory_location_permission(db, auth, company_id, location, permission)
+    count.status = "cancelled"
+    count.notes = f"{count.notes or ''}\nCancellation reason: {payload.reason}".strip()
+    _audit(db, auth, request, company_id, "inventory.stock_count_cancelled",
+           "inventory_stock_count", count.id,
+           {"count_code": count.count_code, "reason": payload.reason})
+    db.commit()
+    db.refresh(count)
+    return count

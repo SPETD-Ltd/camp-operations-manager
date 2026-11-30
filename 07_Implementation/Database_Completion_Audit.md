@@ -7,12 +7,14 @@
 ## 1. Verified baseline
 
 - Git branch: `main`
-- Last committed revision: `ca9416b`
+- Last committed revision: `bbeba6a`
 - Git baseline at audit capture: substantial implementation changes were still local and uncommitted. The accumulated work was subsequently consolidated in commit `6336745`.
 - PostgreSQL database: `camp_operations`
-- Current Alembic revision: `3faf7fbb8546`
+- Current Alembic revision: `a00c099a1eb1`
 - Public database tables: 124
-- Full backend regression suite: **230 passed in 127.50 seconds**
+- Inventory tables: 21
+- Granular inventory permissions: 30
+- Full backend regression suite: **230 passed in 139.00 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
@@ -30,7 +32,7 @@ The current implementation is a substantial foundation, not a completed operatio
 | DM-002 | Employees and employment | Partial | Employment-period lifecycle, emergency contacts, complete effective-dated assignments, leave/absence foundations, sensitive-data separation and remaining employee requirements |
 | DM-003 | Projects and work assignments | Substantial partial | Complete project closeout/acceptance, remaining governance relationships and evidence links |
 | DM-004 | Machinery, equipment and maintenance | Partial: machinery identity/history, assignments, meter readings, maintenance plans/events, inspections, defects, breakdown reports, repair work packages, mechanic assignments and progress history | Due calculation/automation, inspection templates, workflow APIs, post-clearance readiness workflow, parts/fuel integration, contractor master, telematics and synchronisation integration |
-| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, physical count foundation, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts, physical issue posting and separate receipt acknowledgement, controlled returns with condition-based disposition, controlled inter-location transfers with partial receipt and derived in-transit balances, granular permissions and initial site/project-scoped write checks, full/empty diesel drum control | Supplier/PO integration, complete inventory read-scope coverage, delegated monetary approval limits, adjustments, count/reconciliation, in-transit loss/discrepancy closure and tool accountability, notification delivery/escalation, offline sync and operational UI |
+| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts, physical issue posting and separate receipt acknowledgement, controlled returns with condition-based disposition, controlled inter-location transfers with partial receipt and derived in-transit balances, physical count snapshots with independent review and exact variance reconciliation, granular permissions and initial site/project-scoped write checks, full/empty diesel drum control | Supplier/PO integration, complete inventory read-scope coverage, delegated monetary approval limits, standalone stock adjustments, container reclassification, in-transit loss/discrepancy closure and tool accountability, notification delivery/escalation, offline sync and operational UI |
 | DM-006 | Purchasing and suppliers | Not yet implemented | Supplier register, requests, quotations/proformas, approvals, purchase orders, deliveries, discrepancies and supplier history |
 | DM-007 | Kitchen, food and camp rations | Not yet implemented | Kitchen operations, food requests, meal/consumption records, ration planning, delivery/quality checks and links to inventory/purchasing |
 | DM-008 | Health, safety and incidents | Partial: hazard reporting, stop-work actions, typed target scopes, operational restrictions and machinery safety interlocks | Incident/injury records, investigations, corrective actions, emergency/evacuation records, clinical privacy domain, safety APIs, notifications and role-authorised clearance workflows |
@@ -71,7 +73,7 @@ The current schema and backend include:
 - Durable synchronisation foundation: company/entity revisions, ordered outbox events, conflict records, GM device delivery/acknowledgement cursors and bounded GM desktop pull endpoint. Business-write integration and client replicas remain outstanding.
 - Machinery foundation: company-scoped categories/types/assets, type authorisation requirements, lifecycle/ownership/location/status histories, project/operator assignments, meter readings, maintenance plans/events, inspections, defects, breakdowns, repair work packages, mechanic assignments and append-only progress records. Operational APIs, due automation, inventory/fuel workflows and telematics remain outstanding.
 - DM-008 safety foundation: company-scoped hazard reports, immediate stop-work actions, typed targets and operational restrictions. Database triggers block restricted machine project/operator assignment, return-to-service and available/assigned status; machine restrictions automatically append a restricted readiness event. Incident/investigation/corrective-action/emergency workflows remain outstanding.
-- DM-005 inventory foundation: central item identity, storage hierarchy, immutable posted movement ledger, derived balance view, physical count snapshots, goods receipts, approved stock requests, per-location reorder thresholds, request-linked reservations, reserved/available balances, full/empty 200 L drum tracking, persistent reorder alerts with append-only event history, physical issue headers and separate receipt acknowledgement, controlled returns linked to exact original issue lines with condition-based stock disposition, inter-location transfers with partial receipt and derived in-transit balances, plus reservation list/create/release and automatic fulfilment APIs. Initial APIs use granular capabilities; selected write actions enforce company, exact-site or exact-project scope. Negative stock, reservation overcommit, request issue limits and post-posting edits are guarded at the database boundary. Delegated monetary approval limits, complete inventory read-scope coverage, adjustments/count/reconciliation APIs, in-transit loss/discrepancy closure, tool accountability and supplier/PO integration remain outstanding.
+- DM-005 inventory foundation: central item identity, storage hierarchy, immutable posted movement ledger, derived balance view, controlled physical count snapshots and reconciliation with independent review, goods receipts, approved stock requests, per-location reorder thresholds, request-linked reservations, reserved/available balances, full/empty 200 L drum tracking, persistent reorder alerts with append-only event history, physical issue headers and separate receipt acknowledgement, controlled returns linked to exact original issue lines with condition-based stock disposition, inter-location transfers with partial receipt and derived in-transit balances, plus reservation list/create/release and automatic fulfilment APIs. Initial APIs use granular capabilities; selected write actions enforce company, exact-site or exact-project scope. Negative stock, reservation overcommit, request issue limits, count staleness and post-posting edits are guarded at the database boundary. Delegated monetary approval limits, complete inventory read-scope coverage, standalone stock adjustments, container reclassification, in-transit loss/discrepancy closure, tool accountability and supplier/PO integration remain outstanding.
 
 ## 4. Engineering principles for completing the schema
 
@@ -88,8 +90,8 @@ The current schema and backend include:
 11. Design the durable synchronisation journal, event identity, revisions, idempotency, tombstones and conflict records alongside the data model. The current inbound sync foundation is not a multi-master offline synchronisation engine.
 12. Files and document metadata must be treated as one recoverable records system. A database-only backup is not a complete attachment backup.
 13. No production data migration, historical attendance/payroll migration or destructive cleanup is authorised by this audit.
-14. Each implementation slice requires a verified pre-change database/source checkpoint, migration review, targeted tests, full regression tests, schema drift check and post-change backup.
-15. No files are staged, committed or pushed without an explicit user instruction.
+14. Each implementation slice requires migration review, targeted tests, full regression tests and schema drift checks. Create a backup checkpoint for materially destructive/irreversible changes and before production rollout; avoid unnecessary duplicate archives during routine additive development.
+15. Local milestone commits are permitted under the user's delegated technical-lead authority after verification. Nothing is pushed without explicit user approval.
 
 ## 5. Recommended implementation order
 

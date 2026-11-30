@@ -2204,3 +2204,37 @@ Validation at commit: full backend suite 230 passed in 124.17 seconds; Alembic d
 Committed the controlled inter-location transfer schema, in-transit view, PostgreSQL lifecycle/quantity guards, partial receipt API, receipt-history endpoints, granular permissions, end-to-end tests and documentation as ca9416b (Implement controlled inventory transfers). Twelve explicitly selected files were committed. The two external review-source text artifacts remain untracked and untouched. Branch main is now six commits ahead of origin/main. Nothing was pushed.
 
 Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted inventory end-to-end test 1 passed in 6.57 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check reported no drift; current DB revision 3faf7fbb8546; 124 public tables, 21 inventory tables and 26 granular inventory permissions. Transfer test data was cleaned up; no inventory user triggers are disabled.
+
+
+## 30 November 2026 — DM-005 controlled physical stock counts and reconciliation
+
+**Status:** Implemented and validated — location snapshot, count correction, independent review, exact variance posting and zero-variance completion.
+
+**Database**
+- Migration a00c099a1eb1 adds posted actor/time evidence to inventory_stock_counts and stock_count_line_id on stock transaction lines, with company/item-safe foreign keys and unique reconciliation-line identity.
+- Count snapshots capture system on-hand by item, stock condition, container state and unit. Every positive system bucket at the location must be included; unexpected physical stock can be entered with system quantity zero.
+- A count can be reviewed only by a different user from the preparer. Review and posting fail if any stock movement has posted at that location since the snapshot.
+- Non-zero variances post as adjustment_in or adjustment_out movements linked to the exact count line. The database verifies direction, quantity, item, unit, location, condition and container state. A zero-variance count is posted with actor/time evidence and no fake zero-quantity transaction.
+- Draft line quantities can be corrected; draft/reviewed counts can be cancelled with a mandatory reason. Posted count evidence and lines are immutable.
+- Location advisory locks serialize stock transaction posting with count snapshots and reconciliation. The database timestamps the snapshot and stock posting only after the relevant location lock is acquired, closing the wait-before-commit race.
+
+**API and permissions**
+- GET /stock-counts; GET /stock-counts/{id}/lines.
+- POST /stock-counts creates a snapshot; PUT /stock-counts/{id}/lines/{line_id} corrects a draft count.
+- POST /stock-counts/{id}/review enforces separate reviewer; POST /stock-counts/{id}/post posts the exact adjustment; POST /stock-counts/{id}/cancel records a reason.
+- Added inventory.counts.read/create/review/post. Create/correct, review and post are separately scoped to the count location.
+
+**Validation**
+- Full backend suite after final migration re-upgrade: 230 passed in 139.00 seconds.
+- Targeted end-to-end inventory workflow after final migration re-upgrade: 1 passed in 7.20 seconds.
+- Alembic downgrade/re-upgrade passed; Alembic check found no schema drift; Python compile and git diff --check passed.
+- Current Alembic revision: a00c099a1eb1. Public tables: 124; inventory tables: 21; granular inventory permissions: 30.
+- Count test data cleaned after tests. No inventory user triggers are disabled.
+- Tests cover stale-count rejection after an intervening receipt, cancellation/recount, draft count correction, negative variance adjustment, zero-variance completion and two-person review.
+
+**Git and handover**
+- Latest commit remains bbeba6a (Record inventory transfer milestone). Branch main is seven commits ahead of origin/main.
+- Count implementation and documentation are currently local/uncommitted. Nothing is staged or pushed.
+- The two external review-source files remain untracked and untouched. No backup archives or database dumps were created.
+
+**Next:** standalone stock adjustment documents outside count reconciliation, container reclassification, in-transit loss/discrepancy closure, wider inventory read-scope audit, delegated-authority rules, reusable-tool accountability and supplier/PO integration. External database review remains gated by the completion audit.

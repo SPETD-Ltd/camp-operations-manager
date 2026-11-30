@@ -144,6 +144,7 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["return_line_id", "company_id", "item_id"], ["inventory_stock_return_lines.id", "inventory_stock_return_lines.company_id", "inventory_stock_return_lines.item_id"], name="fk_inventory_stock_line_return_line"),
         ForeignKeyConstraint(["transfer_line_id", "company_id", "item_id"], ["inventory_stock_transfer_lines.id", "inventory_stock_transfer_lines.company_id", "inventory_stock_transfer_lines.item_id"], name="fk_inventory_stock_line_transfer_line"),
         ForeignKeyConstraint(["transfer_receipt_line_id", "company_id", "item_id"], ["inventory_stock_transfer_receipt_lines.id", "inventory_stock_transfer_receipt_lines.company_id", "inventory_stock_transfer_receipt_lines.item_id"], name="fk_inventory_stock_line_transfer_receipt_line"),
+        ForeignKeyConstraint(["stock_count_line_id", "company_id", "item_id"], ["inventory_stock_count_lines.id", "inventory_stock_count_lines.company_id", "inventory_stock_count_lines.item_id"], name="fk_inventory_stock_line_count_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
@@ -155,6 +156,8 @@ class InventoryStockTransactionLine(Base):
         CheckConstraint("movement_type <> 'container_reclassify' OR (from_container_state IS NOT NULL AND to_container_state IS NOT NULL AND from_container_state <> to_container_state)", name="ck_inventory_stock_line_container_reclassify_states"),
         CheckConstraint("(movement_type = 'return' AND return_line_id IS NOT NULL) OR (movement_type <> 'return' AND return_line_id IS NULL)", name="ck_inventory_stock_line_return_link"),
         CheckConstraint("(transfer_line_id IS NULL OR (movement_type = 'issue' AND transfer_receipt_line_id IS NULL)) AND (transfer_receipt_line_id IS NULL OR (movement_type = 'receipt' AND transfer_line_id IS NULL))", name="ck_inventory_stock_line_transfer_link"),
+        CheckConstraint("stock_count_line_id IS NULL OR movement_type IN ('adjustment_in', 'adjustment_out')", name="ck_inventory_stock_line_count_link"),
+        Index("uq_inventory_stock_line_count_line", "stock_count_line_id", unique=True, postgresql_where=text("stock_count_line_id IS NOT NULL")),
         Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
     )
 
@@ -177,6 +180,7 @@ class InventoryStockTransactionLine(Base):
     return_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     transfer_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     transfer_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_count_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -191,10 +195,11 @@ class InventoryStockCount(TimestampMixin, Base):
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_count_creator_membership"),
         ForeignKeyConstraint(["reviewed_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_count_reviewer_membership"),
         ForeignKeyConstraint(["posted_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_count_post_transaction_company"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_count_poster_membership"),
         CheckConstraint("count_code = upper(count_code)", name="ck_inventory_stock_count_code_upper"),
         CheckConstraint("status IN ('draft', 'reviewed', 'posted', 'cancelled')", name="ck_inventory_stock_count_status"),
         CheckConstraint("(status NOT IN ('reviewed', 'posted') OR (reviewed_at IS NOT NULL AND reviewed_by_user_id IS NOT NULL))", name="ck_inventory_stock_count_review_evidence"),
-        CheckConstraint("status <> 'posted' OR posted_transaction_id IS NOT NULL", name="ck_inventory_stock_count_post_transaction"),
+        CheckConstraint("status <> 'posted' OR (posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL)", name="ck_inventory_stock_count_post_transaction"),
         Index("ix_inventory_stock_count_location_status", "company_id", "location_id", "status", "counted_at"),
     )
 
@@ -210,6 +215,8 @@ class InventoryStockCount(TimestampMixin, Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     posted_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCountLine(Base):
@@ -217,6 +224,7 @@ class InventoryStockCountLine(Base):
 
     __tablename__ = "inventory_stock_count_lines"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_count_line_identity"),
         UniqueConstraint("company_id", "count_id", "line_number", name="uq_inventory_stock_count_line_number"),
         Index("uq_inventory_stock_count_line_item_no_container", "company_id", "count_id", "item_id", "stock_condition", unique=True, postgresql_where=text("container_state IS NULL")),
         Index("uq_inventory_stock_count_line_item_container", "company_id", "count_id", "item_id", "stock_condition", "container_state", unique=True, postgresql_where=text("container_state IS NOT NULL")),

@@ -1974,3 +1974,22 @@ Controlled inter-location transfer schema/API and validation are committed local
 Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted transfer end-to-end test 1 passed in 6.57 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision 3faf7fbb8546; 124 public tables, 21 inventory tables, 26 granular inventory permissions; transfer tables empty after test cleanup and no disabled inventory triggers.
 
 **Next:** stock adjustments and physical count/reconciliation, then container reclassification and in-transit discrepancy/loss closure. Complete inventory read-scope and delegated-authority work before operational role templates. External database review remains gated by the completion audit.
+
+
+## 32. DM-005 controlled physical stock counts and reconciliation — 30 November 2026
+
+Physical count snapshots and controlled reconciliation are implemented.
+
+- Migration: a00c099a1eb1. Current Alembic head: a00c099a1eb1.
+- Added posted_at/posted_by_user_id evidence to inventory_stock_counts and stock_count_line_id to inventory_stock_transaction_lines, with company/item-safe FK and one adjustment movement per count line.
+- Count creation snapshots all positive on-hand buckets at one active location. Every positive bucket must be included; unexpected found stock can be added with system quantity zero.
+- Count line quantities can be corrected while draft. Review requires a different user from the preparer. Review and posting are rejected if any posted stock movement has occurred at the location since the snapshot.
+- Reconciliation posts exactly one adjustment_in/out movement per non-zero variance, linked to the exact count line and matching item/unit/location/condition/container state. Zero-variance counts complete with actor/time evidence and no synthetic zero-quantity transaction.
+- Draft/reviewed counts can be cancelled with a mandatory reason. Posted count lines and evidence are immutable.
+- Location advisory locks serialize all stock transaction posting against count snapshot/reconciliation. The database assigns authoritative snapshot and posting timestamps after acquiring the location lock, preventing the race where an operation waits behind a count lock but carries an earlier API timestamp.
+- APIs: GET /stock-counts, GET /stock-counts/{id}/lines, POST /stock-counts, PUT /stock-counts/{id}/lines/{line_id}, POST /stock-counts/{id}/review, POST /stock-counts/{id}/post, POST /stock-counts/{id}/cancel.
+- Permissions: inventory.counts.read/create/review/post, each location-scoped. The preparer cannot review their own count.
+- Full backend suite 230 passed in 139.00 seconds; targeted inventory workflow 1 passed in 7.20 seconds after final migration re-upgrade. Alembic downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff --check passed.
+- Current revision a00c099a1eb1; 124 public tables, 21 inventory tables, 30 granular inventory permissions. Count test data cleaned; no inventory user triggers disabled.
+
+**Next:** standalone stock adjustments, container reclassification, in-transit loss/discrepancy closure, full inventory read-scope audit, delegated authority, reusable-tool accountability and supplier/PO integration. The wider database remains far from the external-review readiness gate.
