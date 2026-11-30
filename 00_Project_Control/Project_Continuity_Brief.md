@@ -2071,8 +2071,8 @@ Operational inventory reads and threshold creation now respect location/project 
 - Stock requests use project scope when project-linked; projectless requests require company scope.
 - Item catalogue remains company-wide; stock balances remain location-scoped. Locations with both site and project identity accept either matching scope.
 - New site-scope test verifies Site A-only location and balance visibility, explicit Site B 403, threshold creation at Site A and denial at Site B.
-- Full backend suite: 231 passed in 110.42 seconds. No migration required; Alembic check no drift; Python compile and git diff --check passed.
+- Full backend suite after batch-filter optimisation: 231 passed in 173.51 seconds. No migration required; Alembic check no drift; Python compile and git diff --check passed.
 - Current Alembic head remains 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
-- Latest commit remains 8474423. Read-scope changes remain uncommitted and local; nothing pushed.
+- Latest commit is c65b840. Branch main is thirteen commits ahead of origin/main. Read-scope changes remain uncommitted and local; nothing pushed.
 
 **Next:** delegated monetary approval remains disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are next inventory areas, then notifications, offline sync and operational UI. External review remains gated by the wider database completion audit.

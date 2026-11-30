@@ -163,21 +163,57 @@ def _require_inventory_location_permission(db, auth, company_id, location, permi
 
 
 def _filter_inventory_records_by_location(db, auth, company_id, records, location_id_getter, permission_code):
-    """Return only records whose physical location is within the caller's grant scope."""
-    visible = []
-    for record in records:
-        location_id = location_id_getter(record)
-        location = db.get(InventoryLocation, location_id) if location_id is not None else None
-        if location is None:
-            continue
-        try:
-            _require_inventory_location_permission(db, auth, company_id, location, permission_code)
-        except HTTPException as exc:
-            if exc.status_code == 403:
-                continue
-            raise
-        visible.append(record)
-    return visible
+    """Filter physical inventory records using one membership/grant/location lookup."""
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+
+    grants = db.execute(
+        select(MembershipRole.scope_type, MembershipRole.site_id, MembershipRole.project_id)
+        .join(RolePermission, RolePermission.role_id == MembershipRole.role_id)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            MembershipRole.membership_id == membership.id,
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+        )
+    ).all()
+
+    if any(scope_type == "company" for scope_type, _, _ in grants):
+        return records
+
+    site_ids = {site_id for scope_type, site_id, _ in grants if scope_type == "site" and site_id is not None}
+    project_ids = {project_id for scope_type, _, project_id in grants if scope_type == "project" and project_id is not None}
+    requested_location_ids = {
+        location_id for record in records
+        if (location_id := location_id_getter(record)) is not None
+    }
+    if not requested_location_ids or (not site_ids and not project_ids):
+        return []
+
+    locations = db.scalars(
+        select(InventoryLocation).where(
+            InventoryLocation.company_id == company_id,
+            InventoryLocation.id.in_(requested_location_ids),
+        )
+    ).all()
+    location_by_id = {location.id: location for location in locations}
+
+    return [
+        record for record in records
+        if (location := location_by_id.get(location_id_getter(record))) is not None
+        and (location.site_id in site_ids or location.project_id in project_ids)
+    ]
 
 
 def _require_inventory_request_permission(db, auth, company_id, stock_request, permission_code):
@@ -2915,17 +2951,9 @@ def list_inventory_container_reclassifications(
     records = db.scalars(select(InventoryContainerReclassification).where(
         InventoryContainerReclassification.company_id == company_id,
     ).order_by(InventoryContainerReclassification.reclassified_at.desc())).all()
-    visible = []
-    for record in records:
-        location = db.get(InventoryLocation, record.location_id)
-        if location is None:
-            continue
-        try:
-            _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.read")
-        except HTTPException:
-            continue
-        visible.append(record)
-    return visible
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, records, lambda record: record.location_id, "inventory.containers.read"
+    )
 
 
 @router.get(

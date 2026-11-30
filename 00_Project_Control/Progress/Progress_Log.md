@@ -2365,13 +2365,13 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 
 **Validation**
 - New test test_inventory_location_scoped_reads_and_threshold_writes proves Site A visibility, Site B exclusion, explicit-location 403, and location-scoped threshold create/deny.
-- Full backend suite: 231 passed in 110.42 seconds.
+- Full backend suite after batch-filter optimisation: 231 passed in 173.51 seconds.
 - No schema migration required. Alembic check reports no schema drift; Python compile and git diff --check passed.
 - Database remains at 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
 - No inventory test data remained from the transfer discrepancy workflow; no inventory user triggers disabled.
 
 **Git and handover**
-- Latest commit remains 8474423 (Implement controlled drum reclassification). Branch main remains eleven commits ahead of origin/main.
+- Latest commit is c65b840 (Implement controlled transfer loss closure). Branch main is thirteen commits ahead of origin/main.
 - Read-scope filtering, tests and documentation remain local/uncommitted. Nothing is staged or pushed.
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 

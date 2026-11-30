@@ -1599,7 +1599,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 
 ## Implementation Addendum — Site/Project-Scoped Inventory Read Filtering (1 December 2026)
 
-**Status:** Implemented — operational inventory reads and threshold writes now respect exact location or project grants.
+**Status:** Implemented — all physical-location inventory reads and threshold writes respect company/site/project grants; shared item identity remains company-wide.
 
 ### Location-scoped records
 - Inventory location listing returns only locations for which the user has inventory.locations.read at company, site or project scope.
@@ -1616,7 +1616,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 
 ### Validation
 - Added site-scope API test: the same authenticated user sees only Site A locations and stock balances, receives 403 for explicit Site B availability, can create a reorder threshold at Site A, and receives 403 when attempting the same action at Site B.
-- Full backend suite: 231 passed in 110.42 seconds.
+- Full backend suite after batch-filter optimisation: 231 passed in 173.51 seconds.
 - No schema migration was required. Alembic check reports no schema drift; Python compile and git diff --check passed.
 
 ### Remaining
