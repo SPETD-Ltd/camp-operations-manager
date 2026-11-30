@@ -29,6 +29,8 @@ from app.models import (
     InventoryStockTransactionLine,
     InventoryStockCount,
     InventoryStockCountLine,
+    InventoryStockAdjustment,
+    InventoryStockAdjustmentLine,
     InventoryReorderAlert,
     InventoryReorderAlertEvent,
     InventoryReorderThreshold,
@@ -69,6 +71,10 @@ from app.schemas.inventory import (
     InventoryStockCountLineRead,
     InventoryStockCountLineUpdate,
     InventoryStockCountCancel,
+    InventoryStockAdjustmentCreate,
+    InventoryStockAdjustmentRead,
+    InventoryStockAdjustmentLineRead,
+    InventoryStockAdjustmentCancel,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2455,3 +2461,329 @@ def cancel_inventory_stock_count(
     db.commit()
     db.refresh(count)
     return count
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-adjustments",
+    response_model=list[InventoryStockAdjustmentRead],
+)
+def list_inventory_stock_adjustments(
+    company_id: UUID,
+    location_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|reviewed|posted|cancelled)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    statement = select(InventoryStockAdjustment).where(
+        InventoryStockAdjustment.company_id == company_id
+    )
+    if location_id is not None:
+        statement = statement.where(InventoryStockAdjustment.location_id == location_id)
+    if status_filter:
+        statement = statement.where(InventoryStockAdjustment.status == status_filter)
+    adjustments = db.scalars(
+        statement.order_by(InventoryStockAdjustment.adjusted_at.desc(), InventoryStockAdjustment.id)
+    ).all()
+    visible = []
+    for adjustment in adjustments:
+        location = db.get(InventoryLocation, adjustment.location_id)
+        if location is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.read")
+        except HTTPException:
+            continue
+        visible.append(adjustment)
+    return visible
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-adjustments/{adjustment_id}/lines",
+    response_model=list[InventoryStockAdjustmentLineRead],
+)
+def list_inventory_stock_adjustment_lines(
+    company_id: UUID,
+    adjustment_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    adjustment = db.scalar(select(InventoryStockAdjustment).where(
+        InventoryStockAdjustment.id == adjustment_id,
+        InventoryStockAdjustment.company_id == company_id,
+    ))
+    if adjustment is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment not found.")
+    location = db.get(InventoryLocation, adjustment.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.read")
+    return db.scalars(select(InventoryStockAdjustmentLine).where(
+        InventoryStockAdjustmentLine.company_id == company_id,
+        InventoryStockAdjustmentLine.adjustment_id == adjustment_id,
+    ).order_by(InventoryStockAdjustmentLine.line_number)).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-adjustments",
+    response_model=InventoryStockAdjustmentRead,
+    status_code=201,
+)
+def create_inventory_stock_adjustment(
+    company_id: UUID,
+    payload: InventoryStockAdjustmentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active stock adjustment location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.create")
+    employee_count = db.execute(text("""
+        SELECT count(*) FROM employees
+        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
+    """), {"company_id": company_id, "employee_id": payload.requested_by_employee_id}).scalar_one()
+    if employee_count != 1:
+        raise HTTPException(status_code=422, detail="Requesting employee must be active in this company.")
+
+    adjustment = InventoryStockAdjustment(
+        company_id=company_id,
+        adjustment_code=payload.adjustment_code,
+        location_id=location.id,
+        adjusted_at=payload.adjusted_at,
+        requested_by_employee_id=payload.requested_by_employee_id,
+        reason_code=payload.reason_code,
+        reason_details=payload.reason_details,
+        status="draft",
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(adjustment)
+    try:
+        db.flush()
+        for index, line in enumerate(payload.lines, start=1):
+            item = db.scalar(select(InventoryItem).where(
+                InventoryItem.id == line.item_id,
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            ))
+            if item is None:
+                raise HTTPException(status_code=404, detail="An active adjustment item was not found.")
+            if line.unit != item.base_unit:
+                raise HTTPException(status_code=422, detail="Adjustment unit must match the item's base unit.")
+            if item.stock_method == "full_empty_containers":
+                if line.container_state is None or line.quantity != line.quantity.to_integral_value():
+                    raise HTTPException(status_code=422, detail="Full/empty container adjustments require a state and whole-container quantity.")
+            elif line.container_state is not None:
+                raise HTTPException(status_code=422, detail="Container state is only valid for full/empty container items.")
+            db.add(InventoryStockAdjustmentLine(
+                company_id=company_id,
+                adjustment_id=adjustment.id,
+                line_number=index,
+                item_id=item.id,
+                direction=line.direction,
+                quantity=line.quantity,
+                unit=item.base_unit,
+                stock_condition=line.stock_condition,
+                container_state=line.container_state,
+                notes=line.notes,
+            ))
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_adjustment_created",
+               "inventory_stock_adjustment", adjustment.id,
+               {"adjustment_code": adjustment.adjustment_code,
+                "location_id": str(location.id),
+                "reason_code": adjustment.reason_code,
+                "requested_by_employee_id": str(adjustment.requested_by_employee_id),
+                "line_count": len(payload.lines)})
+        db.commit()
+        db.refresh(adjustment)
+        return adjustment
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock adjustment conflicts with an existing code, item bucket or database workflow rule.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-adjustments/{adjustment_id}/review",
+    response_model=InventoryStockAdjustmentRead,
+)
+def review_inventory_stock_adjustment(
+    company_id: UUID,
+    adjustment_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    adjustment = db.scalar(select(InventoryStockAdjustment).where(
+        InventoryStockAdjustment.id == adjustment_id,
+        InventoryStockAdjustment.company_id == company_id,
+    ).with_for_update())
+    if adjustment is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment not found.")
+    if adjustment.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft stock adjustment can be reviewed.")
+    location = db.get(InventoryLocation, adjustment.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.review")
+    if adjustment.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="The person who prepared the adjustment cannot review their own adjustment.")
+    adjustment.reviewed_by_user_id = auth.user.id
+    adjustment.reviewed_at = datetime.now(timezone.utc)
+    adjustment.status = "reviewed"
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_adjustment_reviewed",
+               "inventory_stock_adjustment", adjustment.id,
+               {"adjustment_code": adjustment.adjustment_code,
+                "reason_code": adjustment.reason_code,
+                "line_count": db.scalar(select(func.count()).select_from(InventoryStockAdjustmentLine).where(
+                    InventoryStockAdjustmentLine.company_id == company_id,
+                    InventoryStockAdjustmentLine.adjustment_id == adjustment.id,
+                ))})
+        db.commit()
+        db.refresh(adjustment)
+        return adjustment
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock adjustment cannot be reviewed because its reason, line set or approval evidence is invalid.") from exc
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-adjustments/{adjustment_id}/post",
+    response_model=InventoryStockAdjustmentRead,
+)
+def post_inventory_stock_adjustment(
+    company_id: UUID,
+    adjustment_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    adjustment = db.scalar(select(InventoryStockAdjustment).where(
+        InventoryStockAdjustment.id == adjustment_id,
+        InventoryStockAdjustment.company_id == company_id,
+    ).with_for_update())
+    if adjustment is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment not found.")
+    if adjustment.status != "reviewed":
+        raise HTTPException(status_code=409, detail="Only a reviewed stock adjustment can be posted.")
+    location = db.get(InventoryLocation, adjustment.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.adjustments.post")
+    if adjustment.reviewed_by_user_id != auth.user.id:
+        raise HTTPException(status_code=409, detail="The reviewer must post the adjustment they approved.")
+
+    lines = db.scalars(select(InventoryStockAdjustmentLine).where(
+        InventoryStockAdjustmentLine.company_id == company_id,
+        InventoryStockAdjustmentLine.adjustment_id == adjustment.id,
+    ).order_by(InventoryStockAdjustmentLine.line_number)).all()
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"ADJ-{adjustment.id.hex[:24].upper()}",
+        transaction_type="adjustment",
+        status="draft",
+        occurred_at=adjustment.adjusted_at,
+        source_reference=adjustment.adjustment_code,
+        notes=adjustment.reason_details,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        for index, line in enumerate(lines, start=1):
+            inbound = line.direction == "increase"
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=line.item_id,
+                movement_type="adjustment_in" if inbound else "adjustment_out",
+                from_location_id=None if inbound else adjustment.location_id,
+                to_location_id=adjustment.location_id if inbound else None,
+                quantity=line.quantity,
+                unit=line.unit,
+                stock_condition=line.stock_condition,
+                from_container_state=None if inbound else line.container_state,
+                to_container_state=line.container_state if inbound else None,
+                stock_adjustment_line_id=line.id,
+            ))
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = datetime.now(timezone.utc)
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+        adjustment.posted_transaction_id = transaction.id
+        adjustment.posted_at = datetime.now(timezone.utc)
+        adjustment.posted_by_user_id = auth.user.id
+        adjustment.status = "posted"
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_adjustment_posted",
+               "inventory_stock_adjustment", adjustment.id,
+               {"adjustment_code": adjustment.adjustment_code,
+                "reason_code": adjustment.reason_code,
+                "posted_transaction_id": str(transaction.id),
+                "line_count": len(lines)})
+        db.commit()
+        db.refresh(adjustment)
+        return adjustment
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock adjustment cannot be posted because it would overdraw available stock or its ledger lines do not match the reviewed document.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-adjustments/{adjustment_id}/cancel",
+    response_model=InventoryStockAdjustmentRead,
+)
+def cancel_inventory_stock_adjustment(
+    company_id: UUID,
+    adjustment_id: UUID,
+    payload: InventoryStockAdjustmentCancel,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    adjustment = db.scalar(select(InventoryStockAdjustment).where(
+        InventoryStockAdjustment.id == adjustment_id,
+        InventoryStockAdjustment.company_id == company_id,
+    ).with_for_update())
+    if adjustment is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment not found.")
+    if adjustment.status not in ("draft", "reviewed"):
+        raise HTTPException(status_code=409, detail="Only a draft or reviewed stock adjustment can be cancelled.")
+    location = db.get(InventoryLocation, adjustment.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock adjustment location not found.")
+    permission = "inventory.adjustments.create" if adjustment.status == "draft" else "inventory.adjustments.review"
+    _require_inventory_location_permission(db, auth, company_id, location, permission)
+    adjustment.status = "cancelled"
+    adjustment.notes = f"{adjustment.notes or ''}\nCancellation reason: {payload.reason}".strip()
+    _audit(db, auth, request, company_id, "inventory.stock_adjustment_cancelled",
+           "inventory_stock_adjustment", adjustment.id,
+           {"adjustment_code": adjustment.adjustment_code, "reason": payload.reason})
+    db.commit()
+    db.refresh(adjustment)
+    return adjustment

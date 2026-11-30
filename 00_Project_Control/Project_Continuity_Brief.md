@@ -2002,3 +2002,21 @@ Controlled physical count and reconciliation schema/API are committed locally as
 Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted inventory workflow 1 passed in 7.20 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision a00c099a1eb1; 124 public tables, 21 inventory tables, 30 granular inventory permissions; count test data empty and no disabled inventory triggers.
 
 **Next:** standalone stock adjustments, container reclassification and in-transit loss/discrepancy closure, followed by broader inventory read-scope and delegated-authority work. External review remains gated by the full database completion audit.
+
+
+## 34. DM-005 reviewed standalone stock adjustments — 30 November 2026
+
+Standalone quantity adjustments are implemented with reason codes, independent review and exact ledger linkage.
+
+- Migration: 5eb5ea995948. Current Alembic head: 5eb5ea995948.
+- Added inventory_stock_adjustments and inventory_stock_adjustment_lines, plus stock_adjustment_line_id on inventory_stock_transaction_lines.
+- Reasons: found_stock, loss, write_off, correction, opening_balance, other. Found stock/opening balance only increase; loss/write-off only decrease; correction/other either direction.
+- Every line captures item, direction, quantity, base unit, stock condition, container state and notes. Full/empty container items require whole quantities and state.
+- PostgreSQL guards enforce draft-only editing, separate reviewer, posting by the reviewer, exact location/direction/quantity/unit/condition/container matching, and one-to-one adjustment document/ledger movement linkage. Existing reserved-stock and non-negative-balance guards apply.
+- APIs: GET /stock-adjustments; GET /stock-adjustments/{id}/lines; POST /stock-adjustments; POST /stock-adjustments/{id}/review; POST /stock-adjustments/{id}/post; POST /stock-adjustments/{id}/cancel.
+- Permissions: inventory.adjustments.read/create/review/post, location-scoped. Storekeepers may prepare adjustment requests; review/post authority is separate.
+- Role create/update schemas allow up to 512 permission codes instead of 100; the company-admin template now has 102 entries.
+- Full backend suite 230 passed in 137.30 seconds; targeted inventory workflow 1 passed in 6.79 seconds after final migration re-upgrade. Alembic downgrade/re-upgrade passed; Alembic check found no drift; Python compile and git diff --check passed.
+- Current revision 5eb5ea995948; 126 public tables, 23 inventory tables, 34 granular inventory permissions. Adjustment test data empty after cleanup; no inventory user triggers disabled.
+
+**Next:** full/empty container reclassification, in-transit discrepancy/loss closure, full inventory read-scope coverage and delegated-authority rules, then supplier/PO and reusable-tool accountability. External review remains gated by the wider database completion audit.

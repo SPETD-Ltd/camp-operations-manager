@@ -96,6 +96,7 @@ from app.models import (
     InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
     InventoryStockTransfer, InventoryStockTransferLine,
     InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
+    InventoryStockAdjustment, InventoryStockAdjustmentLine,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -149,6 +150,8 @@ def api_context():
         "inventory.transfers.dispatch", "inventory.transfers.receive",
         "inventory.counts.read", "inventory.counts.create",
         "inventory.counts.review", "inventory.counts.post",
+        "inventory.adjustments.read", "inventory.adjustments.create",
+        "inventory.adjustments.review", "inventory.adjustments.post",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -278,6 +281,7 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
+            "inventory_stock_adjustments", "inventory_stock_adjustment_lines",
             "inventory_stock_counts", "inventory_stock_count_lines",
             "inventory_stock_transfers", "inventory_stock_transfer_lines",
             "inventory_stock_transfer_receipts", "inventory_stock_transfer_receipt_lines",
@@ -303,6 +307,8 @@ def api_context():
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
+        db.execute(delete(InventoryStockAdjustmentLine).where(InventoryStockAdjustmentLine.company_id == company_id))
+        db.execute(delete(InventoryStockAdjustment).where(InventoryStockAdjustment.company_id == company_id))
         db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
         db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
         db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
@@ -10383,6 +10389,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.transfers.dispatch",
                 "inventory.transfers.receive",
                 "inventory.counts.create",
+                "inventory.adjustments.create",
             ]))
         ).all()
         db.add_all([
@@ -11238,6 +11245,128 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert zero_post.status_code == 200, zero_post.text
     assert zero_post.json()["status"] == "posted"
     assert zero_post.json()["posted_transaction_id"] is None
+
+    # Standalone stock adjustments require a documented reason, an independent
+    # reviewer and exact ledger movements. Increases and decreases use the same
+    # immutable adjustment transaction workflow.
+    found_adjustment = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments",
+        headers=storekeeper_headers,
+        json={
+            "adjustment_code": "ADJ-API-FOUND",
+            "location_id": location_id,
+            "adjusted_at": now,
+            "requested_by_employee_id": storekeeper_employee_id,
+            "reason_code": "found_stock",
+            "reason_details": "One additional filter was found during a shelf inspection.",
+            "lines": [{
+                "item_id": item_id,
+                "direction": "increase",
+                "quantity": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert found_adjustment.status_code == 201, found_adjustment.text
+    found_adjustment_id = found_adjustment.json()["id"]
+    found_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{found_adjustment_id}/review",
+        headers=headers,
+    )
+    assert found_review.status_code == 200, found_review.text
+    found_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{found_adjustment_id}/post",
+        headers=headers,
+    )
+    assert found_post.status_code == 200, found_post.text
+    assert found_post.json()["status"] == "posted"
+    assert found_post.json()["posted_transaction_id"] is not None
+    found_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{found_adjustment_id}/lines",
+        headers=headers,
+    )
+    assert found_lines.status_code == 200, found_lines.text
+    assert found_lines.json()[0]["direction"] == "increase"
+
+    loss_adjustment = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments",
+        headers=storekeeper_headers,
+        json={
+            "adjustment_code": "ADJ-API-LOSS",
+            "location_id": location_id,
+            "adjusted_at": now,
+            "requested_by_employee_id": storekeeper_employee_id,
+            "reason_code": "loss",
+            "reason_details": "One filter was confirmed missing after a recount.",
+            "lines": [{
+                "item_id": item_id,
+                "direction": "decrease",
+                "quantity": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert loss_adjustment.status_code == 201, loss_adjustment.text
+    loss_adjustment_id = loss_adjustment.json()["id"]
+    loss_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{loss_adjustment_id}/review",
+        headers=headers,
+    )
+    assert loss_review.status_code == 200, loss_review.text
+    loss_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{loss_adjustment_id}/post",
+        headers=headers,
+    )
+    assert loss_post.status_code == 200, loss_post.text
+    assert loss_post.json()["status"] == "posted"
+
+    overdraw_adjustment = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments",
+        headers=storekeeper_headers,
+        json={
+            "adjustment_code": "ADJ-API-OVERDRAW",
+            "location_id": location_id,
+            "adjusted_at": now,
+            "requested_by_employee_id": storekeeper_employee_id,
+            "reason_code": "loss",
+            "reason_details": "Test an impossible loss that exceeds all available stock.",
+            "lines": [{
+                "item_id": item_id,
+                "direction": "decrease",
+                "quantity": "100",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert overdraw_adjustment.status_code == 201, overdraw_adjustment.text
+    overdraw_id = overdraw_adjustment.json()["id"]
+    overdraw_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{overdraw_id}/review",
+        headers=headers,
+    )
+    assert overdraw_review.status_code == 200, overdraw_review.text
+    overdraw_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{overdraw_id}/post",
+        headers=headers,
+    )
+    assert overdraw_post.status_code == 409
+    overdraw_cancel = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-adjustments/{overdraw_id}/cancel",
+        headers=headers,
+        json={"reason": "Rejected because available stock is insufficient."},
+    )
+    assert overdraw_cancel.status_code == 200, overdraw_cancel.text
+    assert overdraw_cancel.json()["status"] == "cancelled"
+
+    final_source_stock = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    final_source_available = next(row for row in final_source_stock.json() if row["stock_condition"] == "available")
+    assert final_source_available["quantity_on_hand"] == "3.000"
 
     # Company scope is checked independently of a valid bearer token.
     wrong_company = str(uuid.uuid4())

@@ -820,3 +820,109 @@ class InventoryStockCountCancel(BaseModel):
         if len(value) < 5:
             raise ValueError("Cancellation reason must contain at least five characters")
         return value
+
+
+class InventoryStockAdjustmentLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    direction: Literal["increase", "decrease"]
+    quantity: Decimal = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available", "quarantined", "damaged"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+    notes: str | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockAdjustmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    adjustment_code: str = Field(min_length=1, max_length=60)
+    location_id: UUID
+    adjusted_at: datetime
+    requested_by_employee_id: UUID
+    reason_code: Literal["found_stock", "loss", "write_off", "correction", "opening_balance", "other"]
+    reason_details: str = Field(min_length=10, max_length=2000)
+    notes: str | None = None
+    lines: list[InventoryStockAdjustmentLineCreate] = Field(min_length=1)
+
+    @field_validator("adjustment_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Adjustment code cannot be blank")
+        return value
+
+    @field_validator("reason_details")
+    @classmethod
+    def clean_reason_details(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Adjustment reason must contain at least ten characters")
+        return value
+
+    @model_validator(mode="after")
+    def validate_lines(self):
+        keys = [(line.item_id, line.direction, line.stock_condition, line.container_state, line.unit) for line in self.lines]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Each item/direction/condition/container/unit bucket may appear only once")
+        if self.reason_code in ("found_stock", "opening_balance") and any(line.direction != "increase" for line in self.lines):
+            raise ValueError("This reason only permits stock increases")
+        if self.reason_code in ("loss", "write_off") and any(line.direction != "decrease" for line in self.lines):
+            raise ValueError("This reason only permits stock decreases")
+        return self
+
+
+class InventoryStockAdjustmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    adjustment_code: str
+    location_id: UUID
+    adjusted_at: datetime
+    requested_by_employee_id: UUID
+    reason_code: str
+    reason_details: str
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    reviewed_at: datetime | None
+    reviewed_by_user_id: UUID | None
+    posted_transaction_id: UUID | None
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+
+
+class InventoryStockAdjustmentLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    adjustment_id: UUID
+    line_number: int
+    item_id: UUID
+    direction: str
+    quantity: Decimal
+    unit: str
+    stock_condition: str
+    container_state: str | None
+    notes: str | None
+
+
+class InventoryStockAdjustmentCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Cancellation reason must contain at least five characters")
+        return value

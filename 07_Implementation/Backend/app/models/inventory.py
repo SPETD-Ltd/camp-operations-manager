@@ -145,6 +145,7 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["transfer_line_id", "company_id", "item_id"], ["inventory_stock_transfer_lines.id", "inventory_stock_transfer_lines.company_id", "inventory_stock_transfer_lines.item_id"], name="fk_inventory_stock_line_transfer_line"),
         ForeignKeyConstraint(["transfer_receipt_line_id", "company_id", "item_id"], ["inventory_stock_transfer_receipt_lines.id", "inventory_stock_transfer_receipt_lines.company_id", "inventory_stock_transfer_receipt_lines.item_id"], name="fk_inventory_stock_line_transfer_receipt_line"),
         ForeignKeyConstraint(["stock_count_line_id", "company_id", "item_id"], ["inventory_stock_count_lines.id", "inventory_stock_count_lines.company_id", "inventory_stock_count_lines.item_id"], name="fk_inventory_stock_line_count_line"),
+        ForeignKeyConstraint(["stock_adjustment_line_id", "company_id", "item_id"], ["inventory_stock_adjustment_lines.id", "inventory_stock_adjustment_lines.company_id", "inventory_stock_adjustment_lines.item_id"], name="fk_inventory_stock_line_adjustment_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
@@ -157,6 +158,9 @@ class InventoryStockTransactionLine(Base):
         CheckConstraint("(movement_type = 'return' AND return_line_id IS NOT NULL) OR (movement_type <> 'return' AND return_line_id IS NULL)", name="ck_inventory_stock_line_return_link"),
         CheckConstraint("(transfer_line_id IS NULL OR (movement_type = 'issue' AND transfer_receipt_line_id IS NULL)) AND (transfer_receipt_line_id IS NULL OR (movement_type = 'receipt' AND transfer_line_id IS NULL))", name="ck_inventory_stock_line_transfer_link"),
         CheckConstraint("stock_count_line_id IS NULL OR movement_type IN ('adjustment_in', 'adjustment_out')", name="ck_inventory_stock_line_count_link"),
+        CheckConstraint("stock_adjustment_line_id IS NULL OR movement_type IN ('adjustment_in', 'adjustment_out')", name="ck_inventory_stock_line_adjustment_link"),
+        CheckConstraint("stock_count_line_id IS NULL OR stock_adjustment_line_id IS NULL", name="ck_inventory_stock_line_single_adjustment_source"),
+        Index("uq_inventory_stock_line_adjustment_line", "stock_adjustment_line_id", unique=True, postgresql_where=text("stock_adjustment_line_id IS NOT NULL")),
         Index("uq_inventory_stock_line_count_line", "stock_count_line_id", unique=True, postgresql_where=text("stock_count_line_id IS NOT NULL")),
         Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
     )
@@ -181,6 +185,7 @@ class InventoryStockTransactionLine(Base):
     transfer_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     transfer_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_count_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_adjustment_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -784,5 +789,77 @@ class InventoryStockTransferReceiptLine(Base):
     item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     quantity_received: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     stock_condition: Mapped[str] = mapped_column(String(20), nullable=False)
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockAdjustment(TimestampMixin, Base):
+    """A separately reviewed correction to a physical stock balance."""
+
+    __tablename__ = "inventory_stock_adjustments"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_adjustment_id_company"),
+        UniqueConstraint("company_id", "adjustment_code", name="uq_inventory_stock_adjustment_company_code"),
+        UniqueConstraint("company_id", "posted_transaction_id", name="uq_inventory_stock_adjustment_transaction"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_adjustment_location_company"),
+        ForeignKeyConstraint(["requested_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_adjustment_employee_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_adjustment_creator_membership"),
+        ForeignKeyConstraint(["reviewed_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_adjustment_reviewer_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_adjustment_poster_membership"),
+        ForeignKeyConstraint(["posted_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_adjustment_transaction_company"),
+        CheckConstraint("adjustment_code = upper(adjustment_code)", name="ck_inventory_stock_adjustment_code_upper"),
+        CheckConstraint("length(trim(reason_details)) >= 10", name="ck_inventory_stock_adjustment_reason_details"),
+        CheckConstraint("reason_code IN ('found_stock', 'loss', 'write_off', 'correction', 'opening_balance', 'other')", name="ck_inventory_stock_adjustment_reason"),
+        CheckConstraint("status IN ('draft', 'reviewed', 'posted', 'cancelled')", name="ck_inventory_stock_adjustment_status"),
+        CheckConstraint("(status NOT IN ('reviewed', 'posted') OR (reviewed_at IS NOT NULL AND reviewed_by_user_id IS NOT NULL))", name="ck_inventory_stock_adjustment_review_evidence"),
+        CheckConstraint("(status <> 'posted' OR (posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL AND posted_transaction_id IS NOT NULL))", name="ck_inventory_stock_adjustment_post_evidence"),
+        Index("ix_inventory_stock_adjustment_location_status", "company_id", "location_id", "status", "adjusted_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    adjustment_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    adjusted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    requested_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(30), nullable=False)
+    reason_details: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryStockAdjustmentLine(Base):
+    """One directional quantity correction for a single stock bucket."""
+
+    __tablename__ = "inventory_stock_adjustment_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_adjustment_line_identity"),
+        UniqueConstraint("company_id", "adjustment_id", "line_number", name="uq_inventory_stock_adjustment_line_number"),
+        ForeignKeyConstraint(["adjustment_id", "company_id"], ["inventory_stock_adjustments.id", "inventory_stock_adjustments.company_id"], name="fk_inventory_stock_adjustment_line_header_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_adjustment_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_adjustment_line_number_positive"),
+        CheckConstraint("quantity > 0", name="ck_inventory_stock_adjustment_line_quantity_positive"),
+        CheckConstraint("direction IN ('increase', 'decrease')", name="ck_inventory_stock_adjustment_line_direction"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_adjustment_line_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_adjustment_line_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_adjustment_line_container_state"),
+        Index("uq_inventory_stock_adjustment_line_bucket", "company_id", "adjustment_id", "item_id", "direction", "stock_condition", text("coalesce(container_state, '')"), "unit", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    adjustment_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    direction: Mapped[str] = mapped_column(String(12), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
     container_state: Mapped[str | None] = mapped_column(String(10))
     notes: Mapped[str | None] = mapped_column(Text)

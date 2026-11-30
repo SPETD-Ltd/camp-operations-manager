@@ -2245,3 +2245,36 @@ Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted 
 Committed the count snapshot/review/reconciliation schema guards, location-lock concurrency controls, API, granular permissions, end-to-end tests and documentation as af681f8 (Implement controlled stock count reconciliation). Ten explicitly selected files were committed. The two external review-source text artifacts remain untracked and untouched. Branch main is now eight commits ahead of origin/main. Nothing was pushed.
 
 Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted inventory workflow 1 passed in 7.20 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision a00c099a1eb1; 124 public tables, 21 inventory tables and 30 granular inventory permissions. Count test records were cleaned; no inventory user triggers are disabled.
+
+
+## 30 November 2026 — DM-005 reviewed standalone stock adjustments
+
+**Status:** Implemented — draft adjustment documents, reason/direction validation, independent review and immutable ledger posting.
+
+**Database**
+- Migration 5eb5ea995948 adds inventory_stock_adjustments and inventory_stock_adjustment_lines, plus stock_adjustment_line_id on stock transaction lines.
+- Supported reasons: found_stock, loss, write_off, correction, opening_balance and other. Found stock/opening balance are inbound only; loss/write-off are outbound only; correction/other may move either direction.
+- Every line captures item, direction, positive quantity, base unit, stock condition, container state and notes. Full/empty container items require whole-container quantities and explicit state.
+- PostgreSQL guards enforce draft-only line editing, separate review, posting by the reviewer, exact movement direction/location/quantity/unit/condition/container matching, and one-to-one document/ledger linkage.
+- Existing reserved-stock and non-negative balance guards prevent adjustments from consuming reserved quantities or driving stock negative.
+- Posted adjustment headers, lines and ledger movements are immutable. Draft/reviewed documents can be cancelled with a mandatory reason.
+
+**API and permissions**
+- GET /stock-adjustments and GET /stock-adjustments/{id}/lines.
+- POST /stock-adjustments creates a draft; POST /stock-adjustments/{id}/review requires an independent reviewer; POST /stock-adjustments/{id}/post creates the linked ledger transaction; POST /stock-adjustments/{id}/cancel records a reason.
+- Added inventory.adjustments.read/create/review/post, scoped to the adjustment location. Storekeepers can prepare requests; review/post remain separate capabilities.
+- Role create/update schemas now allow up to 512 permission codes instead of 100, accommodating the company-admin template's 102 entries.
+
+**Validation**
+- Full backend suite: 230 passed in 137.30 seconds.
+- Targeted inventory end-to-end workflow: 1 passed in 6.79 seconds after final migration re-upgrade.
+- Alembic downgrade to a00c099a1eb1 and re-upgrade to head passed; Alembic check found no schema drift; Python compile and git diff --check passed.
+- Current Alembic revision: 5eb5ea995948. Public tables: 126; inventory tables: 23; granular inventory permissions: 34.
+- Adjustment test data cleaned after tests; no inventory user triggers are disabled.
+
+**Git and handover**
+- Latest commit remains fdc4c3c (Record stock count reconciliation). Branch main is nine commits ahead of origin/main.
+- Adjustment implementation and documentation are local/uncommitted. Nothing is staged or pushed.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched. No backup archives or database dumps were created.
+
+**Next:** controlled full/empty container reclassification, then in-transit discrepancy/loss closure. After those, complete inventory read-scope coverage and delegated-authority rules, then supplier/PO and reusable-tool accountability. External review remains gated by the full database completion audit.
