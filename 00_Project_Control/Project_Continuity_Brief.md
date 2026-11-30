@@ -2102,8 +2102,25 @@ The first reusable-tool register layer is implemented locally in migration `fd20
 - Scoped APIs: tool register, list and event history. Permissions: `inventory.tools.read`, `inventory.tools.register`.
 - Database blocks anonymous aggregate issue, return, transfer, consumption and adjustment-out movements for `individual_asset` items until exact-tool custody workflows are implemented.
 - Verified: 232 backend tests passed in 135.03 seconds; focused registration test passed; migration downgrade/re-upgrade passed; Alembic check clean; Python compile and git diff check passed.
-- Current database: revision `fd20fcefdc31`; 132 public tables, 29 inventory tables, 43 granular inventory permissions. No tool test records remain; all tool-register triggers enabled.
+- Current database at the register-foundation milestone: revision `fd20fcefdc31`; 132 public tables, 29 inventory tables, 43 granular inventory permissions (45 inventory-prefixed rows including two legacy broad permissions). No tool test records remain; all tool-register triggers enabled.
 - Branch `main` is seventeen commits ahead of `origin/main`. Nothing has been pushed.
 - The two external review-source files remain untracked and untouched.
 
 **Next:** exact-asset stock issue and return, independent Team Clerk acknowledgement of returns, then custody handover and missing/damaged-tool investigation. Tool-aware transfers/counts/adjustments must be implemented before those generic workflows can move individually tracked items. Supplier/PO integration follows; delegated monetary approval remains blocked pending Q-INV-003.
+
+
+## 40. Reusable-tool issue and return custody integration — 1 December 2026
+
+The reusable-tool register now connects to the existing stock issue and return workflows. Migration 80d4917f3adc adds exact stock-line-linked custody events and database-enforced state transitions.
+
+- An individual-asset issue requires exact tool IDs, one per physical tool. The database verifies each is available at the issue location and belongs to the requested item.
+- Issue posting creates immutable issued events and updates current custodian/project. The normal stock issue ledger reduces quantity once.
+- Return lines must reference the exact original issue line and same tool. Duplicate/excess returns are rejected.
+- Return posting creates immutable returned events and updates the physical location/condition. Usable tools return to in-stock; damaged/quarantined tools become under_repair.
+- Storekeeper posting and Team Clerk acknowledgement are separate. The user who receives/posts the return cannot acknowledge it.
+- Direct tool identity/history edits remain blocked. Tool transfers, physical counts and adjustments remain blocked for individual assets until exact-identity workflows are implemented.
+- Integrated tool regression test passed; full backend suite: 232 passed in 159.47 seconds. Migration downgrade/re-upgrade passed, Alembic check clean, Python compile and git diff check passed.
+- Current Alembic head 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Test data cleaned.
+- No commit or push yet. Branch main is seventeen commits ahead of origin/main. External review files remain untracked and untouched.
+
+**Next:** Team Clerk custody handover, missing-tool investigation/recovery, repair clearance/retirement, then tool-aware transfers/counts/adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains blocked pending Q-INV-003.

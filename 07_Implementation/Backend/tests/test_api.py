@@ -149,6 +149,7 @@ def api_context():
         "inventory.issues.acknowledge", "inventory.reservations.read",
         "inventory.reservations.create", "inventory.reservations.release",
         "inventory.returns.read", "inventory.returns.receive",
+        "inventory.returns.acknowledge",
         "inventory.transfers.read", "inventory.transfers.create",
         "inventory.transfers.dispatch", "inventory.transfers.receive",
         "inventory.transfers.discrepancy.report",
@@ -289,23 +290,15 @@ def api_context():
     # Remove only records belonging to this temporary test identity.
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
-        inventory_guarded_tables = (
-            "inventory_tool_events", "inventory_tool_assets",
-            "inventory_container_reclassifications", "inventory_container_reclassification_lines",
-            "inventory_stock_adjustments", "inventory_stock_adjustment_lines",
-            "inventory_stock_counts", "inventory_stock_count_lines",
-            "inventory_stock_transfer_discrepancies", "inventory_stock_transfer_discrepancy_lines",
-            "inventory_stock_transfers", "inventory_stock_transfer_lines",
-            "inventory_stock_transfer_receipts", "inventory_stock_transfer_receipt_lines",
-            "inventory_stock_returns", "inventory_stock_return_lines", "inventory_stock_issues",
-            "inventory_stock_transaction_lines", "inventory_stock_transactions",
-            "inventory_goods_receipt_lines", "inventory_goods_receipts",
-            "inventory_stock_request_lines", "inventory_stock_requests",
-            "inventory_reorder_alert_events", "inventory_reorder_alerts",
-            "inventory_stock_reservations", "inventory_reorder_thresholds",
-        )
-        for table_name in inventory_guarded_tables:
+        def delete_guarded(model, table_name: str) -> None:
+            # Keep DDL locks short. Disabling every inventory trigger in one
+            # transaction held ShareRowExclusiveLocks across the whole schema
+            # and could deadlock with the next API test's ordinary inserts.
             db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
+            db.execute(delete(model).where(model.company_id == company_id))
+            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
+            db.commit()
+
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
         db.execute(delete(MachineryRepairDefect).where(MachineryRepairDefect.company_id == company_id))
@@ -318,33 +311,33 @@ def api_context():
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
-        db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
-        db.execute(delete(InventoryToolEvent).where(InventoryToolEvent.company_id == company_id))
-        db.execute(delete(InventoryToolAsset).where(InventoryToolAsset.company_id == company_id))
-        db.execute(delete(InventoryContainerReclassificationLine).where(InventoryContainerReclassificationLine.company_id == company_id))
-        db.execute(delete(InventoryContainerReclassification).where(InventoryContainerReclassification.company_id == company_id))
-        db.execute(delete(InventoryStockAdjustmentLine).where(InventoryStockAdjustmentLine.company_id == company_id))
-        db.execute(delete(InventoryStockAdjustment).where(InventoryStockAdjustment.company_id == company_id))
-        db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
-        db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
-        db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
-        db.execute(delete(InventoryStockReturn).where(InventoryStockReturn.company_id == company_id))
-        db.execute(delete(InventoryStockTransferDiscrepancyLine).where(InventoryStockTransferDiscrepancyLine.company_id == company_id))
-        db.execute(delete(InventoryStockTransferDiscrepancy).where(InventoryStockTransferDiscrepancy.company_id == company_id))
-        db.execute(delete(InventoryStockTransferReceiptLine).where(InventoryStockTransferReceiptLine.company_id == company_id))
-        db.execute(delete(InventoryStockTransferReceipt).where(InventoryStockTransferReceipt.company_id == company_id))
-        db.execute(delete(InventoryStockTransferLine).where(InventoryStockTransferLine.company_id == company_id))
-        db.execute(delete(InventoryStockTransfer).where(InventoryStockTransfer.company_id == company_id))
-        db.execute(delete(InventoryStockIssue).where(InventoryStockIssue.company_id == company_id))
-        db.execute(delete(InventoryReorderAlertEvent).where(InventoryReorderAlertEvent.company_id == company_id))
-        db.execute(delete(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id))
-        db.execute(delete(InventoryStockReservation).where(InventoryStockReservation.company_id == company_id))
-        db.execute(delete(InventoryGoodsReceiptLine).where(InventoryGoodsReceiptLine.company_id == company_id))
-        db.execute(delete(InventoryStockRequestLine).where(InventoryStockRequestLine.company_id == company_id))
-        db.execute(delete(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id))
-        db.execute(delete(InventoryStockRequest).where(InventoryStockRequest.company_id == company_id))
-        db.execute(delete(InventoryReorderThreshold).where(InventoryReorderThreshold.company_id == company_id))
-        db.execute(delete(InventoryStockTransaction).where(InventoryStockTransaction.company_id == company_id))
+        delete_guarded(InventoryToolEvent, "inventory_tool_events")
+        delete_guarded(InventoryStockTransactionLine, "inventory_stock_transaction_lines")
+        delete_guarded(InventoryToolAsset, "inventory_tool_assets")
+        delete_guarded(InventoryContainerReclassificationLine, "inventory_container_reclassification_lines")
+        delete_guarded(InventoryContainerReclassification, "inventory_container_reclassifications")
+        delete_guarded(InventoryStockAdjustmentLine, "inventory_stock_adjustment_lines")
+        delete_guarded(InventoryStockAdjustment, "inventory_stock_adjustments")
+        delete_guarded(InventoryStockCountLine, "inventory_stock_count_lines")
+        delete_guarded(InventoryStockCount, "inventory_stock_counts")
+        delete_guarded(InventoryStockReturnLine, "inventory_stock_return_lines")
+        delete_guarded(InventoryStockReturn, "inventory_stock_returns")
+        delete_guarded(InventoryStockTransferDiscrepancyLine, "inventory_stock_transfer_discrepancy_lines")
+        delete_guarded(InventoryStockTransferDiscrepancy, "inventory_stock_transfer_discrepancies")
+        delete_guarded(InventoryStockTransferReceiptLine, "inventory_stock_transfer_receipt_lines")
+        delete_guarded(InventoryStockTransferReceipt, "inventory_stock_transfer_receipts")
+        delete_guarded(InventoryStockTransferLine, "inventory_stock_transfer_lines")
+        delete_guarded(InventoryStockTransfer, "inventory_stock_transfers")
+        delete_guarded(InventoryStockIssue, "inventory_stock_issues")
+        delete_guarded(InventoryReorderAlertEvent, "inventory_reorder_alert_events")
+        delete_guarded(InventoryReorderAlert, "inventory_reorder_alerts")
+        delete_guarded(InventoryStockReservation, "inventory_stock_reservations")
+        delete_guarded(InventoryGoodsReceiptLine, "inventory_goods_receipt_lines")
+        delete_guarded(InventoryStockRequestLine, "inventory_stock_request_lines")
+        delete_guarded(InventoryGoodsReceipt, "inventory_goods_receipts")
+        delete_guarded(InventoryStockRequest, "inventory_stock_requests")
+        delete_guarded(InventoryReorderThreshold, "inventory_reorder_thresholds")
+        delete_guarded(InventoryStockTransaction, "inventory_stock_transactions")
         db.execute(delete(InventoryLocation).where(InventoryLocation.company_id == company_id))
         db.execute(delete(InventoryItem).where(InventoryItem.company_id == company_id))
         db.execute(delete(SafetyRestrictionTarget).where(SafetyRestrictionTarget.company_id == company_id))
@@ -469,8 +462,6 @@ def api_context():
         )
         db.execute(delete(Role).where(Role.company_id == company_id))
         db.execute(delete(Company).where(Company.id == company_id))
-        for table_name in inventory_guarded_tables:
-            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
         db.commit()
 
 
@@ -12024,12 +12015,69 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
 
     assert {asset["asset_tag"] for asset in registered_assets} == {"DRILL-001", "DRILL-002"}
 
+    damaged_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": "TOOL-GRN-002",
+            "location_id": location_id,
+            "received_at": now,
+            "received_by_employee_id": receiver_id,
+            "supplier_name": "Approved Tool Supplier",
+            "supplier_delivery_reference": "TOOL-DEL-002",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_expected": "1",
+                "quantity_received": "1",
+                "quantity_accepted": "1",
+                "quantity_rejected": "0",
+                "unit": "each",
+                "stock_condition": "quarantined",
+            }],
+        },
+    )
+    assert damaged_receipt.status_code == 201, damaged_receipt.text
+    damaged_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts/{damaged_receipt.json()['id']}/post",
+        headers=headers,
+    )
+    assert damaged_post.status_code == 200, damaged_post.text
+
+    damaged_registration = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets",
+        headers=headers,
+        json={
+            "item_id": item_id,
+            "asset_tag": "DRILL-DMG-001",
+            "serial_number": "BD-SERIAL-DMG-001",
+            "location_id": location_id,
+            "stock_condition": "quarantined",
+        },
+    )
+    assert damaged_registration.status_code == 201, damaged_registration.text
+    damaged_asset = damaged_registration.json()
+    assert damaged_asset["status"] == "under_repair"
+    all_registered_assets = registered_assets + [damaged_asset]
+
+    excess_damaged_registration = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets",
+        headers=headers,
+        json={
+            "item_id": item_id,
+            "asset_tag": "DRILL-DMG-002",
+            "serial_number": "BD-SERIAL-DMG-002",
+            "location_id": location_id,
+            "stock_condition": "quarantined",
+        },
+    )
+    assert excess_damaged_registration.status_code == 409
+
     listed = client.get(
         f"/api/v1/companies/{company_id}/inventory/tool-assets?item_id={item_id}&location_id={location_id}",
         headers=headers,
     )
     assert listed.status_code == 200, listed.text
-    assert {asset["id"] for asset in listed.json()} == {asset["id"] for asset in registered_assets}
+    assert {asset["id"] for asset in listed.json()} == {asset["id"] for asset in all_registered_assets}
 
     for asset in registered_assets:
         events = client.get(
@@ -12045,7 +12093,9 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         headers=headers,
     )
     assert availability.status_code == 200, availability.text
-    assert availability.json()[0]["quantity_on_hand"] == "2.000"
+    initial_balances = {row["stock_condition"]: row["quantity_on_hand"] for row in availability.json()}
+    assert initial_balances["available"] == "2.000"
+    assert initial_balances["quarantined"] == "1.000"
 
     excess_registration = client.post(
         f"/api/v1/companies/{company_id}/inventory/tool-assets",
@@ -12080,7 +12130,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         db.rollback()
 
         # The generic stock ledger cannot issue an individual-asset item
-        # without the future exact-tool custody workflow.
+        # without an exact registered tool identity.
         transaction = InventoryStockTransaction(
             company_id=uuid.UUID(company_id),
             transaction_code=f"TOOL-AGG-{uuid.uuid4().hex[:12].upper()}",
@@ -12104,4 +12154,323 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
                 stock_condition="available",
             ))
             db.flush()
+        db.rollback()
+
+    # A separate company user acts as the storekeeper; the requester-side user reviews and acknowledges.
+    second_username = f"tool_clerk_{uuid.uuid4().hex[:12]}"
+    second_password = "Tool-Clerk-Test-2026!"
+    with SessionLocal() as db:
+        second_user = User(
+            username=second_username,
+            email=f"{second_username}@example.invalid",
+            password_hash=hash_password(second_password),
+            is_active=True,
+        )
+        db.add(second_user)
+        db.flush()
+        second_membership = CompanyMembership(
+            user_id=second_user.id,
+            company_id=uuid.UUID(company_id),
+            is_active=True,
+        )
+        db.add(second_membership)
+        db.flush()
+        db.add(MembershipRole(
+            membership_id=second_membership.id,
+            company_id=uuid.UUID(company_id),
+            role_id=uuid.UUID(api_context["role_id"]),
+            scope_type="company",
+        ))
+        db.commit()
+        second_user_id = str(second_user.id)
+
+    second_login = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": second_username, "password": second_password},
+    )
+    assert second_login.status_code == 200, second_login.text
+    clerk_headers = {"Authorization": f"Bearer {second_login.json()['access_token']}"}
+
+    with SessionLocal() as db:
+        storekeeper_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"TOOL-STORE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Warehouse",
+            last_name="Storekeeper",
+        )
+        db.add(storekeeper_employee)
+        db.commit()
+        storekeeper_employee_id = str(storekeeper_employee.id)
+
+    request_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests",
+        headers=headers,
+        json={
+            "request_code": "TOOL-REQ-001",
+            "requested_by_employee_id": receiver_id,
+            "requested_at": now,
+            "needed_by": now,
+            "purpose": "Issue company cordless drills to the project Team Clerk.",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_requested": "2",
+                "unit": "each",
+                "technical_specification": "The two individually tagged company drills.",
+            }],
+        },
+    )
+    assert request_response.status_code == 201, request_response.text
+    request_id = request_response.json()["id"]
+    with SessionLocal() as db:
+        request_line = db.scalar(select(InventoryStockRequestLine).where(
+            InventoryStockRequestLine.company_id == uuid.UUID(company_id),
+            InventoryStockRequestLine.request_id == uuid.UUID(request_id),
+        ))
+        request_line_id = str(request_line.id)
+
+    submitted = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}/submit",
+        headers=headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+    approved = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}/decision",
+        headers=headers,
+        json={
+            "decision": "approved",
+            "approval_notes": "Approved for project use.",
+            "line_approvals": [{
+                "request_line_id": request_line_id,
+                "quantity_approved": "2",
+            }],
+        },
+    )
+    assert approved.status_code == 200, approved.text
+
+    anonymous_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=clerk_headers,
+        json={
+            "issue_code": "TOOL-ISS-ANON",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "1",
+                "unit": "each",
+            }],
+        },
+    )
+    assert anonymous_issue.status_code == 422, anonymous_issue.text
+
+    issue_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=clerk_headers,
+        json={
+            "issue_code": "TOOL-ISS-001",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "notes": "Two individually tagged drills issued to the project Team Clerk.",
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "2",
+                "unit": "each",
+                "tool_asset_ids": [asset["id"] for asset in registered_assets],
+            }],
+        },
+    )
+    assert issue_response.status_code == 201, issue_response.text
+    issue_id = issue_response.json()["id"]
+    assert issue_response.json()["status"] == "posted"
+
+    with SessionLocal() as db:
+        issued_assets = db.scalars(select(InventoryToolAsset).where(
+            InventoryToolAsset.company_id == uuid.UUID(company_id),
+            InventoryToolAsset.id.in_([uuid.UUID(asset["id"]) for asset in registered_assets]),
+        )).all()
+        assert len(issued_assets) == 2
+        assert all(asset.status == "issued" for asset in issued_assets)
+        assert all(asset.current_location_id is None for asset in issued_assets)
+        assert all(asset.current_custodian_employee_id == uuid.UUID(receiver_id) for asset in issued_assets)
+
+        issue_lines = db.scalars(select(InventoryStockTransactionLine).where(
+            InventoryStockTransactionLine.company_id == uuid.UUID(company_id),
+            InventoryStockTransactionLine.transaction_id == uuid.UUID(issue_response.json()["stock_transaction_id"]),
+            InventoryStockTransactionLine.movement_type == "issue",
+        ).order_by(InventoryStockTransactionLine.line_number)).all()
+        assert len(issue_lines) == 2
+        assert all(line.quantity == Decimal("1") and line.tool_asset_id is not None for line in issue_lines)
+        issue_line_ids = [str(line.id) for line in issue_lines]
+
+    issued_asset_list = client.get(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets?status=issued",
+        headers=headers,
+    )
+    assert issued_asset_list.status_code == 200, issued_asset_list.text
+    assert len(issued_asset_list.json()) == 2
+
+    issue_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
+        headers=headers,
+        json={"acknowledgement_notes": "Received both tagged drills for the project."},
+    )
+    assert issue_ack.status_code == 200, issue_ack.text
+    assert issue_ack.json()["status"] == "acknowledged"
+    assert issue_ack.json()["acknowledged_by_user_id"] == api_context["user_id"]
+
+    return_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=clerk_headers,
+        json={
+            "return_code": "TOOL-RET-001",
+            "original_issue_id": issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "notes": "Both drills physically returned; one requires repair inspection.",
+            "lines": [
+                {
+                    "original_issue_transaction_line_id": issue_line_ids[0],
+                    "quantity_returned": "1",
+                    "unit": "each",
+                    "return_condition": "usable",
+                    "notes": "First drill checked and usable.",
+                },
+                {
+                    "original_issue_transaction_line_id": issue_line_ids[1],
+                    "quantity_returned": "1",
+                    "unit": "each",
+                    "return_condition": "damaged",
+                    "notes": "Second drill has a damaged trigger and is quarantined.",
+                },
+            ],
+        },
+    )
+    assert return_response.status_code == 201, return_response.text
+    return_id = return_response.json()["id"]
+    posted_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{return_id}/post",
+        headers=clerk_headers,
+    )
+    assert posted_return.status_code == 200, posted_return.text
+    assert posted_return.json()["status"] == "posted"
+
+    # The storekeeper who received/posted the return cannot acknowledge it.
+    self_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{return_id}/acknowledge",
+        headers=clerk_headers,
+        json={"acknowledgement_notes": "I received this return."},
+    )
+    assert self_ack.status_code == 403
+
+    acknowledged_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{return_id}/acknowledge",
+        headers=headers,
+        json={"acknowledgement_notes": "I reviewed the returned drills and noted the damaged unit."},
+    )
+    assert acknowledged_return.status_code == 200, acknowledged_return.text
+    assert acknowledged_return.json()["status"] == "acknowledged"
+    assert acknowledged_return.json()["acknowledged_by_user_id"] == api_context["user_id"]
+
+    acknowledged_list = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns?status=acknowledged",
+        headers=headers,
+    )
+    assert acknowledged_list.status_code == 200, acknowledged_list.text
+    assert {row["id"] for row in acknowledged_list.json()} == {return_id}
+
+    duplicate_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{return_id}/acknowledge",
+        headers=clerk_headers,
+        json={},
+    )
+    assert duplicate_ack.status_code == 409
+
+    duplicate_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=clerk_headers,
+        json={
+            "return_code": "TOOL-RET-002",
+            "original_issue_id": issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "original_issue_transaction_line_id": issue_line_ids[0],
+                "quantity_returned": "1",
+                "unit": "each",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert duplicate_return.status_code == 409
+
+    with SessionLocal() as db:
+        final_assets = db.scalars(select(InventoryToolAsset).where(
+            InventoryToolAsset.company_id == uuid.UUID(company_id),
+            InventoryToolAsset.id.in_([uuid.UUID(asset["id"]) for asset in all_registered_assets]),
+        )).all()
+        by_tag = {asset.asset_tag: asset for asset in final_assets}
+        assert by_tag["DRILL-001"].status == "in_stock"
+        assert by_tag["DRILL-001"].stock_condition == "available"
+        assert by_tag["DRILL-002"].status == "under_repair"
+        assert by_tag["DRILL-002"].stock_condition == "damaged"
+        assert by_tag["DRILL-DMG-001"].status == "under_repair"
+        assert by_tag["DRILL-DMG-001"].stock_condition == "quarantined"
+        assert all(asset.current_location_id == uuid.UUID(location_id) for asset in final_assets)
+
+        event_types = {
+            asset.asset_tag: set(db.scalars(select(InventoryToolEvent.event_type).where(
+                InventoryToolEvent.company_id == uuid.UUID(company_id),
+                InventoryToolEvent.tool_asset_id == asset.id,
+            )).all())
+            for asset in final_assets
+        }
+        assert event_types["DRILL-001"] == {"registered", "issued", "returned"}
+        assert event_types["DRILL-002"] == {"registered", "issued", "returned"}
+        assert event_types["DRILL-DMG-001"] == {"registered"}
+
+    final_availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert final_availability.status_code == 200, final_availability.text
+    balances = {row["stock_condition"]: row["quantity_on_hand"] for row in final_availability.json()}
+    assert balances["available"] == "1.000"
+    assert balances["quarantined"] == "1.000"
+    assert balances["damaged"] == "1.000"
+
+    # Individual tools cannot be created through anonymous positive
+    # adjustments or drum/container reclassification movements.
+    with SessionLocal() as db:
+        adjustment = InventoryStockTransaction(
+            company_id=uuid.UUID(company_id),
+            transaction_code=f"TOOL-ADJ-IN-{uuid.uuid4().hex[:10].upper()}",
+            transaction_type="adjustment",
+            status="draft",
+            occurred_at=datetime.now(timezone.utc),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(adjustment)
+        db.flush()
+        with pytest.raises(IntegrityError) as rejected_adjustment:
+            db.add(InventoryStockTransactionLine(
+                company_id=uuid.UUID(company_id),
+                transaction_id=adjustment.id,
+                line_number=1,
+                item_id=uuid.UUID(item_id),
+                movement_type="adjustment_in",
+                to_location_id=uuid.UUID(location_id),
+                quantity=Decimal("1"),
+                unit="each",
+                stock_condition="available",
+            ))
+            db.flush()
+        assert "anonymous aggregate movement is blocked" in str(rejected_adjustment.value.orig)
         db.rollback()

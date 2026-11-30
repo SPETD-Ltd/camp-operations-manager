@@ -132,6 +132,7 @@ class InventoryToolEventRead(BaseModel):
     from_employee_id: UUID | None
     to_employee_id: UUID | None
     project_id: UUID | None
+    stock_transaction_line_id: UUID | None
     actor_user_id: UUID
     notes: str | None
     created_at: datetime
@@ -451,6 +452,7 @@ class InventoryStockIssueLineCreate(BaseModel):
     unit: str = Field(min_length=1, max_length=30)
     stock_condition: Literal["available"] = "available"
     container_state: Literal["full", "empty"] | None = None
+    tool_asset_ids: list[UUID] = Field(default_factory=list)
 
     @field_validator("unit")
     @classmethod
@@ -485,6 +487,9 @@ class InventoryStockIssueCreate(BaseModel):
         ids = [line.request_line_id for line in self.lines]
         if len(ids) != len(set(ids)):
             raise ValueError("A request line may appear only once on an issue")
+        tool_asset_ids = [asset_id for line in self.lines for asset_id in line.tool_asset_ids]
+        if len(tool_asset_ids) != len(set(tool_asset_ids)):
+            raise ValueError("A tool asset may appear only once on an issue")
         return self
 
 
@@ -643,6 +648,15 @@ class InventoryStockReturnRead(BaseModel):
     received_by_user_id: UUID
     posted_at: datetime | None
     posted_by_user_id: UUID | None
+    acknowledged_at: datetime | None
+    acknowledged_by_user_id: UUID | None
+    acknowledgement_notes: str | None
+
+
+class InventoryStockReturnAcknowledge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledgement_notes: str | None = Field(default=None, max_length=2000)
 
 
 class InventoryStockTransferLineCreate(BaseModel):

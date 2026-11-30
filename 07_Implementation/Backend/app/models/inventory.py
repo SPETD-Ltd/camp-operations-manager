@@ -134,6 +134,8 @@ class InventoryStockTransactionLine(Base):
     __tablename__ = "inventory_stock_transaction_lines"
     __table_args__ = (
         UniqueConstraint("company_id", "transaction_id", "line_number", name="uq_inventory_stock_transaction_line_number"),
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_transaction_line_id_company"),
+        ForeignKeyConstraint(["tool_asset_id", "company_id"], ["inventory_tool_assets.id", "inventory_tool_assets.company_id"], name="fk_inventory_stock_line_tool_asset_company"),
         ForeignKeyConstraint(["transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_line_transaction_company"),
         ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_line_item_company"),
         ForeignKeyConstraint(["from_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_line_from_location_company"),
@@ -149,6 +151,7 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["container_reclassification_line_id", "company_id", "item_id"], ["inventory_container_reclassification_lines.id", "inventory_container_reclassification_lines.company_id", "inventory_container_reclassification_lines.item_id"], name="fk_inventory_stock_line_container_reclassification_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
+        CheckConstraint("tool_asset_id IS NULL OR quantity = 1", name="ck_inventory_stock_line_tool_asset_quantity_one"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
         CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_line_condition"),
         CheckConstraint("movement_type IN ('receipt', 'issue', 'transfer', 'adjustment_in', 'adjustment_out', 'return', 'consumption', 'container_reclassify')", name="ck_inventory_stock_line_movement_type"),
@@ -166,6 +169,7 @@ class InventoryStockTransactionLine(Base):
         Index("uq_inventory_stock_line_adjustment_line", "stock_adjustment_line_id", unique=True, postgresql_where=text("stock_adjustment_line_id IS NOT NULL")),
         Index("uq_inventory_stock_line_count_line", "stock_count_line_id", unique=True, postgresql_where=text("stock_count_line_id IS NOT NULL")),
         Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
+        Index("uq_inventory_stock_line_transaction_tool_asset", "company_id", "transaction_id", "tool_asset_id", unique=True, postgresql_where=text("tool_asset_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -190,6 +194,7 @@ class InventoryStockTransactionLine(Base):
     stock_count_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_adjustment_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     container_reclassification_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    tool_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -616,9 +621,10 @@ class InventoryStockReturn(TimestampMixin, Base):
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_creator_membership"),
         ForeignKeyConstraint(["received_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_receiver_membership"),
         ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_poster_membership"),
+        ForeignKeyConstraint(["acknowledged_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_acknowledger_membership"),
         CheckConstraint("return_code = upper(return_code)", name="ck_inventory_stock_return_code_upper"),
-        CheckConstraint("status IN ('draft', 'posted')", name="ck_inventory_stock_return_status"),
-        CheckConstraint("(status = 'posted' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL) OR (status = 'draft' AND posted_at IS NULL AND posted_by_user_id IS NULL)", name="ck_inventory_stock_return_posted_evidence"),
+        CheckConstraint("status IN ('draft', 'posted', 'acknowledged')", name="ck_inventory_stock_return_status"),
+        CheckConstraint("(status = 'draft' AND posted_at IS NULL AND posted_by_user_id IS NULL AND acknowledged_at IS NULL AND acknowledged_by_user_id IS NULL) OR (status = 'posted' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL AND acknowledged_at IS NULL AND acknowledged_by_user_id IS NULL) OR (status = 'acknowledged' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL AND acknowledged_at IS NOT NULL AND acknowledged_by_user_id IS NOT NULL)", name="ck_inventory_stock_return_lifecycle_evidence"),
         Index("ix_inventory_stock_return_company_issue_date", "company_id", "original_issue_id", "returned_at"),
     )
 
@@ -637,6 +643,9 @@ class InventoryStockReturn(TimestampMixin, Base):
     received_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    acknowledgement_notes: Mapped[str | None] = mapped_column(Text)
 
 
 class InventoryStockReturnLine(Base):
@@ -1023,10 +1032,10 @@ class InventoryToolAsset(TimestampMixin, Base):
         CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_tool_asset_condition"),
         CheckConstraint("status IN ('in_stock', 'issued', 'missing', 'under_repair', 'retired')", name="ck_inventory_tool_asset_status"),
         CheckConstraint(
-            "(status = 'in_stock' AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
-            "(status = 'issued' AND current_location_id IS NULL AND current_custodian_employee_id IS NOT NULL) OR "
+            "(status = 'in_stock' AND stock_condition = 'available' AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
+            "(status = 'issued' AND stock_condition = 'available' AND current_location_id IS NULL AND current_custodian_employee_id IS NOT NULL) OR "
             "(status = 'missing' AND ((current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL) OR (current_location_id IS NULL AND current_custodian_employee_id IS NOT NULL))) OR "
-            "(status = 'under_repair' AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
+            "(status = 'under_repair' AND stock_condition IN ('quarantined', 'damaged') AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
             "(status = 'retired' AND current_location_id IS NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL)",
             name="ck_inventory_tool_asset_custody_shape",
         ),
@@ -1062,9 +1071,11 @@ class InventoryToolEvent(Base):
         ForeignKeyConstraint(["from_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_event_from_employee_company"),
         ForeignKeyConstraint(["to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_event_to_employee_company"),
         ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_event_project_company"),
+        ForeignKeyConstraint(["stock_transaction_line_id", "company_id"], ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"], name="fk_inventory_tool_event_stock_line_company"),
         CheckConstraint("event_type IN ('registered', 'issued', 'returned', 'handed_over', 'missing_reported', 'recovered', 'repair_started', 'repair_completed', 'retired')", name="ck_inventory_tool_event_type"),
         Index("ix_inventory_tool_event_asset_date", "company_id", "tool_asset_id", "occurred_at"),
         Index("uq_inventory_tool_event_registered", "company_id", "tool_asset_id", unique=True, postgresql_where=text("event_type = 'registered'")),
+        Index("uq_inventory_tool_event_stock_line_type", "company_id", "stock_transaction_line_id", "event_type", unique=True, postgresql_where=text("stock_transaction_line_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -1077,6 +1088,7 @@ class InventoryToolEvent(Base):
     from_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_transaction_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))

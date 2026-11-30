@@ -2388,3 +2388,21 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 **Verification:** Migration `fd20fcefdc31`; downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and `git diff --check` passed; focused test passed; full backend suite **232 passed in 135.03 seconds**. Database: 132 public tables, 29 inventory tables, 43 granular inventory permissions (45 inventory-prefixed rows including two legacy broad permissions). Test data cleaned; zero tool asset/event rows remain; all three tool-register triggers enabled.
 
 **Remaining:** Exact-asset issue/return linkage, Team Clerk return acknowledgement and custody handover, missing/damaged-tool investigation, tool-aware transfers/counts/adjustments. Supplier/PO integration and delegated monetary approval (Q-INV-003) remain outstanding. Nothing pushed.
+
+
+## 1 December 2026 — Reusable-tool issue and return custody integration
+
+**Implemented:** Individually tracked company tools now use the existing stock issue and return workflows by exact asset identity. Database-generated custody events link to exact stock transaction lines.
+
+- Issue lines require exactly one registered tool ID per unit. The database verifies the tool is available at the issuing location and belongs to the requested individual-asset item.
+- Posting the issue creates immutable issued events and updates current custodian/project state. The normal stock ledger decreases quantity once.
+- Return lines must reference the exact original issue movement and exact same tool. Duplicate or excess returns are rejected.
+- Posting a return creates immutable returned events and updates current location/condition. Usable tools become in-stock; damaged/quarantined tools become under repair and cannot be reissued.
+- Storekeeper receipt/posting and Team Clerk acknowledgement remain separate. The user who received/posted the return cannot acknowledge that same return.
+- Direct edits to tool identity/custody history remain blocked. Unsupported transfers, physical-count adjustments and standalone adjustments of individual tools remain blocked until those workflows carry exact asset identity.
+- Migration 80d4917f3adc links events to stock transaction lines and adds the controlled issue/return lifecycle guards.
+- Focused tool workflow test: 1 passed. Full backend suite: **232 passed in 159.47 seconds**. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
+- Current database revision 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Tool test data cleaned.
+- No commit or push has been made for this integration. Branch main remains seventeen commits ahead of origin/main; the two external review-source files remain untracked and untouched.
+
+**Remaining:** Team Clerk-to-Team Clerk custody handover, missing-tool investigation/recovery, repair clearance/retirement, tool-aware transfers/counts/adjustments, supplier/PO integration and the wider inventory completion items. Delegated monetary approval remains disabled pending Q-INV-003.

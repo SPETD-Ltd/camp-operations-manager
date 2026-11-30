@@ -68,6 +68,7 @@ from app.schemas.inventory import (
     InventoryStockReservationRelease,
     InventoryStockReturnCreate,
     InventoryStockReturnRead,
+    InventoryStockReturnAcknowledge,
     InventoryStockTransferCreate,
     InventoryStockTransferRead,
     InventoryStockTransferLineRead,
@@ -281,6 +282,8 @@ def list_inventory_tool_assets(
     company_id: UUID,
     item_id: UUID | None = None,
     location_id: UUID | None = None,
+    project_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(in_stock|issued|missing|under_repair|retired)$"),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -291,13 +294,34 @@ def list_inventory_tool_assets(
         statement = statement.where(InventoryToolAsset.item_id == item_id)
     if location_id is not None:
         statement = statement.where(InventoryToolAsset.current_location_id == location_id)
+    if project_id is not None:
+        statement = statement.where(InventoryToolAsset.current_project_id == project_id)
+    if status_filter is not None:
+        statement = statement.where(InventoryToolAsset.status == status_filter)
     records = db.scalars(
         statement.order_by(InventoryToolAsset.asset_tag)
     ).all()
-    return _filter_inventory_records_by_location(
-        db, auth, company_id, records,
-        lambda asset: asset.current_location_id, "inventory.tools.read"
-    )
+    visible = []
+    for asset in records:
+        try:
+            if asset.current_location_id is not None:
+                location = db.get(InventoryLocation, asset.current_location_id)
+                if location is None:
+                    continue
+                _require_inventory_location_permission(
+                    db, auth, company_id, location, "inventory.tools.read"
+                )
+            elif asset.current_project_id is not None:
+                require_project_permission(
+                    db, auth, company_id, asset.current_project_id, "inventory.tools.read"
+                )
+            else:
+                require_company_permission(db, auth, company_id, "inventory.tools.read")
+            visible.append(asset)
+        except HTTPException as exc:
+            if exc.status_code not in (403, 404):
+                raise
+    return visible
 
 
 @router.post(
@@ -373,7 +397,7 @@ def register_inventory_tool_asset(
                 InventoryToolAsset.item_id == item.id,
                 InventoryToolAsset.current_location_id == location.id,
                 InventoryToolAsset.stock_condition == payload.stock_condition,
-                InventoryToolAsset.status == "in_stock",
+                InventoryToolAsset.status.in_(("in_stock", "under_repair")),
             )
         ) or 0
         if registered >= on_hand:
@@ -389,7 +413,7 @@ def register_inventory_tool_asset(
             serial_number=payload.serial_number,
             current_location_id=location.id,
             stock_condition=payload.stock_condition,
-            status="in_stock",
+            status="in_stock" if payload.stock_condition == "available" else "under_repair",
             registered_at=payload.registered_at or datetime.now(timezone.utc),
             registered_by_user_id=auth.user.id,
             notes=payload.notes,
@@ -1111,8 +1135,17 @@ def create_inventory_stock_issue(
     try:
         db.flush()
         issued_reservation_ids = []
-        for index, issue_line in enumerate(payload.lines, start=1):
+        movement_line_number = 1
+        for issue_line in payload.lines:
             request_line = request_lines_by_id[issue_line.request_line_id]
+            item = db.scalar(
+                select(InventoryItem).where(
+                    InventoryItem.id == request_line.item_id,
+                    InventoryItem.company_id == company_id,
+                )
+            )
+            if item is None:
+                raise HTTPException(status_code=404, detail="Inventory item on the approved request no longer exists.")
             if request_line.quantity_approved is None or request_line.quantity_approved <= 0:
                 raise HTTPException(status_code=409, detail="A stock request line without an approved quantity cannot be issued.")
             if issue_line.unit.lower() != request_line.unit.lower():
@@ -1161,20 +1194,63 @@ def create_inventory_stock_issue(
             if outstanding is None or issue_line.quantity > outstanding:
                 raise HTTPException(status_code=409, detail="Issue quantity exceeds the approved quantity still outstanding.")
 
-            db.add(InventoryStockTransactionLine(
-                company_id=company_id,
-                transaction_id=transaction.id,
-                line_number=index,
-                item_id=request_line.item_id,
-                movement_type="issue",
-                from_location_id=payload.location_id,
-                quantity=issue_line.quantity,
-                unit=request_line.unit,
-                stock_condition="available",
-                from_container_state=request_line.container_state,
-                stock_request_line_id=request_line.id,
-                reservation_id=reservation.id if reservation is not None else None,
-            ))
+            if item.stock_method == "individual_asset":
+                if issue_line.quantity != issue_line.quantity.to_integral_value():
+                    raise HTTPException(status_code=422, detail="Individually tracked tools must be issued as whole assets.")
+                if len(issue_line.tool_asset_ids) != int(issue_line.quantity):
+                    raise HTTPException(status_code=422, detail="Select exactly one registered tool asset for each individually tracked unit issued.")
+                tool_assets = db.scalars(
+                    select(InventoryToolAsset)
+                    .where(
+                        InventoryToolAsset.company_id == company_id,
+                        InventoryToolAsset.id.in_(issue_line.tool_asset_ids),
+                    )
+                    .with_for_update()
+                ).all()
+                if len(tool_assets) != len(issue_line.tool_asset_ids):
+                    raise HTTPException(status_code=422, detail="One or more selected tool assets do not exist in this company.")
+                for asset in tool_assets:
+                    if (
+                        asset.item_id != item.id
+                        or asset.status != "in_stock"
+                        or asset.current_location_id != payload.location_id
+                        or asset.stock_condition != "available"
+                    ):
+                        raise HTTPException(status_code=409, detail="Every selected tool must be an available registered asset of this item at the issue location.")
+                    db.add(InventoryStockTransactionLine(
+                        company_id=company_id,
+                        transaction_id=transaction.id,
+                        line_number=movement_line_number,
+                        item_id=request_line.item_id,
+                        movement_type="issue",
+                        from_location_id=payload.location_id,
+                        quantity=Decimal("1"),
+                        unit=request_line.unit,
+                        stock_condition="available",
+                        from_container_state=request_line.container_state,
+                        stock_request_line_id=request_line.id,
+                        reservation_id=reservation.id if reservation is not None else None,
+                        tool_asset_id=asset.id,
+                    ))
+                    movement_line_number += 1
+            else:
+                if issue_line.tool_asset_ids:
+                    raise HTTPException(status_code=422, detail="Tool asset IDs may only be supplied for items configured for individual-asset tracking.")
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id,
+                    transaction_id=transaction.id,
+                    line_number=movement_line_number,
+                    item_id=request_line.item_id,
+                    movement_type="issue",
+                    from_location_id=payload.location_id,
+                    quantity=issue_line.quantity,
+                    unit=request_line.unit,
+                    stock_condition="available",
+                    from_container_state=request_line.container_state,
+                    stock_request_line_id=request_line.id,
+                    reservation_id=reservation.id if reservation is not None else None,
+                ))
+                movement_line_number += 1
             if reservation is not None:
                 issued_reservation_ids.append(reservation.id)
 
@@ -1242,7 +1318,7 @@ def create_inventory_stock_issue(
                 "location_id": str(location.id),
                 "issued_to_employee_id": str(issue.issued_to_employee_id),
                 "stock_transaction_id": str(transaction.id),
-                "line_count": len(payload.lines),
+                "line_count": movement_line_number - 1,
             },
         )
         db.commit()
@@ -1520,7 +1596,7 @@ def release_inventory_stock_reservation(
 def list_inventory_stock_returns(
     company_id: UUID,
     original_issue_id: UUID | None = None,
-    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|posted)$"),
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|posted|acknowledged)$"),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1658,7 +1734,7 @@ def create_inventory_stock_return(
                           ON rt.id=r.stock_transaction_id AND rt.company_id=r.company_id
                         WHERE rl.original_issue_transaction_line_id=l.id
                           AND rl.company_id=l.company_id
-                          AND r.status='posted' AND rt.status='posted'
+                          AND r.status IN ('posted','acknowledged') AND rt.status='posted'
                     ), 0)
                     FROM inventory_stock_transaction_lines l
                     WHERE l.id=:issue_line_id
@@ -1671,6 +1747,21 @@ def create_inventory_stock_return(
                     "company_id": company_id,
                 },
             ).scalar_one()
+            item = db.scalar(
+                select(InventoryItem).where(
+                    InventoryItem.id == original_line.item_id,
+                    InventoryItem.company_id == company_id,
+                )
+            )
+            if item is None:
+                raise HTTPException(status_code=404, detail="Inventory item on the original issue no longer exists.")
+            if item.stock_method == "individual_asset":
+                if original_line.tool_asset_id is None:
+                    raise HTTPException(status_code=409, detail="The original individual-asset issue has no registered tool identity and cannot be returned through an anonymous quantity workflow.")
+                if return_line_payload.quantity_returned != Decimal("1"):
+                    raise HTTPException(status_code=422, detail="An individually tracked tool must be returned as one complete asset.")
+            elif original_line.tool_asset_id is not None:
+                raise HTTPException(status_code=409, detail="The original issue line has an unexpected tool identity for this stock method.")
             if return_line_payload.quantity_returned > outstanding:
                 raise HTTPException(status_code=409, detail="Return quantity exceeds the quantity still outstanding from the original issue.")
 
@@ -1703,6 +1794,7 @@ def create_inventory_stock_return(
                 stock_condition=stock_condition,
                 to_container_state=return_line.container_state,
                 return_line_id=return_line.id,
+                tool_asset_id=original_line.tool_asset_id,
             ))
 
         db.flush()
@@ -1807,6 +1899,91 @@ def post_inventory_stock_return(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Stock return cannot be posted because its issue quantity, condition or linked transaction is invalid.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-returns/{return_id}/acknowledge",
+    response_model=InventoryStockReturnRead,
+)
+def acknowledge_inventory_stock_return(
+    company_id: UUID,
+    return_id: UUID,
+    payload: InventoryStockReturnAcknowledge,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    stock_return = db.scalar(
+        select(InventoryStockReturn)
+        .where(
+            InventoryStockReturn.id == return_id,
+            InventoryStockReturn.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if stock_return is None:
+        raise HTTPException(status_code=404, detail="Stock return not found.")
+    if stock_return.status != "posted":
+        raise HTTPException(status_code=409, detail="Only a posted stock return can be acknowledged.")
+    if auth.user.id in (stock_return.received_by_user_id, stock_return.posted_by_user_id):
+        raise HTTPException(status_code=403, detail="The user who received or posted a stock return cannot acknowledge it.")
+    original_issue = db.scalar(
+        select(InventoryStockIssue).where(
+            InventoryStockIssue.id == stock_return.original_issue_id,
+            InventoryStockIssue.company_id == company_id,
+        )
+    )
+    if original_issue is None:
+        raise HTTPException(status_code=404, detail="Original stock issue not found.")
+    stock_request = db.scalar(
+        select(InventoryStockRequest).where(
+            InventoryStockRequest.id == original_issue.request_id,
+            InventoryStockRequest.company_id == company_id,
+        )
+    )
+    if stock_request is None:
+        raise HTTPException(status_code=404, detail="Original stock request not found.")
+    if stock_request.project_id is not None:
+        _require_inventory_request_permission(
+            db, auth, company_id, stock_request, "inventory.returns.acknowledge"
+        )
+    else:
+        location = db.scalar(
+            select(InventoryLocation).where(
+                InventoryLocation.id == stock_return.location_id,
+                InventoryLocation.company_id == company_id,
+            )
+        )
+        if location is None:
+            raise HTTPException(status_code=404, detail="Stock return location not found.")
+        _require_inventory_location_permission(
+            db, auth, company_id, location, "inventory.returns.acknowledge"
+        )
+
+    stock_return.status = "acknowledged"
+    stock_return.acknowledged_at = datetime.now(timezone.utc)
+    stock_return.acknowledged_by_user_id = auth.user.id
+    stock_return.acknowledgement_notes = payload.acknowledgement_notes.strip() if payload.acknowledgement_notes else None
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_return_acknowledged",
+            "inventory_stock_return", stock_return.id,
+            {
+                "return_code": stock_return.return_code,
+                "original_issue_id": str(stock_return.original_issue_id),
+                "acknowledgement_notes": stock_return.acknowledgement_notes,
+            },
+        )
+        db.commit()
+        db.refresh(stock_return)
+        return stock_return
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Return acknowledgement conflicts with its lifecycle or independent-review requirements.") from exc
     except Exception:
         db.rollback()
         raise

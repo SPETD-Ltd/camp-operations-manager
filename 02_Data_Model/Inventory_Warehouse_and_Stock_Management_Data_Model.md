@@ -1444,7 +1444,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Current revision: 8822144b8552. Public tables: 120; inventory tables: 17; granular inventory permissions: 22.
 - Return, return-line, issue and reservation tables are empty after test cleanup; no inventory user triggers are disabled.
 
-**Remaining:** Complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** Tool custody handover, missing/damaged-tool investigation and repair clearance, tool-aware transfers/counts/adjustments, supplier/PO integration and the other inventory completion items below. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Controlled inter-location stock transfers
@@ -1627,7 +1627,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 
 ### 1. Use the existing individual-asset stock method
 
-The existing `inventory_items.stock_method = 'individual_asset'` value is the intended path for reusable tools. The first register foundation is now implemented in migration `fd20fcefdc31`: individual identity, stock-backed registration, immutable registration events and a database block on anonymous aggregate outflows. Exact issue/return custody integration remains the next implementation step. Continue this as an inventory subledger, not as a separate unconnected asset register.
+The existing `inventory_items.stock_method = 'individual_asset'` value is the intended path for reusable tools. The register foundation is implemented in migration `fd20fcefdc31`; exact-asset issue/return custody integration is implemented in migration `80d4917f3adc`. Continue this as an inventory subledger, not as a separate unconnected asset register.
 
 - Only selected company-owned reusable tools receive individual records. Low-value consumables and inexpensive items remain quantity-tracked.
 - Each physical tool receives one stable, company-unique asset tag. Manufacturer serial numbers are optional and unique within the company when supplied.
@@ -1663,11 +1663,11 @@ The existing `inventory_items.stock_method = 'individual_asset'` value is the in
 
 ### 5. Integrity gates and implementation order
 
-No generic aggregate endpoint may bypass individual identities. For individual-asset items, issue, return, transfer, stock count and adjustment paths must either carry exact tool identities or reject the operation until its tool-aware workflow is available. A partial implementation must not silently permit anonymous movements.
+No generic aggregate endpoint may bypass individual identities. Exact-asset issue and return are now supported and database-guarded. Transfer, stock count and adjustment paths still reject individual-asset movements until their tool-aware workflows are implemented. A partial implementation must not silently permit anonymous movements.
 
 Implementation order:
 1. Tool identity register and reconciliation against existing on-hand balances.
-2. Exact-asset issue/return integration and independent Team Clerk acknowledgements.
+2. Exact-asset issue/return integration and independent Team Clerk acknowledgements — implemented.
 3. Custody handover between Team Clerks.
 4. Missing/damaged incident investigation and repair clearance.
 5. Tool-aware inter-location transfers, physical counts and adjustments.
@@ -1677,15 +1677,17 @@ This is the approved engineering direction for the tool-accountability implement
 
 ### 6. Implementation status — 1 December 2026
 
-The register foundation is implemented and verified:
+The reusable-tool register and exact issue/return custody workflow are implemented and verified:
 
-- Migration `fd20fcefdc31` adds `inventory_tool_assets` and `inventory_tool_events`.
+- Migration `fd20fcefdc31` adds `inventory_tool_assets` and `inventory_tool_events`; migration `80d4917f3adc` links custody events to exact stock transaction lines and adds the controlled issue/return lifecycle.
 - Company-unique asset tags and optional company-unique manufacturer serial numbers identify each registered tool.
-- Registration is allowed only against existing positive on-hand stock for the exact item, location, unit and condition. A location advisory lock serialises registration against stock movements and counts.
-- Registration adds no stock quantity. The database generates the immutable registration event.
-- Tool identity and event rows cannot be directly updated or deleted.
-- Anonymous aggregate issue, return, transfer, consumption and adjustment-out movements are blocked for `individual_asset` items until exact-asset workflows are available.
-- Scoped API endpoints provide tool registration, listing and event history. Permissions `inventory.tools.read` and `inventory.tools.register` are catalogued.
-- Focused registration test and full backend suite passed: 232 tests in 135.03 seconds. Alembic reports no schema drift.
+- Registration is limited to verified unregistered on-hand stock for the exact item, location, unit and condition. It creates no stock movement or quantity. A location advisory lock serialises registration against stock movements.
+- The database generates immutable registration, issue and return events. Tool identity cannot be directly edited or deleted; custody state changes only through the guarded event workflow.
+- Each individual tool issue/return is quantity one and links to the exact asset and original issue line. Anonymous aggregate outflows and unsupported transfer/count/adjustment movements are blocked.
+- Issue records the receiving employee and project as current custodian context. Return records the exact receiving location and condition; damaged/quarantined tools return as `under_repair`, not available stock.
+- Storekeeper posting and Team Clerk acknowledgement remain separate. A user who posted/received a return cannot acknowledge that same return.
+- Scoped APIs provide tool registration, listing and event history. Permissions `inventory.tools.read`, `inventory.tools.register` and `inventory.returns.acknowledge` are catalogued.
+- The integrated regression test verifies registration, anonymous-issue rejection, exact two-tool issue, custody state, issue acknowledgement, usable and damaged returns, independent return acknowledgement, duplicate-return rejection, event history and stock-condition balances.
+- Focused tool test passed; full backend suite: 232 passed in 159.47 seconds. Migration downgrade/re-upgrade passed; Alembic reports no schema drift.
 
-Still outstanding: exact-asset issue/return linkage, independent Team Clerk return acknowledgement, custody handover, missing/damaged-tool investigation, and tool-aware transfers/counts/adjustments. The register foundation must not be mistaken for a complete tool-accountability workflow.
+Still outstanding: custody handover between Team Clerks, missing-tool investigation and recovery, repair clearance/retirement workflow, and tool-aware inter-location transfers, physical counts and adjustments. The implemented issue/return workflow is not yet the complete reusable-tool lifecycle.

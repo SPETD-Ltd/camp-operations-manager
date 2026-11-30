@@ -91,6 +91,7 @@ PERMISSIONS = {
     "inventory.reservations.release": "Release unused stock reservations with a recorded reason",
     "inventory.returns.read": "View stock returns and their condition/disposition",
     "inventory.returns.receive": "Receive and post returned stock into an authorised location",
+    "inventory.returns.acknowledge": "Independently review and acknowledge posted stock returns for a project",
     "inventory.transfers.read": "View stock transfers and quantities in transit",
     "inventory.transfers.create": "Prepare draft stock transfers between authorised locations",
     "inventory.transfers.dispatch": "Dispatch stock from an authorised source location",
