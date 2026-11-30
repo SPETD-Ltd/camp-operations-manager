@@ -1691,9 +1691,9 @@ The reusable-tool register and exact issue/return custody workflow are implement
 - Scoped APIs provide tool registration, listing, event history and project-level custody handover preparation, listing, line review, acknowledgement and cancellation. Permissions inventory.tools.read, inventory.tools.register, inventory.tools.handover and inventory.tools.handover.acknowledge are catalogued.
 - The integrated regression test verifies registration, anonymous-issue rejection, exact two-tool issue, custody state, issue acknowledgement, usable and damaged returns, independent return acknowledgement, duplicate-return rejection, two-tool project handover, independent incoming acceptance, self-acknowledgement rejection, pending handover cancellation, immutable event history and unchanged stock availability.
 - Project-level advisory locks serialize tool issue, return and handover. The database rechecks the full outstanding project tool set and outgoing custody when the incoming custodian accepts; changed tool lists require cancellation and a fresh handover.
-- Focused tool test passed; full backend suite: 232 passed in 168.47 seconds. Migration downgrade/re-upgrade passed; Alembic reports no schema drift.
+- Focused tool test passed; full backend suite: 232 passed in 178.32 seconds. Migration downgrade/re-upgrade passed; Alembic reports no schema drift.
 
-Current revision 86cb1ee06190; database contains 134 public tables, 31 inventory tables and 46 granular inventory permissions. Tool test data is cleaned (zero tool assets, events, handovers or handover lines); all inventory user triggers are enabled. Implementation is committed locally as dc01aa7; nothing has been pushed.
+Current revision 86cb1ee06190; database contains 134 public tables, 31 inventory tables and 46 granular inventory permissions. Tool test data is cleaned (zero tool assets, events, handovers or handover lines); all inventory user triggers are enabled. Implementation is committed locally as dc01aa7 and 4a8569d; nothing has been pushed.
 
 Still outstanding: missing-tool investigation and recovery, repair clearance/retirement workflow, and tool-aware inter-location transfers, physical counts and adjustments. The implemented register/issue/return/handover workflow is not yet the complete reusable-tool lifecycle.
 
@@ -1704,6 +1704,7 @@ The approved project-level handover workflow is implemented in migration 86cb1ee
 
 - inventory_tool_custody_handovers records the project, handover code, outgoing/incoming employee custodians, preparer, lifecycle state, incoming acknowledgement actor/time/notes and cancellation evidence.
 - inventory_tool_custody_handover_lines stores an immutable snapshot of every outstanding individually tracked tool included in the handover. The snapshot records the exact asset tag and from/to employee identities.
+- The outgoing employee must have held a Team Clerk appointment on the project. The incoming employee must have a current or future Team Clerk appointment, rechecked when acceptance is acknowledged.
 - Preparation is rejected unless every issued individual tool assigned to the project is currently recorded under the nominated outgoing custodian. Mixed custody must be reconciled first; tools are never silently omitted.
 - The incoming acceptance must be performed by a different authenticated user from the preparer. Acceptance rechecks the complete project tool set and confirms every asset remains issued to the outgoing custodian. If the set or custody changed, acknowledgement fails and a fresh handover is required.
 - PostgreSQL guards enforce pending/acknowledged/cancelled lifecycle evidence, immutable header identity and line snapshots, complete project tool-set coverage and exact event linkage. Each accepted line creates one append-only handed_over event; current custodian changes while project assignment and warehouse quantity remain unchanged.
@@ -1712,7 +1713,7 @@ The approved project-level handover workflow is implemented in migration 86cb1ee
 - APIs: list handovers by project; list exact handover lines; create a handover; independently acknowledge acceptance; cancel a pending handover.
 - Permissions: inventory.tools.handover and inventory.tools.handover.acknowledge. The system company-admin template includes both. The development SPETD company administrator role was granted both with an audit event.
 - End-to-end regression verifies two tools are handed over, the preparer cannot acknowledge, incoming acceptance records two immutable events, a second pending handover can be cancelled, and stock availability remains identical before and after the custody change.
-- Full backend suite: 232 passed in 168.47 seconds. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
-- Current revision 86cb1ee06190; 134 public tables, 31 inventory tables and 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled. Local implementation commit dc01aa7; nothing pushed.
+- Full backend suite: 232 passed in 178.32 seconds. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
+- Current revision 86cb1ee06190; 134 public tables, 31 inventory tables and 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled. Local implementation commits dc01aa7 and 4a8569d; nothing pushed.
 
 Remaining: missing-tool investigation/recovery, documented inspection and repair clearance/retirement, and exact-identity tool-aware transfers, physical counts and adjustments. Supplier/PO integration and Q-INV-003 delegated monetary approval remain separate outstanding work.

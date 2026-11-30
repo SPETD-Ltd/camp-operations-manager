@@ -8,13 +8,13 @@
 
 - Git branch: `main`
 - Audit baseline commit: `e4e2ab3`
-- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch main is twenty commits ahead of origin/main. Nothing has been pushed.
+- Latest verified local implementation commit: `4a8569d` (Require Team Clerk appointments for tool handovers), following `dc01aa7` (Implement project tool custody handovers). Inventory location read-scope implementation remains committed as `5a0236f`, with batched filtering optimisation in `847e284`. Branch `main` is twenty-two commits ahead of `origin/main`. Nothing has been pushed.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: 86cb1ee06190
 - Public database tables: 134
 - Inventory tables: 31
 - Granular inventory permissions: 46
-- Full backend regression suite: **232 passed in 168.47 seconds**
+- Full backend regression suite: **232 passed in 178.32 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
@@ -152,12 +152,12 @@ The reviewer gate is about database and domain-model readiness, not completion o
 ## 7. Latest DM-005 reusable-tool handover implementation
 
 - Migration 86cb1ee06190 adds project-level custody handover headers and immutable tool lines, and links handed_over events to the exact handover line.
-- Handover preparation snapshots every issued individual tool on the project and rejects mixed or inconsistent current custody. Acceptance is independent of the preparer and rechecks the full project tool set and every tool's current state.
+- The outgoing employee must have held a Team Clerk appointment on the project; the incoming employee must have a current or future Team Clerk appointment, rechecked at acceptance. Handover preparation snapshots every issued individual tool on the project and rejects mixed or inconsistent current custody. Acceptance is independent of the preparer and rechecks the full project tool set and every tool's current state.
 - Database triggers enforce immutable handover identity/lines, lifecycle evidence, complete tool-set coverage and exact custody-event linkage. Acknowledgement updates the custodian projection only; it creates no stock movement or quantity change.
 - Project advisory locks serialize issue, return and handover. Pending handovers can be cancelled by their preparer with a reason; terminal handovers are immutable.
 - Permissions added: inventory.tools.handover and inventory.tools.handover.acknowledge; the SPETD company administrator role received them with an audit record.
-- Validation: 232 backend tests passed in 168.47 seconds; migration downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff check passed.
+- Validation: 232 backend tests passed in 178.32 seconds; migration downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff check passed.
 - Current revision 86cb1ee06190; 134 public tables, 31 inventory tables, 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled.
-- Local commit dc01aa7; branch is twenty commits ahead of origin/main. Nothing pushed.
+- Local commits dc01aa7 and 4a8569d; branch is twenty-two commits ahead of origin/main. Nothing pushed.
 
 **Next DM-005 work:** missing-tool investigation/recovery, repair clearance/retirement, tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.
