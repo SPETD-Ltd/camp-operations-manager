@@ -96,6 +96,7 @@ from app.models import (
     InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
     InventoryStockTransfer, InventoryStockTransferLine,
     InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
+    InventoryStockTransferDiscrepancy, InventoryStockTransferDiscrepancyLine,
     InventoryStockAdjustment, InventoryStockAdjustmentLine,
     InventoryContainerReclassification, InventoryContainerReclassificationLine,
     ProjectLocation,
@@ -149,6 +150,9 @@ def api_context():
         "inventory.returns.read", "inventory.returns.receive",
         "inventory.transfers.read", "inventory.transfers.create",
         "inventory.transfers.dispatch", "inventory.transfers.receive",
+        "inventory.transfers.discrepancy.report",
+        "inventory.transfers.discrepancy.review",
+        "inventory.transfers.discrepancy.close",
         "inventory.counts.read", "inventory.counts.create",
         "inventory.counts.review", "inventory.counts.post",
         "inventory.adjustments.read", "inventory.adjustments.create",
@@ -287,6 +291,7 @@ def api_context():
             "inventory_container_reclassifications", "inventory_container_reclassification_lines",
             "inventory_stock_adjustments", "inventory_stock_adjustment_lines",
             "inventory_stock_counts", "inventory_stock_count_lines",
+            "inventory_stock_transfer_discrepancies", "inventory_stock_transfer_discrepancy_lines",
             "inventory_stock_transfers", "inventory_stock_transfer_lines",
             "inventory_stock_transfer_receipts", "inventory_stock_transfer_receipt_lines",
             "inventory_stock_returns", "inventory_stock_return_lines", "inventory_stock_issues",
@@ -319,6 +324,8 @@ def api_context():
         db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
         db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
         db.execute(delete(InventoryStockReturn).where(InventoryStockReturn.company_id == company_id))
+        db.execute(delete(InventoryStockTransferDiscrepancyLine).where(InventoryStockTransferDiscrepancyLine.company_id == company_id))
+        db.execute(delete(InventoryStockTransferDiscrepancy).where(InventoryStockTransferDiscrepancy.company_id == company_id))
         db.execute(delete(InventoryStockTransferReceiptLine).where(InventoryStockTransferReceiptLine.company_id == company_id))
         db.execute(delete(InventoryStockTransferReceipt).where(InventoryStockTransferReceipt.company_id == company_id))
         db.execute(delete(InventoryStockTransferLine).where(InventoryStockTransferLine.company_id == company_id))
@@ -10397,6 +10404,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.transfers.create",
                 "inventory.transfers.dispatch",
                 "inventory.transfers.receive",
+                "inventory.transfers.discrepancy.report",
                 "inventory.counts.create",
                 "inventory.adjustments.create",
                 "inventory.containers.reclassify",
@@ -11114,6 +11122,175 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert destination_available["quantity_on_hand"] == "3.000"
     assert destination_damaged["quantity_on_hand"] == "1.000"
 
+    # A second transfer demonstrates the controlled missing-in-transit path.
+    # Use a separate item so this loss scenario does not alter the original
+    # item's later physical-count expectations.
+    loss_item_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={
+            "item_code": "FILTER-LOSS-API",
+            "name": "Transfer Loss Test Filter",
+            "category": "machinery_filters",
+            "stock_method": "quantity",
+            "base_unit": "pcs",
+        },
+    )
+    assert loss_item_response.status_code == 201, loss_item_response.text
+    loss_item_id = loss_item_response.json()["id"]
+    loss_item_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": "GRN-LOSS-API",
+            "location_id": location_id,
+            "received_at": now,
+            "received_by_employee_id": receiver_id,
+            "supplier_name": "Transfer loss test supplier",
+            "lines": [{
+                "item_id": loss_item_id,
+                "quantity_expected": "2",
+                "quantity_received": "2",
+                "quantity_accepted": "2",
+                "quantity_rejected": "0",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert loss_item_receipt.status_code == 201, loss_item_receipt.text
+    loss_item_receipt_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts/{loss_item_receipt.json()['id']}/post",
+        headers=headers,
+    )
+    assert loss_item_receipt_post.status_code == 200, loss_item_receipt_post.text
+
+    loss_transfer = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+        json={
+            "transfer_code": "TRF-LOSS-API",
+            "source_location_id": location_id,
+            "destination_location_id": destination_id,
+            "requested_at": now,
+            "notes": "Second camp transfer with one missing item.",
+            "lines": [{
+                "item_id": loss_item_id,
+                "quantity_dispatched": "2",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert loss_transfer.status_code == 201, loss_transfer.text
+    loss_transfer_id = loss_transfer.json()["id"]
+    loss_transfer_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/lines",
+        headers=headers,
+    )
+    assert loss_transfer_lines.status_code == 200, loss_transfer_lines.text
+    loss_transfer_line_id = loss_transfer_lines.json()[0]["id"]
+    loss_dispatch = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/dispatch",
+        headers=storekeeper_headers,
+        json={
+            "dispatched_at": now,
+            "dispatched_by_employee_id": storekeeper_employee_id,
+        },
+    )
+    assert loss_dispatch.status_code == 200, loss_dispatch.text
+
+    discrepancy_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies",
+        headers=storekeeper_headers,
+        json={
+            "discrepancy_code": "DSP-LOSS-API",
+            "reported_at": now,
+            "reported_by_employee_id": storekeeper_employee_id,
+            "reason_code": "missing",
+            "reason_details": "One filter was not present at the receiving camp after the vehicle was unloaded.",
+            "lines": [{"transfer_line_id": loss_transfer_line_id, "quantity_lost": "1"}],
+        },
+    )
+    assert discrepancy_report.status_code == 201, discrepancy_report.text
+    discrepancy_id = discrepancy_report.json()["id"]
+    assert discrepancy_report.json()["status"] == "draft"
+
+    reporter_cannot_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/review",
+        headers=storekeeper_headers,
+    )
+    assert reporter_cannot_review.status_code == 403
+
+    discrepancy_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/review",
+        headers=headers,
+    )
+    assert discrepancy_review.status_code == 200, discrepancy_review.text
+    assert discrepancy_review.json()["status"] == "reviewed"
+    discrepancy_close = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/close",
+        headers=headers,
+    )
+    assert discrepancy_close.status_code == 200, discrepancy_close.text
+    assert discrepancy_close.json()["status"] == "posted"
+
+    discrepancy_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/lines",
+        headers=headers,
+    )
+    assert discrepancy_lines.status_code == 200, discrepancy_lines.text
+    assert discrepancy_lines.json()[0]["quantity_lost"] == "1.000"
+
+    loss_in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={loss_transfer_id}",
+        headers=headers,
+    )
+    assert loss_in_transit.status_code == 200, loss_in_transit.text
+    assert loss_in_transit.json()[0]["quantity_closed_lost"] == 1.0
+    assert loss_in_transit.json()[0]["quantity_in_transit"] == 1.0
+
+    over_loss_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies",
+        headers=storekeeper_headers,
+        json={
+            "discrepancy_code": "DSP-LOSS-OVER",
+            "reported_at": now,
+            "reported_by_employee_id": storekeeper_employee_id,
+            "reason_code": "missing",
+            "reason_details": "Attempt to close more quantity than remains in transit.",
+            "lines": [{"transfer_line_id": loss_transfer_line_id, "quantity_lost": "2"}],
+        },
+    )
+    assert over_loss_report.status_code == 409
+
+    final_loss_transfer_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-LOSS-API",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "transfer_line_id": loss_transfer_line_id,
+                "quantity_received": "1",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert final_loss_transfer_arrival.status_code == 201, final_loss_transfer_arrival.text
+    closed_loss_transfer = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+    )
+    assert next(row for row in closed_loss_transfer.json() if row["id"] == loss_transfer_id)["status"] == "closed_with_discrepancy"
+    closed_loss_in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={loss_transfer_id}",
+        headers=headers,
+    )
+    assert closed_loss_in_transit.status_code == 200, closed_loss_in_transit.text
+    assert closed_loss_in_transit.json() == []
+
     # A count snapshot is protected against stock movements made while the
     # physical count is underway. The reviewer must be a different user.
     stale_count = client.post(
@@ -11238,6 +11415,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             "lines": [
                 {"item_id": item_id, "counted_quantity": "3", "unit": "pcs", "stock_condition": "available"},
                 {"item_id": item_id, "counted_quantity": "1", "unit": "pcs", "stock_condition": "damaged"},
+                {"item_id": loss_item_id, "counted_quantity": "1", "unit": "pcs", "stock_condition": "available"},
             ],
         },
     )

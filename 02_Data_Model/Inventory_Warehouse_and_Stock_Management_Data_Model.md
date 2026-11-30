@@ -1209,7 +1209,7 @@ The 200-litre drum implementation records whole full and operationally empty dru
 1. The initial authenticated inventory API and granular company-scoped permissions are implemented. Project/warehouse-scoped permission evaluation, Team Clerk issue acknowledgement, storekeeper issue authority, delegated approval limits and emergency issue regularisation remain outstanding.
 2. Supplier master, purchase-order integration, expected-delivery matching and procurement discrepancy workflows remain outstanding.
 3. Reusable tool serialisation, individual tool accountability, returns and missing/damaged-tool workflows remain outstanding.
-4. Multi-stage transfer dispatch/in-transit/partial-receipt/final-receipt workflow is implemented. Missing/lost-in-transit discrepancy closure remains outstanding.
+4. Multi-stage transfer dispatch/in-transit/partial-receipt/final-receipt workflow and independently reviewed missing/lost-in-transit discrepancy closure are implemented.
 5. Thresholds and persistent low-stock/diesel alert cycles are implemented. Notification delivery, escalation and dashboard presentation remain outstanding.
 6. Machinery repair parts, fuel issue and project consumption must integrate through this ledger in later slices. No stock is automatically created by a purchase request or supplier invoice.
 7. Offline synchronisation, attachments, barcodes and management dashboards are not implemented.
@@ -1278,7 +1278,7 @@ All endpoints are company-scoped under /api/v1/companies/{company_id}/inventory 
 - Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
 - In-transit discrepancy/loss handling. Physical count/reconciliation, standalone stock adjustments, controlled full-to-opened/part-used drum reclassification, stock issue, return, transfer, reservation and acknowledgement workflows are implemented.
 - Stock-request detail/line fulfilment views. Reservation list/create/release and automatic fulfilment APIs are implemented.
-- Supplier/purchase-order integration, in-transit discrepancy/loss closure, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
+- Supplier/purchase-order integration, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
 
 API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`; router registered in `app/main.py`.
 
@@ -1315,6 +1315,9 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.transfers.create | Prepare transfers between authorised locations |
 | inventory.transfers.dispatch | Dispatch stock from an authorised source location |
 | inventory.transfers.receive | Record physical arrivals at an authorised destination |
+| inventory.transfers.discrepancy.report | Report quantities confirmed missing from a dispatched transfer |
+| inventory.transfers.discrepancy.review | Independently review transfer loss and discrepancy evidence |
+| inventory.transfers.discrepancy.close | Post approved transfer discrepancy closures and remove lost quantities from in-transit stock |
 | inventory.counts.read | View physical stock counts and reconciliation variances |
 | inventory.counts.create | Create physical stock count snapshots at authorised locations |
 | inventory.counts.review | Review count variances independently of the counter |
@@ -1328,7 +1331,7 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.containers.review | Review container reclassification requests independently |
 | inventory.containers.post | Post approved container reclassifications to the immutable stock ledger |
 
-The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted the 38 current inventory capabilities in audited role-permission changes.
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted the 41 current inventory capabilities in audited role-permission changes.
 
 **Important authority boundaries:**
 
@@ -1411,7 +1414,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Python compile passed; git diff --check passed.
 - Reservation and issue tables are empty after test cleanup; all inventory user triggers remain enabled.
 
-**Remaining:** Complete inventory read-scope coverage, in-transit discrepancy/loss closure, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** Complete inventory read-scope coverage, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Implementation Addendum — Controlled Stock Returns (30 November 2026)
@@ -1441,7 +1444,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Current revision: 8822144b8552. Public tables: 120; inventory tables: 17; granular inventory permissions: 22.
 - Return, return-line, issue and reservation tables are empty after test cleanup; no inventory user triggers are disabled.
 
-**Remaining:** In-transit discrepancy/loss closure, complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** Complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Controlled inter-location stock transfers
@@ -1481,7 +1484,7 @@ A stock transfer is a controlled movement between two active locations in the sa
 - `GET /transfers/{id}/receipts` and `GET /transfers/{id}/receipts/{receipt_id}/lines` expose each physical arrival event and its received quantities/conditions.
 - `GET /transfers/in-transit` reports outstanding dispatched quantities and source/destination context.
 - `POST /transfers` creates a draft; `POST /transfers/{id}/dispatch` posts the source movement; `POST /transfers/{id}/receive` records and posts one physical arrival event atomically.
-- Permissions: `inventory.transfers.read`, `inventory.transfers.create`, `inventory.transfers.dispatch`, `inventory.transfers.receive`. Create/read checks both location scopes; dispatch checks the source scope; receive checks the destination scope.
+- Permissions: `inventory.transfers.read`, `inventory.transfers.create`, `inventory.transfers.dispatch`, `inventory.transfers.receive`, `inventory.transfers.discrepancy.report`, `inventory.transfers.discrepancy.review` and `inventory.transfers.discrepancy.close`. Create/read checks both location scopes; dispatch checks the source scope; receive and discrepancy reporting check the destination scope; discrepancy review and closure require both source and destination scopes.
 
 ### Known follow-up
 
@@ -1513,7 +1516,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Count creation and line correction require location-scoped create authority. Review and post require separate location-scoped capabilities. The counter/preparer cannot review their own count.
 
 ### Remaining
-- In-transit discrepancy/loss closure remains outstanding. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
+- At the time of this earlier milestone, in-transit discrepancy/loss closure remained outstanding. It is now implemented as a separate reviewed transfer-discrepancy workflow. A stock adjustment is not a substitute for closing a dispatched transfer as lost.
 
 
 ## Implementation Addendum — Reviewed Standalone Stock Adjustments (30 November 2026)
@@ -1540,7 +1543,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Permissions: inventory.adjustments.read/create/review/post, each scoped to the adjustment location.
 
 ### Remaining
-- In-transit discrepancy/loss closure remains a separate workflow. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
+- At the time of this earlier addendum, in-transit discrepancy/loss closure remained a separate workflow. It is now implemented. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
 
 
 ## Implementation Addendum — Controlled Full/Empty Drum Reclassification (1 December 2026)
@@ -1568,4 +1571,27 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Permissions: inventory.containers.read/reclassify/review/post, each scoped to the affected location.
 
 ### Remaining
-- In-transit discrepancy/loss closure remains separate. Reclassification cannot be used to hide a missing drum or transfer discrepancy.
+- At the time of this reclassification addendum, in-transit discrepancy/loss closure remained separate. It is now implemented. Reclassification cannot be used to hide a missing drum or transfer discrepancy.
+
+
+## Implementation Addendum — Controlled In-Transit Loss and Discrepancy Closure (1 December 2026)
+
+**Status:** Implemented — report, independent review, final closure and loss-adjusted in-transit balances.
+
+### Workflow
+- A discrepancy report is allowed only for a dispatched transfer that still has quantity in transit.
+- The report identifies the transfer, reporting employee, timestamp, reason code (missing, lost_in_transit, stolen, destroyed or other), mandatory details and the affected transfer-line quantities.
+- Draft report lines are editable only while the report remains draft. A reviewer different from the reporter must approve it, and that reviewer must post/close it.
+- A posted discrepancy is immutable and permanently records the quantity formally closed as lost from the transfer. It does not create destination stock and does not use a fabricated source/destination stock movement.
+- If some quantity remains in transit after loss closure, that balance remains visible and can still be received or investigated. When all dispatched quantity is accounted for, the transfer becomes received if there was no loss, or closed_with_discrepancy if any quantity was formally lost.
+- A later physical receipt cannot exceed the remaining quantity after posted receipts and closed losses. Loss closure cannot exceed dispatched quantity less posted receipts and prior losses.
+- Damaged stock that physically arrives is recorded through the normal receipt workflow with damaged/quarantined condition. This loss workflow is for quantity confirmed missing, stolen, destroyed or otherwise unrecoverable before receipt.
+
+### Database and permissions
+- Migration 3027dd2ad149 adds inventory_stock_transfer_discrepancies and inventory_stock_transfer_discrepancy_lines.
+- The in-transit view and API now derive remaining quantity as dispatched minus posted receipts minus posted loss closures. Receipt and loss aggregates are calculated independently to prevent join fan-out double counting.
+- PostgreSQL guards serialize receipt/loss posting against the transfer header, prevent over-closure and over-receipt, require exact transfer-line identity, enforce independent review and reviewer-only closure, and automatically refresh transfer status after posted receipts or discrepancies.
+- Permissions: inventory.transfers.discrepancy.report, inventory.transfers.discrepancy.review and inventory.transfers.discrepancy.close. Reporting is scoped to the destination; review and closure require both source and destination location scopes.
+
+### Remaining
+- Full inventory read-scope coverage, delegated monetary approval rules, supplier/PO integration, reusable-tool accountability, notification delivery/escalation, offline sync and operational UI remain outstanding.

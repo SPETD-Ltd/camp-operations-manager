@@ -2312,3 +2312,38 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** in-transit discrepancy/loss closure, then full inventory read-scope coverage and delegated-authority rules. Supplier/PO integration and reusable-tool accountability remain outstanding. External database review remains gated by the wider completion audit.
+
+
+## 1 December 2026 — DM-005 controlled transfer loss/discrepancy closure
+
+**Status:** Implemented — reason-coded missing/lost-in-transit reports, independent review, final closure and loss-adjusted transit balances.
+
+**Workflow**
+- A discrepancy can be reported only against a dispatched transfer that still has quantity in transit.
+- Report captures code, timestamp, active reporting employee, reason code (missing, lost_in_transit, stolen, destroyed, other), mandatory details and quantities tied to exact transfer lines.
+- Draft lines are editable only while draft. Reporter cannot review their own report; reviewer must be a different user and must also post/close it.
+- Posted discrepancy documents and lines are immutable. Closure is an audited transfer event, not a fake stock movement at either camp.
+- A partial loss closure reduces the in-transit quantity but leaves the remaining balance visible. A later physical receipt can receive only the remaining amount.
+- Transfer becomes received when all dispatched quantity is physically received with no loss, or closed_with_discrepancy when all quantity is accounted for and any portion was formally lost.
+- Stock physically arriving damaged/quarantined remains handled through the ordinary receipt condition workflow, not as a missing-in-transit loss.
+
+**Database and API**
+- Migration 3027dd2ad149 adds inventory_stock_transfer_discrepancies and inventory_stock_transfer_discrepancy_lines.
+- APIs: GET /transfers/{id}/discrepancies; GET /transfers/{id}/discrepancies/{discrepancy_id}/lines; POST /transfers/{id}/discrepancies; POST /transfers/{id}/discrepancies/{discrepancy_id}/review; POST /transfers/{id}/discrepancies/{discrepancy_id}/close; POST /transfers/{id}/discrepancies/{discrepancy_id}/cancel.
+- In-transit view and API now calculate dispatched - posted receipts - posted loss closures. Receipt/loss aggregates are independently grouped to avoid join fan-out double counting.
+- PostgreSQL guards serialize receipt and loss posting against the transfer header, enforce exact transfer-line identity and cumulative quantity limits, require independent review and reviewer-only closure, and automatically refresh transfer status after posted receipts or discrepancies.
+- Added inventory.transfers.discrepancy.report/review/close. Reporting is destination-scoped; review and closure require both source and destination scopes. Existing development company_admin role received the permissions in audited role-permission changes.
+
+**Validation**
+- Full backend suite: 230 passed in 119.71 seconds.
+- Transfer loss end-to-end API workflow passed within the full suite: report, independent review, closure, partial transit remaining, over-closure rejection, subsequent receipt and terminal closed_with_discrepancy state.
+- Alembic downgrade to f3f8c1da070d and re-upgrade to 3027dd2ad149 passed; Alembic check reports no schema drift; Python compile and git diff --check passed.
+- Current revision 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
+- Transfer discrepancy test data empty after cleanup; no inventory user triggers disabled.
+
+**Git and handover**
+- Latest commit remains 8474423 (Implement controlled drum reclassification). Branch main remains eleven commits ahead of origin/main.
+- Transfer discrepancy implementation and documentation remain local/uncommitted. Nothing is staged or pushed.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
+
+**Next:** full inventory read-scope coverage and delegated-authority rules, then supplier/PO integration and reusable-tool accountability. External review remains gated by the wider database completion audit.

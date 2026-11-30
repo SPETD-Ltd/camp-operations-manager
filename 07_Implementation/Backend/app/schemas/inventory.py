@@ -1016,3 +1016,91 @@ class InventoryContainerReclassificationCancel(BaseModel):
         if len(value) < 5:
             raise ValueError("Cancellation reason must contain at least five characters")
         return value
+
+
+class InventoryStockTransferDiscrepancyLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    transfer_line_id: UUID
+    quantity_lost: Decimal = Field(gt=0)
+    notes: str | None = None
+
+
+class InventoryStockTransferDiscrepancyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    discrepancy_code: str = Field(min_length=1, max_length=60)
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    reason_code: Literal["missing", "lost_in_transit", "stolen", "destroyed", "other"]
+    reason_details: str = Field(min_length=10, max_length=2000)
+    notes: str | None = None
+    lines: list[InventoryStockTransferDiscrepancyLineCreate] = Field(min_length=1)
+
+    @field_validator("discrepancy_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Discrepancy code cannot be blank")
+        return value
+
+    @field_validator("reason_details")
+    @classmethod
+    def clean_reason_details(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Discrepancy details must contain at least ten characters")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_lines(self):
+        ids = [line.transfer_line_id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("A transfer line may appear only once in one discrepancy report")
+        return self
+
+
+class InventoryStockTransferDiscrepancyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    transfer_id: UUID
+    discrepancy_code: str
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    reason_code: str
+    reason_details: str
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    reviewed_at: datetime | None
+    reviewed_by_user_id: UUID | None
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_user_id: UUID | None
+    cancellation_reason: str | None
+
+
+class InventoryStockTransferDiscrepancyLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    discrepancy_id: UUID
+    line_number: int
+    transfer_line_id: UUID
+    item_id: UUID
+    quantity_lost: Decimal
+    notes: str | None
+
+
+class InventoryStockTransferDiscrepancyCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Cancellation reason must contain at least five characters")
+        return value

@@ -685,8 +685,8 @@ class InventoryStockTransfer(TimestampMixin, Base):
         ForeignKeyConstraint(["dispatched_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_transfer_dispatch_employee_company"),
         CheckConstraint("transfer_code = upper(transfer_code)", name="ck_inventory_stock_transfer_code_upper"),
         CheckConstraint("source_location_id <> destination_location_id", name="ck_inventory_stock_transfer_different_locations"),
-        CheckConstraint("status IN ('draft', 'in_transit', 'partially_received', 'received', 'cancelled')", name="ck_inventory_stock_transfer_status"),
-        CheckConstraint("(status IN ('draft', 'cancelled') AND dispatched_at IS NULL AND dispatched_by_employee_id IS NULL AND dispatched_by_user_id IS NULL AND dispatch_transaction_id IS NULL) OR (status IN ('in_transit', 'partially_received', 'received') AND dispatched_at IS NOT NULL AND dispatched_by_employee_id IS NOT NULL AND dispatched_by_user_id IS NOT NULL AND dispatch_transaction_id IS NOT NULL)", name="ck_inventory_stock_transfer_dispatch_evidence"),
+        CheckConstraint("status IN ('draft', 'in_transit', 'partially_received', 'received', 'closed_with_discrepancy', 'cancelled')", name="ck_inventory_stock_transfer_status"),
+        CheckConstraint("(status IN ('draft', 'cancelled') AND dispatched_at IS NULL AND dispatched_by_employee_id IS NULL AND dispatched_by_user_id IS NULL AND dispatch_transaction_id IS NULL) OR (status IN ('in_transit', 'partially_received', 'received', 'closed_with_discrepancy') AND dispatched_at IS NOT NULL AND dispatched_by_employee_id IS NOT NULL AND dispatched_by_user_id IS NOT NULL AND dispatch_transaction_id IS NOT NULL)", name="ck_inventory_stock_transfer_dispatch_evidence"),
         ForeignKeyConstraint(["dispatch_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_transfer_dispatch_transaction_company"),
         Index("ix_inventory_stock_transfer_company_status_date", "company_id", "status", "created_at"),
     )
@@ -936,4 +936,71 @@ class InventoryContainerReclassificationLine(Base):
     unit: Mapped[str] = mapped_column(String(30), nullable=False, server_default="drum")
     from_container_state: Mapped[str] = mapped_column(String(10), nullable=False, server_default="full")
     to_container_state: Mapped[str] = mapped_column(String(10), nullable=False, server_default="empty")
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransferDiscrepancy(TimestampMixin, Base):
+    """Independently reviewed closure of quantities confirmed missing in transit."""
+
+    __tablename__ = "inventory_stock_transfer_discrepancies"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_transfer_discrepancy_id_company"),
+        UniqueConstraint("company_id", "discrepancy_code", name="uq_inventory_stock_transfer_discrepancy_company_code"),
+        ForeignKeyConstraint(["transfer_id", "company_id"], ["inventory_stock_transfers.id", "inventory_stock_transfers.company_id"], name="fk_inventory_stock_transfer_discrepancy_transfer_company"),
+        ForeignKeyConstraint(["reported_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_transfer_discrepancy_reporter_employee"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_discrepancy_creator_membership"),
+        ForeignKeyConstraint(["reviewed_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_discrepancy_reviewer_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_discrepancy_poster_membership"),
+        ForeignKeyConstraint(["cancelled_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_discrepancy_canceller_membership"),
+        CheckConstraint("discrepancy_code = upper(discrepancy_code)", name="ck_inventory_stock_transfer_discrepancy_code_upper"),
+        CheckConstraint("length(trim(reason_details)) >= 10", name="ck_inventory_stock_transfer_discrepancy_reason_details"),
+        CheckConstraint("reason_code IN ('missing', 'lost_in_transit', 'stolen', 'destroyed', 'other')", name="ck_inventory_stock_transfer_discrepancy_reason"),
+        CheckConstraint("status IN ('draft', 'reviewed', 'posted', 'cancelled')", name="ck_inventory_stock_transfer_discrepancy_status"),
+        CheckConstraint("(status NOT IN ('reviewed', 'posted') OR (reviewed_at IS NOT NULL AND reviewed_by_user_id IS NOT NULL))", name="ck_inventory_stock_transfer_discrepancy_review_evidence"),
+        CheckConstraint("(status <> 'posted' OR (posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL))", name="ck_inventory_stock_transfer_discrepancy_post_evidence"),
+        CheckConstraint("(status <> 'cancelled' OR (cancelled_at IS NOT NULL AND cancelled_by_user_id IS NOT NULL AND cancellation_reason IS NOT NULL))", name="ck_inventory_stock_transfer_discrepancy_cancel_evidence"),
+        Index("ix_inventory_stock_transfer_discrepancy_transfer_status", "company_id", "transfer_id", "status", "reported_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transfer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    discrepancy_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reported_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(30), nullable=False)
+    reason_details: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransferDiscrepancyLine(Base):
+    """Quantity formally closed as missing/lost from one dispatched transfer line."""
+
+    __tablename__ = "inventory_stock_transfer_discrepancy_lines"
+    __table_args__ = (
+        UniqueConstraint("company_id", "discrepancy_id", "transfer_line_id", name="uq_inventory_stock_transfer_discrepancy_line_transfer_line"),
+        UniqueConstraint("company_id", "discrepancy_id", "line_number", name="uq_inventory_stock_transfer_discrepancy_line_number"),
+        ForeignKeyConstraint(["discrepancy_id", "company_id"], ["inventory_stock_transfer_discrepancies.id", "inventory_stock_transfer_discrepancies.company_id"], name="fk_inventory_stock_transfer_discrepancy_line_header_company"),
+        ForeignKeyConstraint(["transfer_line_id", "company_id", "item_id"], ["inventory_stock_transfer_lines.id", "inventory_stock_transfer_lines.company_id", "inventory_stock_transfer_lines.item_id"], name="fk_inventory_stock_transfer_discrepancy_line_transfer_line"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_transfer_discrepancy_line_number_positive"),
+        CheckConstraint("quantity_lost > 0", name="ck_inventory_stock_transfer_discrepancy_line_quantity_positive"),
+        Index("ix_inventory_stock_transfer_discrepancy_line_transfer", "company_id", "transfer_line_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    discrepancy_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    transfer_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_lost: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)

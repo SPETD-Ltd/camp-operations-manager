@@ -23,6 +23,8 @@ from app.models import (
     InventoryStockTransferLine,
     InventoryStockTransferReceipt,
     InventoryStockTransferReceiptLine,
+    InventoryStockTransferDiscrepancy,
+    InventoryStockTransferDiscrepancyLine,
     InventoryStockReservation,
     CompanyMembership, MembershipRole, Role, RolePermission, Permission,
     InventoryStockTransaction,
@@ -68,6 +70,10 @@ from app.schemas.inventory import (
     InventoryStockTransferReceiptCreate,
     InventoryStockTransferReceiptRead,
     InventoryStockTransferReceiptLineRead,
+    InventoryStockTransferDiscrepancyCreate,
+    InventoryStockTransferDiscrepancyRead,
+    InventoryStockTransferDiscrepancyLineRead,
+    InventoryStockTransferDiscrepancyCancel,
     InventoryStockCountCreate,
     InventoryStockCountRead,
     InventoryStockCountLineRead,
@@ -1553,6 +1559,21 @@ def list_inventory_stock_in_transit(
     if membership_id is None:
         raise HTTPException(status_code=404, detail="Company not found.")
     rows = db.execute(text("""
+        WITH received AS (
+            SELECT rl.company_id, rl.transfer_line_id, sum(rl.quantity_received) AS quantity_received
+              FROM inventory_stock_transfer_receipt_lines rl
+              JOIN inventory_stock_transfer_receipts r
+                ON r.id=rl.receipt_id AND r.company_id=rl.company_id
+             WHERE r.status='posted'
+             GROUP BY rl.company_id, rl.transfer_line_id
+        ), closed_losses AS (
+            SELECT dl.company_id, dl.transfer_line_id, sum(dl.quantity_lost) AS quantity_closed_lost
+              FROM inventory_stock_transfer_discrepancy_lines dl
+              JOIN inventory_stock_transfer_discrepancies d
+                ON d.id=dl.discrepancy_id AND d.company_id=dl.company_id
+             WHERE d.status='posted'
+             GROUP BY dl.company_id, dl.transfer_line_id
+        )
         SELECT t.id AS transfer_id, t.transfer_code, t.status,
                t.source_location_id, src.location_code AS source_location_code,
                src.name AS source_location_name,
@@ -1561,28 +1582,21 @@ def list_inventory_stock_in_transit(
                tl.id AS transfer_line_id, tl.item_id, i.item_code, i.name AS item_name,
                tl.unit, tl.stock_condition, tl.container_state,
                tl.quantity_dispatched,
-               coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) AS quantity_received,
-               tl.quantity_dispatched - coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) AS quantity_in_transit
-        FROM inventory_stock_transfers t
-        JOIN inventory_stock_transfer_lines tl
-          ON tl.transfer_id=t.id AND tl.company_id=t.company_id
-        JOIN inventory_items i ON i.id=tl.item_id AND i.company_id=tl.company_id
-        JOIN inventory_locations src ON src.id=t.source_location_id AND src.company_id=t.company_id
-        JOIN inventory_locations dst ON dst.id=t.destination_location_id AND dst.company_id=t.company_id
-        LEFT JOIN inventory_stock_transfer_receipt_lines rl
-          ON rl.transfer_line_id=tl.id AND rl.company_id=tl.company_id
-        LEFT JOIN inventory_stock_transfer_receipts r
-          ON r.id=rl.receipt_id AND r.company_id=rl.company_id
-        WHERE t.company_id=:company_id
-          AND t.status IN ('in_transit','partially_received')
-          AND (CAST(:transfer_id AS uuid) IS NULL OR t.id=CAST(:transfer_id AS uuid))
-        GROUP BY t.id, t.transfer_code, t.status, t.source_location_id,
-                 src.location_code, src.name, t.destination_location_id,
-                 dst.location_code, dst.name, tl.id, tl.item_id, i.item_code,
-                 i.name, tl.unit, tl.stock_condition, tl.container_state,
-                 tl.quantity_dispatched
-        HAVING tl.quantity_dispatched - coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) > 0
-        ORDER BY t.transfer_code, tl.line_number
+               coalesce(r.quantity_received,0) AS quantity_received,
+               coalesce(l.quantity_closed_lost,0) AS quantity_closed_lost,
+               tl.quantity_dispatched-coalesce(r.quantity_received,0)-coalesce(l.quantity_closed_lost,0) AS quantity_in_transit
+          FROM inventory_stock_transfers t
+          JOIN inventory_stock_transfer_lines tl ON tl.transfer_id=t.id AND tl.company_id=t.company_id
+          JOIN inventory_items i ON i.id=tl.item_id AND i.company_id=tl.company_id
+          JOIN inventory_locations src ON src.id=t.source_location_id AND src.company_id=t.company_id
+          JOIN inventory_locations dst ON dst.id=t.destination_location_id AND dst.company_id=t.company_id
+          LEFT JOIN received r ON r.transfer_line_id=tl.id AND r.company_id=tl.company_id
+          LEFT JOIN closed_losses l ON l.transfer_line_id=tl.id AND l.company_id=tl.company_id
+         WHERE t.company_id=:company_id
+           AND t.status IN ('in_transit','partially_received')
+           AND (CAST(:transfer_id AS uuid) IS NULL OR t.id=CAST(:transfer_id AS uuid))
+           AND tl.quantity_dispatched-coalesce(r.quantity_received,0)-coalesce(l.quantity_closed_lost,0)>0
+         ORDER BY t.transfer_code, tl.line_number
     """), {"company_id": company_id, "transfer_id": transfer_id}).mappings().all()
     visible = []
     for row in rows:
@@ -2021,11 +2035,23 @@ def receive_inventory_stock_transfer(
             WHERE r.transfer_id=:transfer_id AND r.company_id=:company_id
               AND r.status='posted'
         """), {"transfer_id": transfer.id, "company_id": company_id}).scalar_one()
+        lost_total = db.execute(text("""
+            SELECT coalesce(sum(dl.quantity_lost),0)
+            FROM inventory_stock_transfer_discrepancy_lines dl
+            JOIN inventory_stock_transfer_discrepancies d
+              ON d.id=dl.discrepancy_id AND d.company_id=dl.company_id
+            WHERE d.transfer_id=:transfer_id AND d.company_id=:company_id
+              AND d.status='posted'
+        """), {"transfer_id": transfer.id, "company_id": company_id}).scalar_one()
         dispatched_total = db.scalar(select(func.sum(InventoryStockTransferLine.quantity_dispatched)).where(
             InventoryStockTransferLine.company_id == company_id,
             InventoryStockTransferLine.transfer_id == transfer.id,
         ))
-        transfer.status = "received" if received_total == dispatched_total else "partially_received"
+        remaining_total = dispatched_total - received_total - lost_total
+        if remaining_total == 0:
+            transfer.status = "closed_with_discrepancy" if lost_total > 0 else "received"
+        else:
+            transfer.status = "partially_received" if received_total > 0 else "in_transit"
         _audit(db, auth, request, company_id, "inventory.stock_transfer_received",
                "inventory_stock_transfer_receipt", receipt.id,
                {"transfer_id": str(transfer.id), "receipt_code": receipt.receipt_code,
@@ -3089,3 +3115,331 @@ def cancel_inventory_container_reclassification(
     db.commit()
     db.refresh(record)
     return record
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies",
+    response_model=list[InventoryStockTransferDiscrepancyRead],
+)
+def list_inventory_stock_transfer_discrepancies(
+    company_id: UUID,
+    transfer_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    for location_id in (transfer.source_location_id, transfer.destination_location_id):
+        location = db.get(InventoryLocation, location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Transfer location not found.")
+        _require_inventory_location_permission(db, auth, company_id, location, "inventory.transfers.read")
+    return db.scalars(select(InventoryStockTransferDiscrepancy).where(
+        InventoryStockTransferDiscrepancy.company_id == company_id,
+        InventoryStockTransferDiscrepancy.transfer_id == transfer_id,
+    ).order_by(InventoryStockTransferDiscrepancy.reported_at.desc())).all()
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies/{discrepancy_id}/lines",
+    response_model=list[InventoryStockTransferDiscrepancyLineRead],
+)
+def list_inventory_stock_transfer_discrepancy_lines(
+    company_id: UUID,
+    transfer_id: UUID,
+    discrepancy_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    discrepancy = db.scalar(select(InventoryStockTransferDiscrepancy).where(
+        InventoryStockTransferDiscrepancy.id == discrepancy_id,
+        InventoryStockTransferDiscrepancy.company_id == company_id,
+        InventoryStockTransferDiscrepancy.transfer_id == transfer_id,
+    ))
+    if transfer is None or discrepancy is None:
+        raise HTTPException(status_code=404, detail="Transfer or discrepancy not found.")
+    for location_id in (transfer.source_location_id, transfer.destination_location_id):
+        location = db.get(InventoryLocation, location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Transfer location not found.")
+        _require_inventory_location_permission(db, auth, company_id, location, "inventory.transfers.read")
+    return db.scalars(select(InventoryStockTransferDiscrepancyLine).where(
+        InventoryStockTransferDiscrepancyLine.company_id == company_id,
+        InventoryStockTransferDiscrepancyLine.discrepancy_id == discrepancy_id,
+    ).order_by(InventoryStockTransferDiscrepancyLine.line_number)).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies",
+    response_model=InventoryStockTransferDiscrepancyRead,
+    status_code=201,
+)
+def create_inventory_stock_transfer_discrepancy(
+    company_id: UUID,
+    transfer_id: UUID,
+    payload: InventoryStockTransferDiscrepancyCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ).with_for_update())
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    if transfer.status not in ("in_transit", "partially_received"):
+        raise HTTPException(status_code=409, detail="A discrepancy can only be reported against a transfer with quantities still in transit.")
+    destination = db.get(InventoryLocation, transfer.destination_location_id)
+    if destination is None:
+        raise HTTPException(status_code=404, detail="Transfer destination location not found.")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.discrepancy.report")
+    employee_count = db.execute(text("""
+        SELECT count(*) FROM employees
+        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
+    """), {"company_id": company_id, "employee_id": payload.reported_by_employee_id}).scalar_one()
+    if employee_count != 1:
+        raise HTTPException(status_code=422, detail="Reporting employee must be active in this company.")
+
+    discrepancy = InventoryStockTransferDiscrepancy(
+        company_id=company_id,
+        transfer_id=transfer.id,
+        discrepancy_code=payload.discrepancy_code,
+        reported_at=payload.reported_at,
+        reported_by_employee_id=payload.reported_by_employee_id,
+        reason_code=payload.reason_code,
+        reason_details=payload.reason_details,
+        status="draft",
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(discrepancy)
+    try:
+        db.flush()
+        for index, line in enumerate(payload.lines, start=1):
+            transfer_line = db.scalar(select(InventoryStockTransferLine).where(
+                InventoryStockTransferLine.id == line.transfer_line_id,
+                InventoryStockTransferLine.company_id == company_id,
+                InventoryStockTransferLine.transfer_id == transfer.id,
+            ))
+            if transfer_line is None:
+                raise HTTPException(status_code=422, detail="Every discrepancy line must refer to a line on this transfer.")
+            item = db.get(InventoryItem, transfer_line.item_id)
+            if item is None or item.company_id != company_id:
+                raise HTTPException(status_code=404, detail="Transfer item not found.")
+            if item.stock_method == "full_empty_containers" and line.quantity_lost != line.quantity_lost.to_integral_value():
+                raise HTTPException(status_code=422, detail="Lost drum quantities must be whole containers.")
+            db.add(InventoryStockTransferDiscrepancyLine(
+                company_id=company_id,
+                discrepancy_id=discrepancy.id,
+                line_number=index,
+                transfer_line_id=transfer_line.id,
+                item_id=transfer_line.item_id,
+                quantity_lost=line.quantity_lost,
+                notes=line.notes,
+            ))
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_reported",
+               "inventory_stock_transfer_discrepancy", discrepancy.id,
+               {"transfer_id": str(transfer.id),
+                "discrepancy_code": discrepancy.discrepancy_code,
+                "reason_code": discrepancy.reason_code,
+                "line_count": len(payload.lines)})
+        db.commit()
+        db.refresh(discrepancy)
+        return discrepancy
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Discrepancy quantity exceeds the remaining in-transit amount or conflicts with another report.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies/{discrepancy_id}/review",
+    response_model=InventoryStockTransferDiscrepancyRead,
+)
+def review_inventory_stock_transfer_discrepancy(
+    company_id: UUID,
+    transfer_id: UUID,
+    discrepancy_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ).with_for_update())
+    discrepancy = db.scalar(select(InventoryStockTransferDiscrepancy).where(
+        InventoryStockTransferDiscrepancy.id == discrepancy_id,
+        InventoryStockTransferDiscrepancy.company_id == company_id,
+        InventoryStockTransferDiscrepancy.transfer_id == transfer_id,
+    ).with_for_update())
+    if transfer is None or discrepancy is None:
+        raise HTTPException(status_code=404, detail="Transfer or discrepancy not found.")
+    if discrepancy.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft transfer discrepancy can be reviewed.")
+    for location_id in (transfer.source_location_id, transfer.destination_location_id):
+        location = db.get(InventoryLocation, location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Transfer location not found.")
+        _require_inventory_location_permission(db, auth, company_id, location, "inventory.transfers.discrepancy.review")
+    if discrepancy.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="The person who reported the discrepancy cannot review their own report.")
+    lines = db.scalars(select(InventoryStockTransferDiscrepancyLine).where(
+        InventoryStockTransferDiscrepancyLine.company_id == company_id,
+        InventoryStockTransferDiscrepancyLine.discrepancy_id == discrepancy.id,
+    )).all()
+    if not lines:
+        raise HTTPException(status_code=409, detail="A transfer discrepancy must contain at least one line.")
+    discrepancy.status = "reviewed"
+    discrepancy.reviewed_at = datetime.now(timezone.utc)
+    discrepancy.reviewed_by_user_id = auth.user.id
+    _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_reviewed",
+           "inventory_stock_transfer_discrepancy", discrepancy.id,
+           {"transfer_id": str(transfer.id), "discrepancy_code": discrepancy.discrepancy_code,
+            "line_count": len(lines)})
+    db.commit()
+    db.refresh(discrepancy)
+    return discrepancy
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies/{discrepancy_id}/close",
+    response_model=InventoryStockTransferDiscrepancyRead,
+)
+def close_inventory_stock_transfer_discrepancy(
+    company_id: UUID,
+    transfer_id: UUID,
+    discrepancy_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ).with_for_update())
+    discrepancy = db.scalar(select(InventoryStockTransferDiscrepancy).where(
+        InventoryStockTransferDiscrepancy.id == discrepancy_id,
+        InventoryStockTransferDiscrepancy.company_id == company_id,
+        InventoryStockTransferDiscrepancy.transfer_id == transfer_id,
+    ).with_for_update())
+    if transfer is None or discrepancy is None:
+        raise HTTPException(status_code=404, detail="Transfer or discrepancy not found.")
+    if discrepancy.status != "reviewed":
+        raise HTTPException(status_code=409, detail="Only an independently reviewed discrepancy can be closed.")
+    if discrepancy.reviewed_by_user_id != auth.user.id:
+        raise HTTPException(status_code=409, detail="The reviewer must close the discrepancy they approved.")
+    for location_id in (transfer.source_location_id, transfer.destination_location_id):
+        location = db.get(InventoryLocation, location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Transfer location not found.")
+        _require_inventory_location_permission(db, auth, company_id, location, "inventory.transfers.discrepancy.close")
+
+    lines = db.scalars(select(InventoryStockTransferDiscrepancyLine).where(
+        InventoryStockTransferDiscrepancyLine.company_id == company_id,
+        InventoryStockTransferDiscrepancyLine.discrepancy_id == discrepancy.id,
+    )).all()
+    try:
+        discrepancy.status = "posted"
+        discrepancy.posted_at = datetime.now(timezone.utc)
+        discrepancy.posted_by_user_id = auth.user.id
+        db.flush()
+        received_total = db.execute(text("""
+            SELECT coalesce(sum(rl.quantity_received),0)
+            FROM inventory_stock_transfer_receipt_lines rl
+            JOIN inventory_stock_transfer_receipts r
+              ON r.id=rl.receipt_id AND r.company_id=rl.company_id
+            WHERE r.transfer_id=:transfer_id AND r.company_id=:company_id
+              AND r.status='posted'
+        """), {"transfer_id": transfer.id, "company_id": company_id}).scalar_one()
+        lost_total = db.execute(text("""
+            SELECT coalesce(sum(dl.quantity_lost),0)
+            FROM inventory_stock_transfer_discrepancy_lines dl
+            JOIN inventory_stock_transfer_discrepancies d
+              ON d.id=dl.discrepancy_id AND d.company_id=dl.company_id
+            WHERE d.transfer_id=:transfer_id AND d.company_id=:company_id
+              AND d.status='posted'
+        """), {"transfer_id": transfer.id, "company_id": company_id}).scalar_one()
+        dispatched_total = db.scalar(select(func.sum(InventoryStockTransferLine.quantity_dispatched)).where(
+            InventoryStockTransferLine.company_id == company_id,
+            InventoryStockTransferLine.transfer_id == transfer.id,
+        ))
+        remaining_total = dispatched_total - received_total - lost_total
+        if remaining_total == 0:
+            transfer.status = "closed_with_discrepancy" if lost_total > 0 else "received"
+        else:
+            transfer.status = "partially_received" if received_total > 0 else "in_transit"
+        _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_closed",
+               "inventory_stock_transfer_discrepancy", discrepancy.id,
+               {"transfer_id": str(transfer.id),
+                "discrepancy_code": discrepancy.discrepancy_code,
+                "quantity_closed_lost": str(sum((line.quantity_lost for line in lines), Decimal("0"))),
+                "transfer_status": transfer.status})
+        db.commit()
+        db.refresh(discrepancy)
+        return discrepancy
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Discrepancy closure exceeds the remaining in-transit quantities or conflicts with posted receipts/losses.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/discrepancies/{discrepancy_id}/cancel",
+    response_model=InventoryStockTransferDiscrepancyRead,
+)
+def cancel_inventory_stock_transfer_discrepancy(
+    company_id: UUID,
+    transfer_id: UUID,
+    discrepancy_id: UUID,
+    payload: InventoryStockTransferDiscrepancyCancel,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    discrepancy = db.scalar(select(InventoryStockTransferDiscrepancy).where(
+        InventoryStockTransferDiscrepancy.id == discrepancy_id,
+        InventoryStockTransferDiscrepancy.company_id == company_id,
+        InventoryStockTransferDiscrepancy.transfer_id == transfer_id,
+    ).with_for_update())
+    if transfer is None or discrepancy is None:
+        raise HTTPException(status_code=404, detail="Transfer or discrepancy not found.")
+    if discrepancy.status not in ("draft", "reviewed"):
+        raise HTTPException(status_code=409, detail="Only a draft or reviewed discrepancy can be cancelled.")
+    location = db.get(InventoryLocation, transfer.destination_location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Transfer destination location not found.")
+    permission = "inventory.transfers.discrepancy.report" if discrepancy.status == "draft" else "inventory.transfers.discrepancy.review"
+    _require_inventory_location_permission(db, auth, company_id, location, permission)
+    discrepancy.status = "cancelled"
+    discrepancy.cancelled_at = datetime.now(timezone.utc)
+    discrepancy.cancelled_by_user_id = auth.user.id
+    discrepancy.cancellation_reason = payload.reason
+    _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_cancelled",
+           "inventory_stock_transfer_discrepancy", discrepancy.id,
+           {"transfer_id": str(transfer.id), "discrepancy_code": discrepancy.discrepancy_code,
+            "reason": payload.reason})
+    db.commit()
+    db.refresh(discrepancy)
+    return discrepancy

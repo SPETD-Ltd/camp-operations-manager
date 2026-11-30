@@ -2038,3 +2038,22 @@ Controlled whole-drum full-to-opened/part-used reclassification is implemented.
 - Current revision f3f8c1da070d; 128 public tables, 25 inventory tables, 38 granular inventory permissions. Reclassification test data cleaned; no inventory user triggers disabled.
 
 **Next:** in-transit discrepancy/loss closure, full inventory read-scope coverage, delegated-authority rules, supplier/PO integration and reusable-tool accountability. External review remains gated by the wider database completion audit.
+
+
+## 36. DM-005 controlled transfer loss/discrepancy closure — 1 December 2026
+
+Controlled in-transit loss/discrepancy closure is implemented.
+
+- Migration: 3027dd2ad149. Current Alembic head: 3027dd2ad149.
+- Tables: inventory_stock_transfer_discrepancies and inventory_stock_transfer_discrepancy_lines.
+- Reasons: missing, lost_in_transit, stolen, destroyed, other. Every line references an exact transfer line and records positive quantity_lost.
+- A report can only be created while the transfer has stock in transit. Reporter cannot review their own report. Independent reviewer must also close/post it. Posted discrepancy records are immutable.
+- Partial loss closure subtracts from in-transit quantity but does not add stock at the destination. Remaining quantity stays visible and can still be received. Damaged stock that physically arrives uses normal receipt condition disposition.
+- Transfer status: in_transit while nothing has been received and transit remains; partially_received when some quantity has arrived and quantity remains; received when all dispatched quantity is physically received with no loss; closed_with_discrepancy when all dispatched quantity is accounted for and any quantity was lost.
+- Receipt and loss totals are calculated independently in the in-transit view/API. PostgreSQL guards serialize receipt/loss posting, block over-receipt/over-loss, enforce transfer-line identity, independent review and reviewer-only closure, and refresh transfer status automatically.
+- APIs: GET /transfers/{id}/discrepancies; GET /transfers/{id}/discrepancies/{discrepancy_id}/lines; POST /transfers/{id}/discrepancies; POST /transfers/{id}/discrepancies/{discrepancy_id}/review; POST /transfers/{id}/discrepancies/{discrepancy_id}/close; POST /transfers/{id}/discrepancies/{discrepancy_id}/cancel.
+- Permissions: inventory.transfers.discrepancy.report/review/close. Report is destination-scoped; review and close require both source and destination scopes. Existing development company_admin role granted all three with audited changes.
+- Full backend suite 230 passed in 119.71 seconds. Migration downgrade/re-upgrade passed; Alembic check no drift; compile and git diff --check passed.
+- Current revision 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions. Test data cleaned; no inventory user triggers disabled.
+
+**Next:** complete inventory read-scope coverage and delegated-authority rules, then supplier/PO integration and reusable-tool accountability. External review remains gated by the wider completion audit.
