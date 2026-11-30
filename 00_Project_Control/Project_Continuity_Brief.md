@@ -2119,8 +2119,8 @@ The reusable-tool register now connects to the existing stock issue and return w
 - Return posting creates immutable returned events and updates the physical location/condition. Usable tools return to in-stock; damaged/quarantined tools become under_repair.
 - Storekeeper posting and Team Clerk acknowledgement are separate. The user who receives/posts the return cannot acknowledge it.
 - Direct tool identity/history edits remain blocked. Tool transfers, physical counts and adjustments remain blocked for individual assets until exact-identity workflows are implemented.
-- Integrated tool regression test passed; full backend suite: 232 passed in 159.47 seconds. Migration downgrade/re-upgrade passed, Alembic check clean, Python compile and git diff check passed.
-- Current Alembic head 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Test data cleaned.
-- No commit or push yet. Branch main is seventeen commits ahead of origin/main. External review files remain untracked and untouched.
+- Integrated tool regression test passed; full backend suite: 232 passed in 173.97 seconds. Migration downgrade/re-upgrade passed, Alembic check clean, Python compile and git diff check passed.
+- Current Alembic head 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Test data cleaned; all inventory triggers enabled.
+- Committed locally as 742e7de Integrate reusable tools with stock custody workflows. Branch main is nineteen commits ahead of origin/main. Nothing pushed. External review files remain untracked and untouched.
 
 **Next:** Team Clerk custody handover, missing-tool investigation/recovery, repair clearance/retirement, then tool-aware transfers/counts/adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains blocked pending Q-INV-003.

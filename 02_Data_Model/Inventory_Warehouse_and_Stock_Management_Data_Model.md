@@ -1311,6 +1311,7 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.reservations.release | Release unused stock reservations with a recorded reason |
 | inventory.returns.read | View stock returns and their condition/disposition |
 | inventory.returns.receive | Receive and post returned stock into an authorised location |
+| inventory.returns.acknowledge | Independently acknowledge a posted return, excluding its receiver and poster |
 | inventory.transfers.read | View transfers and outstanding in-transit quantities |
 | inventory.transfers.create | Prepare transfers between authorised locations |
 | inventory.transfers.dispatch | Dispatch stock from an authorised source location |
@@ -1435,6 +1436,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - POST /stock-returns creates a draft return and its linked draft ledger transaction.
 - POST /stock-returns/{return_id}/post posts the ledger movement and return header atomically.
 - Added inventory.returns.read and inventory.returns.receive. The company administrator template and development company administrator role include both. Receiving requires the location's company/site/project scope.
+- Added inventory.returns.acknowledge for an independent reviewer. The database requires a different user from both the return receiver and poster; project/location scope is checked before acknowledgement.
 
 ### Validation
 

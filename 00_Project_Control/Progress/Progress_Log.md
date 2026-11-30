@@ -2401,8 +2401,8 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Storekeeper receipt/posting and Team Clerk acknowledgement remain separate. The user who received/posted the return cannot acknowledge that same return.
 - Direct edits to tool identity/custody history remain blocked. Unsupported transfers, physical-count adjustments and standalone adjustments of individual tools remain blocked until those workflows carry exact asset identity.
 - Migration 80d4917f3adc links events to stock transaction lines and adds the controlled issue/return lifecycle guards.
-- Focused tool workflow test: 1 passed. Full backend suite: **232 passed in 159.47 seconds**. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
-- Current database revision 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Tool test data cleaned.
-- No commit or push has been made for this integration. Branch main remains seventeen commits ahead of origin/main; the two external review-source files remain untracked and untouched.
+- Focused tool workflow test: 1 passed. Full backend suite: **232 passed in 173.97 seconds**. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
+- Current database revision 80d4917f3adc; 132 public tables, 29 inventory tables, 44 granular inventory permissions. Tool test data cleaned; all inventory triggers enabled.
+- Committed locally as 742e7de Integrate reusable tools with stock custody workflows. Branch main is nineteen commits ahead of origin/main. Nothing pushed; the two external review-source files remain untracked and untouched.
 
 **Remaining:** Team Clerk-to-Team Clerk custody handover, missing-tool investigation/recovery, repair clearance/retirement, tool-aware transfers/counts/adjustments, supplier/PO integration and the wider inventory completion items. Delegated monetary approval remains disabled pending Q-INV-003.
