@@ -2429,14 +2429,14 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 
 **Validation**
 - End-to-end reusable-tool regression covers the complete handover of two individually registered tools, independent incoming acceptance, self-acknowledgement rejection, duplicate acknowledgement rejection, cancellation of a subsequent pending handover, event history and unchanged stock availability.
-- Focused reusable-tool workflow test passed; focused adjacent consumables/return tests: 2 passed in 13.14 seconds.
+- After Team Clerk appointment validation, focused reusable-tool workflow test passed in 6.86 seconds; focused adjacent consumables/return tests: 2 passed in 13.14 seconds.
 - Full backend suite: **232 passed in 178.32 seconds**.
 - Migration 86cb1ee06190 successfully downgraded to 80d4917f3adc and re-upgraded. Alembic check reports no schema drift; Python compile and git diff --check passed.
 - Current Alembic head 86cb1ee06190; 134 public tables, 31 inventory tables and 46 granular inventory permissions (48 inventory-prefixed permission rows including two legacy broad permissions).
 - Test data cleaned: zero tool assets, events, handovers or handover lines remain. All inventory user triggers are enabled.
 
 **Git and handover**
-- Implementation committed locally as dc01aa7 (Implement project tool custody handovers) and 4a8569d (Require Team Clerk appointments for tool handovers). Branch main is twenty-two commits ahead of origin/main. Nothing has been pushed.
+- Implementation committed locally as dc01aa7 (Implement project tool custody handovers) and 4a8569d (Require Team Clerk appointments for tool handovers). Branch main is twenty-four commits ahead of origin/main. Nothing has been pushed.
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** missing-tool investigation/recovery, damaged-tool inspection and repair clearance/retirement, then exact-identity tool-aware transfers, physical counts and adjustments. Supplier/PO integration and the wider inventory completion items follow. Delegated monetary approval remains disabled pending Q-INV-003; external review remains gated by the database completion audit.

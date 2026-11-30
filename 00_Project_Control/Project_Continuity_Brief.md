@@ -2138,10 +2138,10 @@ The reusable-tool workflow now supports project-level custody handover between T
 - Project-level advisory locks serialise issue, return and handover operations.
 - APIs: GET /inventory/tool-custody-handovers?project_id=...; GET /{handover_id}/lines; POST /inventory/tool-custody-handovers; POST /{handover_id}/acknowledge; POST /{handover_id}/cancel.
 - Permissions added: inventory.tools.handover, inventory.tools.handover.acknowledge. Both were added to the permission catalogue and the SPETD company administrator role with an audit event.
-- Focused reusable-tool test passed; adjacent goods-receipt/return tests 2 passed in 13.14 seconds; full backend suite 232 passed in 178.32 seconds.
+- After Team Clerk appointment validation, focused reusable-tool test passed in 6.86 seconds; adjacent goods-receipt/return tests 2 passed in 13.14 seconds; full backend suite 232 passed in 178.32 seconds.
 - Migration 86cb1ee06190 downgraded to 80d4917f3adc and re-upgraded successfully. Alembic check clean; Python compile and git diff check passed.
 - Current database: 134 public tables, 31 inventory tables, 46 granular inventory permissions. Zero tool assets, events, handovers or handover lines remain after test cleanup; all inventory user triggers enabled.
-- Committed locally as dc01aa7 Implement project tool custody handovers and 4a8569d Require Team Clerk appointments for tool handovers. Branch main is twenty-two commits ahead of origin/main; nothing has been pushed.
+- Committed locally as dc01aa7 Implement project tool custody handovers and 4a8569d Require Team Clerk appointments for tool handovers. Branch main is twenty-four commits ahead of origin/main; nothing has been pushed.
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** missing-tool investigation/recovery, damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains disabled pending Q-INV-003. External database review remains gated by Database_Completion_Audit.md.

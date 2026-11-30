@@ -8,7 +8,7 @@
 
 - Git branch: `main`
 - Audit baseline commit: `e4e2ab3`
-- Latest verified local implementation commit: `4a8569d` (Require Team Clerk appointments for tool handovers), following `dc01aa7` (Implement project tool custody handovers). Inventory location read-scope implementation remains committed as `5a0236f`, with batched filtering optimisation in `847e284`. Branch `main` is twenty-two commits ahead of `origin/main`. Nothing has been pushed.
+- Latest verified local implementation commit: `4a8569d` (Require Team Clerk appointments for tool handovers), following `dc01aa7` (Implement project tool custody handovers). Inventory location read-scope implementation remains committed as `5a0236f`, with batched filtering optimisation in `847e284`. Branch `main` is twenty-four commits ahead of `origin/main`. Nothing has been pushed.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: 86cb1ee06190
 - Public database tables: 134
@@ -158,6 +158,6 @@ The reviewer gate is about database and domain-model readiness, not completion o
 - Permissions added: inventory.tools.handover and inventory.tools.handover.acknowledge; the SPETD company administrator role received them with an audit record.
 - Validation: 232 backend tests passed in 178.32 seconds; migration downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff check passed.
 - Current revision 86cb1ee06190; 134 public tables, 31 inventory tables, 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled.
-- Local commits dc01aa7 and 4a8569d; branch is twenty-two commits ahead of origin/main. Nothing pushed.
+- Local commits dc01aa7 and 4a8569d; branch is twenty-four commits ahead of origin/main. Nothing pushed.
 
 **Next DM-005 work:** missing-tool investigation/recovery, repair clearance/retirement, tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.
