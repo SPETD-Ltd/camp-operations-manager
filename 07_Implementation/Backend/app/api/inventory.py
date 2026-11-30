@@ -162,6 +162,24 @@ def _require_inventory_location_permission(db, auth, company_id, location, permi
     return membership
 
 
+def _filter_inventory_records_by_location(db, auth, company_id, records, location_id_getter, permission_code):
+    """Return only records whose physical location is within the caller's grant scope."""
+    visible = []
+    for record in records:
+        location_id = location_id_getter(record)
+        location = db.get(InventoryLocation, location_id) if location_id is not None else None
+        if location is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, location, permission_code)
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                continue
+            raise
+        visible.append(record)
+    return visible
+
+
 def _require_inventory_request_permission(db, auth, company_id, stock_request, permission_code):
     if stock_request.project_id is not None:
         return require_project_permission(
@@ -221,11 +239,13 @@ def list_inventory_locations(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.locations.read")
     statement = select(InventoryLocation).where(InventoryLocation.company_id == company_id)
     if active_only:
         statement = statement.where(InventoryLocation.is_active.is_(True))
-    return db.scalars(statement.order_by(InventoryLocation.location_code)).all()
+    locations = db.scalars(statement.order_by(InventoryLocation.location_code)).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, locations, lambda location: location.id, "inventory.locations.read"
+    )
 
 
 @router.post("/companies/{company_id}/inventory/locations", response_model=InventoryLocationRead, status_code=201)
@@ -267,7 +287,14 @@ def list_inventory_availability(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.stock.read")
+    if location_id is not None:
+        requested_location = db.scalar(select(InventoryLocation).where(
+            InventoryLocation.id == location_id,
+            InventoryLocation.company_id == company_id,
+        ))
+        if requested_location is None:
+            raise HTTPException(status_code=404, detail="Inventory location not found.")
+        _require_inventory_location_permission(db, auth, company_id, requested_location, "inventory.stock.read")
     statement = text("""
         SELECT a.item_id, i.item_code, i.name AS item_name,
                a.location_id, l.location_code, l.name AS location_name,
@@ -289,7 +316,22 @@ def list_inventory_availability(
         "item_id": item_id,
         "below_minimum_only": below_minimum_only,
     }).mappings().all()
-    return [dict(row) for row in rows]
+    visible = []
+    for row in rows:
+        if location_id is not None:
+            visible.append(dict(row))
+            continue
+        location = db.get(InventoryLocation, row["location_id"])
+        if location is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, location, "inventory.stock.read")
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                continue
+            raise
+        visible.append(dict(row))
+    return visible
 
 
 @router.post("/companies/{company_id}/inventory/reorder-thresholds", response_model=InventoryReorderThresholdRead, status_code=201)
@@ -300,7 +342,14 @@ def create_inventory_reorder_threshold(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.thresholds.manage")
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active inventory location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.thresholds.manage")
     threshold = InventoryReorderThreshold(
         company_id=company_id,
         created_by_user_id=auth.user.id,
@@ -330,11 +379,13 @@ def list_inventory_reorder_alerts(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.alerts.read")
     statement = select(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryReorderAlert.status == status_filter)
-    return db.scalars(statement.order_by(InventoryReorderAlert.last_detected_at.desc())).all()
+    alerts = db.scalars(statement.order_by(InventoryReorderAlert.last_detected_at.desc())).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, alerts, lambda alert: alert.location_id, "inventory.alerts.read"
+    )
 
 
 @router.get("/companies/{company_id}/inventory/reorder-alerts/{alert_id}/events", response_model=list[InventoryReorderAlertEventRead])
@@ -344,13 +395,16 @@ def list_inventory_reorder_alert_events(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.alerts.read")
-    alert = db.scalar(select(InventoryReorderAlert.id).where(
+    alert = db.scalar(select(InventoryReorderAlert).where(
         InventoryReorderAlert.id == alert_id,
         InventoryReorderAlert.company_id == company_id,
     ))
     if alert is None:
         raise HTTPException(status_code=404, detail="Reorder alert not found.")
+    location = db.get(InventoryLocation, alert.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Reorder alert location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.alerts.read")
     statement = select(InventoryReorderAlertEvent).where(
         InventoryReorderAlertEvent.company_id == company_id,
         InventoryReorderAlertEvent.alert_id == alert_id,
@@ -366,13 +420,16 @@ def acknowledge_inventory_reorder_alert(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.alerts.acknowledge")
     alert = db.scalar(select(InventoryReorderAlert).where(
         InventoryReorderAlert.id == alert_id,
         InventoryReorderAlert.company_id == company_id,
     ).with_for_update())
     if alert is None:
         raise HTTPException(status_code=404, detail="Reorder alert not found.")
+    location = db.get(InventoryLocation, alert.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Reorder alert location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.alerts.acknowledge")
     if alert.status != "open":
         raise HTTPException(status_code=409, detail="Only an open reorder alert can be acknowledged.")
     alert.status = "acknowledged"
@@ -401,11 +458,13 @@ def list_inventory_goods_receipts(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.receipts.read")
     statement = select(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryGoodsReceipt.status == status_filter)
-    return db.scalars(statement.order_by(InventoryGoodsReceipt.received_at.desc())).all()
+    receipts = db.scalars(statement.order_by(InventoryGoodsReceipt.received_at.desc())).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, receipts, lambda receipt: receipt.location_id, "inventory.receipts.read"
+    )
 
 
 @router.post("/companies/{company_id}/inventory/goods-receipts", response_model=InventoryGoodsReceiptRead, status_code=201)
@@ -566,11 +625,20 @@ def list_inventory_stock_requests(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.requests.read")
     statement = select(InventoryStockRequest).where(InventoryStockRequest.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryStockRequest.status == status_filter)
-    return db.scalars(statement.order_by(InventoryStockRequest.requested_at.desc())).all()
+    requests = db.scalars(statement.order_by(InventoryStockRequest.requested_at.desc())).all()
+    visible = []
+    for stock_request in requests:
+        try:
+            _require_inventory_request_permission(db, auth, company_id, stock_request, "inventory.requests.read")
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                continue
+            raise
+        visible.append(stock_request)
+    return visible
 
 
 @router.post("/companies/{company_id}/inventory/stock-requests", response_model=InventoryStockRequestRead, status_code=201)
@@ -726,7 +794,6 @@ def list_inventory_stock_issues(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.issues.read")
     statement = select(InventoryStockIssue).where(
         InventoryStockIssue.company_id == company_id
     )
@@ -734,9 +801,12 @@ def list_inventory_stock_issues(
         statement = statement.where(InventoryStockIssue.request_id == request_id)
     if status_filter:
         statement = statement.where(InventoryStockIssue.status == status_filter)
-    return db.scalars(
+    issues = db.scalars(
         statement.order_by(InventoryStockIssue.issued_at.desc(), InventoryStockIssue.id)
     ).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, issues, lambda issue: issue.location_id, "inventory.issues.read"
+    )
 
 
 @router.post(
@@ -1033,7 +1103,14 @@ def list_inventory_stock_reservations(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.reservations.read")
+    if location_id is not None:
+        requested_location = db.scalar(select(InventoryLocation).where(
+            InventoryLocation.id == location_id,
+            InventoryLocation.company_id == company_id,
+        ))
+        if requested_location is None:
+            raise HTTPException(status_code=404, detail="Inventory location not found.")
+        _require_inventory_location_permission(db, auth, company_id, requested_location, "inventory.reservations.read")
     statement = select(InventoryStockReservation).where(
         InventoryStockReservation.company_id == company_id
     )
@@ -1043,9 +1120,12 @@ def list_inventory_stock_reservations(
         statement = statement.where(InventoryStockReservation.location_id == location_id)
     if status_filter:
         statement = statement.where(InventoryStockReservation.status == status_filter)
-    return db.scalars(
+    reservations = db.scalars(
         statement.order_by(InventoryStockReservation.reserved_at.desc(), InventoryStockReservation.id)
     ).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, reservations, lambda reservation: reservation.location_id, "inventory.reservations.read"
+    )
 
 
 @router.post(
@@ -1216,7 +1296,6 @@ def list_inventory_stock_returns(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.returns.read")
     statement = select(InventoryStockReturn).where(
         InventoryStockReturn.company_id == company_id
     )
@@ -1224,9 +1303,12 @@ def list_inventory_stock_returns(
         statement = statement.where(InventoryStockReturn.original_issue_id == original_issue_id)
     if status_filter:
         statement = statement.where(InventoryStockReturn.status == status_filter)
-    return db.scalars(
+    returns = db.scalars(
         statement.order_by(InventoryStockReturn.returned_at.desc(), InventoryStockReturn.id)
     ).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, returns, lambda stock_return: stock_return.location_id, "inventory.returns.read"
+    )
 
 
 @router.post(

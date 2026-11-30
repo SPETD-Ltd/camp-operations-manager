@@ -2347,3 +2347,32 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** full inventory read-scope coverage and delegated-authority rules, then supplier/PO integration and reusable-tool accountability. External review remains gated by the wider database completion audit.
+
+
+## 1 December 2026 — DM-005 site/project-scoped inventory read filtering
+
+**Status:** Implemented — location and project grants now constrain operational inventory reads and threshold creation.
+
+**Scope rules**
+- Location lists require inventory.locations.read at the location's company/site/project scope.
+- Unfiltered availability returns only stock balances at locations visible under inventory.stock.read. An explicit request for an unauthorised location returns 403.
+- Goods receipts, stock issues, reservations, returns and reorder alerts are filtered by owning location and granular read permission.
+- Reorder-alert event history and acknowledgement require permission at the alert location.
+- Reorder-threshold creation requires inventory.thresholds.manage at the target location.
+- Transfer, transfer receipt, in-transit and transfer-discrepancy reads require access to both source and destination locations. Count, adjustment and container-reclassification records/lines use their owning location.
+- Stock requests use inventory.requests.read at the linked project scope; projectless requests require company scope.
+- Item catalogue remains company-wide because item identity/base-unit definitions are shared. Stock balances remain location-scoped. A location carrying both site and project identity accepts either matching site or project scope.
+
+**Validation**
+- New test test_inventory_location_scoped_reads_and_threshold_writes proves Site A visibility, Site B exclusion, explicit-location 403, and location-scoped threshold create/deny.
+- Full backend suite: 231 passed in 110.42 seconds.
+- No schema migration required. Alembic check reports no schema drift; Python compile and git diff --check passed.
+- Database remains at 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
+- No inventory test data remained from the transfer discrepancy workflow; no inventory user triggers disabled.
+
+**Git and handover**
+- Latest commit remains 8474423 (Implement controlled drum reclassification). Branch main remains eleven commits ahead of origin/main.
+- Read-scope filtering, tests and documentation remain local/uncommitted. Nothing is staged or pushed.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
+
+**Next:** delegated monetary approval rules remain disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are the next inventory domain areas, followed by notification delivery, offline sync and operational UI. External review remains gated by the wider completion audit.

@@ -1414,7 +1414,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Python compile passed; git diff --check passed.
 - Reservation and issue tables are empty after test cleanup; all inventory user triggers remain enabled.
 
-**Remaining:** Complete inventory read-scope coverage, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining at the time of this earlier milestone:** Complete inventory read-scope coverage, tool accountability and supplier/PO integration. The read-scope work is implemented in the later addendum below. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Implementation Addendum — Controlled Stock Returns (30 November 2026)
@@ -1594,4 +1594,30 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Permissions: inventory.transfers.discrepancy.report, inventory.transfers.discrepancy.review and inventory.transfers.discrepancy.close. Reporting is scoped to the destination; review and closure require both source and destination location scopes.
 
 ### Remaining
-- Full inventory read-scope coverage, delegated monetary approval rules, supplier/PO integration, reusable-tool accountability, notification delivery/escalation, offline sync and operational UI remain outstanding.
+- At the time of this transfer-discrepancy milestone, full inventory read-scope coverage, delegated monetary approval rules, supplier/PO integration, reusable-tool accountability, notification delivery/escalation, offline sync and operational UI remained outstanding. The read-scope work is implemented in the later addendum below.
+
+
+## Implementation Addendum — Site/Project-Scoped Inventory Read Filtering (1 December 2026)
+
+**Status:** Implemented — operational inventory reads and threshold writes now respect exact location or project grants.
+
+### Location-scoped records
+- Inventory location listing returns only locations for which the user has inventory.locations.read at company, site or project scope.
+- Unfiltered stock availability returns only balances at locations visible under inventory.stock.read. An explicit request for an unauthorised location returns 403 rather than exposing whether stock exists there.
+- Goods receipt, stock issue, reservation, return and reorder-alert lists filter by their physical location and the corresponding granular read permission.
+- Reorder-alert event history and acknowledgement require permission at the alert's location.
+- Reorder-threshold creation requires inventory.thresholds.manage at the target location.
+- Transfer, transfer receipt, in-transit, and transfer-discrepancy reads require scope at both source and destination locations. Count, adjustment and container-reclassification records and their line reads are scoped to their owning location.
+
+### Project-scoped records and global catalogue
+- Stock requests use inventory.requests.read at their linked project scope. Projectless requests require company scope.
+- The item catalogue remains company-wide because item identity and base-unit definitions are shared across locations; visibility of stock balances remains location-scoped.
+- Where a location has both site and project identity, either matching site scope or matching project scope can authorise the location.
+
+### Validation
+- Added site-scope API test: the same authenticated user sees only Site A locations and stock balances, receives 403 for explicit Site B availability, can create a reorder threshold at Site A, and receives 403 when attempting the same action at Site B.
+- Full backend suite: 231 passed in 110.42 seconds.
+- No schema migration was required. Alembic check reports no schema drift; Python compile and git diff --check passed.
+
+### Remaining
+- Delegated monetary approval rules, supplier/PO integration, reusable-tool accountability, notification delivery/escalation, offline sync and operational UI remain outstanding.

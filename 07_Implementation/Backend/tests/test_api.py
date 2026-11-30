@@ -11805,3 +11805,125 @@ def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api
         json={"decision": "rejected", "approval_notes": "Not authorised."},
     )
     assert denied_decision.status_code == 403
+
+
+def test_inventory_location_scoped_reads_and_threshold_writes(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    client = TestClient(app)
+    now = datetime.now(timezone.utc)
+
+    site_a = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={"code": f"INV-SCOPE-A-{uuid.uuid4().hex[:6].upper()}", "name": "Inventory Scope Site A"},
+    )
+    site_b = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={"code": f"INV-SCOPE-B-{uuid.uuid4().hex[:6].upper()}", "name": "Inventory Scope Site B"},
+    )
+    assert site_a.status_code == 201, site_a.text
+    assert site_b.status_code == 201, site_b.text
+    site_a_id = site_a.json()["id"]
+    site_b_id = site_b.json()["id"]
+
+    location_a = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={"location_code": "SCOPE-WH-A", "name": "Scope Warehouse A", "location_type": "warehouse", "site_id": site_a_id},
+    )
+    location_b = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={"location_code": "SCOPE-WH-B", "name": "Scope Warehouse B", "location_type": "warehouse", "site_id": site_b_id},
+    )
+    assert location_a.status_code == 201, location_a.text
+    assert location_b.status_code == 201, location_b.text
+    location_a_id = location_a.json()["id"]
+    location_b_id = location_b.json()["id"]
+
+    item_a = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={"item_code": "SCOPE-ITEM-A", "name": "Scoped Item A", "category": "test", "stock_method": "quantity", "base_unit": "pcs"},
+    )
+    item_b = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={"item_code": "SCOPE-ITEM-B", "name": "Scoped Item B", "category": "test", "stock_method": "quantity", "base_unit": "pcs"},
+    )
+    assert item_a.status_code == 201, item_a.text
+    assert item_b.status_code == 201, item_b.text
+
+    for location_id in (location_a_id, location_b_id):
+        threshold = client.post(
+            f"/api/v1/companies/{company_id}/inventory/reorder-thresholds",
+            headers=headers,
+            json={
+                "item_id": item_a.json()["id"],
+                "location_id": location_id,
+                "minimum_quantity": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            },
+        )
+        assert threshold.status_code == 201, threshold.text
+
+    # Convert the fixture user's broad company grant into a site-A-only grant.
+    # The same bearer token now exercises the real scope checks against DB state.
+    with SessionLocal() as db:
+        membership_role = db.scalar(select(MembershipRole).where(
+            MembershipRole.membership_id == uuid.UUID(api_context["membership_id"]),
+            MembershipRole.role_id == uuid.UUID(api_context["role_id"]),
+        ))
+        assert membership_role is not None
+        membership_role.scope_type = "site"
+        membership_role.site_id = uuid.UUID(site_a_id)
+        membership_role.project_id = None
+        db.commit()
+
+    scoped_locations = client.get(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+    )
+    assert scoped_locations.status_code == 200, scoped_locations.text
+    assert [row["id"] for row in scoped_locations.json()] == [location_a_id]
+
+    scoped_availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_a.json()['id']}",
+        headers=headers,
+    )
+    assert scoped_availability.status_code == 200, scoped_availability.text
+    assert {row["location_id"] for row in scoped_availability.json()} == {location_a_id}
+
+    forbidden_availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_a.json()['id']}&location_id={location_b_id}",
+        headers=headers,
+    )
+    assert forbidden_availability.status_code == 403
+
+    scoped_threshold = client.post(
+        f"/api/v1/companies/{company_id}/inventory/reorder-thresholds",
+        headers=headers,
+        json={
+            "item_id": item_b.json()["id"],
+            "location_id": location_a_id,
+            "minimum_quantity": "2",
+            "unit": "pcs",
+            "stock_condition": "available",
+        },
+    )
+    assert scoped_threshold.status_code == 201, scoped_threshold.text
+    forbidden_threshold = client.post(
+        f"/api/v1/companies/{company_id}/inventory/reorder-thresholds",
+        headers=headers,
+        json={
+            "item_id": item_b.json()["id"],
+            "location_id": location_b_id,
+            "minimum_quantity": "2",
+            "unit": "pcs",
+            "stock_condition": "available",
+        },
+    )
+    assert forbidden_threshold.status_code == 403

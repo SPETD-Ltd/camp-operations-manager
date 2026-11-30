@@ -2057,3 +2057,22 @@ Controlled in-transit loss/discrepancy closure is implemented.
 - Current revision 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions. Test data cleaned; no inventory user triggers disabled.
 
 **Next:** complete inventory read-scope coverage and delegated-authority rules, then supplier/PO integration and reusable-tool accountability. External review remains gated by the wider completion audit.
+
+
+## 37. DM-005 site/project-scoped inventory read filtering — 1 December 2026
+
+Operational inventory reads and threshold creation now respect location/project grants.
+
+- Locations: inventory.locations.read at company/site/project scope.
+- Availability: unfiltered results are filtered by inventory.stock.read at each location; explicit unauthorised location queries return 403.
+- Goods receipts, stock issues, reservations, returns and reorder alerts are filtered by location. Alert event history and acknowledgement are also location-scoped.
+- Reorder threshold creation checks inventory.thresholds.manage at the target location.
+- Transfer, receipt, in-transit and discrepancy reads require both source and destination scope. Count, adjustment and container-reclassification reads/lines use their owning location.
+- Stock requests use project scope when project-linked; projectless requests require company scope.
+- Item catalogue remains company-wide; stock balances remain location-scoped. Locations with both site and project identity accept either matching scope.
+- New site-scope test verifies Site A-only location and balance visibility, explicit Site B 403, threshold creation at Site A and denial at Site B.
+- Full backend suite: 231 passed in 110.42 seconds. No migration required; Alembic check no drift; Python compile and git diff --check passed.
+- Current Alembic head remains 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
+- Latest commit remains 8474423. Read-scope changes remain uncommitted and local; nothing pushed.
+
+**Next:** delegated monetary approval remains disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are next inventory areas, then notifications, offline sync and operational UI. External review remains gated by the wider database completion audit.
