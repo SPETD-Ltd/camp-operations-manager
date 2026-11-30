@@ -11955,6 +11955,30 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             status="in_progress",
         )
         db.add(project)
+        db.flush()
+        today = date.today()
+        db.add_all([
+            ProjectTeamAppointment(
+                company_id=uuid.UUID(company_id),
+                project_id=project.id,
+                employee_id=receiver.id,
+                responsibility="team_clerk",
+                start_date=today - timedelta(days=30),
+                end_date=today,
+                assigned_by_user_id=uuid.UUID(api_context["user_id"]),
+                scope_of_responsibility="Outgoing project tool custodian.",
+            ),
+            ProjectTeamAppointment(
+                company_id=uuid.UUID(company_id),
+                project_id=project.id,
+                employee_id=incoming_employee.id,
+                responsibility="team_clerk",
+                start_date=today + timedelta(days=1),
+                end_date=None,
+                assigned_by_user_id=uuid.UUID(api_context["user_id"]),
+                scope_of_responsibility="Incoming project tool custodian.",
+            ),
+        ])
         db.commit()
         receiver_id = str(receiver.id)
         incoming_employee_id = str(incoming_employee.id)
@@ -12365,6 +12389,36 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     handover_id = handover_response.json()["id"]
     assert handover_response.json()["status"] == "pending"
 
+    # The outgoing preparer cannot accept their own handover.
+    self_handover_ack = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
+        headers=clerk_headers,
+        json={"acknowledgement_notes": "Self-acceptance must be blocked."},
+    )
+    assert self_handover_ack.status_code == 403
+
+    cancelled_handover = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/cancel",
+        headers=clerk_headers,
+        json={"cancellation_reason": "The planned transfer was postponed."},
+    )
+    assert cancelled_handover.status_code == 200, cancelled_handover.text
+    assert cancelled_handover.json()["status"] == "cancelled"
+
+    handover_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers",
+        headers=clerk_headers,
+        json={
+            "handover_code": "TOOL-HO-002",
+            "project_id": project_id,
+            "outgoing_employee_id": receiver_id,
+            "incoming_employee_id": incoming_employee_id,
+            "notes": "Fresh handover after cancellation of the postponed attempt.",
+        },
+    )
+    assert handover_response.status_code == 201, handover_response.text
+    handover_id = handover_response.json()["id"]
+
     handover_lines = client.get(
         f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/lines",
         headers=headers,
@@ -12373,14 +12427,6 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     assert {line["asset_tag"] for line in handover_lines.json()} == {"DRILL-001", "DRILL-002"}
     assert all(line["from_employee_id"] == receiver_id for line in handover_lines.json())
     assert all(line["to_employee_id"] == incoming_employee_id for line in handover_lines.json())
-
-    # The outgoing preparer cannot accept their own handover.
-    self_handover_ack = client.post(
-        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
-        headers=clerk_headers,
-        json={"acknowledgement_notes": "Self-acceptance must be blocked."},
-    )
-    assert self_handover_ack.status_code == 403
 
     acknowledged_handover = client.post(
         f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{handover_id}/acknowledge",
@@ -12417,28 +12463,6 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert availability_after_handover.status_code == 200, availability_after_handover.text
     assert availability_after_handover.json() == balance_before_handover
-
-    # A subsequent handover may be prepared and cancelled without changing custody.
-    cancelled_handover = client.post(
-        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers",
-        headers=headers,
-        json={
-            "handover_code": "TOOL-HO-002",
-            "project_id": project_id,
-            "outgoing_employee_id": incoming_employee_id,
-            "incoming_employee_id": receiver_id,
-            "notes": "Test pending handover cancellation.",
-        },
-    )
-    assert cancelled_handover.status_code == 201, cancelled_handover.text
-    cancelled_id = cancelled_handover.json()["id"]
-    cancellation = client.post(
-        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers/{cancelled_id}/cancel",
-        headers=headers,
-        json={"cancellation_reason": "The planned transfer was postponed."},
-    )
-    assert cancellation.status_code == 200, cancellation.text
-    assert cancellation.json()["status"] == "cancelled"
 
     return_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -44,6 +44,7 @@ from app.models import (
     InventoryToolCustodyHandoverLine,
     Employee,
     Project,
+    ProjectTeamAppointment,
 )
 from app.request_context import get_client_ip
 from app.schemas.inventory import (
@@ -580,6 +581,39 @@ def create_inventory_tool_custody_handover(
     if len(people) != 2:
         raise HTTPException(status_code=422, detail="Both outgoing and incoming custodians must be active employees of this company.")
 
+    today = date.today()
+    outgoing_team_clerk_appointment = db.scalar(
+        select(ProjectTeamAppointment.id)
+        .where(
+            ProjectTeamAppointment.company_id == company_id,
+            ProjectTeamAppointment.project_id == payload.project_id,
+            ProjectTeamAppointment.employee_id == payload.outgoing_employee_id,
+            ProjectTeamAppointment.responsibility == "team_clerk",
+            ProjectTeamAppointment.start_date <= today,
+        )
+        .order_by(ProjectTeamAppointment.start_date.desc())
+        .limit(1)
+    )
+    incoming_team_clerk_appointment = db.scalar(
+        select(ProjectTeamAppointment.id)
+        .where(
+            ProjectTeamAppointment.company_id == company_id,
+            ProjectTeamAppointment.project_id == payload.project_id,
+            ProjectTeamAppointment.employee_id == payload.incoming_employee_id,
+            ProjectTeamAppointment.responsibility == "team_clerk",
+            or_(
+                ProjectTeamAppointment.end_date.is_(None),
+                ProjectTeamAppointment.end_date >= today,
+            ),
+        )
+        .order_by(ProjectTeamAppointment.start_date.desc())
+        .limit(1)
+    )
+    if outgoing_team_clerk_appointment is None:
+        raise HTTPException(status_code=422, detail="The outgoing custodian must have held a Team Clerk appointment on this project.")
+    if incoming_team_clerk_appointment is None:
+        raise HTTPException(status_code=422, detail="The incoming custodian must have a current or future Team Clerk appointment on this project.")
+
     try:
         # Lock the project's currently issued tools in stable order. The same
         # row locks are used by the acknowledgement path and stock return path.
@@ -674,6 +708,23 @@ def acknowledge_inventory_tool_custody_handover(
         raise HTTPException(status_code=409, detail="Only a pending tool custody handover can be acknowledged.")
     if handover.created_by_user_id == auth.user.id:
         raise HTTPException(status_code=403, detail="The user who prepared the handover cannot acknowledge acceptance of the same handover.")
+    incoming_team_clerk_appointment = db.scalar(
+        select(ProjectTeamAppointment.id)
+        .where(
+            ProjectTeamAppointment.company_id == company_id,
+            ProjectTeamAppointment.project_id == handover.project_id,
+            ProjectTeamAppointment.employee_id == handover.incoming_employee_id,
+            ProjectTeamAppointment.responsibility == "team_clerk",
+            or_(
+                ProjectTeamAppointment.end_date.is_(None),
+                ProjectTeamAppointment.end_date >= date.today(),
+            ),
+        )
+        .order_by(ProjectTeamAppointment.start_date.desc())
+        .limit(1)
+    )
+    if incoming_team_clerk_appointment is None:
+        raise HTTPException(status_code=409, detail="The incoming custodian no longer has a current or future Team Clerk appointment on this project.")
 
     db.execute(
         text("""
