@@ -2073,6 +2073,20 @@ Operational inventory reads and threshold creation now respect location/project 
 - New site-scope test verifies Site A-only location and balance visibility, explicit Site B 403, threshold creation at Site A and denial at Site B.
 - Full backend suite after batch-filter optimisation: 231 passed in 173.51 seconds. No migration required; Alembic check no drift; Python compile and git diff --check passed.
 - Current Alembic head remains 3027dd2ad149; 130 public tables, 27 inventory tables, 41 granular inventory permissions.
-- Inventory read-scope implementation committed as 5a0236f; batched filtering optimisation and completion records committed as 847e284. Branch main is fourteen commits ahead of origin/main. Nothing has been pushed.
+- Inventory read-scope implementation committed as 5a0236f; batched filtering optimisation and completion records committed as 847e284. Branch main is fifteen commits ahead of origin/main. Nothing has been pushed.
 
 **Next:** delegated monetary approval remains disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are next inventory areas, then notifications, offline sync and operational UI. External review remains gated by the wider database completion audit.
+
+
+## 38. Reconnected inventory verification — 1 December 2026
+
+The site/project-scoped inventory read-filtering optimisation is committed locally. Latest commits are 847e284 (Complete inventory location-scoped read filtering) and e4e2ab3 (Record inventory read-scope completion). Branch main is fifteen commits ahead of origin/main; nothing has been pushed.
+
+- Full backend suite rerun: 231 passed in 137.98 seconds.
+- A prior full-suite attempt encountered transient PostgreSQL deadlocks during inventory test-fixture trigger teardown. The affected goods-receipt and workforce-scope tests passed when run alone, and the subsequent complete suite passed.
+- Alembic check: no new upgrade operations detected. Python compileall and git diff --check passed.
+- Current database revision 3027dd2ad149; 130 public tables, 27 inventory tables and 41 granular inventory permissions (43 inventory-prefixed permission rows including two legacy broad permissions).
+- No schema migration was required for read-scope filtering. Working tree was clean before this documentation refresh.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
+
+**Next:** delegated monetary approval remains blocked on Q-INV-003. Continue with reusable-tool accountability and supplier/PO integration, then notifications, offline sync and operational UI. External review remains gated by the wider database completion audit.

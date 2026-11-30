@@ -7,14 +7,14 @@
 ## 1. Verified baseline
 
 - Git branch: `main`
-- Audit baseline commit: `c65b840`
-- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch `main` is fourteen commits ahead of `origin/main`. Nothing has been pushed.
+- Audit baseline commit: `e4e2ab3`
+- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch `main` is fifteen commits ahead of `origin/main`. Nothing has been pushed.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: `3027dd2ad149`
 - Public database tables: 130
 - Inventory tables: 27
 - Granular inventory permissions: 41
-- Full backend regression suite: **231 passed in 173.51 seconds**
+- Full backend regression suite: **231 passed in 137.98 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
