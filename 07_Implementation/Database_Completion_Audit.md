@@ -7,8 +7,8 @@
 ## 1. Verified baseline
 
 - Git branch: `main`
-- Last committed revision: `c65b840`
-- Current local change: inventory location read filtering and its API test remain uncommitted. No changes have been pushed.
+- Audit baseline commit: `c65b840`
+- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch `main` is fourteen commits ahead of `origin/main`. Nothing has been pushed.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: `3027dd2ad149`
 - Public database tables: 130

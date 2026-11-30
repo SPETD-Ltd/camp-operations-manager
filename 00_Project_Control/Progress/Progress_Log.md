@@ -2371,8 +2371,7 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - No inventory test data remained from the transfer discrepancy workflow; no inventory user triggers disabled.
 
 **Git and handover**
-- Latest commit is c65b840 (Implement controlled transfer loss closure). Branch main is thirteen commits ahead of origin/main.
-- Read-scope filtering, tests and documentation remain local/uncommitted. Nothing is staged or pushed.
+- Inventory read-scope implementation committed as 5a0236f; batched filtering optimisation and completion records committed as 847e284. Branch main is fourteen commits ahead of origin/main. Nothing has been pushed.
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** delegated monetary approval rules remain disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are the next inventory domain areas, followed by notification delivery, offline sync and operational UI. External review remains gated by the wider completion audit.
