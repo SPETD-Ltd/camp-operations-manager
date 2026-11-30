@@ -101,6 +101,7 @@ from app.models import (
     InventoryContainerReclassification, InventoryContainerReclassificationLine,
     InventoryToolAsset, InventoryToolEvent,
     InventoryToolCustodyHandover, InventoryToolCustodyHandoverLine,
+    InventoryToolMissingInvestigation, InventoryToolMissingInvestigationNote,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -164,6 +165,7 @@ def api_context():
         "inventory.containers.review", "inventory.containers.post",
         "inventory.tools.read", "inventory.tools.register",
         "inventory.tools.handover", "inventory.tools.handover.acknowledge",
+        "inventory.tools.missing.report", "inventory.tools.missing.investigate", "inventory.tools.missing.resolve",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -314,6 +316,8 @@ def api_context():
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
         delete_guarded(InventoryToolEvent, "inventory_tool_events")
+        delete_guarded(InventoryToolMissingInvestigationNote, "inventory_tool_missing_investigation_notes")
+        delete_guarded(InventoryToolMissingInvestigation, "inventory_tool_missing_investigations")
         delete_guarded(InventoryToolCustodyHandoverLine, "inventory_tool_custody_handover_lines")
         delete_guarded(InventoryToolCustodyHandover, "inventory_tool_custody_handovers")
         delete_guarded(InventoryStockTransactionLine, "inventory_stock_transaction_lines")
@@ -12024,9 +12028,9 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "supplier_delivery_reference": "TOOL-DEL-001",
             "lines": [{
                 "item_id": item_id,
-                "quantity_expected": "2",
-                "quantity_received": "2",
-                "quantity_accepted": "2",
+                "quantity_expected": "3",
+                "quantity_received": "3",
+                "quantity_accepted": "3",
                 "quantity_rejected": "0",
                 "unit": "each",
                 "stock_condition": "available",
@@ -12042,7 +12046,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     assert posted_receipt.status_code == 200, posted_receipt.text
 
     registered_assets = []
-    for asset_tag, serial in (("DRILL-001", "BD-SERIAL-001"), ("DRILL-002", "BD-SERIAL-002")):
+    for asset_tag, serial in (("DRILL-001", "BD-SERIAL-001"), ("DRILL-002", "BD-SERIAL-002"), ("DRILL-003", "BD-SERIAL-003")):
         response = client.post(
             f"/api/v1/companies/{company_id}/inventory/tool-assets",
             headers=headers,
@@ -12057,7 +12061,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         assert response.status_code == 201, response.text
         registered_assets.append(response.json())
 
-    assert {asset["asset_tag"] for asset in registered_assets} == {"DRILL-001", "DRILL-002"}
+    assert {asset["asset_tag"] for asset in registered_assets} == {"DRILL-001", "DRILL-002", "DRILL-003"}
 
     damaged_receipt = client.post(
         f"/api/v1/companies/{company_id}/inventory/goods-receipts",
@@ -12138,7 +12142,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert availability.status_code == 200, availability.text
     initial_balances = {row["stock_condition"]: row["quantity_on_hand"] for row in availability.json()}
-    assert initial_balances["available"] == "2.000"
+    assert initial_balances["available"] == "3.000"
     assert initial_balances["quarantined"] == "1.000"
 
     excess_registration = client.post(
@@ -12146,8 +12150,8 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         headers=headers,
         json={
             "item_id": item_id,
-            "asset_tag": "DRILL-003",
-            "serial_number": "BD-SERIAL-003",
+            "asset_tag": "DRILL-004",
+            "serial_number": "BD-SERIAL-004",
             "location_id": location_id,
             "stock_condition": "available",
         },
@@ -12258,7 +12262,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "purpose": "Issue company cordless drills to the project Team Clerk.",
             "lines": [{
                 "item_id": item_id,
-                "quantity_requested": "2",
+                "quantity_requested": "3",
                 "unit": "each",
                 "technical_specification": "The two individually tagged company drills.",
             }],
@@ -12286,7 +12290,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "approval_notes": "Approved for project use.",
             "line_approvals": [{
                 "request_line_id": request_line_id,
-                "quantity_approved": "2",
+                "quantity_approved": "3",
             }],
         },
     )
@@ -12322,7 +12326,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             "notes": "Two individually tagged drills issued to the project Team Clerk.",
             "lines": [{
                 "request_line_id": request_line_id,
-                "quantity": "2",
+                "quantity": "3",
                 "unit": "each",
                 "tool_asset_ids": [asset["id"] for asset in registered_assets],
             }],
@@ -12337,7 +12341,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             InventoryToolAsset.company_id == uuid.UUID(company_id),
             InventoryToolAsset.id.in_([uuid.UUID(asset["id"]) for asset in registered_assets]),
         )).all()
-        assert len(issued_assets) == 2
+        assert len(issued_assets) == 3
         assert all(asset.status == "issued" for asset in issued_assets)
         assert all(asset.current_location_id is None for asset in issued_assets)
         assert all(asset.current_custodian_employee_id == uuid.UUID(receiver_id) for asset in issued_assets)
@@ -12347,7 +12351,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             InventoryStockTransactionLine.transaction_id == uuid.UUID(issue_response.json()["stock_transaction_id"]),
             InventoryStockTransactionLine.movement_type == "issue",
         ).order_by(InventoryStockTransactionLine.line_number)).all()
-        assert len(issue_lines) == 2
+        assert len(issue_lines) == 3
         assert all(line.quantity == Decimal("1") and line.tool_asset_id is not None for line in issue_lines)
         issue_line_ids = [str(line.id) for line in issue_lines]
 
@@ -12356,7 +12360,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         headers=headers,
     )
     assert issued_asset_list.status_code == 200, issued_asset_list.text
-    assert len(issued_asset_list.json()) == 2
+    assert len(issued_asset_list.json()) == 3
 
     issue_ack = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
@@ -12424,7 +12428,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         headers=headers,
     )
     assert handover_lines.status_code == 200, handover_lines.text
-    assert {line["asset_tag"] for line in handover_lines.json()} == {"DRILL-001", "DRILL-002"}
+    assert {line["asset_tag"] for line in handover_lines.json()} == {"DRILL-001", "DRILL-002", "DRILL-003"}
     assert all(line["from_employee_id"] == receiver_id for line in handover_lines.json())
     assert all(line["to_employee_id"] == incoming_employee_id for line in handover_lines.json())
 
@@ -12454,7 +12458,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             InventoryToolEvent.company_id == uuid.UUID(company_id),
             InventoryToolEvent.event_type == "handed_over",
         )).all()
-        assert len(handover_events) == 2
+        assert len(handover_events) == 3
         assert all(event.project_id == uuid.UUID(project_id) for event in handover_events)
 
     availability_after_handover = client.get(
@@ -12463,6 +12467,145 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert availability_after_handover.status_code == 200, availability_after_handover.text
     assert availability_after_handover.json() == balance_before_handover
+
+    # A missing report is an investigation event, not a second stock movement.
+    missing_asset_id = registered_assets[2]["id"]
+    availability_before_loss = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability_before_loss.status_code == 200, availability_before_loss.text
+    missing_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets/{missing_asset_id}/missing-investigations",
+        headers=clerk_headers,
+        json={
+            "investigation_code": "TOOL-MISS-001",
+            "report_reason": "The third drill could not be located during the project tool check.",
+            "report_notes": "Last recorded with the incoming Team Clerk at the project site.",
+        },
+    )
+    assert missing_report.status_code == 201, missing_report.text
+    missing_investigation_id = missing_report.json()["id"]
+    assert missing_report.json()["status"] == "open"
+    assert missing_report.json()["last_known_custodian_employee_id"] == incoming_employee_id
+
+    duplicate_missing_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets/{missing_asset_id}/missing-investigations",
+        headers=headers,
+        json={
+            "investigation_code": "TOOL-MISS-DUP",
+            "report_reason": "Attempt to open a second investigation for the same missing asset.",
+        },
+    )
+    assert duplicate_missing_report.status_code == 409
+
+    missing_note = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{missing_investigation_id}/notes",
+        headers=clerk_headers,
+        json={"note_text": "Checked the workshop, work areas and the project tool register."},
+    )
+    assert missing_note.status_code == 201, missing_note.text
+    missing_notes = client.get(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{missing_investigation_id}/notes",
+        headers=headers,
+    )
+    assert missing_notes.status_code == 200, missing_notes.text
+    assert len(missing_notes.json()) == 1
+    missing_note_id = missing_note.json()["id"]
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text("UPDATE inventory_tool_missing_investigation_notes SET note_text='tampered' WHERE id=:note_id"),
+                {"note_id": uuid.UUID(missing_note_id)},
+            )
+            db.flush()
+        db.rollback()
+
+    self_resolve_missing = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{missing_investigation_id}/resolve",
+        headers=clerk_headers,
+        json={"outcome": "confirmed_lost", "resolution_notes": "The reporting user cannot resolve their own case."},
+    )
+    assert self_resolve_missing.status_code == 403
+
+    confirmed_lost = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{missing_investigation_id}/resolve",
+        headers=headers,
+        json={
+            "outcome": "confirmed_lost",
+            "resolution_notes": "Search completed. The tool remains unlocated and the loss is confirmed for the asset register.",
+        },
+    )
+    assert confirmed_lost.status_code == 200, confirmed_lost.text
+    assert confirmed_lost.json()["status"] == "confirmed_lost"
+    assert confirmed_lost.json()["resolved_by_user_id"] == api_context["user_id"]
+
+    with SessionLocal() as db:
+        lost_asset = db.get(InventoryToolAsset, uuid.UUID(missing_asset_id))
+        assert lost_asset.status == "missing"
+        assert lost_asset.current_custodian_employee_id == uuid.UUID(incoming_employee_id)
+        lost_events = db.scalars(select(InventoryToolEvent.event_type).where(
+            InventoryToolEvent.company_id == uuid.UUID(company_id),
+            InventoryToolEvent.tool_asset_id == uuid.UUID(missing_asset_id),
+        )).all()
+        assert "missing_reported" in lost_events
+        assert "missing_confirmed_lost" in lost_events
+
+    availability_after_loss = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability_after_loss.status_code == 200, availability_after_loss.text
+    assert availability_after_loss.json() == availability_before_loss.json()
+
+    # A second missing tool is found in the field and returned to issued custody.
+    recovered_asset_id = registered_assets[0]["id"]
+    recovered_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets/{recovered_asset_id}/missing-investigations",
+        headers=headers,
+        json={
+            "investigation_code": "TOOL-MISS-002",
+            "report_reason": "The first drill was temporarily unaccounted for during the site check.",
+        },
+    )
+    assert recovered_report.status_code == 201, recovered_report.text
+    recovered_investigation_id = recovered_report.json()["id"]
+    recovered_note = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{recovered_investigation_id}/notes",
+        headers=headers,
+        json={"note_text": "A search was started and the project team was asked to check the work areas."},
+    )
+    assert recovered_note.status_code == 201, recovered_note.text
+    recovered_resolution = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-missing-investigations/{recovered_investigation_id}/resolve",
+        headers=clerk_headers,
+        json={
+            "outcome": "recovered",
+            "resolution_notes": "The drill was found at the project workshop and returned to the recorded custodian.",
+            "found_by_employee_id": incoming_employee_id,
+        },
+    )
+    assert recovered_resolution.status_code == 200, recovered_resolution.text
+    assert recovered_resolution.json()["status"] == "recovered"
+    assert recovered_resolution.json()["found_by_employee_id"] == incoming_employee_id
+
+    with SessionLocal() as db:
+        recovered_asset = db.get(InventoryToolAsset, uuid.UUID(recovered_asset_id))
+        assert recovered_asset.status == "issued"
+        assert recovered_asset.current_custodian_employee_id == uuid.UUID(incoming_employee_id)
+        recovered_events = db.scalars(select(InventoryToolEvent.event_type).where(
+            InventoryToolEvent.company_id == uuid.UUID(company_id),
+            InventoryToolEvent.tool_asset_id == uuid.UUID(recovered_asset_id),
+        )).all()
+        assert "missing_reported" in recovered_events
+        assert "recovered" in recovered_events
+
+    availability_after_recovery = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability_after_recovery.status_code == 200, availability_after_recovery.text
+    assert availability_after_recovery.json() == availability_after_loss.json()
 
     return_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
@@ -12553,6 +12696,18 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert duplicate_return.status_code == 409
 
+    # A tool back in warehouse stock is handled by the stock count/adjustment workflow,
+    # not by opening a project-issued missing-tool investigation.
+    warehouse_missing_report = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-assets/{registered_assets[0]['id']}/missing-investigations",
+        headers=clerk_headers,
+        json={
+            "investigation_code": "TOOL-MISS-WH-001",
+            "report_reason": "A warehouse discrepancy must use the physical count workflow.",
+        },
+    )
+    assert warehouse_missing_report.status_code == 409
+
     with SessionLocal() as db:
         final_assets = db.scalars(select(InventoryToolAsset).where(
             InventoryToolAsset.company_id == uuid.UUID(company_id),
@@ -12563,9 +12718,13 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         assert by_tag["DRILL-001"].stock_condition == "available"
         assert by_tag["DRILL-002"].status == "under_repair"
         assert by_tag["DRILL-002"].stock_condition == "damaged"
+        assert by_tag["DRILL-003"].status == "missing"
+        assert by_tag["DRILL-003"].current_location_id is None
+        assert by_tag["DRILL-003"].current_custodian_employee_id == uuid.UUID(incoming_employee_id)
+        assert by_tag["DRILL-003"].current_project_id == uuid.UUID(project_id)
         assert by_tag["DRILL-DMG-001"].status == "under_repair"
         assert by_tag["DRILL-DMG-001"].stock_condition == "quarantined"
-        assert all(asset.current_location_id == uuid.UUID(location_id) for asset in final_assets)
+        assert all(asset.current_location_id == uuid.UUID(location_id) for asset in final_assets if asset.asset_tag != "DRILL-003")
 
         event_types = {
             asset.asset_tag: set(db.scalars(select(InventoryToolEvent.event_type).where(
@@ -12574,8 +12733,9 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             )).all())
             for asset in final_assets
         }
-        assert event_types["DRILL-001"] == {"registered", "issued", "handed_over", "returned"}
+        assert event_types["DRILL-001"] == {"registered", "issued", "handed_over", "missing_reported", "recovered", "returned"}
         assert event_types["DRILL-002"] == {"registered", "issued", "handed_over", "returned"}
+        assert event_types["DRILL-003"] == {"registered", "issued", "handed_over", "missing_reported", "missing_confirmed_lost"}
         assert event_types["DRILL-DMG-001"] == {"registered"}
 
     final_availability = client.get(

@@ -1073,17 +1073,20 @@ class InventoryToolEvent(Base):
         ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_event_project_company"),
         ForeignKeyConstraint(["stock_transaction_line_id", "company_id"], ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"], name="fk_inventory_tool_event_stock_line_company"),
         ForeignKeyConstraint(["custody_handover_line_id", "company_id"], ["inventory_tool_custody_handover_lines.id", "inventory_tool_custody_handover_lines.company_id"], name="fk_inventory_tool_event_handover_line_company"),
-        CheckConstraint("event_type IN ('registered', 'issued', 'returned', 'handed_over', 'missing_reported', 'recovered', 'repair_started', 'repair_completed', 'retired')", name="ck_inventory_tool_event_type"),
+        ForeignKeyConstraint(["missing_investigation_id", "company_id"], ["inventory_tool_missing_investigations.id", "inventory_tool_missing_investigations.company_id"], name="fk_inventory_tool_event_missing_investigation_company"),
+        CheckConstraint("event_type IN ('registered', 'issued', 'returned', 'handed_over', 'missing_reported', 'recovered', 'missing_confirmed_lost', 'repair_started', 'repair_completed', 'retired')", name="ck_inventory_tool_event_type"),
         CheckConstraint(
             "(event_type IN ('issued','returned') AND stock_transaction_line_id IS NOT NULL AND custody_handover_line_id IS NULL) OR "
-            "(event_type='handed_over' AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NOT NULL) OR "
-            "(event_type NOT IN ('issued','returned','handed_over') AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NULL)",
+            "(event_type='handed_over' AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NOT NULL AND missing_investigation_id IS NULL) OR "
+            "(event_type IN ('missing_reported','recovered','missing_confirmed_lost') AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NULL AND missing_investigation_id IS NOT NULL) OR "
+            "(event_type NOT IN ('issued','returned','handed_over','missing_reported','recovered','missing_confirmed_lost') AND stock_transaction_line_id IS NULL AND custody_handover_line_id IS NULL AND missing_investigation_id IS NULL)",
             name="ck_inventory_tool_event_source_shape",
         ),
         Index("ix_inventory_tool_event_asset_date", "company_id", "tool_asset_id", "occurred_at"),
         Index("uq_inventory_tool_event_registered", "company_id", "tool_asset_id", unique=True, postgresql_where=text("event_type = 'registered'")),
         Index("uq_inventory_tool_event_stock_line_type", "company_id", "stock_transaction_line_id", "event_type", unique=True, postgresql_where=text("stock_transaction_line_id IS NOT NULL")),
         Index("uq_inventory_tool_event_handover_line", "company_id", "custody_handover_line_id", unique=True, postgresql_where=text("custody_handover_line_id IS NOT NULL")),
+        Index("uq_inventory_tool_event_missing_investigation_type", "company_id", "missing_investigation_id", "event_type", unique=True, postgresql_where=text("missing_investigation_id IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
@@ -1098,6 +1101,7 @@ class InventoryToolEvent(Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_transaction_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     custody_handover_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    missing_investigation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
@@ -1168,3 +1172,69 @@ class InventoryToolCustodyHandoverLine(Base):
     asset_tag: Mapped[str] = mapped_column(String(60), nullable=False)
     from_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     to_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class InventoryToolMissingInvestigation(TimestampMixin, Base):
+    """Independent investigation of a reusable tool reported missing while issued to a project."""
+
+    __tablename__ = "inventory_tool_missing_investigations"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_tool_missing_investigation_id_company"),
+        UniqueConstraint("company_id", "investigation_code", name="uq_inventory_tool_missing_investigation_company_code"),
+        ForeignKeyConstraint(["tool_asset_id", "company_id"], ["inventory_tool_assets.id", "inventory_tool_assets.company_id"], name="fk_inventory_tool_missing_asset_company"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_missing_project_company"),
+        ForeignKeyConstraint(["last_issue_transaction_line_id", "company_id"], ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"], name="fk_inventory_tool_missing_last_issue_line_company"),
+        ForeignKeyConstraint(["last_known_custodian_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_missing_custodian_company"),
+        ForeignKeyConstraint(["reported_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_missing_reporter_membership"),
+        ForeignKeyConstraint(["resolved_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_missing_resolver_membership"),
+        ForeignKeyConstraint(["found_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_missing_finder_company"),
+        CheckConstraint("investigation_code = upper(investigation_code) AND length(trim(investigation_code)) > 0", name="ck_inventory_tool_missing_code"),
+        CheckConstraint("length(trim(report_reason)) >= 3", name="ck_inventory_tool_missing_report_reason"),
+        CheckConstraint("status IN ('open','recovered','confirmed_lost')", name="ck_inventory_tool_missing_status"),
+        CheckConstraint(
+            "(status='open' AND resolved_at IS NULL AND resolved_by_user_id IS NULL AND resolution_notes IS NULL AND found_by_employee_id IS NULL) OR "
+            "(status='recovered' AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL AND resolution_notes IS NOT NULL AND length(trim(resolution_notes)) >= 3 AND found_by_employee_id IS NOT NULL) OR "
+            "(status='confirmed_lost' AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL AND resolution_notes IS NOT NULL AND length(trim(resolution_notes)) >= 3 AND found_by_employee_id IS NULL)",
+            name="ck_inventory_tool_missing_lifecycle_evidence",
+        ),
+        CheckConstraint("resolved_by_user_id IS NULL OR resolved_by_user_id <> reported_by_user_id", name="ck_inventory_tool_missing_independent_resolution"),
+        Index("ix_inventory_tool_missing_project_status_date", "company_id", "project_id", "status", "reported_at"),
+        Index("uq_inventory_tool_missing_open_asset", "company_id", "tool_asset_id", unique=True, postgresql_where=text("status='open'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    investigation_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    tool_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    last_issue_transaction_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    last_known_custodian_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reported_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    report_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    report_notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="open")
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+    found_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryToolMissingInvestigationNote(Base):
+    """Append-only progress note on an open missing-tool investigation."""
+
+    __tablename__ = "inventory_tool_missing_investigation_notes"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_tool_missing_note_id_company"),
+        ForeignKeyConstraint(["investigation_id", "company_id"], ["inventory_tool_missing_investigations.id", "inventory_tool_missing_investigations.company_id"], name="fk_inventory_tool_missing_note_header_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_missing_note_creator_membership"),
+        CheckConstraint("length(trim(note_text)) >= 3", name="ck_inventory_tool_missing_note_nonempty"),
+        Index("ix_inventory_tool_missing_note_history", "company_id", "investigation_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    investigation_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    note_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))

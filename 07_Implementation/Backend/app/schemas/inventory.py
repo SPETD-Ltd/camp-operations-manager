@@ -1267,3 +1267,95 @@ class InventoryToolCustodyHandoverLineRead(BaseModel):
     asset_tag: str
     from_employee_id: UUID
     to_employee_id: UUID
+
+
+class InventoryToolMissingInvestigationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    investigation_code: str = Field(min_length=1, max_length=60)
+    report_reason: str = Field(min_length=3, max_length=2000)
+    report_notes: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("investigation_code")
+    @classmethod
+    def clean_investigation_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Investigation code cannot be blank")
+        return value
+
+    @field_validator("report_reason", "report_notes")
+    @classmethod
+    def clean_investigation_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class InventoryToolMissingInvestigationNoteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_text: str = Field(min_length=3, max_length=4000)
+
+    @field_validator("note_text")
+    @classmethod
+    def clean_note_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Investigation note must contain meaningful text")
+        return value
+
+
+class InventoryToolMissingInvestigationResolve(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["recovered", "confirmed_lost"]
+    resolution_notes: str = Field(min_length=3, max_length=4000)
+    found_by_employee_id: UUID | None = None
+
+    @field_validator("resolution_notes")
+    @classmethod
+    def clean_resolution_notes(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Resolution notes must contain meaningful text")
+        return value
+
+    @model_validator(mode="after")
+    def validate_resolution_evidence(self):
+        if self.outcome == "recovered" and self.found_by_employee_id is None:
+            raise ValueError("A recovered tool must identify the employee who found it")
+        if self.outcome == "confirmed_lost" and self.found_by_employee_id is not None:
+            raise ValueError("A confirmed-lost tool cannot have a recovery employee")
+        return self
+
+
+class InventoryToolMissingInvestigationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    investigation_code: str
+    tool_asset_id: UUID
+    project_id: UUID
+    last_issue_transaction_line_id: UUID
+    last_known_custodian_employee_id: UUID
+    reported_at: datetime
+    reported_by_user_id: UUID
+    report_reason: str
+    report_notes: str | None
+    status: str
+    resolved_at: datetime | None
+    resolved_by_user_id: UUID | None
+    resolution_notes: str | None
+    found_by_employee_id: UUID | None
+    created_at: datetime
+
+
+class InventoryToolMissingInvestigationNoteRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    investigation_id: UUID
+    note_text: str
+    created_by_user_id: UUID
+    created_at: datetime

@@ -20,6 +20,7 @@ from app.models.inventory import (
     InventoryStockTransferDiscrepancy, InventoryStockTransferDiscrepancyLine,
     InventoryToolAsset, InventoryToolEvent,
     InventoryToolCustodyHandover, InventoryToolCustodyHandoverLine,
+    InventoryToolMissingInvestigation, InventoryToolMissingInvestigationNote,
 )
 from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
@@ -148,6 +149,7 @@ __all__ = [
     "InventoryStockAdjustment", "InventoryStockAdjustmentLine",
     "InventoryToolAsset", "InventoryToolEvent",
     "InventoryToolCustodyHandover", "InventoryToolCustodyHandoverLine",
+    "InventoryToolMissingInvestigation", "InventoryToolMissingInvestigationNote",
     "ReferenceDataCategory",
     "ReferenceDataItem",
     "ReferenceDataItemVersion",

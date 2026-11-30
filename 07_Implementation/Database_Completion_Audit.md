@@ -8,13 +8,13 @@
 
 - Git branch: `main`
 - Audit baseline commit: `e4e2ab3`
-- Latest verified local implementation commit: `4a8569d` (Require Team Clerk appointments for tool handovers), following `dc01aa7` (Implement project tool custody handovers). Inventory location read-scope implementation remains committed as `5a0236f`, with batched filtering optimisation in `847e284`. Branch `main` is twenty-four commits ahead of `origin/main`. Nothing has been pushed.
+- Prior verified checkpoint: ba70093. At inspection, origin/main also pointed to ba70093. The assistant did not issue a git push. This missing-tool investigation milestone and its documentation are committed locally as one commit. Main is one commit ahead of origin/main. No push was issued.
 - PostgreSQL database: `camp_operations`
-- Current Alembic revision: 86cb1ee06190
-- Public database tables: 134
-- Inventory tables: 31
-- Granular inventory permissions: 46
-- Full backend regression suite: **232 passed in 178.32 seconds**
+- Current Alembic revision: a4e5ad53a3ae
+- Public database tables: 136
+- Inventory tables: 33
+- Granular inventory permissions: 49
+- Full backend regression suite: **232 passed in 188.63 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
@@ -166,3 +166,19 @@ The reviewer gate is about database and domain-model readiness, not completion o
 ### 7.1 Final tool-handover authorization hardening
 
 Handover preparation now requires an outgoing employee with a prior Team Clerk appointment on the project and an incoming employee with a current/future Team Clerk appointment on that project. Incoming acknowledgement revalidates the appointment. The focused integrated test passed (1 test); the full backend suite passed again: **232 passed in 181.15 seconds**. No schema change or migration was required; Alembic head remains 86cb1ee06190.
+
+
+## 8. Latest DM-005 missing-tool investigation and recovery implementation
+
+- Migration a4e5ad53a3ae adds inventory_tool_missing_investigations and append-only inventory_tool_missing_investigation_notes, and links tool events through missing_investigation_id.
+- Only issued tools with a project and recorded custodian can be reported missing through this workflow. Warehouse/in-stock discrepancies remain the responsibility of physical count and stock-adjustment workflows.
+- Reporting appends missing_reported and marks the asset missing without creating a stock transaction or changing quantity.
+- Notes are append-only and allowed only while the case is open. The reporting user cannot resolve their own case.
+- Recovered appends recovered and restores issued status with the same project/custodian; any later return uses the existing return workflow.
+- Confirmed lost appends missing_confirmed_lost and leaves the asset missing. No second stock decrease is posted because the original issue already reduced stock. No payroll deduction or employee punishment is triggered.
+- Permissions added: inventory.tools.missing.report, inventory.tools.missing.investigate, inventory.tools.missing.resolve. The SPETD company administrator role received them with an audit event.
+- Validation: focused workflow 1 passed in 7.61 seconds; full backend suite 232 passed in 188.63 seconds; migration downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff check passed.
+- Current revision a4e5ad53a3ae; 136 public tables, 33 inventory tables, 49 granular inventory permissions. Test data cleaned; all inventory user triggers enabled.
+- At checkpoint inspection HEAD and origin/main both pointed to ba70093; the assistant did not issue a git push. This milestone and its documentation are committed locally as one commit; no push was issued.
+
+**Next DM-005 work:** damaged-tool inspection and repair clearance/retirement, exact-identity tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.

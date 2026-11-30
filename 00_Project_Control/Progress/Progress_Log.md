@@ -2452,3 +2452,37 @@ A final authorization hardening pass was added after the initial handover comple
 - Focused integrated tool workflow test: **1 passed in 7.38 seconds**.
 - Full backend suite after this change: **232 passed in 181.15 seconds**.
 - This is a code-only hardening change; no new database migration is required. The previously verified migration head remains 86cb1ee06190.
+
+
+## 1 December 2026 — DM-005 reusable-tool missing investigations and recovery
+
+**Status:** Implemented and verified. Project-issued reusable tools can now be reported missing, investigated with append-only notes, and independently resolved as recovered or confirmed lost.
+
+**Workflow and safeguards**
+- A missing report is accepted only for an issued tool with a recorded project and current custodian. The investigation snapshots the exact asset, latest verified issue transaction line, project and current custodian. Warehouse/in-stock discrepancies remain in the physical count and stock-adjustment workflow.
+- Opening an investigation appends a missing_reported tool event and changes the asset projection to missing. It creates no stock transaction and no quantity movement.
+- Investigation notes are append-only and may be added only while the case is open.
+- The reporting user cannot resolve their own case. An independent authorized user must resolve it as recovered or confirmed_lost, with substantive resolution notes.
+- Recovered tools are restored to issued status with the recorded project and custodian unchanged. A subsequent physical return uses the existing stock-return workflow.
+- Confirmed-lost tools remain in missing status. Confirmation creates an immutable missing_confirmed_lost event but no second stock deduction, because the original issue already reduced stock.
+- No payroll deduction, wage adjustment or employee punishment is triggered or represented by this workflow.
+
+**Database and API**
+- Migration a4e5ad53a3ae adds inventory_tool_missing_investigations and inventory_tool_missing_investigation_notes, plus missing_investigation_id linkage on inventory_tool_events.
+- Event types: missing_reported, recovered and missing_confirmed_lost. PostgreSQL guards validate the latest issue line, recorded project custody, independent resolution, event linkage and immutable note history.
+- APIs: GET /inventory/tool-missing-investigations?project_id=...; POST /tool-assets/{tool_asset_id}/missing-investigations; GET/POST /tool-missing-investigations/{investigation_id}/notes; POST /tool-missing-investigations/{investigation_id}/resolve.
+- Permissions: inventory.tools.missing.report, inventory.tools.missing.investigate and inventory.tools.missing.resolve. They are in the permission catalogue and the SPETD company administrator role received them with an audit event.
+
+**Validation**
+- End-to-end regression now covers three individually tracked tools: one is reported missing and recovered, another is independently confirmed lost, and a third is returned damaged. It verifies no stock quantity movement on report, recovery or confirmed loss; independent resolution; duplicate-open-case rejection; append-only notes; and rejection of warehouse-only discrepancies through this project workflow.
+- Focused reusable-tool regression: 1 passed in 7.61 seconds.
+- Full backend suite: **232 passed in 188.63 seconds**.
+- Migration a4e5ad53a3ae successfully downgraded to 86cb1ee06190 and re-upgraded. Alembic check reports no schema drift; Python compile and git diff --check passed.
+- Current Alembic head a4e5ad53a3ae; 136 public tables, 33 inventory tables and 49 granular inventory permissions.
+- Test data cleaned: zero tool assets, tool events, handovers, handover lines, missing investigations or investigation notes remain. All inventory user triggers are enabled.
+
+**Git and review files**
+- The prior verified checkpoint was ba70093. At inspection, origin/main also pointed to ba70093. The assistant did not issue a git push. This milestone's code and documentation are committed locally as one commit. Main is one commit ahead of origin/main. No push was issued.
+- Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and the newly present Backend_Source_Code_Review_20261201.txt remain untracked and untouched.
+
+**Next:** damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and the wider inventory completion items follow. Delegated monetary approval remains disabled pending Q-INV-003.

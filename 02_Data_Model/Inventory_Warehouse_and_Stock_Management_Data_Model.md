@@ -1722,3 +1722,25 @@ Remaining: missing-tool investigation/recovery, documented inspection and repair
 ### 7.1 Team Clerk appointment validation
 
 The project-level handover API validates project responsibility as well as employee identity. The outgoing custodian must have held a Team Clerk appointment on the project; the incoming custodian must have a current or future Team Clerk appointment at preparation time. The incoming appointment is rechecked when acceptance is acknowledged. This authorization hardening is covered by the integrated reusable-tool regression; the focused test passed and the full backend suite passed (**232 passed in 181.15 seconds**). No migration was required.
+
+
+### 8. Implementation status — project-issued missing-tool investigation and recovery (1 December 2026)
+
+Migration a4e5ad53a3ae implements the missing-tool investigation workflow for individually tracked tools issued to a project.
+
+- inventory_tool_missing_investigations snapshots the exact asset, latest verified issue transaction line, project, last-known custodian, report actor/time/reason and resolution evidence.
+- inventory_tool_missing_investigation_notes is append-only. Notes may be added only while the investigation remains open.
+- A missing report is accepted only while the tool is issued to a project and has a recorded custodian. Warehouse/in-stock discrepancies are deliberately excluded and must be handled through physical counts and stock adjustments.
+- The database creates an immutable missing_reported event and changes the tool asset status to missing. It does not create a stock movement or quantity change.
+- The reporter cannot resolve their own case. An independent authorized user resolves the case with notes as recovered or confirmed_lost.
+- Recovered appends a recovered event and restores status to issued, retaining the project and custodian. The existing stock-return workflow handles any later physical return.
+- Confirmed lost appends missing_confirmed_lost and leaves the asset status missing. It does not post a second stock decrease because the original issue already reduced stock.
+- Neither missing outcome creates a payroll deduction, wage adjustment or employee punishment.
+- inventory_tool_events now includes missing_investigation_id. PostgreSQL guards enforce latest issue-line linkage, current project custody, independent resolution, immutable notes and event-to-investigation linkage.
+- APIs: project-scoped investigation list; report a missing project tool; list/add investigation notes; independently resolve a case.
+- Permissions: inventory.tools.missing.report, inventory.tools.missing.investigate and inventory.tools.missing.resolve. The system company-admin template includes all three; the development SPETD company administrator role was granted them with an audit event.
+- End-to-end regression covers missing report, notes, duplicate open case rejection, self-resolution rejection, recovery, confirmed loss, unchanged stock quantities, and the warehouse-only report rejection.
+- Full backend suite: 232 passed in 188.63 seconds. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
+- Current revision a4e5ad53a3ae; 136 public tables, 33 inventory tables and 49 granular inventory permissions. Test data cleaned; all inventory user triggers enabled.
+
+Remaining: damaged-tool inspection, repair clearance and retirement; exact-identity tool-aware transfers, physical counts and adjustments; supplier/PO integration and remaining inventory requirements. Q-INV-003 delegated monetary approval remains disabled.

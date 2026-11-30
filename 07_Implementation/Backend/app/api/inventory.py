@@ -42,6 +42,8 @@ from app.models import (
     InventoryToolEvent,
     InventoryToolCustodyHandover,
     InventoryToolCustodyHandoverLine,
+    InventoryToolMissingInvestigation,
+    InventoryToolMissingInvestigationNote,
     Employee,
     Project,
     ProjectTeamAppointment,
@@ -61,6 +63,11 @@ from app.schemas.inventory import (
     InventoryToolCustodyHandoverCancel,
     InventoryToolCustodyHandoverRead,
     InventoryToolCustodyHandoverLineRead,
+    InventoryToolMissingInvestigationCreate,
+    InventoryToolMissingInvestigationNoteCreate,
+    InventoryToolMissingInvestigationResolve,
+    InventoryToolMissingInvestigationRead,
+    InventoryToolMissingInvestigationNoteRead,
     InventoryLocationCreate,
     InventoryLocationRead,
     InventoryReorderAlertEventRead,
@@ -849,6 +856,273 @@ def cancel_inventory_tool_custody_handover(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Handover cancellation conflicts with its current lifecycle state.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-missing-investigations",
+    response_model=list[InventoryToolMissingInvestigationRead],
+)
+def list_inventory_tool_missing_investigations(
+    company_id: UUID,
+    project_id: UUID,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(open|recovered|confirmed_lost)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_project_permission(db, auth, company_id, project_id, "inventory.tools.read")
+    statement = select(InventoryToolMissingInvestigation).where(
+        InventoryToolMissingInvestigation.company_id == company_id,
+        InventoryToolMissingInvestigation.project_id == project_id,
+    )
+    if status_filter is not None:
+        statement = statement.where(InventoryToolMissingInvestigation.status == status_filter)
+    return db.scalars(
+        statement.order_by(InventoryToolMissingInvestigation.reported_at.desc(), InventoryToolMissingInvestigation.id)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-assets/{tool_asset_id}/missing-investigations",
+    response_model=InventoryToolMissingInvestigationRead,
+    status_code=201,
+)
+def report_inventory_tool_missing(
+    company_id: UUID,
+    tool_asset_id: UUID,
+    payload: InventoryToolMissingInvestigationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    asset = db.scalar(
+        select(InventoryToolAsset)
+        .where(
+            InventoryToolAsset.id == tool_asset_id,
+            InventoryToolAsset.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Tool asset not found.")
+    if asset.status != "issued" or asset.current_project_id is None or asset.current_custodian_employee_id is None:
+        raise HTTPException(status_code=409, detail="Only an issued tool with a recorded project and custodian can open a project missing-tool investigation.")
+    require_project_permission(db, auth, company_id, asset.current_project_id, "inventory.tools.missing.report")
+
+    last_issue_event = db.scalar(
+        select(InventoryToolEvent)
+        .where(
+            InventoryToolEvent.company_id == company_id,
+            InventoryToolEvent.tool_asset_id == asset.id,
+            InventoryToolEvent.event_type == "issued",
+        )
+        .order_by(InventoryToolEvent.occurred_at.desc(), InventoryToolEvent.created_at.desc())
+        .limit(1)
+    )
+    if last_issue_event is None or last_issue_event.stock_transaction_line_id is None:
+        raise HTTPException(status_code=409, detail="The issued tool has no verifiable stock issue event to anchor the investigation.")
+
+    investigation = InventoryToolMissingInvestigation(
+        company_id=company_id,
+        investigation_code=payload.investigation_code,
+        tool_asset_id=asset.id,
+        project_id=asset.current_project_id,
+        last_issue_transaction_line_id=last_issue_event.stock_transaction_line_id,
+        last_known_custodian_employee_id=asset.current_custodian_employee_id,
+        reported_at=datetime.now(timezone.utc),
+        reported_by_user_id=auth.user.id,
+        report_reason=payload.report_reason,
+        report_notes=payload.report_notes,
+        status="open",
+    )
+    try:
+        db.add(investigation)
+        db.flush()  # PostgreSQL records the missing_reported event and marks the asset missing.
+        _audit(
+            db, auth, request, company_id, "inventory.tool_missing_reported",
+            "inventory_tool_missing_investigation", investigation.id,
+            {
+                "investigation_code": investigation.investigation_code,
+                "tool_asset_id": str(asset.id),
+                "project_id": str(asset.current_project_id),
+                "last_known_custodian_employee_id": str(asset.current_custodian_employee_id),
+                "last_issue_transaction_line_id": str(last_issue_event.stock_transaction_line_id),
+                "stock_movement_created": False,
+            },
+        )
+        db.commit()
+        db.refresh(investigation)
+        return investigation
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An investigation is already open for this tool, or the investigation code is already in use.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-missing-investigations/{investigation_id}/notes",
+    response_model=list[InventoryToolMissingInvestigationNoteRead],
+)
+def list_inventory_tool_missing_investigation_notes(
+    company_id: UUID,
+    investigation_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    investigation = db.scalar(select(InventoryToolMissingInvestigation).where(
+        InventoryToolMissingInvestigation.id == investigation_id,
+        InventoryToolMissingInvestigation.company_id == company_id,
+    ))
+    if investigation is None:
+        raise HTTPException(status_code=404, detail="Missing-tool investigation not found.")
+    require_project_permission(db, auth, company_id, investigation.project_id, "inventory.tools.read")
+    return db.scalars(
+        select(InventoryToolMissingInvestigationNote).where(
+            InventoryToolMissingInvestigationNote.company_id == company_id,
+            InventoryToolMissingInvestigationNote.investigation_id == investigation.id,
+        ).order_by(InventoryToolMissingInvestigationNote.created_at, InventoryToolMissingInvestigationNote.id)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-missing-investigations/{investigation_id}/notes",
+    response_model=InventoryToolMissingInvestigationNoteRead,
+    status_code=201,
+)
+def add_inventory_tool_missing_investigation_note(
+    company_id: UUID,
+    investigation_id: UUID,
+    payload: InventoryToolMissingInvestigationNoteCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    investigation = db.scalar(
+        select(InventoryToolMissingInvestigation)
+        .where(
+            InventoryToolMissingInvestigation.id == investigation_id,
+            InventoryToolMissingInvestigation.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if investigation is None:
+        raise HTTPException(status_code=404, detail="Missing-tool investigation not found.")
+    require_project_permission(db, auth, company_id, investigation.project_id, "inventory.tools.missing.investigate")
+    if investigation.status != "open":
+        raise HTTPException(status_code=409, detail="Investigation notes can only be added while the case is open.")
+
+    note = InventoryToolMissingInvestigationNote(
+        company_id=company_id,
+        investigation_id=investigation.id,
+        note_text=payload.note_text,
+        created_by_user_id=auth.user.id,
+    )
+    try:
+        db.add(note)
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.tool_missing_investigation_note_added",
+            "inventory_tool_missing_investigation", investigation.id,
+            {"note_id": str(note.id)},
+        )
+        db.commit()
+        db.refresh(note)
+        return note
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The investigation was closed before the note could be saved.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-missing-investigations/{investigation_id}/resolve",
+    response_model=InventoryToolMissingInvestigationRead,
+)
+def resolve_inventory_tool_missing_investigation(
+    company_id: UUID,
+    investigation_id: UUID,
+    payload: InventoryToolMissingInvestigationResolve,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    investigation = db.scalar(
+        select(InventoryToolMissingInvestigation)
+        .where(
+            InventoryToolMissingInvestigation.id == investigation_id,
+            InventoryToolMissingInvestigation.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if investigation is None:
+        raise HTTPException(status_code=404, detail="Missing-tool investigation not found.")
+    require_project_permission(db, auth, company_id, investigation.project_id, "inventory.tools.missing.resolve")
+    if investigation.status != "open":
+        raise HTTPException(status_code=409, detail="Only an open missing-tool investigation can be resolved.")
+    if investigation.reported_by_user_id == auth.user.id:
+        raise HTTPException(status_code=403, detail="The user who reported the tool missing cannot independently resolve the investigation.")
+
+    asset = db.scalar(
+        select(InventoryToolAsset)
+        .where(
+            InventoryToolAsset.id == investigation.tool_asset_id,
+            InventoryToolAsset.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if asset is None or asset.status != "missing":
+        raise HTTPException(status_code=409, detail="The tool is no longer in the missing state recorded by this investigation.")
+    if (
+        asset.current_project_id != investigation.project_id
+        or asset.current_custodian_employee_id != investigation.last_known_custodian_employee_id
+    ):
+        raise HTTPException(status_code=409, detail="The tool's last-known project custody changed; this investigation cannot resolve against a different custody record.")
+
+    if payload.outcome == "recovered":
+        found_by = db.scalar(select(Employee).where(
+            Employee.id == payload.found_by_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if found_by is None:
+            raise HTTPException(status_code=422, detail="The employee who found the tool must be active and belong to this company.")
+
+    now = datetime.now(timezone.utc)
+    investigation.status = payload.outcome
+    investigation.resolved_at = now
+    investigation.resolved_by_user_id = auth.user.id
+    investigation.resolution_notes = payload.resolution_notes
+    investigation.found_by_employee_id = payload.found_by_employee_id
+    try:
+        db.flush()  # PostgreSQL records recovered / missing_confirmed_lost and projects custody state.
+        _audit(
+            db, auth, request, company_id,
+            "inventory.tool_missing_recovered" if payload.outcome == "recovered" else "inventory.tool_missing_confirmed_lost",
+            "inventory_tool_missing_investigation", investigation.id,
+            {
+                "investigation_code": investigation.investigation_code,
+                "tool_asset_id": str(investigation.tool_asset_id),
+                "project_id": str(investigation.project_id),
+                "outcome": payload.outcome,
+                "found_by_employee_id": str(payload.found_by_employee_id) if payload.found_by_employee_id else None,
+                "stock_movement_created": False,
+                "payroll_or_deduction_action": False,
+            },
+        )
+        db.commit()
+        db.refresh(investigation)
+        return investigation
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The investigation resolution conflicts with the current tool custody or lifecycle evidence.") from exc
     except Exception:
         db.rollback()
         raise

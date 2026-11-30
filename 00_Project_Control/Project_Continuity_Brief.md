@@ -2156,3 +2156,28 @@ The final tool-handover implementation now validates formal project appointments
 - The integrated tool regression test creates both appointment records and exercises cancellation followed by a fresh handover.
 - Focused integrated test: 1 passed in 7.38 seconds. Full backend suite: **232 passed in 181.15 seconds**.
 - No migration was needed; current Alembic head remains 86cb1ee06190.
+
+
+## 42. Reusable-tool missing investigations and recovery — 1 December 2026
+
+Migration a4e5ad53a3ae is the current Alembic head. Missing-tool reporting, investigation notes and independent resolution are implemented.
+
+- A report is accepted only for an issued tool with a recorded project and current custodian. The investigation snapshots the exact tool, latest verified issue transaction line, project and current custodian. Warehouse/in-stock discrepancies must use physical counts and stock adjustments instead.
+- The report inserts an immutable missing_reported event and changes the asset status projection to missing. It does not create a stock transaction or change stock quantity.
+- inventory_tool_missing_investigations stores the case and its lifecycle; inventory_tool_missing_investigation_notes stores append-only notes. Notes can be added only while a case is open.
+- The reporter cannot resolve their own case. An independent authorized user resolves it as recovered or confirmed_lost, with resolution notes.
+- Recovered: append a recovered event and restore asset status to issued, retaining the last recorded project and custodian. A later return uses the ordinary stock-return workflow.
+- Confirmed lost: append missing_confirmed_lost and retain asset status missing. No second stock deduction occurs because the original issue already reduced stock.
+- Neither outcome triggers payroll deduction, wage adjustment or employee punishment.
+- PostgreSQL guards validate the current issued asset, project/custodian snapshot, latest issue line, independent resolver, event linkage and immutable investigation notes.
+- Event linkage: inventory_tool_events.missing_investigation_id. Event types: missing_reported, recovered, missing_confirmed_lost.
+- APIs: GET /inventory/tool-missing-investigations?project_id=...; POST /tool-assets/{tool_asset_id}/missing-investigations; GET/POST /tool-missing-investigations/{investigation_id}/notes; POST /tool-missing-investigations/{investigation_id}/resolve.
+- Permissions: inventory.tools.missing.report, inventory.tools.missing.investigate, inventory.tools.missing.resolve. All three were added to the catalogue and the SPETD company administrator role with an audit event.
+- End-to-end regression covers a recovered tool, a confirmed-lost tool, a damaged return, unchanged stock quantities on both missing outcomes, duplicate open case rejection, independent resolution, append-only notes and rejection of warehouse-only missing reports.
+- Focused reusable-tool regression 1 passed in 7.61 seconds; full backend suite **232 passed in 188.63 seconds**.
+- Migration a4e5ad53a3ae downgraded to 86cb1ee06190 and re-upgraded successfully. Alembic check clean; Python compile and git diff check passed.
+- Current database: 136 public tables, 33 inventory tables, 49 granular inventory permissions. Test data is cleaned (zero tool assets/events/handovers/handover lines/missing investigations/notes); all inventory user triggers enabled.
+- At checkpoint inspection HEAD and origin/main both pointed to ba70093. The assistant did not issue a git push. This milestone is committed locally as one commit. Main is one commit ahead of origin/main. No push was issued.
+- Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and Backend_Source_Code_Review_20261201.txt remain untracked and untouched.
+
+**Next:** damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains disabled pending Q-INV-003.
