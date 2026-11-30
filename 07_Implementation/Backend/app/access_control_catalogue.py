@@ -110,6 +110,8 @@ PERMISSIONS = {
     "inventory.containers.reclassify": "Prepare full-to-opened/part-used container reclassification requests",
     "inventory.containers.review": "Review container reclassification requests independently",
     "inventory.containers.post": "Post approved container reclassifications to the immutable stock ledger",
+    "inventory.tools.read": "View individually tracked reusable tools and custody history",
+    "inventory.tools.register": "Register individually tracked tools against verified stock on hand",
     "inventory.issues.read": "View physical stock issue records and acknowledgement status",
     "inventory.issues.acknowledge": "Acknowledge receipt of issued project materials and tools",
     "inventory.thresholds.manage": "Configure per-item and per-location reorder thresholds",

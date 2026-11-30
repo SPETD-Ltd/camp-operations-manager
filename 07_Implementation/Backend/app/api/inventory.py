@@ -38,6 +38,8 @@ from app.models import (
     InventoryReorderAlert,
     InventoryReorderAlertEvent,
     InventoryReorderThreshold,
+    InventoryToolAsset,
+    InventoryToolEvent,
 )
 from app.request_context import get_client_ip
 from app.schemas.inventory import (
@@ -46,6 +48,9 @@ from app.schemas.inventory import (
     InventoryGoodsReceiptRead,
     InventoryItemCreate,
     InventoryItemRead,
+    InventoryToolAssetCreate,
+    InventoryToolAssetRead,
+    InventoryToolEventRead,
     InventoryLocationCreate,
     InventoryLocationRead,
     InventoryReorderAlertEventRead,
@@ -266,6 +271,193 @@ def create_inventory_item(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-assets",
+    response_model=list[InventoryToolAssetRead],
+)
+def list_inventory_tool_assets(
+    company_id: UUID,
+    item_id: UUID | None = None,
+    location_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    statement = select(InventoryToolAsset).where(
+        InventoryToolAsset.company_id == company_id
+    )
+    if item_id is not None:
+        statement = statement.where(InventoryToolAsset.item_id == item_id)
+    if location_id is not None:
+        statement = statement.where(InventoryToolAsset.current_location_id == location_id)
+    records = db.scalars(
+        statement.order_by(InventoryToolAsset.asset_tag)
+    ).all()
+    return _filter_inventory_records_by_location(
+        db, auth, company_id, records,
+        lambda asset: asset.current_location_id, "inventory.tools.read"
+    )
+
+
+@router.post(
+    "/companies/{company_id}/inventory/tool-assets",
+    response_model=InventoryToolAssetRead,
+    status_code=201,
+)
+def register_inventory_tool_asset(
+    company_id: UUID,
+    payload: InventoryToolAssetCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    item = db.scalar(
+        select(InventoryItem).where(
+            InventoryItem.id == payload.item_id,
+            InventoryItem.company_id == company_id,
+            InventoryItem.is_active.is_(True),
+        )
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Active inventory item not found.")
+    if item.stock_method != "individual_asset":
+        raise HTTPException(status_code=422, detail="Only items configured for individual-asset tracking can be registered as tools.")
+
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == payload.location_id,
+            InventoryLocation.company_id == company_id,
+            InventoryLocation.is_active.is_(True),
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active tool storage location not found.")
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.tools.register"
+    )
+
+    try:
+        # Serialize registration against stock movements and other registrations
+        # at this physical location, using the same lock as stock-count posting.
+        db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    'inventory-location:' || :company_id || ':' || :location_id, 0
+                ))
+            """),
+            {"company_id": str(company_id), "location_id": str(location.id)},
+        )
+        on_hand = db.execute(
+            text("""
+                SELECT coalesce(sum(quantity_on_hand), 0)
+                FROM inventory_stock_balances
+                WHERE company_id=:company_id
+                  AND item_id=:item_id
+                  AND location_id=:location_id
+                  AND stock_condition=:stock_condition
+                  AND container_state IS NULL
+                  AND unit=:unit
+            """),
+            {
+                "company_id": company_id,
+                "item_id": item.id,
+                "location_id": location.id,
+                "stock_condition": payload.stock_condition,
+                "unit": item.base_unit,
+            },
+        ).scalar_one()
+        registered = db.scalar(
+            select(func.count()).select_from(InventoryToolAsset).where(
+                InventoryToolAsset.company_id == company_id,
+                InventoryToolAsset.item_id == item.id,
+                InventoryToolAsset.current_location_id == location.id,
+                InventoryToolAsset.stock_condition == payload.stock_condition,
+                InventoryToolAsset.status == "in_stock",
+            )
+        ) or 0
+        if registered >= on_hand:
+            raise HTTPException(
+                status_code=409,
+                detail="There is no unregistered stock on hand for this item, location and condition.",
+            )
+
+        asset = InventoryToolAsset(
+            company_id=company_id,
+            item_id=item.id,
+            asset_tag=payload.asset_tag,
+            serial_number=payload.serial_number,
+            current_location_id=location.id,
+            stock_condition=payload.stock_condition,
+            status="in_stock",
+            registered_at=payload.registered_at or datetime.now(timezone.utc),
+            registered_by_user_id=auth.user.id,
+            notes=payload.notes,
+        )
+        db.add(asset)
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.tool_asset_registered",
+            "inventory_tool_asset", asset.id,
+            {
+                "asset_tag": asset.asset_tag,
+                "item_id": str(item.id),
+                "location_id": str(location.id),
+                "stock_condition": asset.stock_condition,
+                "stock_quantity_created": "0",
+            },
+        )
+        db.commit()
+        db.refresh(asset)
+        return asset
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Tool asset tag or manufacturer serial number already exists, or registration conflicts with verified stock.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/tool-assets/{asset_id}/events",
+    response_model=list[InventoryToolEventRead],
+)
+def list_inventory_tool_asset_events(
+    company_id: UUID,
+    asset_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    asset = db.scalar(
+        select(InventoryToolAsset).where(
+            InventoryToolAsset.id == asset_id,
+            InventoryToolAsset.company_id == company_id,
+        )
+    )
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Tool asset not found.")
+    if asset.current_location_id is not None:
+        location = db.get(InventoryLocation, asset.current_location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Tool asset location not found.")
+        _require_inventory_location_permission(
+            db, auth, company_id, location, "inventory.tools.read"
+        )
+    elif asset.current_project_id is not None:
+        require_project_permission(
+            db, auth, company_id, asset.current_project_id, "inventory.tools.read"
+        )
+    else:
+        require_company_permission(db, auth, company_id, "inventory.tools.read")
+    return db.scalars(
+        select(InventoryToolEvent).where(
+            InventoryToolEvent.company_id == company_id,
+            InventoryToolEvent.tool_asset_id == asset.id,
+        ).order_by(InventoryToolEvent.occurred_at, InventoryToolEvent.id)
+    ).all()
 
 
 @router.get("/companies/{company_id}/inventory/locations", response_model=list[InventoryLocationRead])

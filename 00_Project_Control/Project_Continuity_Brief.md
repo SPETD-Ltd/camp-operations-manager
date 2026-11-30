@@ -2090,3 +2090,20 @@ The site/project-scoped inventory read-filtering optimisation is committed local
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** delegated monetary approval remains blocked on Q-INV-003. Continue with reusable-tool accountability and supplier/PO integration, then notifications, offline sync and operational UI. External review remains gated by the wider database completion audit.
+
+
+## 39. Individually tracked reusable tool register foundation — 1 December 2026
+
+The first reusable-tool register layer is implemented locally in migration `fd20fcefdc31`.
+
+- `inventory_tool_assets` stores individually identified company-owned tools. Asset tags are unique per company; manufacturer serial numbers are optional and unique when present.
+- `inventory_tool_events` stores append-only registration history. The database creates the registration event.
+- Registration is limited to the verified unregistered on-hand balance for the exact item, location, unit and condition. It creates no stock movement and no additional quantity.
+- Scoped APIs: tool register, list and event history. Permissions: `inventory.tools.read`, `inventory.tools.register`.
+- Database blocks anonymous aggregate issue, return, transfer, consumption and adjustment-out movements for `individual_asset` items until exact-tool custody workflows are implemented.
+- Verified: 232 backend tests passed in 135.03 seconds; focused registration test passed; migration downgrade/re-upgrade passed; Alembic check clean; Python compile and git diff check passed.
+- Current database: revision `fd20fcefdc31`; 132 public tables, 29 inventory tables, 43 granular inventory permissions. No tool test records remain; all tool-register triggers enabled.
+- Branch `main` is seventeen commits ahead of `origin/main`. Nothing has been pushed.
+- The two external review-source files remain untracked and untouched.
+
+**Next:** exact-asset stock issue and return, independent Team Clerk acknowledgement of returns, then custody handover and missing/damaged-tool investigation. Tool-aware transfers/counts/adjustments must be implemented before those generic workflows can move individually tracked items. Supplier/PO integration follows; delegated monetary approval remains blocked pending Q-INV-003.

@@ -2375,3 +2375,16 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** delegated monetary approval rules remain disabled pending Q-INV-003. Supplier/PO integration and reusable-tool accountability are the next inventory domain areas, followed by notification delivery, offline sync and operational UI. External review remains gated by the wider completion audit.
+
+
+## 1 December 2026 — Individually tracked reusable tool register foundation
+
+**Implemented:** Added the first controlled register for company-owned reusable tools using the existing `individual_asset` stock method. Each tool has a company-unique asset tag and optional manufacturer serial number. Registration is limited to verified unregistered on-hand stock for the exact item/location/condition and does not create a stock movement or quantity. The database generates an immutable registration event and prevents direct edits/deletes.
+
+**Safety gate:** Anonymous aggregate issue, return, transfer, consumption and adjustment-out movements are blocked for individually tracked items until the exact-asset custody workflows are implemented. This is intentional; a tool must never disappear into an anonymous quantity movement.
+
+**API and permissions:** Added scoped register/list/event-history endpoints and `inventory.tools.read` / `inventory.tools.register` permissions. Added the register and immutable-history regression test.
+
+**Verification:** Migration `fd20fcefdc31`; downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and `git diff --check` passed; focused test passed; full backend suite **232 passed in 135.03 seconds**. Database: 132 public tables, 29 inventory tables, 43 granular inventory permissions (45 inventory-prefixed rows including two legacy broad permissions). Test data cleaned; zero tool asset/event rows remain; all three tool-register triggers enabled.
+
+**Remaining:** Exact-asset issue/return linkage, Team Clerk return acknowledgement and custody handover, missing/damaged-tool investigation, tool-aware transfers/counts/adjustments. Supplier/PO integration and delegated monetary approval (Q-INV-003) remain outstanding. Nothing pushed.

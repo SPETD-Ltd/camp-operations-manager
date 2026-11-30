@@ -8,13 +8,13 @@
 
 - Git branch: `main`
 - Audit baseline commit: `e4e2ab3`
-- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch `main` is fifteen commits ahead of `origin/main`. Nothing has been pushed.
+- Inventory location read-scope implementation is committed locally as `5a0236f`; batched filtering optimisation and completion records are committed as `847e284`. Branch `main` is seventeen commits ahead of `origin/main`. Nothing has been pushed.
 - PostgreSQL database: `camp_operations`
-- Current Alembic revision: `3027dd2ad149`
-- Public database tables: 130
-- Inventory tables: 27
-- Granular inventory permissions: 41
-- Full backend regression suite: **231 passed in 137.98 seconds**
+- Current Alembic revision: `fd20fcefdc31`
+- Public database tables: 132
+- Inventory tables: 29
+- Granular inventory permissions: 43
+- Full backend regression suite: **232 passed in 135.03 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
@@ -32,7 +32,7 @@ The current implementation is a substantial foundation, not a completed operatio
 | DM-002 | Employees and employment | Partial | Employment-period lifecycle, emergency contacts, complete effective-dated assignments, leave/absence foundations, sensitive-data separation and remaining employee requirements |
 | DM-003 | Projects and work assignments | Substantial partial | Complete project closeout/acceptance, remaining governance relationships and evidence links |
 | DM-004 | Machinery, equipment and maintenance | Partial: machinery identity/history, assignments, meter readings, maintenance plans/events, inspections, defects, breakdown reports, repair work packages, mechanic assignments and progress history | Due calculation/automation, inspection templates, workflow APIs, post-clearance readiness workflow, parts/fuel integration, contractor master, telematics and synchronisation integration |
-| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts, physical issue posting and separate receipt acknowledgement, controlled returns with condition-based disposition, controlled inter-location transfers with partial receipt and derived in-transit balances, independently reviewed in-transit loss/discrepancy closure, physical count snapshots with independent review and exact variance reconciliation, reviewed standalone stock adjustments with reason/direction and exact ledger linkage, independently reviewed full-to-opened/part-used drum reclassification, granular permissions and complete site/project-scoped physical-record read/write checks, full/empty diesel drum control | Supplier/PO integration, delegated monetary approval limits, tool accountability, notification delivery/escalation, offline sync and operational UI |
+| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts, physical issue posting and separate receipt acknowledgement, controlled returns with condition-based disposition, controlled inter-location transfers with partial receipt and derived in-transit balances, independently reviewed in-transit loss/discrepancy closure, physical count snapshots with independent review and exact variance reconciliation, reviewed standalone stock adjustments with reason/direction and exact ledger linkage, independently reviewed full-to-opened/part-used drum reclassification, granular permissions and complete site/project-scoped physical-record read/write checks, full/empty diesel drum control, individually tracked reusable-tool identity register and immutable registration history | Exact-asset issue/return custody, Team Clerk return acknowledgement and handover, missing/damaged-tool investigation, tool-aware transfers/counts/adjustments, supplier/PO integration, delegated monetary approval limits, notification delivery/escalation, offline sync and operational UI |
 | DM-006 | Purchasing and suppliers | Not yet implemented | Supplier register, requests, quotations/proformas, approvals, purchase orders, deliveries, discrepancies and supplier history |
 | DM-007 | Kitchen, food and camp rations | Not yet implemented | Kitchen operations, food requests, meal/consumption records, ration planning, delivery/quality checks and links to inventory/purchasing |
 | DM-008 | Health, safety and incidents | Partial: hazard reporting, stop-work actions, typed target scopes, operational restrictions and machinery safety interlocks | Incident/injury records, investigations, corrective actions, emergency/evacuation records, clinical privacy domain, safety APIs, notifications and role-authorised clearance workflows |

@@ -1004,3 +1004,79 @@ class InventoryStockTransferDiscrepancyLine(Base):
     item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     quantity_lost: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryToolAsset(TimestampMixin, Base):
+    """Individual identity and current custody state for a reusable company tool."""
+
+    __tablename__ = "inventory_tool_assets"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_tool_asset_id_company"),
+        UniqueConstraint("company_id", "asset_tag", name="uq_inventory_tool_asset_company_tag"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_tool_asset_item_company"),
+        ForeignKeyConstraint(["current_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_tool_asset_location_company"),
+        ForeignKeyConstraint(["current_custodian_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_asset_custodian_company"),
+        ForeignKeyConstraint(["current_project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_asset_project_company"),
+        ForeignKeyConstraint(["registered_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_asset_registrar_membership"),
+        CheckConstraint("asset_tag = upper(asset_tag)", name="ck_inventory_tool_asset_tag_upper"),
+        CheckConstraint("length(trim(asset_tag)) > 0", name="ck_inventory_tool_asset_tag_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_tool_asset_condition"),
+        CheckConstraint("status IN ('in_stock', 'issued', 'missing', 'under_repair', 'retired')", name="ck_inventory_tool_asset_status"),
+        CheckConstraint(
+            "(status = 'in_stock' AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
+            "(status = 'issued' AND current_location_id IS NULL AND current_custodian_employee_id IS NOT NULL) OR "
+            "(status = 'missing' AND ((current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL) OR (current_location_id IS NULL AND current_custodian_employee_id IS NOT NULL))) OR "
+            "(status = 'under_repair' AND current_location_id IS NOT NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL) OR "
+            "(status = 'retired' AND current_location_id IS NULL AND current_custodian_employee_id IS NULL AND current_project_id IS NULL)",
+            name="ck_inventory_tool_asset_custody_shape",
+        ),
+        Index("uq_inventory_tool_asset_company_serial", "company_id", "serial_number", unique=True, postgresql_where=text("serial_number IS NOT NULL")),
+        Index("ix_inventory_tool_asset_company_item_location", "company_id", "item_id", "current_location_id", "status"),
+        Index("ix_inventory_tool_asset_company_custodian", "company_id", "current_custodian_employee_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    asset_tag: Mapped[str] = mapped_column(String(60), nullable=False)
+    serial_number: Mapped[str | None] = mapped_column(String(120))
+    current_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="in_stock")
+    current_custodian_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    current_project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    registered_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryToolEvent(Base):
+    """Append-only custody and condition history for an individually tracked tool."""
+
+    __tablename__ = "inventory_tool_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["tool_asset_id", "company_id"], ["inventory_tool_assets.id", "inventory_tool_assets.company_id"], name="fk_inventory_tool_event_asset_company"),
+        ForeignKeyConstraint(["actor_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_tool_event_actor_membership"),
+        ForeignKeyConstraint(["from_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_tool_event_from_location_company"),
+        ForeignKeyConstraint(["to_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_tool_event_to_location_company"),
+        ForeignKeyConstraint(["from_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_event_from_employee_company"),
+        ForeignKeyConstraint(["to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_tool_event_to_employee_company"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_tool_event_project_company"),
+        CheckConstraint("event_type IN ('registered', 'issued', 'returned', 'handed_over', 'missing_reported', 'recovered', 'repair_started', 'repair_completed', 'retired')", name="ck_inventory_tool_event_type"),
+        Index("ix_inventory_tool_event_asset_date", "company_id", "tool_asset_id", "occurred_at"),
+        Index("uq_inventory_tool_event_registered", "company_id", "tool_asset_id", unique=True, postgresql_where=text("event_type = 'registered'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    tool_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    from_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    to_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    from_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))

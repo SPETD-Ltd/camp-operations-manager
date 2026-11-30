@@ -1621,3 +1621,71 @@ A dispatched quantity that is lost or formally written off in transit must not b
 
 ### Remaining
 - Delegated monetary approval rules, supplier/PO integration, reusable-tool accountability, notification delivery/escalation, offline sync and operational UI remain outstanding.
+
+
+## Implementation Design Addendum — Reusable Tool Accountability (1 December 2026)
+
+### 1. Use the existing individual-asset stock method
+
+The existing `inventory_items.stock_method = 'individual_asset'` value is the intended path for reusable tools. The first register foundation is now implemented in migration `fd20fcefdc31`: individual identity, stock-backed registration, immutable registration events and a database block on anonymous aggregate outflows. Exact issue/return custody integration remains the next implementation step. Continue this as an inventory subledger, not as a separate unconnected asset register.
+
+- Only selected company-owned reusable tools receive individual records. Low-value consumables and inexpensive items remain quantity-tracked.
+- Each physical tool receives one stable, company-unique asset tag. Manufacturer serial numbers are optional and unique within the company when supplied.
+- QR/barcode scanning is not required for the initial pilot. A human-readable asset tag is sufficient.
+- A toolbox or tool chest is a storage location/grouping, not a reason to treat every tool inside as one opaque asset. Individual tools can be issued together under one stock issue.
+- Mechanics' personal tool sets are excluded. Only company-owned tools are managed.
+
+### 2. Identity and stock-ledger relationship
+
+- Add an individual tool identity record linked to the central inventory item, with asset tag, optional serial number, current location/condition/status and current custodian/project where applicable.
+- Preserve an append-only tool event history for registration, issue, return, custody handover, missing/recovered, condition change, repair and retirement.
+- Every stock movement of an individually tracked tool must identify the exact tool and represent exactly one physical asset (quantity 1 in the item's base unit).
+- The existing stock movement ledger remains authoritative for quantity and location balances. The tool register is its identity/custody subledger and must reconcile to it.
+- Registering tools already physically on hand creates identity records only. It must never create an additional stock movement or increase quantity. Registration is limited by the verified unregistered on-hand balance for that item, location and condition.
+- Goods receipts may establish aggregate on-hand quantity before individual identities are registered. Unregistered individual-asset stock cannot be issued until the physical tools have been registered.
+
+### 3. Issue and return responsibility
+
+- The storekeeper remains responsible for recording and posting physical stock issues and returns.
+- An issue of an individual-asset item must identify the exact tool asset IDs. Each tool is linked to its own issue movement line, while the issue header can still group the tools under one request, project and receiving Team Clerk.
+- The receiving Team Clerk acknowledges the issue separately from the storekeeper's posting. The acknowledgement is scoped to the project/request and remains an auditable user action.
+- On return, the storekeeper records each exact tool received, actual condition and receiving location. Damaged, incomplete or inspection-required tools do not become available for issue.
+- The Team Clerk can review and acknowledge the posted return. The storekeeper/receiver cannot acknowledge their own return transaction.
+- Existing quantity-based issue and return workflows remain unchanged for ordinary consumables and non-individual stock.
+
+### 4. Custody handover and incidents
+
+- A change of Team Clerk must explicitly hand over every outstanding company tool assigned to the project. The handover changes custody, not warehouse quantity, and records outgoing and incoming custodians with acknowledgement.
+- A missing tool creates an investigation record linked to its last issue, project and recorded custodian. It does not automatically accuse an employee or create a payroll deduction.
+- If a tool goes missing while already issued, its warehouse stock was already reduced at issue. Confirming the loss must not post a second quantity decrease.
+- Damaged tools retain their identity and history. They cannot be issued again until a documented inspection/repair clearance returns them to an issuable condition.
+- Personal mechanic tool sets remain outside this workflow.
+
+### 5. Integrity gates and implementation order
+
+No generic aggregate endpoint may bypass individual identities. For individual-asset items, issue, return, transfer, stock count and adjustment paths must either carry exact tool identities or reject the operation until its tool-aware workflow is available. A partial implementation must not silently permit anonymous movements.
+
+Implementation order:
+1. Tool identity register and reconciliation against existing on-hand balances.
+2. Exact-asset issue/return integration and independent Team Clerk acknowledgements.
+3. Custody handover between Team Clerks.
+4. Missing/damaged incident investigation and repair clearance.
+5. Tool-aware inter-location transfers, physical counts and adjustments.
+
+This is the approved engineering direction for the tool-accountability implementation. It does not enable operational role templates or delegated monetary approval. Q-INV-003 remains open.
+
+
+### 6. Implementation status — 1 December 2026
+
+The register foundation is implemented and verified:
+
+- Migration `fd20fcefdc31` adds `inventory_tool_assets` and `inventory_tool_events`.
+- Company-unique asset tags and optional company-unique manufacturer serial numbers identify each registered tool.
+- Registration is allowed only against existing positive on-hand stock for the exact item, location, unit and condition. A location advisory lock serialises registration against stock movements and counts.
+- Registration adds no stock quantity. The database generates the immutable registration event.
+- Tool identity and event rows cannot be directly updated or deleted.
+- Anonymous aggregate issue, return, transfer, consumption and adjustment-out movements are blocked for `individual_asset` items until exact-asset workflows are available.
+- Scoped API endpoints provide tool registration, listing and event history. Permissions `inventory.tools.read` and `inventory.tools.register` are catalogued.
+- Focused registration test and full backend suite passed: 232 tests in 135.03 seconds. Alembic reports no schema drift.
+
+Still outstanding: exact-asset issue/return linkage, independent Team Clerk return acknowledgement, custody handover, missing/damaged-tool investigation, and tool-aware transfers/counts/adjustments. The register foundation must not be mistaken for a complete tool-accountability workflow.

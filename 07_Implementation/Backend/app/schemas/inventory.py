@@ -76,6 +76,67 @@ class InventoryItemRead(BaseModel):
     is_active: bool
 
 
+class InventoryToolAssetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    asset_tag: str = Field(min_length=1, max_length=60)
+    serial_number: str | None = Field(default=None, max_length=120)
+    location_id: UUID
+    stock_condition: Literal["available", "quarantined", "damaged"] = "available"
+    registered_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("asset_tag")
+    @classmethod
+    def clean_asset_tag(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Asset tag cannot be blank")
+        return value
+
+    @field_validator("serial_number")
+    @classmethod
+    def clean_serial_number(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class InventoryToolAssetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    item_id: UUID
+    asset_tag: str
+    serial_number: str | None
+    current_location_id: UUID | None
+    stock_condition: str
+    status: str
+    current_custodian_employee_id: UUID | None
+    current_project_id: UUID | None
+    registered_at: datetime
+    registered_by_user_id: UUID
+    notes: str | None
+
+
+class InventoryToolEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    tool_asset_id: UUID
+    event_type: str
+    occurred_at: datetime
+    from_location_id: UUID | None
+    to_location_id: UUID | None
+    from_employee_id: UUID | None
+    to_employee_id: UUID | None
+    project_id: UUID | None
+    actor_user_id: UUID
+    notes: str | None
+    created_at: datetime
+
+
 class InventoryLocationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

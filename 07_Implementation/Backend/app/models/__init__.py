@@ -18,6 +18,7 @@ from app.models.inventory import (
     InventoryStockAdjustment, InventoryStockAdjustmentLine,
     InventoryContainerReclassification, InventoryContainerReclassificationLine,
     InventoryStockTransferDiscrepancy, InventoryStockTransferDiscrepancyLine,
+    InventoryToolAsset, InventoryToolEvent,
 )
 from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
@@ -144,6 +145,7 @@ __all__ = [
     "InventoryStockTransfer", "InventoryStockTransferLine",
     "InventoryStockTransferReceipt", "InventoryStockTransferReceiptLine",
     "InventoryStockAdjustment", "InventoryStockAdjustmentLine",
+    "InventoryToolAsset", "InventoryToolEvent",
     "ReferenceDataCategory",
     "ReferenceDataItem",
     "ReferenceDataItemVersion",
