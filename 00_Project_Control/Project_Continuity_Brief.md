@@ -1993,3 +1993,12 @@ Physical count snapshots and controlled reconciliation are implemented.
 - Current revision a00c099a1eb1; 124 public tables, 21 inventory tables, 30 granular inventory permissions. Count test data cleaned; no inventory user triggers disabled.
 
 **Next:** standalone stock adjustments, container reclassification, in-transit loss/discrepancy closure, full inventory read-scope audit, delegated authority, reusable-tool accountability and supplier/PO integration. The wider database remains far from the external-review readiness gate.
+
+
+## 33. Local controlled-count milestone commit — 30 November 2026
+
+Controlled physical count and reconciliation schema/API are committed locally as af681f8 (Implement controlled stock count reconciliation). Ten explicitly selected files were committed. Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched. Branch main is eight commits ahead of origin/main. Nothing was pushed.
+
+Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted inventory workflow 1 passed in 7.20 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision a00c099a1eb1; 124 public tables, 21 inventory tables, 30 granular inventory permissions; count test data empty and no disabled inventory triggers.
+
+**Next:** standalone stock adjustments, container reclassification and in-transit loss/discrepancy closure, followed by broader inventory read-scope and delegated-authority work. External review remains gated by the full database completion audit.

@@ -7,7 +7,7 @@
 ## 1. Verified baseline
 
 - Git branch: `main`
-- Last committed revision: `bbeba6a`
+- Last committed revision: `af681f8`
 - Git baseline at audit capture: substantial implementation changes were still local and uncommitted. The accumulated work was subsequently consolidated in commit `6336745`.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: `a00c099a1eb1`

@@ -2238,3 +2238,10 @@ Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted 
 - The two external review-source files remain untracked and untouched. No backup archives or database dumps were created.
 
 **Next:** standalone stock adjustment documents outside count reconciliation, container reclassification, in-transit loss/discrepancy closure, wider inventory read-scope audit, delegated-authority rules, reusable-tool accountability and supplier/PO integration. External database review remains gated by the completion audit.
+
+
+## 30 November 2026 — Local controlled-count milestone commit
+
+Committed the count snapshot/review/reconciliation schema guards, location-lock concurrency controls, API, granular permissions, end-to-end tests and documentation as af681f8 (Implement controlled stock count reconciliation). Ten explicitly selected files were committed. The two external review-source text artifacts remain untracked and untouched. Branch main is now eight commits ahead of origin/main. Nothing was pushed.
+
+Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted inventory workflow 1 passed in 7.20 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision a00c099a1eb1; 124 public tables, 21 inventory tables and 30 granular inventory permissions. Count test records were cleaned; no inventory user triggers are disabled.
