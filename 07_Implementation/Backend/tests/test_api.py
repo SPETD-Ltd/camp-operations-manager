@@ -136,6 +136,13 @@ def api_context():
     permission_codes = [
         "company.read",
         "inventory.read", "inventory.manage",
+        "inventory.items.read", "inventory.items.manage",
+        "inventory.locations.read", "inventory.locations.manage",
+        "inventory.stock.read", "inventory.thresholds.manage",
+        "inventory.alerts.read", "inventory.alerts.acknowledge",
+        "inventory.receipts.read", "inventory.receipts.receive",
+        "inventory.requests.read", "inventory.requests.create",
+        "inventory.requests.submit", "inventory.requests.approve",
         "reference_data.read", "reference_data.manage",
         "employees.read",
         "employees.create",
@@ -10459,3 +10466,58 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         headers=headers,
     )
     assert cross_company.status_code == 404
+
+def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api_context):
+    """Granular inventory capabilities must be independently enforced."""
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    role_id = uuid.UUID(api_context["role_id"])
+
+    def revoke(code):
+        with SessionLocal() as db:
+            permission_id = db.scalar(
+                select(Permission.id).where(Permission.code == code)
+            )
+            assert permission_id is not None
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == permission_id,
+                )
+            )
+            db.commit()
+
+    item_url = f"/api/v1/companies/{company_id}/inventory/items"
+    revoke("inventory.items.manage")
+
+    denied_create = client.post(
+        item_url,
+        headers=headers,
+        json={
+            "item_code": "DENIED-ITEM-001",
+            "name": "Permission Boundary Test Item",
+            "category": "test",
+            "stock_method": "quantity",
+            "base_unit": "pcs",
+        },
+    )
+    allowed_read = client.get(item_url, headers=headers)
+
+    # The legacy broad inventory.manage grant remains assigned to this role,
+    # but it must not substitute for the new item-management grant.
+    assert denied_create.status_code == 403
+    assert allowed_read.status_code == 200
+
+    revoke("inventory.items.read")
+    denied_read = client.get(item_url, headers=headers)
+    assert denied_read.status_code == 403
+
+    # Approval is independent from physical receipt authority and from the
+    # legacy broad inventory.manage permission.
+    revoke("inventory.requests.approve")
+    denied_decision = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{uuid.uuid4()}/decision",
+        headers=headers,
+        json={"decision": "rejected", "approval_notes": "Not authorised."},
+    )
+    assert denied_decision.status_code == 403

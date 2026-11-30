@@ -67,7 +67,7 @@ def list_inventory_items(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.items.read")
     statement = select(InventoryItem).where(InventoryItem.company_id == company_id)
     if active_only:
         statement = statement.where(InventoryItem.is_active.is_(True))
@@ -82,7 +82,7 @@ def create_inventory_item(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.items.manage")
     item = InventoryItem(
         company_id=company_id,
         created_by_user_id=auth.user.id,
@@ -111,7 +111,7 @@ def list_inventory_locations(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.locations.read")
     statement = select(InventoryLocation).where(InventoryLocation.company_id == company_id)
     if active_only:
         statement = statement.where(InventoryLocation.is_active.is_(True))
@@ -126,7 +126,7 @@ def create_inventory_location(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.locations.manage")
     location = InventoryLocation(
         company_id=company_id,
         created_by_user_id=auth.user.id,
@@ -157,7 +157,7 @@ def list_inventory_availability(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.stock.read")
     statement = text("""
         SELECT a.item_id, i.item_code, i.name AS item_name,
                a.location_id, l.location_code, l.name AS location_name,
@@ -190,7 +190,7 @@ def create_inventory_reorder_threshold(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.thresholds.manage")
     threshold = InventoryReorderThreshold(
         company_id=company_id,
         created_by_user_id=auth.user.id,
@@ -220,7 +220,7 @@ def list_inventory_reorder_alerts(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.alerts.read")
     statement = select(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryReorderAlert.status == status_filter)
@@ -234,7 +234,7 @@ def list_inventory_reorder_alert_events(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.alerts.read")
     alert = db.scalar(select(InventoryReorderAlert.id).where(
         InventoryReorderAlert.id == alert_id,
         InventoryReorderAlert.company_id == company_id,
@@ -256,7 +256,7 @@ def acknowledge_inventory_reorder_alert(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.alerts.acknowledge")
     alert = db.scalar(select(InventoryReorderAlert).where(
         InventoryReorderAlert.id == alert_id,
         InventoryReorderAlert.company_id == company_id,
@@ -291,7 +291,7 @@ def list_inventory_goods_receipts(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.receipts.read")
     statement = select(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryGoodsReceipt.status == status_filter)
@@ -306,7 +306,7 @@ def create_inventory_goods_receipt(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.receipts.receive")
     receipt = InventoryGoodsReceipt(
         company_id=company_id,
         receipt_code=payload.receipt_code,
@@ -353,7 +353,7 @@ def post_inventory_goods_receipt(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.receipts.receive")
     receipt = db.scalar(select(InventoryGoodsReceipt).where(
         InventoryGoodsReceipt.id == receipt_id,
         InventoryGoodsReceipt.company_id == company_id,
@@ -443,7 +443,7 @@ def list_inventory_stock_requests(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.read")
+    require_company_permission(db, auth, company_id, "inventory.requests.read")
     statement = select(InventoryStockRequest).where(InventoryStockRequest.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryStockRequest.status == status_filter)
@@ -458,7 +458,7 @@ def create_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.requests.create")
     stock_request = InventoryStockRequest(
         company_id=company_id,
         request_code=payload.request_code,
@@ -504,7 +504,7 @@ def submit_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.requests.submit")
     stock_request = db.scalar(select(InventoryStockRequest).where(
         InventoryStockRequest.id == request_id,
         InventoryStockRequest.company_id == company_id,
@@ -538,7 +538,7 @@ def decide_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.manage")
+    require_company_permission(db, auth, company_id, "inventory.requests.approve")
     stock_request = db.scalar(select(InventoryStockRequest).where(
         InventoryStockRequest.id == request_id,
         InventoryStockRequest.company_id == company_id,

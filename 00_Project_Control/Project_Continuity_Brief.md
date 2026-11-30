@@ -1762,7 +1762,7 @@ Router: `app/api/inventory.py`, schemas: `app/schemas/inventory.py`, registered 
 - Reorder alerts: list, read append-only event history and acknowledge.
 - Goods receipts: list/create draft and post accepted quantities into a linked stock transaction. Entirely rejected deliveries are recorded as rejected without posting stock.
 - Stock requests: list/create, submit and decide approved/partially-approved/rejected with explicit line quantities.
-- Existing `inventory.read` / `inventory.manage` permissions protect the initial API; granular requester/approver/storekeeper/Team Clerk permissions remain to be designed.
+- Endpoint-specific granular permissions now protect item/location catalogues, stock visibility, thresholds, alerts, goods receiving and stock request read/create/submit/approve actions. Legacy broad inventory permissions remain catalogued but are not accepted by current endpoints.
 - API write actions record audit events; database triggers remain the final authority for stock and workflow invariants.
 - End-to-end API tests cover authentication, company isolation, item/location creation, availability, threshold alerts/acknowledgement, goods receipt posting and stock request approval.
 
@@ -1821,7 +1821,7 @@ Inventory API post-implementation checkpoint: `00_Project_Control/Backups/DM005_
 
 No operational inventory data was entered; all test transactions and count records were rolled back. The stock ledger, locations and items are empty in the development database.
 
-**Next action:** Split the current broad inventory permissions into requester, approver, storekeeper and Team Clerk capabilities; then implement stock issue, reservation and return workflows before supplier/PO integration and tool accountability. Connect repair parts and diesel issue to machinery and project domains. Keep accounting deferred.
+**Next action:** Implement explicit delegated approval limits and project/warehouse-scoped inventory access, then stock issue, reservation and return workflows. Add Team Clerk receipt acknowledgement and storekeeper issue authority before supplier/PO integration and tool accountability. Connect repair parts and diesel issue to machinery and project domains. Keep accounting deferred.
 
 ## 23. Git consolidation milestone — 30 November 2026
 
@@ -1835,4 +1835,34 @@ The accumulated implementation and documentation work from the recent cross-mode
 - Branch: `main`, one commit ahead of `origin/main`. No push was performed.
 - Two local review-source text artifacts remain untracked and were intentionally preserved: `07_Implementation/Audit_System_Source_Review.txt` and `07_Implementation/Backend_Review_Source_20261126.txt`.
 
-**Next action remains:** replace the initial broad inventory permissions with least-privilege requester, approver, storekeeper and Team Clerk capabilities before extending stock issue, reservation and return workflows.
+**Next action:** implement delegated approval limits and project/warehouse scope, then extend stock issue, reservation, return and Team Clerk acknowledgement workflows.
+
+
+## 24. DM-005 granular inventory permissions — 30 November 2026
+
+The initial inventory API has been changed from broad module-level access to 14 endpoint-specific permissions:
+
+- Item catalogue: inventory.items.read, inventory.items.manage.
+- Locations: inventory.locations.read, inventory.locations.manage.
+- Balances: inventory.stock.read.
+- Thresholds: inventory.thresholds.manage.
+- Alerts: inventory.alerts.read, inventory.alerts.acknowledge.
+- Goods receipts: inventory.receipts.read, inventory.receipts.receive.
+- Stock requests: inventory.requests.read, inventory.requests.create, inventory.requests.submit, inventory.requests.approve.
+
+The legacy inventory.read and inventory.manage records remain for historical compatibility but do not authorise any current inventory endpoint. A regression test confirms legacy broad grants cannot bypass granular checks. Request approval is separately protected from goods receiving.
+
+The existing development company_admin role received the 14 new grants in a transaction with an audit event (access_control.inventory_permissions_migrated). The global company administrator template includes all catalogue permissions for future initial bootstraps. No other existing role received new permissions.
+
+**Business-rule findings from DM-005 and DM-016:**
+
+- Team Clerks prepare and submit stock requests for their assigned projects.
+- Team Leaders supply technical requirements and recommendations; their appointment does not automatically grant approval authority.
+- Team Clerks may receive explicitly delegated stock approval authority within a management-defined value limit, but the current request model has no estimated value or monetary delegation enforcement. Therefore, the new approval permission must not be granted to Team Clerks until that control exists.
+- Storekeepers control physical stock transactions but do not receive purchasing or project-priority authority.
+- Current inventory permissions are company-scoped only. Project/warehouse-scoped access must be implemented before granting project-level access to operational staff.
+- No default Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet; the permission catalogue is ready, but role templates await scope and delegation controls.
+
+**Validation:** Focused catalogue/inventory tests 8 passed; full backend suite 230 passed in 129.47 seconds; Python compile passed; Alembic check reported no schema drift; git diff --check passed. Current Alembic head remains 7ef238a53297; no database migration was needed.
+
+**Next action:** Implement delegated authority and project/warehouse scope, then stock issue, reservation, return and Team Clerk acknowledgement workflows. No files staged, committed or pushed for this permission slice.

@@ -2061,3 +2061,39 @@ No files staged, committed or pushed.
 ## 30 November 2026 — Git consolidation milestone
 
 Committed the accumulated cross-model and operational-domain implementation sequence locally as `6336745` (`Implement operational management domains and inventory API`). The commit contains 168 project source/documentation files and excludes local backups, database dumps, source archives and generated review-source bundles. Before commit, the full backend suite passed (229 tests), Python compilation passed, Alembic reported no model/schema drift, database revision was `7ef238a53297`, and the web client production build passed. The branch is one commit ahead of `origin/main`; nothing was pushed. Two local review-source text artifacts remain untracked and preserved. Next: design and test granular inventory permissions before extending stock issue, reservation and return APIs.
+
+
+## 30 November 2026 — DM-005 granular inventory permissions
+
+**Status:** The initial authenticated inventory API now uses 14 endpoint-specific permissions instead of broad inventory.read / inventory.manage checks.
+
+**Permission boundaries:**
+- Item catalogue: inventory.items.read, inventory.items.manage.
+- Locations: inventory.locations.read, inventory.locations.manage.
+- Stock balances: inventory.stock.read.
+- Reorder thresholds: inventory.thresholds.manage.
+- Alerts: inventory.alerts.read, inventory.alerts.acknowledge.
+- Goods receipts: inventory.receipts.read, inventory.receipts.receive.
+- Stock requests: inventory.requests.read, inventory.requests.create, inventory.requests.submit, inventory.requests.approve.
+
+Legacy broad permission records remain catalogued but are not accepted by current inventory endpoints. Regression coverage confirms that an old broad inventory.manage grant cannot bypass the granular item-management guard, and that stock request approval is independent from goods receiving.
+
+The existing development company_admin role was explicitly granted all 14 granular permissions in an audited transaction (access_control.inventory_permissions_migrated). No other role received new grants. Future initial administrator bootstraps copy the expanded company administrator template.
+
+**Business authority findings:**
+- Team Clerks prepare and submit stock requests for their assigned projects.
+- Team Leaders provide technical requirements and recommendations; their appointment does not itself confer stock approval authority.
+- Team Clerks may receive explicit delegated approval authority within management-defined value limits. The current request model does not yet calculate request value or enforce a monetary delegation limit, so this approval grant must remain restricted until implemented.
+- Storekeepers control physical stock transactions but do not gain purchasing or project-priority authority.
+- Current inventory permissions remain company-scoped. Project/warehouse scope is required before granting operational staff project-level access.
+- No Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet; the scope and delegation rules must be completed first.
+
+**Validation:**
+- Focused catalogue/inventory tests: 8 passed.
+- Full backend suite: 230 passed in 129.47 seconds.
+- Python compile check passed.
+- Alembic model/schema check: no new upgrade operations detected.
+- git diff --check passed.
+- Current Alembic head remains 7ef238a53297; no schema migration was required.
+
+**Next action:** Implement delegated approval limits and project/warehouse scope, then stock issue, reservation, return and Team Clerk acknowledgement workflows. No files staged, committed or pushed for this slice.

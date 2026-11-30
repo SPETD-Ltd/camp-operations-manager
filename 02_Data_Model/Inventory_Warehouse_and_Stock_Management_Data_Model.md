@@ -1206,7 +1206,7 @@ The initial 200-litre drum implementation records whole full and empty drums. Th
 
 ## Deliberate boundaries
 
-1. No inventory API, UI or role-specific permission catalogue is implemented yet. Team Clerk acknowledgement, storekeeper issue authority, delegated limits and emergency issue regularisation must be enforced by services.
+1. The initial authenticated inventory API and granular company-scoped permissions are implemented. Project/warehouse-scoped permission evaluation, Team Clerk issue acknowledgement, storekeeper issue authority, delegated approval limits and emergency issue regularisation remain outstanding.
 2. Supplier master, purchase-order integration, expected-delivery matching and procurement discrepancy workflows remain outstanding.
 3. Reusable tool serialisation, individual tool accountability, returns and missing/damaged-tool workflows remain outstanding.
 4. Transfers are represented as direct posted movements. Multi-stage dispatch/in-transit/receipt workflow is not implemented yet.
@@ -1249,7 +1249,7 @@ Migration: `7ef238a53297_add_persistent_inventory_reorder_alerts.py`.
 
 ### Implemented endpoints
 
-All endpoints are company-scoped under `/api/v1/companies/{company_id}/inventory` and require an authenticated session plus the existing `inventory.read` or `inventory.manage` permission.
+All endpoints are company-scoped under /api/v1/companies/{company_id}/inventory and require an authenticated session plus the endpoint-specific granular permission listed in the access-control addendum below.
 
 - `GET /items` and `POST /items`: list and create central stock items.
 - `GET /locations` and `POST /locations`: list and create physical stock locations.
@@ -1274,10 +1274,45 @@ All endpoints are company-scoped under `/api/v1/companies/{company_id}/inventory
 
 ### Remaining API work
 
-- Granular permissions for requester, approver, storekeeper, Team Clerk, stock adjustment and alert acknowledgement; current API uses the existing broad `inventory.read` and `inventory.manage` permissions.
+- Project/warehouse-scoped inventory permissions, explicit delegated approval limits, Team Clerk issue acknowledgement, storekeeper issue authority, stock adjustment and emergency issue regularisation.
 - Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
 - Stock issue, return, transfer, adjustment, container reclassification and physical count/reconciliation endpoints.
 - Reservation create/release/fulfilment endpoints and stock-request detail/line fulfilment views.
 - Supplier/purchase-order integration, stock-in-transit, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
 
 API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`; router registered in `app/main.py`.
+
+
+## Implementation Addendum — Granular Inventory Permissions (30 November 2026)
+
+**Status:** The initial inventory API no longer accepts the legacy broad inventory.read or inventory.manage grants. Each endpoint requires an explicit capability.
+
+| Permission | Capability |
+|---|---|
+| inventory.items.read | View item catalogue |
+| inventory.items.manage | Create item definitions |
+| inventory.locations.read | View storage locations |
+| inventory.locations.manage | Create storage locations |
+| inventory.stock.read | View stock balances and availability |
+| inventory.thresholds.manage | Configure reorder thresholds |
+| inventory.alerts.read | View alerts and event history |
+| inventory.alerts.acknowledge | Acknowledge open alerts |
+| inventory.receipts.read | View goods receipts |
+| inventory.receipts.receive | Create and post physical goods receipts |
+| inventory.requests.read | View internal stock requests |
+| inventory.requests.create | Prepare stock requests |
+| inventory.requests.submit | Submit prepared requests |
+| inventory.requests.approve | Approve, partially approve or reject requests |
+
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 14 capabilities in an audited role-permission change.
+
+**Important authority boundaries:**
+
+- Team Clerks may be assigned request read/create/submit capabilities for their authorised projects. Their documented delegated approval authority is not enabled by the approval permission alone.
+- Team Leaders provide technical requirements and recommendations; their appointment does not automatically grant request approval or warehouse transaction authority.
+- Storekeepers require separate receiving and future stock-issue/return/transfer capabilities. Receiving stock does not grant request approval or purchasing authority.
+- inventory.requests.approve must only be granted where the company has explicitly authorised that decision-maker. The current request model does not yet calculate estimated request value or enforce a delegated monetary limit.
+- The current permission helper enforces company scope. Project and warehouse scope must be implemented before project-scoped Team Clerk or Team Leader access is enabled.
+- No prebuilt Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet. The permission catalogue is ready for explicit role construction, but role templates must wait for the delegated-authority and scope rules.
+
+**Validation:** Full backend suite 230 passed; focused catalogue/inventory tests 8 passed; Python compile passed; git diff --check passed; Alembic reported no new upgrade operations. No database schema migration was required.
