@@ -2057,3 +2057,7 @@ No files staged, committed or pushed.
 **Documentation:** Updated inventory data-model implementation addendum, Database Completion Audit, Project Continuity Brief section 22 and this progress log.
 
 **Next action:** Define granular inventory roles/permissions and implement issue/reservation/return workflows. No files staged, committed or pushed.
+
+## 30 November 2026 — Git consolidation milestone
+
+Committed the accumulated cross-model and operational-domain implementation sequence locally as `6336745` (`Implement operational management domains and inventory API`). The commit contains 168 project source/documentation files and excludes local backups, database dumps, source archives and generated review-source bundles. Before commit, the full backend suite passed (229 tests), Python compilation passed, Alembic reported no model/schema drift, database revision was `7ef238a53297`, and the web client production build passed. The branch is one commit ahead of `origin/main`; nothing was pushed. Two local review-source text artifacts remain untracked and preserved. Next: design and test granular inventory permissions before extending stock issue, reservation and return APIs.

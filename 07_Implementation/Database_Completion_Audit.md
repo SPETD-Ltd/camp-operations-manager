@@ -8,7 +8,7 @@
 
 - Git branch: `main`
 - Last committed revision: `cd8419c`
-- Working tree: substantial local modifications and untracked implementation files; nothing staged or committed.
+- Git baseline at audit capture: substantial implementation changes were still local and uncommitted. The accumulated work was subsequently consolidated in commit `6336745`.
 - PostgreSQL database: `camp_operations`
 - Current Alembic revision: `7ef238a53297`
 - Public database tables: 117

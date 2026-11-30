@@ -1822,3 +1822,17 @@ Inventory API post-implementation checkpoint: `00_Project_Control/Backups/DM005_
 No operational inventory data was entered; all test transactions and count records were rolled back. The stock ledger, locations and items are empty in the development database.
 
 **Next action:** Split the current broad inventory permissions into requester, approver, storekeeper and Team Clerk capabilities; then implement stock issue, reservation and return workflows before supplier/PO integration and tool accountability. Connect repair parts and diesel issue to machinery and project domains. Keep accounting deferred.
+
+## 23. Git consolidation milestone — 30 November 2026
+
+The accumulated implementation and documentation work from the recent cross-model and domain implementation sequence has been committed locally.
+
+- Commit: `6336745` — `Implement operational management domains and inventory API`.
+- Scope: 168 files covering the project control registers, architecture and data models, backend APIs/models/schemas/migrations/tests, review briefs and initial web client.
+- Commit size: 40,213 insertions and 629 deletions.
+- Validation immediately before commit: full backend suite **229 passed in 116.76 seconds**; Python compile passed; Alembic check reported no new upgrade operations; current database revision `7ef238a53297`; web client production build passed.
+- Backup folders, database dumps, source archives and generated review-source bundles were deliberately excluded from Git. `.gitignore` now excludes local recovery checkpoints and backup archives.
+- Branch: `main`, one commit ahead of `origin/main`. No push was performed.
+- Two local review-source text artifacts remain untracked and were intentionally preserved: `07_Implementation/Audit_System_Source_Review.txt` and `07_Implementation/Backend_Review_Source_20261126.txt`.
+
+**Next action remains:** replace the initial broad inventory permissions with least-privilege requester, approver, storekeeper and Team Clerk capabilities before extending stock issue, reservation and return workflows.
