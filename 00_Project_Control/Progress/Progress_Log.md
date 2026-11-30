@@ -2128,3 +2128,25 @@ The existing development company_admin role was explicitly granted all 14 granul
 **Validation:** Full backend suite 230 passed in 123.74 seconds. Alembic check found no schema drift; current revision remains 40f632389ee5. Python compile passed. Reservation and issue tables are empty after test cleanup; no inventory user triggers are disabled. git diff --check passed.
 
 **Next action:** Continue DM-005 with return and transfer workflows, then adjustments and physical count/reconciliation. Complete read-scope filtering before enabling operational role templates. Keep delegated monetary approval disabled until Q-INV-003 is decided. No files staged, committed or pushed.
+## 30 November 2026 — Local inventory milestone commit
+
+Committed the physical stock issue, independent receipt acknowledgement, separation-of-duties controls and reservation lifecycle API as d5a58d8 (Implement inventory issue and reservation workflows). The commit contains 11 explicitly staged files. The two untracked review-source files were excluded and preserved. Full backend suite passed (230 tests in 123.74 seconds), Alembic check reported no schema drift, migration downgrade/re-upgrade passed, and the live development database is at revision 40f632389ee5. Branch main is now four commits ahead of origin/main. Nothing was pushed.
+
+**Next action:** Continue DM-005 with returns and transfers, then stock adjustments and physical count/reconciliation. Do not enable operational role templates until read-scope filtering and delegated-authority rules are complete.
+
+
+## 30 November 2026 — DM-005 controlled stock returns
+
+**Status:** Added draft and posted return workflows tied to exact original issue movements.
+
+- Added inventory_stock_returns and inventory_stock_return_lines, plus a return-line link on stock transaction lines.
+- Each return line references the exact original issue transaction line. Database triggers verify the original posted issue, matching item/unit, and cumulative posted returns not exceeding issued quantity. Original issue-line row locking serializes competing returns.
+- Return transactions must be linked to a draft return header; every return movement must match one return line and the receiving location. Posted return headers/lines are immutable.
+- Return condition maps to stock disposition: usable -> available; incomplete/requires inspection -> quarantined; damaged/unusable -> damaged. Container state is separately recorded, allowing full-to-empty drum returns.
+- The original issue-line UUID is trigger-validated rather than FK-linked to avoid a circular FK dependency between stock transaction lines and return lines. Trigger validates company, issue header, transaction, movement, item and unit.
+- Added GET /stock-returns, POST /stock-returns and POST /stock-returns/{return_id}/post. Added inventory.returns.read and inventory.returns.receive. Return receiving checks company/site/project scope for the receiving location.
+- End-to-end tests cover usable/damaged returns, original issue linkage, over-return rejection and available-vs-damaged balances.
+
+**Validation:** Full backend suite 230 passed in 124.17 seconds. Alembic downgrade/re-upgrade passed; Alembic check found no schema drift. Current revision 8822144b8552. Public tables 120; inventory tables 17; granular inventory permissions 22. Return, issue and reservation tables empty after test cleanup; no inventory user triggers disabled. git diff --check passed.
+
+**Next action:** Implement transfers with a proper in-transit state, then stock adjustments and physical count/reconciliation. Complete read-scope filtering before enabling operational role templates. Keep monetary delegated approval disabled until Q-INV-003 is decided. No files staged, committed or pushed.

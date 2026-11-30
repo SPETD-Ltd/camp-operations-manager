@@ -12,7 +12,7 @@ from app.models.inventory import (
     InventoryGoodsReceipt, InventoryGoodsReceiptLine,
     InventoryStockRequest, InventoryStockRequestLine, InventoryReorderThreshold,
     InventoryStockReservation, InventoryReorderAlert, InventoryReorderAlertEvent,
-    InventoryStockIssue,
+    InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
 )
 from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
@@ -135,7 +135,7 @@ __all__ = [
     "InventoryStockReservation",
     "InventoryReorderAlert",
     "InventoryReorderAlertEvent",
-    "InventoryStockIssue",
+    "InventoryStockIssue", "InventoryStockReturn", "InventoryStockReturnLine",
     "ReferenceDataCategory",
     "ReferenceDataItem",
     "ReferenceDataItemVersion",

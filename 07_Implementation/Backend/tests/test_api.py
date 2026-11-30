@@ -93,7 +93,7 @@ from app.models import (
     InventoryGoodsReceipt, InventoryGoodsReceiptLine,
     InventoryStockRequest, InventoryStockRequestLine, InventoryReorderThreshold,
     InventoryStockReservation, InventoryReorderAlert, InventoryReorderAlertEvent,
-    InventoryStockIssue,
+    InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -142,6 +142,7 @@ def api_context():
         "inventory.stock.read", "inventory.stock.issue", "inventory.issues.read",
         "inventory.issues.acknowledge", "inventory.reservations.read",
         "inventory.reservations.create", "inventory.reservations.release",
+        "inventory.returns.read", "inventory.returns.receive",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -271,7 +272,8 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
-            "inventory_stock_issues", "inventory_stock_transaction_lines", "inventory_stock_transactions",
+            "inventory_stock_returns", "inventory_stock_return_lines", "inventory_stock_issues",
+            "inventory_stock_transaction_lines", "inventory_stock_transactions",
             "inventory_goods_receipt_lines", "inventory_goods_receipts",
             "inventory_stock_request_lines", "inventory_stock_requests",
             "inventory_reorder_alert_events", "inventory_reorder_alerts",
@@ -291,9 +293,11 @@ def api_context():
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
-        db.execute(delete(InventoryStockIssue).where(InventoryStockIssue.company_id == company_id))
         db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
+        db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
+        db.execute(delete(InventoryStockReturn).where(InventoryStockReturn.company_id == company_id))
+        db.execute(delete(InventoryStockIssue).where(InventoryStockIssue.company_id == company_id))
         db.execute(delete(InventoryReorderAlertEvent).where(InventoryReorderAlertEvent.company_id == company_id))
         db.execute(delete(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id))
         db.execute(delete(InventoryStockReservation).where(InventoryStockReservation.company_id == company_id))
@@ -10361,6 +10365,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.stock.issue",
                 "inventory.reservations.create",
                 "inventory.reservations.release",
+                "inventory.returns.receive",
             ]))
         ).all()
         db.add_all([
@@ -10391,9 +10396,16 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             first_name="Stock",
             last_name="Receiver",
         )
-        db.add(receiver)
+        storekeeper_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number="INV-API-STOREKEEPER-01",
+            first_name="Warehouse",
+            last_name="Storekeeper",
+        )
+        db.add_all([receiver, storekeeper_employee])
         db.flush()
         receiver_id = str(receiver.id)
+        storekeeper_employee_id = str(storekeeper_employee.id)
         db.commit()
 
     item_response = client.post(
@@ -10717,6 +10729,111 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert fulfilled_request.status_code == 200, fulfilled_request.text
     assert next(row for row in fulfilled_request.json() if row["id"] == request_id)["status"] == "fulfilled"
+
+    second_issue_record = next(row for row in issue_list.json() if row["id"] == second_issue_id)
+    with SessionLocal() as db:
+        original_issue_line = db.scalar(
+            select(InventoryStockTransactionLine).where(
+                InventoryStockTransactionLine.company_id == uuid.UUID(company_id),
+                InventoryStockTransactionLine.transaction_id == uuid.UUID(second_issue_record["stock_transaction_id"]),
+                InventoryStockTransactionLine.movement_type == "issue",
+            )
+        )
+        original_issue_line_id = str(original_issue_line.id)
+
+    usable_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=storekeeper_headers,
+        json={
+            "return_code": "RET-API-001",
+            "original_issue_id": second_issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "notes": "One unused filter returned in usable condition.",
+            "lines": [{
+                "original_issue_transaction_line_id": original_issue_line_id,
+                "quantity_returned": "1",
+                "unit": "pcs",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert usable_return.status_code == 201, usable_return.text
+    assert usable_return.json()["status"] == "draft"
+    usable_return_id = usable_return.json()["id"]
+    posted_usable_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{usable_return_id}/post",
+        headers=storekeeper_headers,
+    )
+    assert posted_usable_return.status_code == 200, posted_usable_return.text
+    assert posted_usable_return.json()["status"] == "posted"
+
+    damaged_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=storekeeper_headers,
+        json={
+            "return_code": "RET-API-002",
+            "original_issue_id": second_issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "notes": "One damaged filter returned for inspection.",
+            "lines": [{
+                "original_issue_transaction_line_id": original_issue_line_id,
+                "quantity_returned": "1",
+                "unit": "pcs",
+                "return_condition": "damaged",
+            }],
+        },
+    )
+    assert damaged_return.status_code == 201, damaged_return.text
+    damaged_return_id = damaged_return.json()["id"]
+    posted_damaged_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{damaged_return_id}/post",
+        headers=storekeeper_headers,
+    )
+    assert posted_damaged_return.status_code == 200, posted_damaged_return.text
+    assert posted_damaged_return.json()["status"] == "posted"
+
+    return_list = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns?original_issue_id={second_issue_id}",
+        headers=headers,
+    )
+    assert return_list.status_code == 200, return_list.text
+    assert {row["id"] for row in return_list.json()} == {usable_return_id, damaged_return_id}
+
+    excess_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=storekeeper_headers,
+        json={
+            "return_code": "RET-API-003",
+            "original_issue_id": second_issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "original_issue_transaction_line_id": original_issue_line_id,
+                "quantity_returned": "0.1",
+                "unit": "pcs",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert excess_return.status_code == 409
+
+    returned_availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert returned_availability.status_code == 200, returned_availability.text
+    available_row = next(row for row in returned_availability.json() if row["stock_condition"] == "available")
+    damaged_row = next(row for row in returned_availability.json() if row["stock_condition"] == "damaged")
+    assert available_row["quantity_on_hand"] == "7.000"
+    assert damaged_row["quantity_on_hand"] == "1.000"
 
     # Posted issue identity cannot be altered directly in the database.
     with SessionLocal() as db:

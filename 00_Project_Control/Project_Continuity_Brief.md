@@ -1900,3 +1900,26 @@ Reservation lifecycle endpoints now use the existing inventory_stock_reservation
 - Branch remains main, three commits ahead of origin/main before this uncommitted slice. Nothing pushed. Two untracked review-source files preserved.
 
 **Next action:** implement returns and transfers, then adjustments and physical count/reconciliation. Complete read-scope filtering before assigning operational role templates. Monetary delegated approval remains disabled pending Q-INV-003.
+## 27. Local inventory milestone commit — 30 November 2026
+
+The physical stock issue and reservation lifecycle milestone is committed locally as d5a58d8 (Implement inventory issue and reservation workflows). Eleven explicitly selected files were committed. The review-source artifacts Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched. No backups or database dumps were added to Git. The branch is main, four commits ahead of origin/main. Nothing has been pushed.
+
+Validation at commit: full backend suite 230 passed in 123.74 seconds; Alembic check no drift; migration 40f632389ee5 successfully downgraded and re-upgraded; 118 public tables, 15 inventory tables, 20 granular inventory permissions; issue/reservation tables empty after tests; no disabled inventory triggers.
+
+**Next:** returns and transfers, then adjustments and physical count/reconciliation. Complete read-scope filtering and delegated-authority decisions before operational role templates. The database remains incomplete and is not ready for the external model review yet.
+
+
+## 28. DM-005 controlled stock returns — 30 November 2026
+
+Controlled stock returns are implemented with draft and posted workflows.
+
+- New tables: inventory_stock_returns and inventory_stock_return_lines. New migration: 8822144b8552. Current Alembic head: 8822144b8552.
+- New API: GET /stock-returns, POST /stock-returns, POST /stock-returns/{return_id}/post.
+- Every return line points to the exact original issue transaction line. PostgreSQL trigger validates the original posted issue, company, issue header, movement, item and unit; cumulative returns cannot exceed issued quantity. The original issue line is row-locked during validation to serialize concurrent returns.
+- Returns are staged as draft transactions and only affect stock when posted. Return header/line and transaction movement linkage are validated and immutable after posting.
+- Condition disposition: usable -> available; incomplete/requires inspection -> quarantined; damaged/unusable -> damaged. Container state is separate, so full drums can return empty.
+- New permissions: inventory.returns.read and inventory.returns.receive. Return receiving is scoped to company/site/project access at the receiving location.
+- Full backend suite 230 passed in 124.17 seconds; Alembic downgrade/re-upgrade passed; Alembic check no schema drift. Public tables 120, inventory tables 17, granular inventory permissions 22. Return/issue/reservation tables empty after tests; no inventory user triggers disabled.
+- The original issue-line UUID uses trigger-enforced referential validation rather than a direct FK to avoid circular FK dependencies with stock transaction lines. This is documented for external review.
+
+**Next:** design and implement transfers with explicit in-transit stock, then adjustments and physical count/reconciliation. Do not treat a dispatched transfer as available at either endpoint until receipt is recorded. Complete read-scope filtering and delegated authority before operational role templates.

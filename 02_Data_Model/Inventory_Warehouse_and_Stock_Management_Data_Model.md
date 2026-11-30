@@ -1309,14 +1309,16 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.reservations.read | View stock reservations and fulfilment status |
 | inventory.reservations.create | Reserve available stock for approved project requests |
 | inventory.reservations.release | Release unused stock reservations with a recorded reason |
+| inventory.returns.read | View stock returns and their condition/disposition |
+| inventory.returns.receive | Receive and post returned stock into an authorised location |
 
-The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 20 capabilities in audited role-permission changes.
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 22 capabilities in audited role-permission changes.
 
 **Important authority boundaries:**
 
 - Team Clerks may be assigned request read/create/submit capabilities for their authorised projects. Their documented delegated approval authority is not enabled by the approval permission alone.
 - Team Leaders provide technical requirements and recommendations; their appointment does not automatically grant request approval or warehouse transaction authority.
-- Storekeepers require separate receiving and stock-issue capabilities. Receiving stock does not grant request approval or purchasing authority. Return/transfer capabilities remain outstanding.
+- Storekeepers require separate receiving and stock-issue capabilities. Receiving stock does not grant request approval or purchasing authority. Return receiving is implemented; transfer dispatch/receipt remains outstanding.
 - inventory.requests.approve must only be granted where the company has explicitly authorised that decision-maker. The current request model does not yet calculate estimated request value or enforce a delegated monetary limit.
 - Selected write endpoints now support company-wide, exact-site or exact-project scope. Read-list filtering and complete scope coverage remain outstanding before operational role templates can be enabled.
 - No prebuilt Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet. The permission catalogue is ready for explicit role construction, but role templates must wait for the delegated-authority and scope rules.
@@ -1360,7 +1362,7 @@ The legacy inventory.read and inventory.manage permission records remain catalog
 
 - Project/site-scoped access is now supported for selected write operations. Read-list filtering and complete scope coverage across every inventory endpoint remain outstanding; no operational Storekeeper or Team Clerk role template has been assigned.
 - Monetary delegated approval limits remain blocked on the open business question Q-INV-003: initial SBD limit, included categories, escalation and anti-splitting rules. No amount has been invented.
-- Reservation creation/release/closure APIs, returns, transfers, adjustments, physical count/reconciliation, container reclassification, reusable-tool accountability, stock-in-transit and supplier/PO integration remain outstanding.
+- Transfers, adjustments, physical count/reconciliation, container reclassification, reusable-tool accountability, stock-in-transit and supplier/PO integration remain outstanding.
 - Notification delivery, offline sync integration, attachment handling and operational interfaces remain outstanding.
 
 Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
@@ -1393,4 +1395,34 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Python compile passed; git diff --check passed.
 - Reservation and issue tables are empty after test cleanup; all inventory user triggers remain enabled.
 
-**Remaining:** Complete scope-filtered read endpoints, return/transfer/adjustment/count/reconciliation APIs, container reclassification, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** Complete scope-filtered read endpoints, transfer/adjustment/count/reconciliation APIs, container reclassification, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+
+
+## Implementation Addendum — Controlled Stock Returns (30 November 2026)
+
+**Status:** Draft and posted stock returns are implemented, linked to the exact original issue movement.
+
+### Database
+
+- Added inventory_stock_returns and inventory_stock_return_lines, plus return_line_id on the immutable stock transaction line.
+- Each return line identifies the exact original issue transaction line. A database trigger verifies the original issue is posted, the item and unit match, and cumulative posted returns never exceed the quantity issued. The original issue line is locked while validating returns to serialize competing return attempts.
+- Return transactions must be linked to a draft return header; every ledger movement must map one-to-one to a return line and the receiving location. Header and line details become immutable after posting.
+- Return condition maps to stock disposition: usable to available; incomplete/requires inspection to quarantined; damaged/unusable to damaged. Container state is captured independently so an issued full drum can be returned empty.
+- The original issue-line UUID is validated by a database trigger rather than a direct FK because a direct FK would create a circular dependency between transaction lines and return lines. The trigger enforces company, issue-header, transaction, movement, item and unit identity.
+
+### API
+
+- GET /stock-returns lists return headers, optionally filtered by original issue and status.
+- POST /stock-returns creates a draft return and its linked draft ledger transaction.
+- POST /stock-returns/{return_id}/post posts the ledger movement and return header atomically.
+- Added inventory.returns.read and inventory.returns.receive. The company administrator template and development company administrator role include both. Receiving requires the location's company/site/project scope.
+
+### Validation
+
+- End-to-end tests cover usable and damaged returns, exact original issue-line linkage, cumulative over-return rejection, and stock-condition balances.
+- Full backend suite: 230 passed in 124.17 seconds.
+- Alembic downgrade/re-upgrade passed; Alembic check found no schema drift.
+- Current revision: 8822144b8552. Public tables: 120; inventory tables: 17; granular inventory permissions: 22.
+- Return, return-line, issue and reservation tables are empty after test cleanup; no inventory user triggers are disabled.
+
+**Remaining:** Transfers, adjustments, physical count/reconciliation, container reclassification, complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.

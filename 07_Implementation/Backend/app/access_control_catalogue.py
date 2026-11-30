@@ -89,6 +89,8 @@ PERMISSIONS = {
     "inventory.reservations.read": "View stock reservations and fulfilment status",
     "inventory.reservations.create": "Reserve available stock for approved project requests",
     "inventory.reservations.release": "Release unused stock reservations with a recorded reason",
+    "inventory.returns.read": "View stock returns and their condition/disposition",
+    "inventory.returns.receive": "Receive and post returned stock into an authorised location",
     "inventory.issues.read": "View physical stock issue records and acknowledgement status",
     "inventory.issues.acknowledge": "Acknowledge receipt of issued project materials and tools",
     "inventory.thresholds.manage": "Configure per-item and per-location reorder thresholds",

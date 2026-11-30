@@ -515,3 +515,70 @@ class InventoryStockReservationRelease(BaseModel):
         if len(value) < 3:
             raise ValueError("A meaningful release reason is required")
         return value
+
+
+class InventoryStockReturnLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    original_issue_transaction_line_id: UUID
+    quantity_returned: Decimal = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    return_condition: Literal["usable", "damaged", "incomplete", "requires_inspection", "unusable"]
+    container_state: Literal["full", "empty"] | None = None
+    notes: str | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockReturnCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    return_code: str = Field(min_length=1, max_length=60)
+    original_issue_id: UUID
+    location_id: UUID
+    returned_at: datetime
+    returned_by_employee_id: UUID
+    received_by_employee_id: UUID
+    notes: str | None = None
+    lines: list[InventoryStockReturnLineCreate] = Field(min_length=1)
+
+    @field_validator("return_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Return code cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_original_lines(self):
+        ids = [line.original_issue_transaction_line_id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("An original issue line may appear only once on a return")
+        return self
+
+
+class InventoryStockReturnRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    return_code: str
+    original_issue_id: UUID
+    location_id: UUID
+    returned_by_employee_id: UUID
+    received_by_employee_id: UUID
+    returned_at: datetime
+    stock_transaction_id: UUID
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    received_by_user_id: UUID
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None

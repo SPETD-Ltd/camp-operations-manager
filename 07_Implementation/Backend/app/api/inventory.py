@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,8 @@ from app.models import (
     InventoryStockRequest,
     InventoryStockRequestLine,
     InventoryStockIssue,
+    InventoryStockReturn,
+    InventoryStockReturnLine,
     InventoryStockReservation,
     CompanyMembership, MembershipRole, Role, RolePermission, Permission,
     InventoryStockTransaction,
@@ -46,6 +48,8 @@ from app.schemas.inventory import (
     InventoryStockReservationCreate,
     InventoryStockReservationRead,
     InventoryStockReservationRelease,
+    InventoryStockReturnCreate,
+    InventoryStockReturnRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1159,6 +1163,303 @@ def release_inventory_stock_reservation(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Reservation release conflicts with its current fulfilment state.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-returns",
+    response_model=list[InventoryStockReturnRead],
+)
+def list_inventory_stock_returns(
+    company_id: UUID,
+    original_issue_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|posted)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "inventory.returns.read")
+    statement = select(InventoryStockReturn).where(
+        InventoryStockReturn.company_id == company_id
+    )
+    if original_issue_id is not None:
+        statement = statement.where(InventoryStockReturn.original_issue_id == original_issue_id)
+    if status_filter:
+        statement = statement.where(InventoryStockReturn.status == status_filter)
+    return db.scalars(
+        statement.order_by(InventoryStockReturn.returned_at.desc(), InventoryStockReturn.id)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-returns",
+    response_model=InventoryStockReturnRead,
+    status_code=201,
+)
+def create_inventory_stock_return(
+    company_id: UUID,
+    payload: InventoryStockReturnCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    original_issue = db.scalar(
+        select(InventoryStockIssue).where(
+            InventoryStockIssue.id == payload.original_issue_id,
+            InventoryStockIssue.company_id == company_id,
+        )
+    )
+    if original_issue is None:
+        raise HTTPException(status_code=404, detail="Original stock issue not found.")
+    if original_issue.status not in ("posted", "acknowledged"):
+        raise HTTPException(status_code=409, detail="Only a posted stock issue can be returned.")
+
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == payload.location_id,
+            InventoryLocation.company_id == company_id,
+            InventoryLocation.is_active.is_(True),
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active return location not found.")
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.returns.receive"
+    )
+
+    active_employees = db.execute(
+        text("""
+            SELECT count(*)
+            FROM employees
+            WHERE company_id=:company_id
+              AND id IN (:returner_id, :receiver_id)
+              AND is_active IS TRUE
+        """),
+        {
+            "company_id": company_id,
+            "returner_id": payload.returned_by_employee_id,
+            "receiver_id": payload.received_by_employee_id,
+        },
+    ).scalar_one()
+    if active_employees != 2:
+        raise HTTPException(status_code=422, detail="Returning and receiving employees must both be active in this company.")
+
+    return_id = uuid4()
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"RET-{return_id.hex[:24].upper()}",
+        transaction_type="return",
+        status="draft",
+        occurred_at=payload.returned_at,
+        source_reference=payload.return_code,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        stock_return = InventoryStockReturn(
+            id=return_id,
+            company_id=company_id,
+            return_code=payload.return_code,
+            original_issue_id=original_issue.id,
+            location_id=location.id,
+            returned_by_employee_id=payload.returned_by_employee_id,
+            received_by_employee_id=payload.received_by_employee_id,
+            returned_at=payload.returned_at,
+            stock_transaction_id=transaction.id,
+            status="draft",
+            notes=payload.notes,
+            created_by_user_id=auth.user.id,
+            received_by_user_id=auth.user.id,
+        )
+        db.add(stock_return)
+        db.flush()
+
+        condition_map = {
+            "usable": "available",
+            "damaged": "damaged",
+            "incomplete": "quarantined",
+            "requires_inspection": "quarantined",
+            "unusable": "damaged",
+        }
+        for index, return_line_payload in enumerate(payload.lines, start=1):
+            original_line = db.scalar(
+                select(InventoryStockTransactionLine)
+                .where(
+                    InventoryStockTransactionLine.id == return_line_payload.original_issue_transaction_line_id,
+                    InventoryStockTransactionLine.transaction_id == original_issue.stock_transaction_id,
+                    InventoryStockTransactionLine.company_id == company_id,
+                    InventoryStockTransactionLine.movement_type == "issue",
+                )
+                .with_for_update()
+            )
+            if original_line is None:
+                raise HTTPException(status_code=422, detail="Every return line must refer to an issue movement on the selected original issue.")
+            if return_line_payload.unit.lower() != original_line.unit.lower():
+                raise HTTPException(status_code=422, detail="Return unit must match the original issue movement.")
+
+            outstanding = db.execute(
+                text("""
+                    SELECT l.quantity - coalesce((
+                        SELECT sum(rl.quantity_returned)
+                        FROM inventory_stock_return_lines rl
+                        JOIN inventory_stock_returns r
+                          ON r.id=rl.return_id AND r.company_id=rl.company_id
+                        JOIN inventory_stock_transactions rt
+                          ON rt.id=r.stock_transaction_id AND rt.company_id=r.company_id
+                        WHERE rl.original_issue_transaction_line_id=l.id
+                          AND rl.company_id=l.company_id
+                          AND r.status='posted' AND rt.status='posted'
+                    ), 0)
+                    FROM inventory_stock_transaction_lines l
+                    WHERE l.id=:issue_line_id
+                      AND l.transaction_id=:issue_transaction_id
+                      AND l.company_id=:company_id
+                """),
+                {
+                    "issue_line_id": original_line.id,
+                    "issue_transaction_id": original_issue.stock_transaction_id,
+                    "company_id": company_id,
+                },
+            ).scalar_one()
+            if return_line_payload.quantity_returned > outstanding:
+                raise HTTPException(status_code=409, detail="Return quantity exceeds the quantity still outstanding from the original issue.")
+
+            return_line_id = uuid4()
+            stock_condition = condition_map[return_line_payload.return_condition]
+            return_line = InventoryStockReturnLine(
+                id=return_line_id,
+                company_id=company_id,
+                return_id=stock_return.id,
+                original_issue_transaction_line_id=original_line.id,
+                item_id=original_line.item_id,
+                quantity_returned=return_line_payload.quantity_returned,
+                unit=original_line.unit,
+                return_condition=return_line_payload.return_condition,
+                stock_condition=stock_condition,
+                container_state=return_line_payload.container_state,
+                notes=return_line_payload.notes,
+            )
+            db.add(return_line)
+            db.flush()
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=original_line.item_id,
+                movement_type="return",
+                to_location_id=location.id,
+                quantity=return_line.quantity_returned,
+                unit=return_line.unit,
+                stock_condition=stock_condition,
+                to_container_state=return_line.container_state,
+                return_line_id=return_line.id,
+            ))
+
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_return_created",
+            "inventory_stock_return", stock_return.id,
+            {
+                "return_code": stock_return.return_code,
+                "original_issue_id": str(original_issue.id),
+                "location_id": str(location.id),
+                "returned_by_employee_id": str(stock_return.returned_by_employee_id),
+                "received_by_employee_id": str(stock_return.received_by_employee_id),
+                "line_count": len(payload.lines),
+            },
+        )
+        db.commit()
+        db.refresh(stock_return)
+        return stock_return
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Return exceeds the unreturned original issue quantity or conflicts with its original issue, condition or location.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-returns/{return_id}/post",
+    response_model=InventoryStockReturnRead,
+)
+def post_inventory_stock_return(
+    company_id: UUID,
+    return_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    stock_return = db.scalar(
+        select(InventoryStockReturn)
+        .where(
+            InventoryStockReturn.id == return_id,
+            InventoryStockReturn.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if stock_return is None:
+        raise HTTPException(status_code=404, detail="Stock return not found.")
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == stock_return.location_id,
+            InventoryLocation.company_id == company_id,
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Stock return location not found.")
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.returns.receive"
+    )
+    if stock_return.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft stock return can be posted.")
+
+    transaction = db.scalar(
+        select(InventoryStockTransaction)
+        .where(
+            InventoryStockTransaction.id == stock_return.stock_transaction_id,
+            InventoryStockTransaction.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if transaction is None or transaction.status != "draft" or transaction.transaction_type != "return":
+        raise HTTPException(status_code=409, detail="The linked draft return transaction is missing or invalid.")
+
+    now = datetime.now(timezone.utc)
+    try:
+        transaction.status = "posted"
+        transaction.posted_at = now
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+        stock_return.status = "posted"
+        stock_return.posted_at = now
+        stock_return.posted_by_user_id = auth.user.id
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_return_posted",
+            "inventory_stock_return", stock_return.id,
+            {
+                "return_code": stock_return.return_code,
+                "original_issue_id": str(stock_return.original_issue_id),
+                "stock_transaction_id": str(transaction.id),
+                "line_count": db.scalar(select(func.count()).select_from(InventoryStockReturnLine).where(
+                    InventoryStockReturnLine.company_id == company_id,
+                    InventoryStockReturnLine.return_id == stock_return.id,
+                )),
+            },
+        )
+        db.commit()
+        db.refresh(stock_return)
+        return stock_return
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock return cannot be posted because its issue quantity, condition or linked transaction is invalid.") from exc
     except Exception:
         db.rollback()
         raise

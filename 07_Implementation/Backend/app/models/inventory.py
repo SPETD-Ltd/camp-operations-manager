@@ -141,6 +141,7 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["goods_receipt_line_id", "company_id", "item_id"], ["inventory_goods_receipt_lines.id", "inventory_goods_receipt_lines.company_id", "inventory_goods_receipt_lines.item_id"], name="fk_inventory_stock_line_goods_receipt_line"),
         ForeignKeyConstraint(["stock_request_line_id", "company_id", "item_id"], ["inventory_stock_request_lines.id", "inventory_stock_request_lines.company_id", "inventory_stock_request_lines.item_id"], name="fk_inventory_stock_line_request_line"),
         ForeignKeyConstraint(["reservation_id", "company_id", "item_id"], ["inventory_stock_reservations.id", "inventory_stock_reservations.company_id", "inventory_stock_reservations.item_id"], name="fk_inventory_stock_line_reservation"),
+        ForeignKeyConstraint(["return_line_id", "company_id", "item_id"], ["inventory_stock_return_lines.id", "inventory_stock_return_lines.company_id", "inventory_stock_return_lines.item_id"], name="fk_inventory_stock_line_return_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
@@ -150,6 +151,7 @@ class InventoryStockTransactionLine(Base):
         CheckConstraint("from_location_id IS NULL OR to_location_id IS NULL OR from_location_id <> to_location_id OR movement_type = 'container_reclassify'", name="ck_inventory_stock_line_location_difference"),
         CheckConstraint("(from_container_state IS NULL OR from_container_state IN ('full', 'empty')) AND (to_container_state IS NULL OR to_container_state IN ('full', 'empty'))", name="ck_inventory_stock_line_container_state"),
         CheckConstraint("movement_type <> 'container_reclassify' OR (from_container_state IS NOT NULL AND to_container_state IS NOT NULL AND from_container_state <> to_container_state)", name="ck_inventory_stock_line_container_reclassify_states"),
+        CheckConstraint("(movement_type = 'return' AND return_line_id IS NOT NULL) OR (movement_type <> 'return' AND return_line_id IS NULL)", name="ck_inventory_stock_line_return_link"),
         Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
     )
 
@@ -169,6 +171,7 @@ class InventoryStockTransactionLine(Base):
     goods_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_request_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    return_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -574,3 +577,72 @@ class InventoryStockIssue(TimestampMixin, Base):
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     acknowledgement_notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockReturn(TimestampMixin, Base):
+    """A controlled return of previously issued stock into a recorded location."""
+
+    __tablename__ = "inventory_stock_returns"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_return_id_company"),
+        UniqueConstraint("company_id", "return_code", name="uq_inventory_stock_return_company_code"),
+        ForeignKeyConstraint(["original_issue_id", "company_id"], ["inventory_stock_issues.id", "inventory_stock_issues.company_id"], name="fk_inventory_stock_return_issue_company"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_return_location_company"),
+        ForeignKeyConstraint(["returned_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_return_returner_company"),
+        ForeignKeyConstraint(["received_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_return_receiver_company"),
+        ForeignKeyConstraint(["stock_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_return_transaction_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_creator_membership"),
+        ForeignKeyConstraint(["received_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_receiver_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_return_poster_membership"),
+        CheckConstraint("return_code = upper(return_code)", name="ck_inventory_stock_return_code_upper"),
+        CheckConstraint("status IN ('draft', 'posted')", name="ck_inventory_stock_return_status"),
+        CheckConstraint("(status = 'posted' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL) OR (status = 'draft' AND posted_at IS NULL AND posted_by_user_id IS NULL)", name="ck_inventory_stock_return_posted_evidence"),
+        Index("ix_inventory_stock_return_company_issue_date", "company_id", "original_issue_id", "returned_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    return_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    original_issue_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    returned_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    received_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    returned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stock_transaction_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    received_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryStockReturnLine(Base):
+    """Returned quantity and condition, linked to the exact original issue movement."""
+
+    __tablename__ = "inventory_stock_return_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_return_line_identity"),
+        UniqueConstraint("company_id", "return_id", "original_issue_transaction_line_id", name="uq_inventory_stock_return_line_issue_line"),
+        ForeignKeyConstraint(["return_id", "company_id"], ["inventory_stock_returns.id", "inventory_stock_returns.company_id"], name="fk_inventory_stock_return_line_return_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_return_line_item_company"),
+        CheckConstraint("quantity_returned > 0", name="ck_inventory_stock_return_line_quantity_positive"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_return_line_unit_nonempty"),
+        CheckConstraint("return_condition IN ('usable', 'damaged', 'incomplete', 'requires_inspection', 'unusable')", name="ck_inventory_stock_return_line_condition"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_return_line_stock_condition"),
+        CheckConstraint("(return_condition = 'usable' AND stock_condition = 'available') OR (return_condition IN ('incomplete', 'requires_inspection') AND stock_condition = 'quarantined') OR (return_condition IN ('damaged', 'unusable') AND stock_condition = 'damaged')", name="ck_inventory_stock_return_line_disposition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_return_line_container_state"),
+        Index("ix_inventory_stock_return_line_original_issue", "company_id", "original_issue_transaction_line_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    return_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    original_issue_transaction_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_returned: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    return_condition: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False)
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    notes: Mapped[str | None] = mapped_column(Text)
