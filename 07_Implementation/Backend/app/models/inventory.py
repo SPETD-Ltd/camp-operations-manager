@@ -1,0 +1,506 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db_base import Base
+from app.models.core import TimestampMixin
+
+
+class InventoryItem(TimestampMixin, Base):
+    """One central stock identity, independent of camp or storage location."""
+
+    __tablename__ = "inventory_items"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_item_id_company"),
+        UniqueConstraint("company_id", "item_code", name="uq_inventory_item_company_code"),
+        CheckConstraint("item_code = upper(item_code)", name="ck_inventory_item_code_upper"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_inventory_item_name_nonempty"),
+        CheckConstraint("length(trim(category)) > 0", name="ck_inventory_item_category_nonempty"),
+        CheckConstraint("length(trim(base_unit)) > 0", name="ck_inventory_item_unit_nonempty"),
+        CheckConstraint("stock_method IN ('quantity', 'volume', 'full_empty_containers', 'individual_asset', 'periodic_count')", name="ck_inventory_item_stock_method"),
+        CheckConstraint("minimum_stock_threshold IS NULL OR minimum_stock_threshold >= 0", name="ck_inventory_item_minimum_nonnegative"),
+        CheckConstraint("container_capacity_litres IS NULL OR container_capacity_litres > 0", name="ck_inventory_item_container_capacity_positive"),
+        CheckConstraint("stock_method <> 'full_empty_containers' OR (base_unit = 'drum' AND container_capacity_litres IS NOT NULL)", name="ck_inventory_item_full_empty_container_setup"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_item_creator_membership"),
+        Index("ix_inventory_item_company_category_active", "company_id", "category", "is_active"),
+        Index("uq_inventory_item_manufacturer_part", "company_id", "manufacturer", "manufacturer_part_number", unique=True, postgresql_where=text("manufacturer_part_number IS NOT NULL")),
+        Index("uq_inventory_item_barcode", "company_id", "barcode", unique=True, postgresql_where=text("barcode IS NOT NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    item_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(60), nullable=False)
+    manufacturer: Mapped[str | None] = mapped_column(String(160))
+    manufacturer_part_number: Mapped[str | None] = mapped_column(String(120))
+    barcode: Mapped[str | None] = mapped_column(String(120))
+    stock_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    base_unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    package_description: Mapped[str | None] = mapped_column(String(180))
+    container_capacity_litres: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    minimum_stock_threshold: Mapped[Decimal | None] = mapped_column(Numeric(16, 3))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class InventoryLocation(TimestampMixin, Base):
+    """Physical stock location; may be a warehouse, workshop or project delivery point."""
+
+    __tablename__ = "inventory_locations"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_location_id_company"),
+        UniqueConstraint("company_id", "location_code", name="uq_inventory_location_company_code"),
+        ForeignKeyConstraint(["parent_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_location_parent_company"),
+        ForeignKeyConstraint(["site_id", "company_id"], ["sites.id", "sites.company_id"], name="fk_inventory_location_site_company"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_location_project_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_location_creator_membership"),
+        CheckConstraint("location_code = upper(location_code)", name="ck_inventory_location_code_upper"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_inventory_location_name_nonempty"),
+        CheckConstraint("location_type IN ('warehouse', 'storage_area', 'shelf', 'workshop', 'project_site', 'vehicle', 'other')", name="ck_inventory_location_type"),
+        CheckConstraint("parent_location_id IS NULL OR parent_location_id <> id", name="ck_inventory_location_not_own_parent"),
+        CheckConstraint("location_type <> 'project_site' OR project_id IS NOT NULL", name="ck_inventory_project_site_requires_project"),
+        Index("ix_inventory_location_company_type_active", "company_id", "location_type", "is_active"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    location_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    location_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    parent_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    site_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class InventoryStockTransaction(TimestampMixin, Base):
+    """Immutable posted stock movement document; corrections use new movements."""
+
+    __tablename__ = "inventory_stock_transactions"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_transaction_id_company"),
+        UniqueConstraint("company_id", "transaction_code", name="uq_inventory_stock_transaction_company_code"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transaction_creator_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transaction_poster_membership"),
+        ForeignKeyConstraint(["voided_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transaction_voider_membership"),
+        CheckConstraint("transaction_code = upper(transaction_code)", name="ck_inventory_stock_transaction_code_upper"),
+        CheckConstraint("transaction_type IN ('receipt', 'issue', 'transfer', 'adjustment', 'return', 'consumption', 'container_reclassification')", name="ck_inventory_stock_transaction_type"),
+        CheckConstraint("status IN ('draft', 'posted', 'voided')", name="ck_inventory_stock_transaction_status"),
+        CheckConstraint("(status = 'posted' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL) OR status <> 'posted'", name="ck_inventory_stock_transaction_posted_evidence"),
+        CheckConstraint("(status = 'voided' AND voided_at IS NOT NULL AND voided_by_user_id IS NOT NULL AND void_reason IS NOT NULL AND length(trim(void_reason)) > 0) OR status <> 'voided'", name="ck_inventory_stock_transaction_void_evidence"),
+        Index("ix_inventory_stock_transaction_company_status_date", "company_id", "status", "occurred_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transaction_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    transaction_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    source_reference: Mapped[str | None] = mapped_column(String(160))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    voided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    void_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransactionLine(Base):
+    """One physical stock movement, with from/to locations and container states."""
+
+    __tablename__ = "inventory_stock_transaction_lines"
+    __table_args__ = (
+        UniqueConstraint("company_id", "transaction_id", "line_number", name="uq_inventory_stock_transaction_line_number"),
+        ForeignKeyConstraint(["transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_line_transaction_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_line_item_company"),
+        ForeignKeyConstraint(["from_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_line_from_location_company"),
+        ForeignKeyConstraint(["to_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_line_to_location_company"),
+        ForeignKeyConstraint(["goods_receipt_line_id", "company_id", "item_id"], ["inventory_goods_receipt_lines.id", "inventory_goods_receipt_lines.company_id", "inventory_goods_receipt_lines.item_id"], name="fk_inventory_stock_line_goods_receipt_line"),
+        ForeignKeyConstraint(["stock_request_line_id", "company_id", "item_id"], ["inventory_stock_request_lines.id", "inventory_stock_request_lines.company_id", "inventory_stock_request_lines.item_id"], name="fk_inventory_stock_line_request_line"),
+        ForeignKeyConstraint(["reservation_id", "company_id", "item_id"], ["inventory_stock_reservations.id", "inventory_stock_reservations.company_id", "inventory_stock_reservations.item_id"], name="fk_inventory_stock_line_reservation"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
+        CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_line_condition"),
+        CheckConstraint("movement_type IN ('receipt', 'issue', 'transfer', 'adjustment_in', 'adjustment_out', 'return', 'consumption', 'container_reclassify')", name="ck_inventory_stock_line_movement_type"),
+        CheckConstraint("(movement_type IN ('receipt', 'return', 'adjustment_in') AND from_location_id IS NULL AND to_location_id IS NOT NULL) OR (movement_type IN ('issue', 'consumption', 'adjustment_out') AND from_location_id IS NOT NULL AND to_location_id IS NULL) OR (movement_type = 'transfer' AND from_location_id IS NOT NULL AND to_location_id IS NOT NULL AND from_location_id <> to_location_id) OR (movement_type = 'container_reclassify' AND from_location_id IS NOT NULL AND from_location_id = to_location_id)", name="ck_inventory_stock_line_location_shape"),
+        CheckConstraint("from_location_id IS NULL OR to_location_id IS NULL OR from_location_id <> to_location_id OR movement_type = 'container_reclassify'", name="ck_inventory_stock_line_location_difference"),
+        CheckConstraint("(from_container_state IS NULL OR from_container_state IN ('full', 'empty')) AND (to_container_state IS NULL OR to_container_state IN ('full', 'empty'))", name="ck_inventory_stock_line_container_state"),
+        CheckConstraint("movement_type <> 'container_reclassify' OR (from_container_state IS NOT NULL AND to_container_state IS NOT NULL AND from_container_state <> to_container_state)", name="ck_inventory_stock_line_container_reclassify_states"),
+        Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transaction_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    from_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    to_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    from_container_state: Mapped[str | None] = mapped_column(String(10))
+    to_container_state: Mapped[str | None] = mapped_column(String(10))
+    goods_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_request_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryStockCount(TimestampMixin, Base):
+    """Physical count session; posting adjustments remains a separate transaction."""
+
+    __tablename__ = "inventory_stock_counts"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_count_id_company"),
+        UniqueConstraint("company_id", "count_code", name="uq_inventory_stock_count_company_code"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_count_location_company"),
+        ForeignKeyConstraint(["counted_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_count_employee_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_count_creator_membership"),
+        ForeignKeyConstraint(["reviewed_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_count_reviewer_membership"),
+        ForeignKeyConstraint(["posted_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_count_post_transaction_company"),
+        CheckConstraint("count_code = upper(count_code)", name="ck_inventory_stock_count_code_upper"),
+        CheckConstraint("status IN ('draft', 'reviewed', 'posted', 'cancelled')", name="ck_inventory_stock_count_status"),
+        CheckConstraint("(status NOT IN ('reviewed', 'posted') OR (reviewed_at IS NOT NULL AND reviewed_by_user_id IS NOT NULL))", name="ck_inventory_stock_count_review_evidence"),
+        CheckConstraint("status <> 'posted' OR posted_transaction_id IS NOT NULL", name="ck_inventory_stock_count_post_transaction"),
+        Index("ix_inventory_stock_count_location_status", "company_id", "location_id", "status", "counted_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    count_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    counted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    counted_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryStockCountLine(Base):
+    """Physical count snapshot, preserving system and observed quantities."""
+
+    __tablename__ = "inventory_stock_count_lines"
+    __table_args__ = (
+        UniqueConstraint("company_id", "count_id", "line_number", name="uq_inventory_stock_count_line_number"),
+        Index("uq_inventory_stock_count_line_item_no_container", "company_id", "count_id", "item_id", "stock_condition", unique=True, postgresql_where=text("container_state IS NULL")),
+        Index("uq_inventory_stock_count_line_item_container", "company_id", "count_id", "item_id", "stock_condition", "container_state", unique=True, postgresql_where=text("container_state IS NOT NULL")),
+        ForeignKeyConstraint(["count_id", "company_id"], ["inventory_stock_counts.id", "inventory_stock_counts.company_id"], name="fk_inventory_stock_count_line_count_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_count_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_count_line_number_positive"),
+        CheckConstraint("system_quantity >= 0 AND counted_quantity >= 0", name="ck_inventory_stock_count_line_quantities_nonnegative"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_count_line_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_count_line_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_count_line_container_state"),
+        Index("ix_inventory_stock_count_line_item", "company_id", "item_id", "count_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    count_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    system_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    counted_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    container_state: Mapped[str | None] = mapped_column(String(10))
+
+
+class InventoryGoodsReceipt(TimestampMixin, Base):
+    """Physical delivery record; only accepted quantities enter the stock ledger."""
+
+    __tablename__ = "inventory_goods_receipts"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_goods_receipt_id_company"),
+        UniqueConstraint("company_id", "receipt_code", name="uq_inventory_goods_receipt_company_code"),
+        UniqueConstraint("company_id", "stock_transaction_id", name="uq_inventory_goods_receipt_transaction"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_goods_receipt_location_company"),
+        ForeignKeyConstraint(["received_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_goods_receipt_receiver_company"),
+        ForeignKeyConstraint(["stock_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_goods_receipt_transaction_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_goods_receipt_creator_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_goods_receipt_poster_membership"),
+        CheckConstraint("receipt_code = upper(receipt_code)", name="ck_inventory_goods_receipt_code_upper"),
+        CheckConstraint("status IN ('draft', 'posted', 'rejected', 'cancelled')", name="ck_inventory_goods_receipt_status"),
+        CheckConstraint("status <> 'posted' OR (stock_transaction_id IS NOT NULL AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL)", name="ck_inventory_goods_receipt_post_evidence"),
+        CheckConstraint("status <> 'rejected' OR (rejection_reason IS NOT NULL AND length(trim(rejection_reason)) > 0)", name="ck_inventory_goods_receipt_rejection_reason"),
+        Index("ix_inventory_goods_receipt_location_status", "company_id", "location_id", "status", "received_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    receipt_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    supplier_name: Mapped[str | None] = mapped_column(String(180))
+    supplier_delivery_reference: Mapped[str | None] = mapped_column(String(160))
+    purchase_order_reference: Mapped[str | None] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    stock_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    notes: Mapped[str | None] = mapped_column(Text)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class InventoryGoodsReceiptLine(Base):
+    """Expected, physically received, accepted and rejected delivery quantities."""
+
+    __tablename__ = "inventory_goods_receipt_lines"
+    __table_args__ = (
+        UniqueConstraint("company_id", "goods_receipt_id", "line_number", name="uq_inventory_goods_receipt_line_number"),
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_goods_receipt_line_item_identity"),
+        ForeignKeyConstraint(["goods_receipt_id", "company_id"], ["inventory_goods_receipts.id", "inventory_goods_receipts.company_id"], name="fk_inventory_goods_receipt_line_receipt_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_goods_receipt_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_goods_receipt_line_number_positive"),
+        CheckConstraint("quantity_received > 0", name="ck_inventory_goods_receipt_line_received_positive"),
+        CheckConstraint("quantity_expected IS NULL OR quantity_expected >= 0", name="ck_inventory_goods_receipt_line_expected_nonnegative"),
+        CheckConstraint("quantity_accepted >= 0 AND quantity_rejected >= 0 AND quantity_accepted + quantity_rejected = quantity_received", name="ck_inventory_goods_receipt_line_disposition_totals"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_goods_receipt_line_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined')", name="ck_inventory_goods_receipt_line_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_goods_receipt_line_container_state"),
+        Index("ix_inventory_goods_receipt_line_item", "company_id", "item_id", "goods_receipt_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    goods_receipt_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_expected: Mapped[Decimal | None] = mapped_column(Numeric(16, 3))
+    quantity_received: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    quantity_accepted: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    quantity_rejected: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    discrepancy_notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockRequest(TimestampMixin, Base):
+    """Internal request for stock already held by the company, not a purchase order."""
+
+    __tablename__ = "inventory_stock_requests"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_request_id_company"),
+        UniqueConstraint("company_id", "request_code", name="uq_inventory_stock_request_company_code"),
+        ForeignKeyConstraint(["requested_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_request_requester_company"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_stock_request_project_company"),
+        ForeignKeyConstraint(["project_location_id", "company_id"], ["project_locations.id", "project_locations.company_id"], name="fk_inventory_stock_request_location_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_request_creator_membership"),
+        ForeignKeyConstraint(["approved_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_request_approver_membership"),
+        CheckConstraint("request_code = upper(request_code)", name="ck_inventory_stock_request_code_upper"),
+        CheckConstraint("length(trim(purpose)) > 0", name="ck_inventory_stock_request_purpose_nonempty"),
+        CheckConstraint("status IN ('draft', 'submitted', 'approved', 'partially_approved', 'rejected', 'cancelled', 'fulfilled')", name="ck_inventory_stock_request_status"),
+        CheckConstraint("needed_by IS NULL OR needed_by >= requested_at", name="ck_inventory_stock_request_needed_by"),
+        CheckConstraint("status NOT IN ('approved', 'partially_approved', 'rejected', 'fulfilled') OR (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)", name="ck_inventory_stock_request_decision_evidence"),
+        CheckConstraint("status <> 'rejected' OR (approval_notes IS NOT NULL AND length(trim(approval_notes)) > 0)", name="ck_inventory_stock_request_rejection_reason"),
+        Index("ix_inventory_stock_request_company_status_date", "company_id", "status", "requested_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    request_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    requested_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    needed_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="draft")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approval_notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockRequestLine(Base):
+    """Requested and approved quantities for one inventory item."""
+
+    __tablename__ = "inventory_stock_request_lines"
+    __table_args__ = (
+        UniqueConstraint("company_id", "request_id", "line_number", name="uq_inventory_stock_request_line_number"),
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_request_line_item_identity"),
+        ForeignKeyConstraint(["request_id", "company_id"], ["inventory_stock_requests.id", "inventory_stock_requests.company_id"], name="fk_inventory_stock_request_line_request_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_request_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_request_line_number_positive"),
+        CheckConstraint("quantity_requested > 0", name="ck_inventory_stock_request_line_requested_positive"),
+        CheckConstraint("quantity_approved IS NULL OR (quantity_approved >= 0 AND quantity_approved <= quantity_requested)", name="ck_inventory_stock_request_line_approved_range"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_request_line_unit_nonempty"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_request_line_container_state"),
+        Index("ix_inventory_stock_request_line_item", "company_id", "item_id", "request_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_requested: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    quantity_approved: Mapped[Decimal | None] = mapped_column(Numeric(16, 3))
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    technical_specification: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryReorderThreshold(TimestampMixin, Base):
+    """Minimum quantity by item and physical location, including diesel full drums."""
+
+    __tablename__ = "inventory_reorder_thresholds"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_reorder_threshold_id_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_reorder_threshold_item_company"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_reorder_threshold_location_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_reorder_threshold_creator_membership"),
+        CheckConstraint("minimum_quantity >= 0", name="ck_inventory_reorder_threshold_minimum_nonnegative"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_reorder_threshold_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_reorder_threshold_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_reorder_threshold_container_state"),
+        Index("uq_inventory_reorder_threshold_no_container", "company_id", "item_id", "location_id", "stock_condition", unique=True, postgresql_where=text("container_state IS NULL")),
+        Index("uq_inventory_reorder_threshold_container", "company_id", "item_id", "location_id", "stock_condition", "container_state", unique=True, postgresql_where=text("container_state IS NOT NULL")),
+        Index("ix_inventory_reorder_threshold_active", "company_id", "is_active", "location_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    minimum_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class InventoryStockReservation(TimestampMixin, Base):
+    """Approved stock committed to a specific request and physical store location."""
+
+    __tablename__ = "inventory_stock_reservations"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_reservation_id_company_item"),
+        UniqueConstraint("company_id", "reservation_code", name="uq_inventory_stock_reservation_company_code"),
+        ForeignKeyConstraint(["request_line_id", "company_id", "item_id"], ["inventory_stock_request_lines.id", "inventory_stock_request_lines.company_id", "inventory_stock_request_lines.item_id"], name="fk_inventory_stock_reservation_request_line"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_reservation_item_company"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_reservation_location_company"),
+        ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_inventory_stock_reservation_project_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_reservation_creator_membership"),
+        ForeignKeyConstraint(["released_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_reservation_releaser_membership"),
+        CheckConstraint("reservation_code = upper(reservation_code)", name="ck_inventory_stock_reservation_code_upper"),
+        CheckConstraint("quantity_reserved > 0", name="ck_inventory_stock_reservation_quantity_positive"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_reservation_unit_nonempty"),
+        CheckConstraint("stock_condition = 'available'", name="ck_inventory_stock_reservation_available_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_reservation_container_state"),
+        CheckConstraint("status IN ('active', 'fulfilled', 'released', 'cancelled')", name="ck_inventory_stock_reservation_status"),
+        CheckConstraint("status NOT IN ('released', 'cancelled') OR (released_at IS NOT NULL AND released_by_user_id IS NOT NULL AND release_reason IS NOT NULL AND length(trim(release_reason)) > 0)", name="ck_inventory_stock_reservation_release_evidence"),
+        Index("uq_inventory_stock_reservation_active_no_container", "company_id", "request_line_id", "location_id", unique=True, postgresql_where=text("status='active' AND container_state IS NULL")),
+        Index("uq_inventory_stock_reservation_active_container", "company_id", "request_line_id", "location_id", "container_state", unique=True, postgresql_where=text("status='active' AND container_state IS NOT NULL")),
+        Index("ix_inventory_stock_reservation_status_location", "company_id", "status", "location_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    reservation_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    request_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    quantity_reserved: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="active")
+    reserved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    released_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    release_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryReorderAlert(TimestampMixin, Base):
+    """Persistent low-availability alert for one item/location threshold cycle."""
+
+    __tablename__ = "inventory_reorder_alerts"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_reorder_alert_id_company"),
+        ForeignKeyConstraint(["threshold_id", "company_id"], ["inventory_reorder_thresholds.id", "inventory_reorder_thresholds.company_id"], name="fk_inventory_reorder_alert_threshold_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_reorder_alert_item_company"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_reorder_alert_location_company"),
+        ForeignKeyConstraint(["acknowledged_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_reorder_alert_acknowledger_membership"),
+        CheckConstraint("status IN ('open', 'acknowledged', 'resolved')", name="ck_inventory_reorder_alert_status"),
+        CheckConstraint("minimum_quantity >= 0 AND quantity_available_at_last_detection >= 0", name="ck_inventory_reorder_alert_quantities_nonnegative"),
+        CheckConstraint("status <> 'acknowledged' OR (acknowledged_at IS NOT NULL AND acknowledged_by_user_id IS NOT NULL)", name="ck_inventory_reorder_alert_ack_evidence"),
+        CheckConstraint("status <> 'resolved' OR (resolved_at IS NOT NULL AND resolution_reason IS NOT NULL AND length(trim(resolution_reason)) > 0)", name="ck_inventory_reorder_alert_resolution_evidence"),
+        Index("uq_inventory_reorder_alert_active_threshold", "company_id", "threshold_id", unique=True, postgresql_where=text("status IN ('open','acknowledged')")),
+        Index("ix_inventory_reorder_alert_company_status", "company_id", "status", "last_detected_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    threshold_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False)
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    minimum_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    quantity_available_at_last_detection: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="open")
+    first_detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryReorderAlertEvent(Base):
+    """Append-only audit history for automatic detection and human acknowledgement."""
+
+    __tablename__ = "inventory_reorder_alert_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["alert_id", "company_id"], ["inventory_reorder_alerts.id", "inventory_reorder_alerts.company_id"], name="fk_inventory_reorder_alert_event_alert_company"),
+        ForeignKeyConstraint(["actor_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_reorder_alert_event_actor_membership"),
+        CheckConstraint("event_type IN ('opened', 'acknowledged', 'reconfirmed', 'resolved')", name="ck_inventory_reorder_alert_event_type"),
+        CheckConstraint("quantity_available >= 0 AND minimum_quantity >= 0", name="ck_inventory_reorder_alert_event_quantities_nonnegative"),
+        Index("ix_inventory_reorder_alert_event_alert_time", "company_id", "alert_id", "occurred_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    alert_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    quantity_available: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    minimum_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    notes: Mapped[str | None] = mapped_column(Text)

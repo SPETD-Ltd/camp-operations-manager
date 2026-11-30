@@ -103,6 +103,8 @@ This document builds upon:
 - DM-009 — Facilities and Camp Infrastructure Data Model.
 - DM-010 — Communications, Instructions and Reporting Data Model.
 - DM-011 — Financial Management and Accounting Data Model.
+- DM-019 — Workforce Planning, Skills Allocation and Resource Availability Data Model.
+- DM-020 — Operational Scheduling, Work Planning and Task Management Data Model.
 
 The productive layer must reuse these shared records wherever appropriate.
 
@@ -452,32 +454,32 @@ The productive layer should identify their agricultural purpose without duplicat
 
 ### 5.1 Production planning
 
-A production plan defines what management intends to produce, where, when and with which resources.
+A production plan defines the agronomic and production intent: what management intends to produce, where, during which production cycle and with which production methods and targets.
 
-A plan may cover an entire production cycle, an individual growing area or a specific production stage.
+A production plan may cover an entire production cycle, an individual growing area or a specific production stage.
 
-The system should support both overall planning and detailed operational planning.
+Production planning is distinct from the detailed operational planning used to execute the work. The productive model owns crop- and production-specific plans, cycles, field selections, agronomic methods and production targets. Operational stages, activities, tasks, dependencies, accountable task owners, work schedules and execution status must use DM-020 and be linked to the relevant production plan or cycle.
 
 ### 5.2 Production plan records
 
 A production plan should contain:
 
-- Unique plan ID.
+- Unique production plan ID.
 - Production cycle.
 - Relevant landholding and fields.
-- Production objectives.
+- Production objectives and targets.
 - Planned production method.
 - Target area.
-- Planned stages and activities.
-- Target dates.
-- Expected resource requirements.
-- Machinery requirements.
-- Workforce requirements.
-- Agricultural input requirements.
+- Production-specific phases or target windows.
 - Expected output, where reasonably estimable.
+- Agricultural input requirements and estimated quantities.
+- High-level machinery and workforce demand summaries, linked to the relevant operational requirements in DM-020 and workforce planning in DM-019.
+- References to the operational plans, stages or tasks in DM-020 that will execute the production work.
 - Responsible manager.
 - Approval status.
-- Revision history.
+- Production-plan revision history.
+
+Detailed work stages, task schedules, workforce allocations, machinery assignments and operational material requirements must not be duplicated in the production plan. They remain governed by DM-020, DM-019, DM-004 and the relevant inventory or purchasing models.
 
 Plans must be practical working records, not merely documents stored as attachments.
 
@@ -541,7 +543,7 @@ Where possible, the system should identify the operational consequences of signi
 
 Examples include additional machinery requirements, extra labour, delayed planting or changes to expected harvest dates.
 
-The original plan must remain available for comparison.
+The original production plan must remain available for comparison. These revisions govern production intent, agronomic methods and production targets. Any resulting operational plan or schedule revisions must be approved and retained under DM-020; changes to consolidated workforce demand and allocations must be handled under DM-019.
 
 ### 5.6 Production status
 
@@ -557,26 +559,15 @@ Suggested plan statuses:
 - Completed.
 - Cancelled.
 
-Suggested activity statuses:
+Operational task and activity execution statuses are governed by DM-020. The productive layer may display those linked statuses but must not maintain a competing operational task-status workflow.
 
-- Planned.
-- Ready.
-- In progress.
-- Completed.
-- Partially completed.
-- Delayed.
-- Suspended.
-- Cancelled.
-
-The system must distinguish a suspended activity from a completed one.
-
-A cancelled activity must retain its history and reason for cancellation.
+Production-specific result and verification states may be recorded where needed, such as awaiting measurement, awaiting quality inspection, verified or requiring corrective production action. These states describe the production result, not whether the underlying operational task is open or closed.
 
 ### 5.7 Management responsibility
 
 Production planning must respect the established management structure.
 
-General Managers retain company-level authority over production priorities, major resource allocation and approvals.
+General Managers retain company-level authority over production priorities and approval of production plans. Workforce demand planning and allocation decisions are recorded under DM-019, while detailed operational plan and schedule approvals are recorded under DM-020.
 
 Technical personnel may prepare production recommendations and plans within their responsibilities.
 
@@ -594,9 +585,9 @@ The system must not infer approval merely because someone entered or modified a 
 
 The system must record the actual work performed during each production cycle.
 
-Agricultural activities are operational records linked to production plans, fields and the resources used.
+Agricultural activity records capture production-specific work and results linked to production plans, fields and the resources used.
 
-They must provide a reliable history of what happened in the field.
+They must provide a reliable history of what happened in the field while linking to DM-020 for operational task identity, accountability, scheduling and execution status.
 
 ### 6.2 Activity definitions
 
@@ -629,37 +620,36 @@ Each activity type may have its own requirements for measurements, inputs, inspe
 
 The system must not assume that every activity requires the same information.
 
-### 6.3 Activity records
+### 6.3 Production activity records
 
-An individual activity record should include:
+A production activity record captures the agricultural or production-specific facts about work performed. It must link to the relevant production cycle, field and, where applicable, the operational plan, activity or task in DM-020.
 
-- Unique activity ID.
+A production activity record should include:
+
+- Unique production activity record ID.
 - Production cycle.
 - Relevant field or growing area.
-- Activity type.
-- Planned date or period.
-- Actual start and completion dates.
-- Responsible person.
-- Assigned workforce.
-- Assigned machinery.
-- Materials and inputs.
-- Planned quantity.
-- Actual quantity completed.
+- Agricultural activity type.
+- Reference to the related operational plan, stage, activity or task in DM-020.
+- Actual date or period of the production event.
+- Production-specific quantity completed.
 - Measurement unit.
-- Status.
-- Recorded difficulties or delays.
+- Agricultural inputs actually used, linked to the relevant inventory and consumption records.
+- Employee identities and actual participation references where relevant, without creating a separate workforce allocation.
+- Machinery identities and actual use information where relevant, without creating a separate machine assignment.
+- Recorded difficulties, field conditions or production observations.
 - Supporting photographs, documents or voice reports.
-- Verification or approval, where required.
+- Production-specific verification or approval where required.
 
-An activity may cover only part of a field.
+Operational task ownership, planned dates, task status, workforce allocation and machinery assignment remain governed by their respective common models. The productive layer records the production facts and links to those records.
 
-The system must support partial completion and multiple work sessions.
+An activity may cover only part of a field. The system must support partial production results and multiple work sessions.
 
 ### 6.4 Daily fieldwork records
 
 The system should support practical daily recording of agricultural work.
 
-A daily record may consolidate several activities performed by the same team or machinery on the same field.
+A daily record may consolidate several production observations for activities performed by the same team or machinery on the same field. It is a production report, not a replacement for an operational task, workforce allocation or machine assignment.
 
 It should identify:
 
@@ -672,8 +662,10 @@ It should identify:
 - Inputs consumed.
 - Operating hours, where available.
 - Conditions affecting the work.
-- Work remaining.
+- Work remaining, with a reference to the outstanding operational task or activity in DM-020.
 - Responsible reporting person.
+
+Personnel and machinery should be identified through their shared employee and machinery records. Actual workforce allocation and participation should link to DM-019 and attendance records; machinery assignments and use should link to DM-004.
 
 The interface should make routine recording quick and straightforward.
 
@@ -690,21 +682,17 @@ Where verification is required, the system should distinguish:
 - Verified.
 - Rejected or requiring corrective work.
 
-The responsible manager should determine which activities require verification.
+The responsible manager should determine which production results require verification.
 
-Examples might include field levelling, irrigation preparation, planting completion and harvesting measurements.
+Examples might include field levelling measurements, irrigation preparation, planting completion and harvesting measurements. Production-result verification is distinct from operational task completion and closure, which remain governed by DM-020.
 
-### 6.6 Activity dependencies
+### 6.6 Production prerequisites and operational dependencies
 
-Some agricultural activities depend on earlier work.
+Agronomic and production prerequisites may be defined in the productive layer. For example, planting may require field preparation, suitable soil conditions and irrigation readiness.
 
-For example, planting may require field preparation and irrigation readiness.
+The operational dependency between work stages, activities and tasks must be recorded in DM-020. The productive layer should reference those operational dependencies and may add production-specific prerequisites or warnings without creating a competing task-dependency system.
 
-The system should support configurable dependencies and warnings.
-
-However, it must allow authorised personnel to record legitimate deviations from the planned sequence.
-
-Any override should retain the reason and responsible person.
+Authorised personnel must be able to record legitimate deviations from the planned production sequence, with the reason and responsible person. Any resulting operational schedule or task changes must be recorded under DM-020.
 
 ### 6.7 Weather and field conditions
 
@@ -736,36 +724,36 @@ Agricultural workers must use the existing employee records defined in DM-002.
 
 The productive layer must not create a separate employee database.
 
-Each labour assignment must reference the permanent employee identity.
+Each employee participation or workforce-allocation reference must use the permanent employee identity. The productive layer must not create a separate labour-assignment record.
 
-### 7.2 Agricultural work assignments
+### 7.2 Agricultural workforce participation
 
-The system should record employees assigned to production activities.
+Workforce allocation to projects, operational activities and work periods is governed by DM-019. Operational task accountability and planned task execution are governed by DM-020.
 
-An assignment may include:
+The productive layer must reference the relevant employee identities and, where applicable, the approved workforce allocation and operational task or activity. It may record which employees actually participated in a production activity and the production output or work quantity associated with that participation.
+
+A productive participation record may include:
 
 - Employee ID.
-- Production cycle.
-- Field.
-- Activity.
-- Work date.
-- Assigned responsibility.
-- Team or supervisor.
-- Assignment status.
-- Actual participation.
-- Recorded work quantity, where applicable.
+- Production cycle and field.
+- Agricultural activity.
+- Related DM-019 workforce allocation reference, where applicable.
+- Related DM-020 operational activity or task reference.
+- Actual participation date or period, where recorded.
+- Production quantity or contribution, where measurable.
+- Team or responsible reporting person.
 
-Employees may participate in different activities during the same production cycle.
+These records describe participation in productive work. They must not create a competing employee assignment, workforce allocation, transfer or attendance system.
 
 ### 7.3 Labour time and attendance
 
-Actual attendance and payroll hours must continue to be managed through the common workforce and attendance modules.
+Actual attendance and payroll hours remain governed by the company's attendance and payroll models.
 
-The productive layer may reference relevant attendance information and record activity-specific work allocation.
+Workforce availability, planned allocations and transfers remain governed by DM-019. Operational task accountability and task execution remain governed by DM-020.
 
-It must not create a competing attendance or payroll calculation system.
+The productive layer may reference relevant attendance, work-entry, workforce-allocation and task-participation records to calculate production measures. It may record production-specific participation and output, but must not create or alter a competing attendance, payroll or workforce-allocation record.
 
-Where an employee works on several activities during a day, the system should support allocating the relevant productive work without duplicating the employee's attendance record.
+Where an employee works on several production activities during a day, the productive output may be attributed to the relevant activity using linked participation and work records. The source time and attendance records must remain authoritative.
 
 ### 7.4 Labour productivity
 
@@ -789,10 +777,10 @@ The system must not treat raw output figures as a complete measure of an employe
 
 Production activities should have clearly identified operational responsibility.
 
-Supervisors and Team Leaders may:
+Team Leaders and other authorised operational personnel may:
 
-- Assign work within their authority.
-- Record progress.
+- Propose or coordinate workforce requirements through DM-019 and operational tasks through DM-020 within their delegated authority.
+- Record production progress.
 - Report difficulties.
 - Verify completed activities where authorised.
 - Recommend adjustments.
@@ -824,26 +812,26 @@ Examples include:
 
 The productive layer must not create separate machinery identities.
 
-### 8.2 Machinery assignments
+### 8.2 Machinery use in production
 
-A machinery assignment should identify:
+Authoritative machinery identity, assignment periods, operator assignment, availability, technical restrictions and assignment history are governed by DM-004. Operational plans and task-specific machinery requirements are governed by DM-020.
 
-- Machine ID.
+The productive layer may record actual machinery use associated with a production activity. A machinery-use record should reference:
+
+- Machine ID from DM-004.
 - Production cycle.
 - Field or location.
 - Agricultural activity.
-- Assigned operator.
-- Planned operating period.
-- Actual operating period.
-- Operating hours, where available.
-- Work performed.
-- Recorded output.
-- Fuel or other consumption, where measured.
-- Assignment status.
+- Related operational plan, activity or task in DM-020, where applicable.
+- Actual operating date or period.
+- Operating-hour or meter readings, where reliably available.
+- Work performed and production output.
+- Fuel or other consumption, where measured and linked to its authoritative source.
+- Supporting observations or evidence.
 
-A machine may work on several fields or activities during one production cycle.
+These are production-use and output records, not a second machinery assignment. The productive layer must not independently assign machinery, change its availability or duplicate its movement, operator or maintenance history.
 
-Each assignment must retain its own history.
+A machine may work on several fields or activities during one production cycle. Each productive use record must retain its own history and links to the authoritative machine and operational records.
 
 ### 8.3 Machinery suitability
 
@@ -853,7 +841,8 @@ The system should distinguish between:
 - Technical suitability.
 - Operator competence.
 - Operator authorisation.
-- Actual assignment.
+- The authoritative machine assignment in DM-004.
+- Actual productive use recorded by the productive layer.
 
 A machine being available does not automatically mean that it is suitable for a particular field or activity.
 
@@ -861,11 +850,11 @@ Likewise, an operator's competence and authorisation must be considered separate
 
 ### 8.4 Operating hours and maintenance
 
-Machinery operating hours should be recorded where reliable readings are available.
+Reliable machine-hour or meter readings must be recorded through the authoritative machinery records in DM-004 or linked to the verified source reading.
 
-These records should support the existing maintenance and service-history system.
+The productive layer may attribute those readings to a production cycle, field or agricultural activity for productivity analysis.
 
-Agricultural machinery use must contribute to the shared machine history rather than create a separate maintenance history.
+Agricultural machinery use must contribute to the shared machine history rather than create a separate meter, assignment or maintenance history.
 
 ### 8.5 Machinery productivity
 
@@ -2068,17 +2057,17 @@ Establish:
 - Production cycles.
 - Production areas and fields.
 - Production plans.
-- Configurable activities and stages.
+- Configurable production-specific activities and crop stages, linked to operational work stages and tasks in DM-020 where applicable.
 - Basic production status management.
 
 ### Phase 2 — Field operations
 
 Introduce:
 
-- Daily activity records.
-- Workforce assignments.
-- Machinery assignments.
-- Field observations.
+- Daily production activity and field-observation records.
+- Links to approved workforce allocations under DM-019.
+- Links to authoritative machinery assignments under DM-004.
+- Operational task and schedule links under DM-020.
 - Activity completion and verification.
 - Photographic and voice reporting.
 

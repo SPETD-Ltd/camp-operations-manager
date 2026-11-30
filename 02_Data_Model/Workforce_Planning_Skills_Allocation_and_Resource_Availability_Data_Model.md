@@ -197,6 +197,8 @@ The profile is a consolidated view of linked information, not a second independe
 
 ## 7. Workforce planning records
 
+A workforce planning record represents the consolidated assessment of workforce demand and availability for a defined planning period, camp, site or group of projects. It may draw on workforce requirements defined for specific plans, stages, activities and tasks in DM-020. It must reference those operational requirements rather than maintain a competing task-level requirement breakdown.
+
 The system should support a workforce planning record containing:
 
 - Planning period.
@@ -220,13 +222,13 @@ Changes must preserve the original plan and record subsequent revisions.
 
 # Part 2 — Project Requirements, Skills Matching and Workforce Allocation
 
-## 8. Project workforce requirements
+## 8. Project workforce demand
 
-Every project requiring personnel should be able to define its workforce requirements.
+DM-019 records and coordinates the consolidated workforce demand for projects and planning periods. The detailed operational requirement for personnel on a particular plan, stage, activity or task is defined in DM-020 and should be referenced rather than recreated here.
 
-These requirements should be linked to the project record in DM-003.
+Project-level workforce demand must be linked to the project record in DM-003 and, where applicable, to the originating operational plan, stage, activity or task in DM-020.
 
-A requirement may include:
+A consolidated workforce demand record may include:
 
 - Required occupation or trade.
 - Number of personnel.
@@ -236,11 +238,17 @@ A requirement may include:
 - Expected working period.
 - Expected hours or allocation.
 - Work location.
-- Project stage or activity.
+- References to the relevant operational plan, stage, activity or task in DM-020.
 - Required supervision.
 - Priority and urgency.
 
 Requirements may be established during initial project planning or added when operational conditions change.
+
+Where the requirement originates from an operational task, DM-019 must reference the current task-specific workforce requirement version maintained by DM-020. Consolidated demand may aggregate several task requirements for a project, camp, site or planning period, but must preserve links to the originating records and must not overwrite their headcount, competency, authorisation, supervision or date requirements.
+
+The initial backend demand report is a read-only projection of current DM-020 requirement versions. It accepts a planning date window and optional project filter, applies requirement dates in preference to task planned dates, and returns source-linked requirement entries with project-level totals. Requirements with neither an effective start nor end date are reported separately as unscheduled rather than being assumed to fall inside the selected period. Historical superseded versions are excluded.
+
+The reported headcount total is the sum of included task-requirement headcounts. It is not a count of distinct employees, a daily peak, or an approved allocation. Estimated person-hours are calculated only where the source requirement contains an hours-per-person estimate. Availability, suitability matching and allocation decisions remain separate DM-019 capabilities and are not inferred by this report.
 
 The system must allow Team Leaders to propose changes to workforce requirements.
 
@@ -303,8 +311,11 @@ The allocation record should include:
 - Camp or work location.
 - Assigned occupation or task.
 - Responsible Team Leader.
-- Start date and expected end date.
-- Working period or time allocation.
+- Assigned Team Clerk where applicable.
+- Work date or applicable planning period.
+- Planned start date and expected end date.
+- Planned working period or time allocation.
+- Actual effective start/end or duration where recorded.
 - Relevant competency and authorisation requirements.
 - Allocation status.
 - Person making or approving the allocation.
@@ -694,7 +705,7 @@ A revised project schedule may affect workforce requirements and allocations.
 
 The system should identify the affected records and allow management to review the consequences before approving changes.
 
-Original target dates, revised dates and reasons for changes must remain traceable under DM-003.
+Original and revised operational plan dates and their approval history remain traceable under DM-020. Workforce allocation changes and their effective periods remain traceable under DM-019. Project lifecycle dates and project-level management decisions remain under DM-003.
 
 **End of Part 3 of 4**
 # Part 4 — Reporting, Governance, Data Relationships and Implementation Requirements
@@ -772,9 +783,11 @@ Workforce planning must reference these records rather than duplicate them.
 
 ### 20.3 Projects and work assignments — DM-003
 
-Provides project identity, status, priorities, work plans, assignments and project history.
+Provides project identity, lifecycle and status, priorities, project locations, project-team structure, dated Team Leader and Team Clerk appointments, project-level management decisions and project history.
 
-Workforce requirements and allocations must remain linked to their relevant projects.
+DM-019 references these project records but owns consolidated workforce demand planning, workforce availability, skills matching, workforce allocations, temporary transfers, split-day allocation periods and allocation history.
+
+Task-, stage- and activity-specific workforce requirements within operational plans are defined by DM-020 and linked into DM-019 for consolidated demand assessment and allocation planning. Operational plans, stages, activities, tasks and schedules remain owned by DM-020, not DM-003 or DM-019.
 
 ### 20.4 Machinery and maintenance — DM-004
 
@@ -810,7 +823,7 @@ Provides configurable reference data, scheduling rules, working periods, allocat
 
 Provides competency, experience, qualifications, training and operational authorisations.
 
-Workforce planning must use this information when assessing potential suitability.
+Training programme sessions and recorded supervised-work periods may inform time-bound workforce commitments once the planning integration is implemented. Enrolment alone is not proof of attendance, and training participation or supervised hours must not be treated as independent competence or authorisation. Workforce planning must use the authoritative DM-018 evidence when assessing potential suitability and availability, without duplicating those records.
 
 ## 21. Data integrity and audit requirements
 
@@ -900,6 +913,20 @@ The initial implementation must support:
 18. Role-based access and audit history.
 
 The detailed database schema, scheduling interface and allocation workflows will be defined during technical design.
+
+### 24.1 Initial backend implementation
+
+The first DM-019 backend slice provides a read-only consolidated demand report at:
+
+`GET /api/v1/companies/{company_id}/workforce/demand`
+
+The report requires a planning start and end date and may be filtered to one project. It consumes only current, non-superseded DM-020 task workforce requirement versions and excludes requirements belonging to completed, verified or cancelled tasks and completed or abandoned projects.
+
+For each requirement, the report retains its source requirement ID and version, project and task identity/status, location and site where recorded, position, competency and authorisation definitions, supervision requirement, experience threshold, effective dates and estimate fields. Each effective date identifies whether it came from the requirement or the task plan.
+
+Requirements with no effective dates are kept in a separate unscheduled collection. Project-scoped access is enforced through the dedicated `workforce_demand.read` permission and exact project scope. The initial report does not create a stored planning cycle, employee availability record, suitability match or workforce allocation.
+
+This is a read-only projection, not a substitute for the authoritative DM-020 requirement records. Future workforce planning and allocation workflows must preserve that ownership boundary.
 
 ## 25. Open design matters
 

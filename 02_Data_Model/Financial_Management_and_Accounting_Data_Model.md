@@ -453,7 +453,7 @@ Where indirect costs are allocated to projects, the allocation method must be re
 
 ### 5.4 Cost estimates
 
-Project cost estimates should link to the project planning model in DM-003.
+Project cost estimates must link to the project identity and project-level cost governance in DM-003 and, where applicable, to the relevant operational plan or revision in DM-020. Operational resource requirements and estimated quantities remain defined by DM-020; the financial model applies financial valuation, budget controls and cost reporting. A financial estimate must not create a duplicate operational plan or workforce allocation.
 
 They may include:
 

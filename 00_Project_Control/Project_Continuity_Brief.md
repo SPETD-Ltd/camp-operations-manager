@@ -1,0 +1,1824 @@
+# CAMP OPERATIONS MANAGER
+# PROJECT CONTINUITY BRIEF
+
+**Document ID:** CONT-001
+**Version:** 1.0
+**Created:** 29 November 2026
+**Status:** Active working snapshot
+**Purpose:** Primary context-recovery document for future ChatGPT sessions.
+
+---
+
+# 0. INSTRUCTIONS FOR THE NEXT SESSION
+
+READ THIS DOCUMENT FIRST whenever resuming Camp Operations Manager.
+
+This is the primary handover document. Its purpose is to let a future ChatGPT session resume work without requiring the user to reconstruct project history, paste hundreds of pages of documentation, or repeat previous technical work.
+
+Treat this document as the starting context, not as proof that every recorded technical state is still current.
+
+Before modifying code:
+1. Check the current Git branch and working tree.
+2. Check recent commits.
+3. Check the current database migration.
+4. Inspect relevant source files and tests.
+5. Verify the current implementation before proposing changes.
+6. Avoid repeating completed work.
+
+Only request additional documents or source files when the specific task genuinely requires them.
+
+The user is not a developer and does not want lengthy technical explanations. ChatGPT is responsible for technical leadership, sequencing, consistency, documentation and maintaining this brief.
+
+Provide complete, practical copy-and-paste terminal commands. Use one manageable command block at a time and wait for the user's output.
+
+Do not ask the user to make routine technical decisions. Make conservative, well-reasoned decisions. Ask only when a genuine business requirement is unclear.
+
+At the end of every substantial work session:
+- Update this continuity brief.
+- Append a chronological entry to Progress_Log.md.
+- Update the Decision Register when an actual decision is established or changed.
+- Update the Requirements Register when requirements change.
+- Update the Open Questions Register when questions are resolved, added or materially changed.
+- Record the latest commit, migration, test result and immediate next action.
+
+Never use `git add .` or `git add -A`. Stage only explicitly intended files.
+
+Never silently rewrite historical progress entries.
+
+---
+
+# 1. PROJECT IDENTITY AND PURPOSE
+
+Camp Operations Manager is a company-wide operational management platform for SPETD Ltd.
+
+It is intended to provide one integrated operational system covering the company's camps, workforce, projects, machinery, inventory, purchasing, communications, safety, facilities and management reporting.
+
+The platform must be industry-neutral at its foundation. The initial productive business context is rice farming. Specialist production processes may remain in dedicated external systems rather than being unnecessarily duplicated inside Camp Operations Manager.
+
+The system must be:
+- Company-wide, not a collection of separate camp databases.
+- Offline-first.
+- Reliable in remote operating environments.
+- Secure, auditable and recoverable.
+- Maintainable and transferable.
+- Usable by personnel with different levels of literacy and technical ability.
+- Capable of growing from the present workforce to 300+ users.
+
+Operational procedures and management requirements must guide software design, not the other way around.
+
+## Long-term objective
+
+Build a dependable operational platform with its own authoritative data, business rules, financial capabilities and management interfaces.
+
+Full financial management and accounting are intended future capabilities. The existing financial/administrative application may be integrated or exchanged with during transition, but must not become an assumed permanent dependency.
+
+---
+
+# 2. ORGANISATIONAL AND OPERATIONAL MODEL
+
+- One company: SPETD Ltd.
+- Multiple physical camps/sites.
+- Camps are operational and reporting locations, not separate companies.
+- Camp 1 and Camp 2 are approximately 600–800 metres apart.
+- Shared departments and services may operate across camps.
+- Projects, departments, cost centres, work areas and community classifications are distinct concepts.
+- Camp 1 is intended to contain central management, warehouse, workshop, medical facilities, most accommodation, kitchen and mess facilities.
+- Camp 2 is intended to contain two factories, accommodation, kitchen and bathroom facilities.
+
+## Authority
+
+- General Managers: company-wide management authority and final workforce allocation authority.
+- Team Leaders: technical direction and responsibility for assigned work.
+- Team Clerks: administrative coordination, reporting and operational record duties; they are not technical supervisors.
+- Storekeeper: physical stock custody and stock control.
+- Mechanics: technical machinery diagnosis, repair and readiness authority.
+- Specialist contractors remain distinct from employees where appropriate.
+
+Management must not override specialist technical safety judgments.
+
+Both General Managers require complete local operational database replicas on their own computers:
+- One Linux computer.
+- One macOS computer.
+
+These are authorised management replicas, not unrestricted clinical-record access.
+
+Android devices receive role-appropriate operational data rather than unrestricted company-wide database copies.
+
+---
+
+# 3. PLATFORMS AND INFRASTRUCTURE DIRECTION
+
+Required platforms:
+- Linux desktop application.
+- macOS desktop application.
+- Windows desktop application.
+- Android handheld application.
+- Web client as a secondary access option; the primary GM interface is a standalone desktop application.
+
+Flutter is the current accepted cross-platform client framework direction, subject to packaging, performance and offline-capability validation on all four native client platforms.
+
+Linux and macOS are first-class management platforms.
+
+Core principles:
+- Offline operation is fundamental.
+- No direct public exposure of the production server.
+- Private network/VPN access.
+- Local operation must continue during internet outages.
+- Camp networks must be able to operate independently.
+- Local office network synchronisation must not depend on Starlink being available.
+- Two General Managers must retain independent complete local replicas.
+- Synchronisation must not silently overwrite conflicting changes.
+- Backups and synchronisation are separate systems.
+- Server failover must prevent split-brain operation.
+- Attachments and media require an explicit synchronisation and retention policy.
+
+Infrastructure direction:
+- Initial development and testing on the user's computer.
+- Dedicated production server later.
+- PostgreSQL is the preferred database candidate.
+- Python/FastAPI is the current backend implementation.
+- Flutter remains a candidate for cross-platform clients.
+- Rocky Linux was proposed as a server OS candidate but is not formally approved.
+- Local NAS backups and encrypted offsite company-controlled backup in Singapore are intended.
+- Starlink is part of the remote connectivity environment.
+- No production hardware purchase or deployment is authorised merely by these design intentions.
+
+Google Maps is the initial mapping provider. Coordinates should be stored independently so the provider can be changed later.
+
+---
+
+# 4. ARCHITECTURE STATUS
+
+Architecture documents reviewed:
+
+- ARC-001 Architecture Overview.
+- INT-001 Integrations Architecture.
+- SYNC-001 Offline and Synchronisation Architecture.
+- INF-001 Deployment and Infrastructure Architecture.
+- SEC-001 Security and Access Architecture.
+
+These are located in `01_Architecture`. Check exact filenames in the live repository.
+
+Overall findings:
+- The architectural direction is sound.
+- No wholesale architecture rewrite is indicated.
+- Formal architecture approval is not established merely because documents have been reviewed.
+- Important unresolved technical matters must be settled before locking the relevant physical schema and full synchronisation design.
+
+## Critical synchronisation requirements
+
+The system requires a durable change/event mechanism for independently writable offline replicas.
+
+A synchronisation event design must account for:
+- Globally unique event IDs.
+- Per-device sequence numbers.
+- Record identity and revision.
+- Original event timestamp and central receipt timestamp.
+- Causation/correlation information.
+- Acknowledgements and reconciliation.
+- Idempotent processing.
+- Conflict records and explicit resolution.
+- Event and schema version compatibility.
+- Interrupted transfers and retries.
+- Tombstones/deletion history.
+- Device revocation and stale offline permissions.
+- Server authority, failover fencing and split-brain prevention.
+
+PostgreSQL streaming replication alone does not provide multi-master offline writable replicas. Do not mistake primary/standby replication for the required General Manager replica architecture.
+
+The current backend sync functionality is a secure inbound device/batch receipt foundation. It is NOT a complete synchronisation engine.
+
+Still required:
+- Durable change journal/outbox.
+- Outbound/pull mechanism.
+- Client reconciliation.
+- Processing worker.
+- Conflict handling.
+- Tombstones.
+- Complete replica lifecycle.
+- Attachment/media synchronisation policy.
+
+Design synchronisation and identity foundations alongside the core data model. Do not postpone them until after all operational modules have been built.
+
+---
+
+# 5. DATA MODEL REVIEW STATUS
+
+There are 25 documents in `02_Data_Model`.
+
+## DM-001 Core Data Model and Entity Architecture
+
+Full document reviewed. Sound logical foundation. No wholesale rewrite required.
+
+## DM-002 Employee and Employment Data Model
+
+Full document reviewed. Sound logical foundation. No wholesale rewrite required.
+
+Important required clarifications:
+1. Person-level status and employment-period status must be distinct.
+2. Camp, department and project assignments must be effective-dated records, not merely mutable fields on the employee master.
+3. Emergency contacts are separate linked records.
+4. Medical clinical records and operational fitness restrictions must be separated at database/API level.
+5. Existing backend employee structures must be reconciled with the logical model; do not create competing structures.
+6. Sensitive offline changes require explicit authority and synchronisation policy.
+7. Financial architecture must distinguish the transitional existing application from the intended future platform accounting module.
+8. GM complete operational replicas do not mean unrestricted access to clinical records.
+
+The remaining data model documents have not all been fully reviewed. Do not describe the entire data model set as approved.
+
+---
+
+# 6. REQUIREMENTS AND DECISIONS
+
+Project-control documents:
+
+- `00_Project_Control/Requirements/Requirements_Register.md`
+- `00_Project_Control/Decisions/Decision_Register.md`
+- `00_Project_Control/Open_Questions/Open_Questions_Register.md`
+- `00_Project_Control/Progress/Progress_Log.md`
+
+These registers contain extensive operational detail. Consult the relevant sections before changing business rules.
+
+## Established principles that must not be casually reopened
+
+- One company-wide system.
+- Multiple camps as operational locations.
+- Complete local operational replicas for both General Managers.
+- Linux and macOS first-class management platforms.
+- Android and web clients.
+- Offline-first operation.
+- No public production server exposure.
+- No silent conflict overwrites.
+- Existing attendance/payroll tools remain untouched during transition.
+- Initial employee records are entered manually; no historical payroll migration initially.
+- Accounting is a future platform phase.
+- Specialist production systems remain external where appropriate.
+- Google Maps is the initial map provider, with provider abstraction.
+- General Managers retain final workforce allocation authority.
+- Team Leaders provide technical leadership.
+- Team Clerks perform administrative coordination.
+- Mechanics control technical machinery readiness.
+- Operational interfaces should be picture-led and multilingual where appropriate.
+- No production deployment before adequate testing.
+- No confidential company data or secrets in public repositories.
+
+## Important operational rules
+
+### Employee identity
+- Permanent Company IDs; never reuse IDs.
+- Employee identity is separate from employment periods and assignments.
+- Preserve former employee history.
+- Main occupation is separate from temporary work.
+- Effective-dated rates and assignments.
+
+### Attendance and payroll
+- Normal schedule: Monday–Friday 08:00–12:00 and 13:00–17:00; Saturday 08:00–12:00.
+- Attendance is recorded after actual arrival; no clock-in/clock-out system is assumed.
+- Overtime is separate from ordinary attendance.
+- Normal overtime: 1.5×.
+- Sunday/public holiday: 2×, without stacking.
+- Rain work: default SBD 7.50/hour for eligible hourly-paid workers; fixed-income and security exceptions.
+- Fixed-income employees receive full fortnightly pay; do not automatically prorate for absences.
+- NPF and statutory payroll details require legal confirmation.
+- Approved payroll corrections must preserve original records and record reason, actor and adjustment.
+- Existing attendance tools must remain untouched until the replacement is tested and accepted.
+
+### Machinery
+- Machine readiness and assignment are separate.
+- Mechanics determine technical readiness.
+- Operators report breakdowns to mechanics.
+- No automatic machine allocation.
+- Competence, experience and formal authorisation are distinct.
+
+### Inventory
+- Storekeeper controls physical stock.
+- Team Clerks may request and acknowledge but do not become stock custodians.
+- Diesel currently uses full/empty 200-litre drums.
+- A partially used drum counts as empty for the current tracking rule.
+- The urgent warning threshold is based on the number of full drums remaining; consult the Decision Register for the exact rule.
+- Do not invent partial-drum precision.
+- Purchasing authority remains with management or explicitly delegated personnel.
+
+### Communications
+- Formal instructions are distinct from ordinary messages.
+- Acknowledgement does not mean completion.
+- Preserve original Pijin audio where relevant.
+- Uncertain translations must be flagged.
+- Only General Managers publish official noticeboard notices.
+
+### Medical and safety
+- Clinical information is restricted.
+- General Managers see operational fitness restrictions, not unrestricted clinical details.
+- Anyone may raise a safety concern or stop unsafe work in good faith.
+- Emergency response arrangements require field validation.
+
+---
+
+# 7. CURRENT SOFTWARE IMPLEMENTATION
+
+## Backend location
+
+`07_Implementation/Backend`
+
+Current implementation stack:
+- Python 3.14.10 virtual environment.
+- FastAPI 0.165.0.
+- Uvicorn 0.54.0.
+- SQLAlchemy 2.1.9.
+- psycopg 3.3.9.
+- Alembic 1.20.1.
+- PostgreSQL 18.7.
+
+Development database:
+- Database: `camp_operations`
+- Runtime role: `campops_app`
+- Local port: `5433`
+- Socket directory: `/mnt/DATA/CampOpsDev/socket`
+- PostgreSQL data directory: `/mnt/DATA/CampOpsDev/postgres`
+
+API documentation during local development:
+
+`http://127.0.0.1:8000/docs`
+
+Bootstrap company code: `SPETD`
+Bootstrap admin username: `nick`
+Initial role: `company_admin`
+
+## Implemented backend areas
+
+Current API modules include:
+- assignments
+- attendance
+- audit
+- auth
+- companies
+- compensation
+- competency_catalogue
+- employee_authorisations
+- employee_competency
+- employee_experience
+- employee_qualifications
+- employees
+- membership_roles
+- operational_plans
+- operational_plan_structure
+- operational_task_collaboration
+- operational_task_reporting
+- operational_tasks
+- organisation
+- overtime
+- project_decisions
+- project_handovers
+- project_lifecycle
+- project_locations
+- project_priority
+- project_relationships
+- project_teams
+- roles
+- sync
+- task_workforce_requirements
+- training
+- users
+- workforce_planning
+
+Current model areas include:
+- attendance
+- audit
+- auth
+- compensation
+- competency
+- core
+- employee_experience
+- employee_qualification
+- operational_plans
+- operational_task_collaboration
+- operational_task_reporting
+- operational_tasks
+- operational_work
+- overtime
+- project_decision
+- project_handover
+- project_lifecycle
+- project_locations
+- project_priority
+- project_relationships
+- project_team
+- sync
+- training
+
+Current service areas include:
+- audit
+- membership administration
+- pay rates
+- sync authentication
+
+Implemented foundations include:
+- Company/site/department/project/position/employee structures.
+- Employment assignments.
+- User accounts, roles, permissions and company memberships.
+- Authentication sessions and JWT security.
+- Employee access scoping.
+- Attendance and work entries.
+- Compensation and effective-dated pay rates.
+- Overtime records, approval and reconciliation.
+- Training programmes, sessions, employee participation, session attendance and supervised practical-work records.
+- Audit logging and sensitive-data redaction.
+- Device registration and credential lifecycle.
+- Secure inbound sync batch receipt.
+- Bounded API pagination.
+- Database migration management.
+- Database role separation.
+
+## Security work already completed
+
+- Individual user accounts and company permissions.
+- JWT issuer/audience validation and session identifiers.
+- Login throttling and failed-login audit.
+- Dummy password-hash handling for unknown users.
+- Password-change/session controls.
+- Audit records written transactionally.
+- Sensitive audit data redaction.
+- Runtime database permissions separated from schema ownership.
+- Audit log database permissions restricted.
+- No hard-delete approach for important business identities and access records.
+- Guards protecting the last active administrator/auditor.
+- Device credentials stored as SHA-256 hashes rather than plaintext.
+- Constant-time credential comparison.
+- Device revocation/rotation concurrency protection.
+- Invalid sync credential audit throttling.
+- Company-consistent originator attribution.
+
+Do not casually reopen or rewrite previously reviewed security foundations without a concrete finding.
+
+## Important implementation limitation
+
+The backend is a substantial foundation, not the finished platform.
+
+The following are not yet complete:
+- Full offline synchronisation engine.
+- Complete General Manager replica lifecycle.
+- Android client.
+- Linux/macOS desktop clients.
+- Web operational client.
+- Full operational module coverage.
+- Complete attachment/media management.
+- Production deployment.
+- Production recovery/failover.
+- Full accounting module.
+
+The client directories were empty at the last recorded inspection.
+
+---
+
+# 8. TEST AND GIT POSITION
+
+Latest full backend test result: **210 passed in 82.95 seconds** (30 November 2026), including DM-018 training programme/session/participation/attendance and supervised-work coverage, permission separation, employee experience/qualification/competency/authorisation records, DM-019 workforce demand and project-governance regression coverage.
+
+Other freshly successful checks:
+- Alembic schema check: no new upgrade operations detected.
+- Python compile check.
+- Git whitespace/diff check.
+- Targeted DM-019 demand report test passed.
+- Targeted employee competency assessment test passed, including history preservation, current-profile selection, inactive employee protection and permission separation.
+- Targeted employee operational authorisation test passed, including activity/site/project scope, overlap protection, expiry, grant/suspend/restore/withdraw history, specific-machine deferral and permission separation.
+- Targeted project-team handover test passed after correcting local-timezone date handling.
+
+Latest verified Git state from 30 November 2026:
+- Branch: `main`
+- HEAD: `cd8419c`
+- HEAD matches `origin/main`.
+- Latest commit: `Test invalid sync device credential auditing`
+- Previous commits include transaction rollback, bounded pagination, sync authentication concurrency protection and failed-login auditing.
+
+Latest verified migration:
+- `8458303c0a8a` (head), adding append-only training programme and participation lifecycle event history.
+- `fc995a310aa4` adds database integrity constraints for training provider, participation outcome and supervised-work relationship rules.
+- `95f9dfeaf5c1` adds training programmes, sessions, participation, per-session attendance and supervised practical-work records.
+- Previous migration `8dea156057d4` adds employee practical experience records.
+- Earlier migrations add employee qualification verification/history, operational authorisation grants and append-only decision events, and employee competency assessment records.
+- Previous migration `249f9d60b602` adds competency/authorisation definition catalogues and task-specific workforce requirements.
+- The initial DM-019 workforce demand report is read-only and required no database migration.
+- Earlier migrations in this uncommitted sequence include project governance, operational plans/tasks, task reporting and workforce requirements.
+
+The working tree contains substantial uncommitted documentation and backend changes from the 29–30 November cross-model review, project-governance, operational-planning, workforce-demand, employee competency and operational-authorisation implementation. It also contains untracked review materials and backup artifacts. Nothing has been staged or committed. Preserve all untracked material and do not accidentally stage or delete it.
+
+Untracked material observed:
+- Audit and backend review source files.
+- Claude, Gemini and Grok review briefs.
+- Sync device credential review material.
+- Several dated backend checkpoint/backup archives.
+- An overtime reconciliation backup directory.
+
+Always inspect `git status` before making changes. Never assume the untracked material is disposable.
+
+---
+
+# 9. BACKUPS AND DEVELOPMENT ENVIRONMENT
+
+Project root:
+
+`/mnt/DATA/Documents/Operation management software project`
+
+Development environment:
+- EndeavourOS Linux, KDE.
+- User works in Konsole, Kate and Dolphin.
+- User prefers terminal commands and copy/paste workflows.
+- Avoid unnecessary GUI instructions.
+- Avoid nano.
+- Avoid complicated multi-line shell continuations.
+
+Database backup location:
+
+`07_Implementation/Backups/Database`
+
+A daily systemd user backup timer was configured for 02:30, with user lingering enabled. MEGA synchronisation was confirmed working.
+
+Backup restoration must be tested; a successful backup job alone is not proof of recoverability.
+
+The user's project drive is mounted at `/mnt/DATA`.
+
+---
+
+# 10. OPEN TECHNICAL QUESTIONS AND RISKS
+
+Consult the Open Questions Register before resolving these.
+
+Highest-priority architecture questions:
+
+1. Complete offline sync design, including change journal, reconciliation, conflicts and versioning.
+2. GM replica and attachment/media synchronisation policy.
+3. Device revocation and stale offline permissions.
+4. Server failover fencing and split-brain prevention.
+5. Private network/VPN architecture.
+6. Server hardware, power, cooling and migration.
+7. Backup retention, encryption key custody, RPO/RTO and restoration tests.
+8. Final desktop/mobile/web client architecture.
+9. Final technology stack decisions.
+10. Legal confirmation of Solomon Islands employment, leave, holiday, termination and NPF requirements.
+
+Operational questions still include:
+- Department and cost-centre structure.
+- Payroll statutory details.
+- Saturday afternoon overtime.
+- Existing financial application integration and authoritative data boundaries.
+- Warehouse procedures and stock authority details.
+- User/device accountability.
+- Language and translation review.
+- Helicopter evacuation contract and emergency arrangements.
+- Camp emergency plans and facilities.
+
+Do not invent answers to open business questions. Preserve them as open until properly resolved.
+
+---
+
+# 11. DOCUMENTATION AND REVIEW HISTORY
+
+Foundational project-control documents were created on 22 November 2026.
+
+The original Progress Log says application development had not started. That statement accurately reflects the original entry date but is no longer current. The backend was subsequently implemented and tested.
+
+Architecture documents ARC-001, INT-001, SYNC-001, INF-001 and SEC-001 have been reviewed.
+
+DM-001 and DM-002 have been reviewed in full.
+
+The full data model set contains 25 documents. Remaining data model reviews are outstanding.
+
+External review material from Claude, Gemini and Grok exists in the implementation directory. Review briefs and source bundles must be inspected when relevant. Do not treat an external review as an approved change without checking the actual code and requirements.
+
+The user has authorised occasional external AI reviews when substantial work accumulates or a significant architectural/security risk warrants independent review. Do not overuse them. ChatGPT decides when they are worthwhile.
+
+---
+
+# 12. WORKING METHOD
+
+The user delegates technical leadership and sequencing to ChatGPT.
+
+Expected workflow:
+1. ChatGPT decides the next sensible technical task.
+2. ChatGPT provides a complete command or script.
+3. User copies and runs it.
+4. User supplies output.
+5. ChatGPT verifies the result and decides the next step.
+6. Documentation and tests are updated as appropriate.
+
+Keep explanations short and practical. The user does not want to learn programming or follow lengthy technical tutorials.
+
+Do not:
+- Ask the user to choose routine implementation details.
+- Rebuild working foundations without evidence.
+- Make broad unverified changes.
+- Stage every file.
+- Expose confidential company information.
+- Introduce production deployment prematurely.
+- Treat an untested feature as complete.
+- Confuse documentation completion with implementation completion.
+- Confuse backend foundations with a finished operational platform.
+
+The user appreciates direct communication and occasional dry humour.
+
+---
+
+# 13. NEXT WORK POSITION
+
+The immediate project priority is to continue controlled architecture/data-model consolidation while preserving the substantial backend already built.
+
+Recommended sequence:
+
+1. Re-establish live Git, database migration and test state.
+2. Inspect relevant external review material when it becomes useful.
+3. Continue reviewing the remaining data model documents systematically.
+4. Reconcile logical models with the actual backend before proposing schema changes.
+5. Resolve and document foundational synchronisation architecture before building a full sync engine.
+6. Identify genuine backend gaps and implement them incrementally.
+7. Maintain regression tests and migration discipline.
+8. Begin client applications only when their shared data, permissions and synchronisation foundations are sufficiently defined.
+9. Validate operational workflows with real users before production deployment.
+
+Do not start by rebuilding the backend. It already contains substantial tested work.
+
+## Immediate restart command
+
+Run this when resuming implementation:
+
+    cd "/mnt/DATA/Documents/Operation management software project"
+    git status --short --branch
+    git log -5 --oneline --decorate
+    cd 07_Implementation/Backend
+    source .venv/bin/activate
+    alembic current
+    pytest -q
+
+The test command may take some time. Run it when resuming implementation, not merely to read this brief.
+
+---
+
+# 14. UPDATE RULE
+
+This file is the current project snapshot, not a chronological diary.
+
+Whenever a work session ends, update:
+- Current implementation state.
+- Latest commit and migration.
+- Latest test result.
+- Documents reviewed or changed.
+- Decisions established.
+- Questions resolved or added.
+- Known risks.
+- Immediate next action.
+
+Keep it concise enough to be practical, but complete enough that a new ChatGPT session can resume without requiring the user to reconstruct project history.
+
+When information is uncertain, label it as uncertain. When a state has not been rechecked, label it as last known rather than current.
+
+---
+
+# 15. PROJECT / WORKFORCE / SCHEDULING MODEL OWNERSHIP
+
+The coordinated review of DM-001, DM-003, DM-019 and DM-020 established the following authoritative ownership boundaries.
+
+| Model | Authoritative responsibility |
+|---|---|
+| DM-001 Core | Common identities, company structure and high-level entity relationships |
+| DM-003 Projects | Project identity, locations, lifecycle/status, priority, project-team structure, dated Team Leader and Team Clerk appointments, handovers, project-level financial estimates and project governance |
+| DM-019 Workforce | Workforce requirements, availability, competency matching, daily and temporary allocations, transfers, split-day periods, conflicts and allocation history |
+| DM-020 Scheduling | Operational plans and revisions, stages, activities, milestones, tasks, task accountability, schedules, operational resource requirements and estimated quantities, progress, delays and completion |
+
+Important distinctions:
+- A project-team appointment under DM-003 is not a daily workforce allocation under DM-019.
+- A task's accountable owner under DM-020 is not, by itself, a workforce allocation under DM-019.
+- Planned workforce allocation is not actual attendance or proof of work performed.
+- Project suspension and resumption remain project lifecycle decisions under DM-003; operational plan and task consequences are recorded under DM-020.
+- DM-020 uses workforce allocation information from DM-019 and must not duplicate it.
+- DM-003 owns project-level financial estimates and cost governance; DM-020 owns operational resource requirements and estimated quantities; inventory and purchasing models own their request and stock-transaction records.
+- DM-001 describes the common entities and defers detailed project, workforce and scheduling structures to the specialist models.
+
+The documents remain initial working drafts. This ownership decision establishes logical responsibility; it does not constitute formal approval of final database schemas.
+
+## 15.1 Status after cross-model review and backend reconciliation
+
+The coordinated ownership review of DM-001, DM-003, DM-019 and DM-020 is complete. The broader cross-model dependency review and targeted inspection of the revised dependent-document diffs have now been completed for this pass.
+
+The review covered the project, employment, machinery, inventory, purchasing, kitchen, safety, facilities, communications/instructions, financial, productive operations, production traceability, documents, notifications, permissions, configuration, training/competency, transport, accommodation, visitor/site access, environmental and legal/regulatory models.
+
+The authoritative ownership boundaries are:
+- DM-001: common identities, company structure and high-level relationships.
+- DM-002: employee identity, employment history, employment classification, camp/department placement and employment-related history. It does not own daily project/work-period allocations.
+- DM-003: project identity, locations, lifecycle/status, priority, project-team appointments, handovers, project-level decisions, project progress oversight, project-level cost governance and closeout.
+- DM-004: machinery identity, readiness, operator relationships, machinery assignments and assignment history, inspections, defects, repairs and maintenance.
+- DM-005: stock requests, reservations, physical issues, receipts and stock balances. A stock request is distinct from a purchase request.
+- DM-006: purchasing requests, approvals, supplier purchases and deliveries. Direct delivery is not a warehouse receipt unless goods physically enter controlled stock.
+- DM-010: formal instruction identity and workflow, including delivery, acknowledgement, progress, blocked status and history.
+- DM-014: evidence and attachments linked to authoritative records; it does not duplicate plans, tasks, allocations or instructions.
+- DM-015: shared event, notification, delivery and acknowledgement mechanisms; business events remain owned by their source modules.
+- DM-016: permissions and access scope. Permission to act is distinct from business authority to approve or decide.
+- DM-017: shared configuration and controlled reference values, including effective-dated rule history.
+- DM-018: competency evidence, qualifications, training and authorisation status.
+- DM-019: consolidated workforce demand planning, availability, competency matching, proposed/approved allocations, transfers, split-day periods, conflicts and allocation history. It consumes task/stage/activity workforce requirements linked from DM-020.
+- DM-020: operational plans/revisions, stages, activities, milestones, tasks, task accountability, task-specific resource requirements, schedules, progress, delays, completion and verification.
+- DM-021: transport requests, journey planning/execution and journey-specific vehicle/driver links. Driver identity, authorisation and availability are sourced from shared models.
+- DM-022: accommodation capacity, occupancy and accommodation assignments.
+- DM-012/DM-013: production cycles, agronomic plans, field/crop context, production-specific activity, batch, quality, traceability and measurement records, linked to the shared operational/workforce/machinery models.
+- DM-023/DM-024/DM-025 and other specialist models: retain their domain-specific records and reference the authoritative project, task, workforce, machinery, instruction, safety, document and notification records rather than duplicating them.
+
+Important distinctions:
+- Project-team appointments under DM-003 are not daily workforce allocations under DM-019.
+- Task accountability and task execution under DM-020 are not workforce allocations under DM-019.
+- DM-020 defines task/stage/activity-specific workforce requirements; DM-019 consolidates demand, availability and allocations.
+- Planned workforce allocation is not actual attendance or proof of work.
+- Machinery assignment is owned by DM-004, not project or productive-operations models.
+- Formal instructions are owned by DM-010; operational tasks are owned by DM-020.
+- Stock requests/reservations/issues and purchasing requests/deliveries remain distinct transaction types under DM-005 and DM-006.
+
+Documentation review results:
+- 27 tracked files currently have changes: the Progress Log, 22 data-model documents and four existing backend files. Four new backend source/migration files are also untracked pending review.
+- Four additional specialist-model alignments were made in DM-007, DM-013, DM-023 and DM-024 during the final pass.
+- DM-003's large rewrite was read through section-by-section. Project identity, geographical information, project-team appointments, handovers, project progress/risks, project-level costs, evidence, closeout, acceptance criteria and governance remain present. Detailed operational planning and workforce allocation are now explicitly delegated to DM-020 and DM-019.
+- Targeted diffs for the changed dependent documents were inspected. No unintended removal of core requirements was identified in this pass.
+- All reviewed documents remain initial working drafts, not formally approved final schemas.
+
+Backend implementation added in this session:
+- `app/models/project_team.py`: `ProjectTeamAppointment` with company-safe project, employee and assigning-membership references, responsibility/date constraints and lookup indexes.
+- `app/schemas/project_team.py`: create/end/read schemas with date and text validation.
+- `app/api/project_teams.py`: list, create and end endpoints under `/companies/{company_id}/projects/{project_id}/team-appointments`.
+- `app/models/project_lifecycle.py` and `app/api/project_lifecycle.py`: controlled project status and immutable status history; project creation records its initial status, and status changes require an explicit reason and are audited.
+- `app/models/project_locations.py`, `app/schemas/project_locations.py` and `app/api/project_locations.py`: reusable company locations, coordinate verification, and date-ranged project-location relationships. Location changes record before/after values in audit details; coordinate changes invalidate verification.
+- `app/models/project_relationships.py`, `app/schemas/project_relationships.py` and `app/api/project_relationships.py`: date-ranged project-to-camp/site and project-to-department relationships, with descriptive relationship types and no undocumented single-primary/single-responsible restriction. Duplicate overlapping links to the same entity are rejected.
+- Registered the routers/models and added `project_teams.read/manage` and `project_locations.read/manage` to the access-control catalogue.
+- Added `require_project_permission()` in `app/authorization.py`. Project-team routes now accept either an explicit company-wide permission or a permission scoped to the exact project. Site/department scopes do not implicitly grant access; an appointment itself never grants permission.
+- Added an API test proving a project-scoped user can access and manage appointments only in the assigned project, not another project in the same company.
+- Targeted project-team tests: **3 passed**.
+- Pre-implementation backups: `00_Project_Control/Backups/Project_team_appointments_preimplementation_20261129_193433/` (backend source archive and PostgreSQL custom-format dump).
+- Security-hardening backup before the authorization change: `00_Project_Control/Backups/Project_team_security_hardening_20261129_194703/` (backend source archive and PostgreSQL custom-format dump).
+
+Backend reconciliation findings (read-only inspection):
+- Existing backend Project is a minimal company-scoped record with code, name, description, start/end dates and active flag. Generic organisation CRUD exists. Project-team appointments are now implemented; project lifecycle, project locations, operational plans/tasks and project-level governance remain to be implemented.
+- EmploymentAssignment stores employee, site, optional department, optional project, position and effective dates. Prior project decisions explicitly established that this is a date-ranged organisational placement/primary project context, not a daily workforce allocation. The optional `project_id` is intentional and must be preserved. DM-019 separately owns daily and temporary allocations, transfers, split-day periods and allocation history. DM-002 section 7.4 now states this distinction explicitly. Attendance and overtime references to employment assignments must remain intact.
+- AttendanceRecord records employee/date/shift and review workflow. AttendanceWorkEntry records actual work blocks with an employment-assignment reference, site, position, optional project and ordinary/rain hours. This is actual work/attendance context, not a substitute for planned DM-019 allocations or DM-020 task execution records.
+- Overtime remains linked to attendance and employment assignment; it is actual recorded overtime, not workforce planning.
+- Membership roles and permissions are access-control records, not project-team appointments or workforce allocations.
+- No operational plan/task scheduling or DM-019 workforce-allocation service exists in the backend yet.
+
+Validation and implementation state:
+- `git diff --check` passed after the latest documentation edits.
+- Backend tests were freshly rerun after project lifecycle, locations, project relationships and audit-detail hardening: **198 passed in 73.66 seconds**.
+- Five targeted project-team/lifecycle/location tests passed; the project-register isolation test proves list, detail and update are restricted to the assigned project.
+- Alembic current revision is `3eafe570ea16` (head).
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Branch remains `main`; last recorded commit remains `cd8419c`, matching `origin/main`. All current work remains uncommitted.
+- Implemented `ProjectTeamAppointment` as a separate date-ranged project responsibility record for `team_leader` and `team_clerk`.
+- Added project-team appointment API endpoints for listing, creating and ending appointments, including overlap validation, active employee/project checks, company-boundary constraints and audit events.
+- Added `project_teams.read` and `project_teams.manage` permissions and synchronised the access-control catalogue.
+- Added migration `9f628ac64ec3_add_project_team_appointments.py`; migration applied successfully.
+- Project-team endpoint authorization now supports explicit company-wide grants or a project-scoped grant for the exact project. Access to another project is denied. This does not infer permissions from Team Leader/Team Clerk appointments; the permission must be granted separately.
+- The project model does not yet enforce a continuous Team Leader requirement based on project lifecycle state. Add that rule with the project lifecycle implementation.
+- No existing employment, attendance or overtime records were modified. `EmploymentAssignment.project_id` remains the date-ranged organisational project placement and is separate from daily workforce allocation.
+- No files were staged or committed.
+- Existing untracked review files, archives and backups must be preserved. Never use `git add .` or `git add -A`.
+
+Immediate next action: review the complete project-governance diff and migrations, then begin DM-020 operational plans/tasks, followed by DM-019 workforce planning/allocations. Defer the full project handover workflow until those authoritative task and workforce records exist, so handover can reference them rather than duplicate them. The current Team Leader replacement path requires project suspension until a controlled handover transaction is built. Preserve `EmploymentAssignment.project_id` as date-ranged organisational project placement; do not overload it with daily allocations. Attendance continues to record actual work, not planned allocation.
+
+
+## 15.2 Current project-governance implementation status — 29 November 2026
+
+This section supersedes earlier immediate-next-action statements in section 15.1 where they describe project lifecycle, project relationships, or handover work as still unimplemented.
+
+Implemented locally and migrated:
+- Project-team appointments for Team Leader and Team Clerk, with dated responsibility history.
+- Project lifecycle status and immutable status-history records. A project requires a valid Team Leader appointment before entering In progress, and the appointment chain must provide continuous coverage.
+- Reusable company-scoped project locations, GPS coordinates, verification attribution and dated project-location assignments.
+- Dated project relationships to camps/sites and departments. Multiple relationships are permitted; no undocumented single-primary or single-responsible restriction was imposed.
+- Exact-project permission checks for project register access and project subresources. Project-team appointments do not themselves grant system permissions.
+- Formal project-team handover records and an atomic handover operation. The outgoing appointment ends on the handover date and the incoming appointment starts the following day. This permits a Team Leader handover while a project is In progress without a coverage gap.
+- Handover acknowledgement workflow: both outgoing and incoming acknowledgements are required for normal completion. If the outgoing person is unavailable, management records the reason; incoming acknowledgement remains mandatory and the record is marked management_override.
+- Handover summary fields cover current stage/progress, outstanding work, workforce requirements, machinery, materials/purchases, open instructions, delays/problems, safety concerns and supporting-record references. Direct links to DM-019, DM-020 and DM-014 authoritative records remain future integration work.
+- The current User model does not link user accounts to employee records. Acknowledgements are therefore recorded by an authorised management user as attestations, not authenticated directly from the employee.
+
+Current validation:
+- Full backend suite after the final lifecycle-transition hardening: 200 passed in 75.67 seconds.
+- Targeted handover tests: 2 passed; targeted lifecycle/handovers/organisation tests after the latest hardening: 7 passed.
+- Current Alembic head: 3f272c75dbdb.
+- Alembic check: no new upgrade operations detected.
+- Python compile check and git diff --check passed.
+- Pre-handover backup: 00_Project_Control/Backups/Project_handover_preimplementation_20261129_201925/, containing Backend_source.tar.gz and a verified PostgreSQL dump.
+- Read-only post-cleanup database check: 11 projects and 11 initial status-history rows; 11 attendance records, 22 attendance work entries and 5 overtime records remain. No test-only project-team, handover, location or project-relationship rows remain.
+- All changes remain local and uncommitted. HEAD remains cd8419c and origin/main has not been changed.
+
+Outstanding project-governance work:
+- The project lifecycle transition matrix is now enforced. Completion/closeout controls remain outstanding; the API blocks Completed until the project completion report, management verification, acceptance and closeout workflow is implemented.
+- Project priority and priority-change history.
+- Project-level handover evidence integration with authoritative task, workforce, machinery, materials, instruction and document records as those modules are implemented.
+- Detailed project-level decisions, risks, progress reporting and closeout.
+- DM-020 operational plans/tasks, followed by DM-019 workforce demand/allocation/transfer workflows.
+
+Immediate next action: complete a full diff and migration review, perform read-only database integrity checks, then address the remaining DM-003 governance gaps before implementing DM-020 and DM-019.
+
+
+## 15.3 Current project-governance status — priority and management decisions
+
+This section supersedes earlier status references to project priority history and project-level management decisions as outstanding.
+
+Implemented and migrated:
+- Project priority is a controlled attribute with high, normal and low values. New projects default to normal but may select another value during creation.
+- Every subsequent priority change records previous/new value, effective timestamp, management actor and reason. Ordinary project-detail updates reject priority changes.
+- Existing development projects were backfilled to normal with one initial priority-history row each. Historical actor is NULL because it was not previously recorded.
+- Project management decision log is append-only. Records include category, decision date, optional effective date, decision maker, matter considered, outcome, reason, optional typed related-record reference and supporting-record references.
+- Initial decision categories cover approval, scope, objective, team responsibility, priority, lifecycle, target completion, financial estimate, acceptance, closeout, reopening and other.
+- Decision creation requires projects.manage; reading requires projects.read, both supporting exact-project scope. Decisions are audited and cannot be edited/deleted through the API.
+- The decision log preserves management rationale and links to authoritative status/priority/team records; it does not replace their specialist histories.
+
+Current validation:
+- Full backend suite after priority history and management decision implementation: 202 passed in 73.50 seconds.
+- Targeted priority test: 1 passed; targeted decision test: 1 passed.
+- Current Alembic head: 582b3124efe4.
+- Alembic check reports no new upgrade operations.
+- Python compile check and git diff --check passed.
+- Pre-decision backup: 00_Project_Control/Backups/Project_decisions_preimplementation_20261129_203446/, containing backend source archive and verified PostgreSQL dump.
+- Post-governance checkpoint: 00_Project_Control/Backups/Project_governance_checkpoint_20261129_203804/, containing the complete current backend source archive and verified PostgreSQL custom-format dump.
+- Read-only database integrity check after the full suite: 11 projects, 11 lifecycle-history rows, 11 priority-history rows, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. All 11 projects have Normal priority with one baseline priority-history row each. No temporary test rows remain in project-team, handover, location, relationship or management-decision tables.
+- All changes remain local and uncommitted. No changes have been pushed to GitHub.
+
+Next implementation sequence:
+1. Review final project-governance diff and migration chain, then perform read-only database integrity checks.
+2. Begin DM-020 with operational plan records and work stages/activities/milestones, preserving approved plan revisions.
+3. Continue into task records, accountability, dependencies, scheduling, progress and verification.
+4. Implement DM-019 workforce demand, availability, competency matching, allocations, transfers and history against the task-specific requirements owned by DM-020.
+5. Add direct handover references to authoritative DM-019/DM-020/DM-014 records when those models exist.
+
+
+## 15.4 Current DM-020 implementation status — 29 November 2026
+
+This section supersedes earlier statements that DM-020 has not yet started.
+
+Implemented locally and migrated:
+- OperationalPlan provides a permanent plan identity within a project, with a project-local unique code.
+- OperationalPlanRevision stores numbered revisions with title, description, objective, project location, responsible Team Leader appointment, planned start/completion dates, estimated duration, priority, author and revision reason.
+- Initial revision states: draft, proposed, approved and rejected.
+- Draft revisions can be edited. Submission makes the revision read-only. Management approval/rejection records the decision maker, timestamp and reason. Rejected revisions remain in history.
+- A new revision cannot be created while the latest revision remains draft or proposed. The latest approved revision number remains the current approved plan until a later revision is approved.
+- A plan location must be active and assigned to the same project for the planned period. A selected Team Leader appointment must belong to the project, cover the planned start date and refer to an active employee.
+- Added exact-project permissions: operational_plans.read, operational_plans.propose and operational_plans.approve.
+- Added plan list/create, revision list/create, draft update, submit and management decision endpoints. All material actions are audited.
+- The existing SPETD company_admin role was synchronised to the full current 49-permission catalogue. It previously lacked newly introduced project-team, project-location and operational-plan permissions. The permission synchronisation was recorded as a system audit event.
+
+Not yet implemented in DM-020:
+- Plan activation, suspension and completion states.
+- Work stages, activities and milestones.
+- Individual task records, accountable owner and contributors.
+- Task-specific workforce, competency, machinery and material requirements.
+- Task dependencies, recurring tasks, operational schedules, progress, delays, completion criteria and verification.
+- Direct links from handovers to authoritative DM-019/DM-020/DM-014 records.
+
+Current validation:
+- Full backend suite: 203 passed in 72.29 seconds.
+- Targeted operational-plan revision test: 1 passed.
+- Current Alembic head: 1b2f41a23400.
+- Alembic check reports no new upgrade operations.
+- Python compile check and git diff --check passed.
+- Read-only post-test database check: 11 projects, 11 lifecycle-history rows, 11 priority-history rows, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. No test-only project team, handover, location, project relationship, decision or operational plan rows remain.
+- SPETD company_admin has 49 permissions, including project read/manage, team read/manage, location read/manage and operational plan read/propose/approve.
+- Pre-DM-020 checkpoint: 00_Project_Control/Backups/Project_governance_checkpoint_20261129_203804/.
+- All changes remain local and uncommitted. No GitHub push has occurred.
+
+Next implementation: add work stages, activities and milestones to approved plan revisions. Then implement task records, accountable ownership, contributors, dependencies and task-specific resource requirements. DM-019 will own consolidated workforce demand, availability, matching, allocation and transfers; DM-020 will own the task-specific requirements consumed by DM-019.
+
+
+## 15.5 Current DM-020 plan structure status — 29 November 2026
+
+This section supersedes earlier DM-020 status references that described only plan identity and revisions.
+
+Implemented and migrated:
+- OperationalPlan and OperationalPlanRevision with numbered, immutable-after-submission plan revisions.
+- Draft/proposed/approved/rejected revision workflow, with separate proposer and management approval permissions.
+- OperationalWorkStage, OperationalActivity and OperationalMilestone structures nested inside a plan revision.
+- Stages record code, name, sequence, responsible employee, project location, planned dates, estimated duration and completion conditions.
+- Activities may be linked to a stage or remain directly under the plan revision for simple work. They record expected outcome, sequence, responsible employee, location, planned dates, estimated duration and completion criteria.
+- Milestones may link to a stage and/or activity, with sequence, responsible employee, planned date and completion evidence requirements.
+- Work structure can be edited only while the parent revision is Draft. Submission locks the entire plan structure.
+- Location assignments and active employee references are validated. Planned dates are checked against the parent plan and stage/activity date ranges.
+- A stage cannot be deleted while activities or milestones reference it. An activity cannot be deleted while milestones reference it. Changing an activity's parent stage is blocked until its milestones are reassigned or removed.
+- Composite foreign keys enforce company/project/revision boundaries, and milestones have a database-enforced activity reference even when the activity is not in a stage.
+- Actual execution status, actual completion, delays, verification, task dependencies and task/resource requirements are not part of the plan structure and remain future DM-020 work.
+
+Current validation:
+- Full backend suite after stage/activity/milestone implementation: 203 passed in 63.09 seconds.
+- Targeted plan structure test after final non-null sequence validation: 1 passed.
+- Current Alembic head: 44162e6effc2.
+- Alembic check reports no new upgrade operations.
+- Python compile check and git diff --check passed.
+- Read-only post-test counts: 11 projects, 11 lifecycle-history rows, 11 priority-history rows, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. No test-only operational plans, revisions, stages, activities, milestones or project governance rows remain.
+- Post-structure checkpoint: 00_Project_Control/Backups/Operational_plan_structure_checkpoint_20261129_205221/, containing the backend source archive and verified PostgreSQL custom-format dump.
+- All changes remain local and uncommitted. No GitHub push has occurred.
+
+Next implementation: task records and accountable ownership, then contributor records, task assignment history and task dependencies. DM-019 will later own consolidated workforce demand, availability, matching, allocation and transfer history. DM-020 task/stage/activity records will define the task-specific workforce requirements consumed by DM-019.
+
+
+## 15.6 Current DM-020 task foundation status — 29 November 2026
+
+This section supersedes earlier DM-020 task implementation references.
+
+Implemented and migrated:
+- OperationalTask is a project task that may be standalone or linked to an approved OperationalPlanRevision, stage, activity and project location.
+- Task records include project-local code, title, description, expected outcome, category code, priority, planned dates, expected duration, completion criteria, issuing authority and acknowledgement requirement.
+- Tasks linked to a plan must reference an approved revision. Stage/activity relationships are validated and company/project/revision-safe foreign keys enforce the relationships.
+- Tasks normally begin Proposed and require management approval. An authorised manager may create a routine task directly as Approved by setting approval_required=false; this requires tasks.approve permission.
+- Proposed task content can be edited. Once approved, task content is locked and changes use dedicated workflows.
+- Accountable task assignment/reassignment requires an active employee and records previous/new owner, assigning authority, timestamp and reason. Exactly one accountable owner is stored at a time.
+- Acknowledgement is optional. Where required, the current implementation records the acknowledgement through an authenticated management user on behalf of the employee. This is not represented as a direct employee login action because employee/user identity linkage is not implemented.
+- Supported task execution states currently include Proposed, Approved, Assigned, Acknowledged, In progress, Blocked, Suspended and Cancelled. Start, block, suspend, resume and cancellation actions are controlled and audited.
+- Completed and Verified states are intentionally not enabled until completion reporting and independent verification are implemented.
+- OperationalTaskStatusHistory preserves every state transition, including initial creation.
+- OperationalTaskContributor records supporting employees separately from the accountable owner. Contributor participation is end-dated with authority, timestamp and reason. An employee cannot simultaneously be owner and active contributor on the same task.
+- OperationalTaskDependency records project-local directed dependencies with finish-to-start, start-to-start, finish-to-finish or start-to-finish relationship types, lag days, reason and preserved end history.
+- Dependency creation checks for circular task sequences. Dependencies can be added/ended only before either task is assigned. No schedule dates are automatically moved and no dependent task is automatically cancelled.
+- Added endpoints for task list/create/detail/proposed update, approval decision, assignment, acknowledgement, status changes, status history, assignment history, contributor list/add/end and dependency list/add/end.
+- Added project-scoped permissions: tasks.read, tasks.propose, tasks.approve, tasks.assign, tasks.acknowledge and tasks.manage.
+- SPETD company_admin has all 55 current catalogue permissions.
+
+Not yet implemented:
+- Progress update records, completion reports, actual completion, independent verification and return-for-correction workflow.
+- Recurring task generation.
+- Controlled task category validation against DM-017.
+- Task-specific workforce/competency requirements owned by DM-020 and consolidated workforce planning/availability/allocations owned by DM-019.
+- Machinery, materials, transport and document requirements linked to their authoritative modules.
+- Task instruction links to DM-010.
+- Schedule impact analysis and resource conflict analysis. Dependencies do not automatically change dates.
+
+Current validation:
+- Full backend suite: 203 passed in 66.78 seconds.
+- Targeted integrated plan/task test after contributor/dependency changes: 1 passed.
+- Current Alembic head: e8febde8f48c.
+- Alembic check reports no new upgrade operations.
+- Python compile check and git diff --check passed.
+- Read-only post-test counts: 11 projects, 11 project status history rows, 11 priority history rows, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. No test-only project governance, plans, stages, activities, milestones, tasks, task histories, contributors or dependencies remain.
+- SPETD company_admin permission count: 55.
+- Post-task checkpoint: 00_Project_Control/Backups/Operational_task_foundation_checkpoint_20261129_210437/, containing backend source archive and verified PostgreSQL custom-format dump.
+- All changes remain local and uncommitted. No GitHub push has occurred.
+
+Next implementation: task progress updates, completion reporting and verification. Preserve the distinction between reported completion and independent management verification. After that, implement DM-020 task-specific resource requirements and the DM-019 workforce coordination interface.
+
+
+## 15.7 Current DM-020 progress and completion status — 29 November 2026
+
+This section supersedes earlier DM-020 status references that listed task progress and completion verification as outstanding.
+
+Implemented and migrated:
+- OperationalTaskProgressUpdate is append-only and records update number, reporting authority, optional reporting employee, work completed, remaining work, workforce changes, machinery used, materials consumed, difficulties, revised completion estimate and comments.
+- Progress updates are allowed while a task is in progress, blocked or suspended. A revised estimate does not silently change the approved target completion date.
+- OperationalTaskCompletionReport is versioned per task and records actual completion time, reporting authority, optional reporting employee, work performed, outstanding items, comments and evidence summary.
+- A task may require independent verification. A submitted report moves the task to Completed while awaiting a decision.
+- Management may Verify or Return a pending report. Verify moves the task to Verified. Return preserves the report and returns the task to In progress so a new numbered report can be submitted.
+- A task not requiring verification may finish in Completed status with a not_required report outcome.
+- Completion report decision fields are named decision_by_user_id, decision_at and decision_reason so a returned report is not falsely represented as verified. The task itself records verified_by_user_id only after acceptance.
+- Task status history preserves completion, return-for-correction and verification transitions.
+- Task dependencies are enforced at transition points: finish-to-start and start-to-start prerequisites are checked before starting; finish-to-finish and start-to-finish prerequisites are checked before completion.
+- No dependency automatically moves project dates or cancels dependent tasks.
+
+Current validation:
+- Full backend suite: 203 passed in 62.21 seconds.
+- Targeted integrated plan/task test after completion-report field naming migration: 1 passed.
+- Current Alembic head: ded518f427c5.
+- Alembic check reports no new upgrade operations.
+- Python compile check and git diff --check passed.
+- Read-only post-test counts: 11 projects, 11 project status-history rows, 11 priority-history rows, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. All new project governance, plan, stage, activity, milestone, task, task-history, contributor, dependency, progress-update and completion-report tables have zero test-only rows.
+- SPETD company_admin has 56 permissions, including tasks.verify.
+- Post-reporting checkpoint: 00_Project_Control/Backups/Operational_task_reporting_checkpoint_20261129_211347/, containing backend source archive and verified PostgreSQL custom-format dump.
+- All changes remain local and uncommitted. No GitHub push has occurred.
+
+Remaining DM-020 work:
+- Task-specific workforce/competency requirements, machinery requirements and material requirements.
+- Recurring task generation.
+- Controlled category validation through DM-017.
+- Links to formal instructions (DM-010) and evidence attachments (DM-014).
+- Schedule impact analysis and resource conflict analysis.
+
+Next implementation: task-specific resource requirement records, beginning with workforce/competency requirements owned by DM-020 and consumed by consolidated workforce planning and allocations in DM-019. Machinery and materials will link to DM-004 and DM-005/DM-006 rather than duplicate their records.
+
+
+## 15.8 Current DM-020 workforce-requirement implementation — 29 November 2026
+
+This section supersedes earlier statements that task-specific workforce/competency requirements were outstanding.
+
+Implemented:
+- Company-controlled competency definitions under DM-018: company-unique code, name, category code, description, applicable activity and active/inactive state.
+- Company-controlled operational authorisation definitions under DM-018: company-unique code, name, scope type, description and active/inactive state.
+- Task-specific workforce requirements under DM-020, linked to the exact company, project and task.
+- Requirement fields include requirement code/version, headcount, optional position, competency definition/level, authorisation definition/level, minimum experience, supervision requirement, required date window, estimated hours per person and notes.
+- Requirements are versioned. A task can have only one current version per requirement code. Revision preserves the previous version, superseding authority/time and a mandatory revision reason. Ending a requirement preserves the record and reason.
+- Requirements cannot be created/revised/ended on completed, verified or cancelled tasks. Required dates are checked against task dates.
+- Company-safe composite foreign keys protect task, position, competency, authorisation and membership references.
+- Catalogue create/list/retire routes use company permissions. Task requirement routes use exact project-scoped tasks.read/tasks.manage permissions. Project-team appointments do not implicitly grant permission.
+- All create/revise/end actions are audited.
+- DM-019 documentation now explicitly consumes and aggregates task-level requirements without duplicating their breakdown.
+- DM-018 documentation clarifies that catalogues are not employee evidence, training, qualifications, assessment results or authorisation grants.
+
+Not yet implemented:
+- Employee competency evidence, training events, assessments, certificate records, authorisation grants/restrictions and expiry workflows in DM-018.
+- DM-019 consolidated demand aggregation, availability analysis, competency matching and actual workforce allocations consuming these requirements.
+- Controlled competency categories/levels and authorisation levels via DM-017; initial level fields are currently stored as uppercase codes.
+- Task-specific machinery and material requirements linked to DM-004, DM-005 and DM-006.
+- Recurring tasks, formal instruction links (DM-010), evidence attachments (DM-014), schedule impact analysis and resource conflict analysis.
+
+Current validation:
+- Full backend suite: 204 passed in 85.19 seconds.
+- New task workforce requirement integration test: 1 passed, covering catalogue creation, task requirement creation, duplicate rejection, versioned revision with reason, history/current listing, invalid task dates and ending.
+- Current Alembic head: 249f9d60b602.
+- Alembic check: no new upgrade operations detected.
+- Python compile check and git diff check passed.
+- Access-control catalogue synchronised. SPETD company_admin has 61 permissions.
+- Read-only post-test counts: competency definitions 0, authorisation definitions 0, task workforce requirements 0, task progress updates 0, task completion reports 0, operational tasks 0, plan revisions 0. Existing counts unchanged: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records.
+- Verified checkpoint: 00_Project_Control/Backups/Task_workforce_requirements_checkpoint_20261129_222005/, containing backend source archive and PostgreSQL custom-format dump. Separate verified database backup: 07_Implementation/Backups/Database/camp_operations_2026-11-29_22-20-04.dump.
+- Branch remains main at cd8419c, matching origin/main. All implementation/documentation changes remain local and uncommitted. No GitHub push has occurred.
+
+Next implementation: define the DM-019 workforce planning interface that consumes the current DM-020 requirement versions, then build the first consolidated demand and availability workflow. Do not implement employee matching until DM-018 employee competency evidence and authorisation status have authoritative records. Machinery/material requirements follow through their owning models.
+
+## 15.9 Current DM-019 workforce demand report — 30 November 2026
+
+**Status:** First DM-019 backend slice implemented, documented and fully regression-tested.
+
+Implemented:
+- Added read-only endpoint: `GET /api/v1/companies/{company_id}/workforce/demand`.
+- Accepts a required planning start/end date and optional project filter. Planning windows are bounded to 367 calendar days.
+- Reads only current DM-020 task workforce requirement versions. Superseded versions are excluded.
+- Excludes requirements belonging to completed, verified or cancelled tasks and completed, abandoned or inactive projects.
+- Uses requirement-specific dates where present and falls back independently to task planned dates where absent.
+- Requirements with neither effective date are returned in a separate unscheduled collection, not assigned to the requested planning period.
+- Preserves source requirement ID/version, project/task identity and status, project location/site where recorded, position, competency and authorisation definitions, required levels, minimum experience, supervision requirement and estimate fields.
+- Provides project-level rollups for dated requirement count, summed task headcount and estimated person-hours, plus separate unscheduled counts.
+- Headcount totals are sums of task requirement lines. They are not distinct employee counts, peak concurrent staffing or approved allocations. Estimated person-hours include only requirements with an hours-per-person estimate.
+- Added dedicated `workforce_demand.read` permission. The endpoint enforces company-wide or exact-project scope through the existing project-scope authorisation helper. Project-team appointment or task responsibility does not itself grant access.
+- No persistent DM-019 planning-cycle, availability or allocation records have been created yet. The report is a read-only projection of authoritative DM-020 records.
+- SPETD `company_admin` was granted the new permission and an audit event was recorded. It now has 61 permissions.
+
+Additional defect found and corrected:
+- Project lifecycle Team Leader coverage previously compared a UTC calendar date with Solomon Islands date-ranged appointments.
+- Coverage checks now convert the effective timestamp to the host's configured local timezone (currently Pacific/Guadalcanal) before comparing calendar dates.
+- DM-003 documents this current host-timezone assumption and the future DM-017 company-timezone requirement.
+
+Validation:
+- Full backend suite: **205 passed in 75.02 seconds**.
+- Targeted workforce demand report test: **1 passed**, covering current-version selection, dated and unscheduled demand, date-source precedence, project filtering and exact-project scope.
+- Targeted project-team handover test: **1 passed** after the timezone correction.
+- Current Alembic head remains `249f9d60b602`; no migration was required.
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Read-only database counts after tests: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. New operational task, task requirement, competency, authorisation, plan, project-team, handover, location, relationship and project-decision test tables all returned to zero rows.
+- Pre-implementation checkpoint: `00_Project_Control/Backups/Workforce_demand_preimplementation_20261130_074617/`, containing a backend source archive and verified PostgreSQL custom-format dump.
+- Post-implementation checkpoint: `00_Project_Control/Backups/Workforce_demand_checkpoint_20261130_075514/`, containing the validated backend source archive and verified PostgreSQL custom-format dump.
+- Separate verified database backups: `07_Implementation/Backups/Database/camp_operations_2026-11-30_07-46-18.dump` and `camp_operations_2026-11-30_07-55-14.dump`.
+
+Git:
+- Branch `main`, HEAD `cd8419c`, matching `origin/main`.
+- Working tree remains uncommitted; no files staged, committed or pushed.
+- Preserve all existing untracked review files, archives and backups.
+
+Next implementation:
+- Continue DM-018 with employee operational authorisation grants, explicit scope, effective dates, expiry and append-only suspension/withdrawal/restoration history; qualification verification, experience, training and supervised-work records remain separate follow-on work.
+- Do not implement suitability matching until those employee records are authoritative.
+- Design workforce availability using authoritative employment, attendance, leave, training and safety restriction sources. Do not assume an employee is available merely because no absence has been recorded.
+- Continue DM-019 with explicit availability and planning-period foundations before allocations, transfers and split-day work.
+
+## 15.10 Current DM-018 employee competency assessment implementation — 30 November 2026
+
+**Status:** First employee competency evidence slice implemented, migrated and fully regression-tested.
+
+Implemented:
+- Added `EmployeeCompetencyAssessment`, linked to an employee and a company competency definition through company-safe composite foreign keys.
+- Assessments are append-only. No update or delete endpoint exists.
+- Each new assessment links to the previous assessment for the same employee and competency. This preserves a clear assessment chain.
+- Recorded fields include assessment timestamp, method, outcome, optional level code, observed conditions, findings, competency limitations, recommended development, follow-up action, evidence summary, next review date and authenticated assessor.
+- Supported assessment methods: direct observation, practical demonstration, supervised operation, completed-work review, technical evaluation, formal examination, external qualification, Team Leader feedback and management assessment.
+- Supported outcomes: demonstrated, developing, not demonstrated and inconclusive.
+- Assessed level codes are normalised to uppercase but remain unconstrained pending controlled DM-017 reference data.
+- New assessments require an active employee and active competency definition. Historical assessments remain readable after employee deactivation or definition retirement.
+- List endpoint supports full assessment history or the latest recorded assessment per competency. The latest result is a derived view; previous assessment rows remain unchanged.
+- Assessment creation is audited. Assessment records identify the authenticated user who performed the assessment.
+- Evidence summary is narrative only. Actual files and photographs will be linked through DM-014 when implemented.
+- Assessment outcome does not grant an operational authorisation or establish a verified qualification.
+- Added separate company-scope permissions `competency_evidence.read` and `competency_evidence.manage`. These are distinct from the catalogue permissions `competencies.read/manage`.
+- Initial employee competency evidence access is company-wide only. Project-scoped access is deferred until it can be aligned with DM-019 workforce allocations.
+- SPETD `company_admin` now has 63 permissions, including both new evidence permissions.
+
+Not yet implemented under DM-018:
+- Employee practical experience records.
+- Training programmes, sessions, participation and supervised-work records.
+- Qualification/certificate records, verification and expiry.
+- Operational authorisation grants, scope, conditions, restrictions, suspension, withdrawal, restoration and expiry/review workflows.
+- DM-014 attachment links.
+- Controlled competency categories and levels through DM-017.
+
+Validation:
+- Targeted employee competency assessment integration test: **1 passed**, covering assessment creation, previous-assessment chain, complete history, latest-result view, definition filtering, future-date rejection, cross-company definition protection, next-review validation, inactive employee protection, permission separation and audit events.
+- Full backend suite: **206 passed in 74.92 seconds**.
+- Current Alembic head: `2f049dde186f`.
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Read-only post-test counts: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. Employee competency assessments, competency definitions, authorisation definitions, task workforce requirements, operational tasks, plans and project governance test tables all returned to zero rows.
+- Pre-implementation source/database checkpoint: `00_Project_Control/Backups/Workforce_demand_checkpoint_20261130_075514/`.
+- Post-implementation checkpoint: `00_Project_Control/Backups/Employee_competency_assessments_checkpoint_20261130_080242/`.
+- Verified database backup: `07_Implementation/Backups/Database/camp_operations_2026-11-30_08-02-42.dump`.
+
+Git:
+- Branch `main`, HEAD `cd8419c`, matching `origin/main`.
+- Working tree remains uncommitted. Nothing staged, committed or pushed.
+- Preserve all existing untracked review materials, source archives and backups.
+
+Next implementation:
+- Continue DM-018 with qualification/certificate verification and expiry, employee experience, training, supervised-work records and DM-014 evidence attachments.
+- Keep specific-machine authorisations deferred until DM-004 machinery identity is implemented; do not use an unvalidated generic machine reference.
+- Implement site/project-scoped permission evaluation before enabling immediate Team Clerk suspension, and continue DM-019 workforce availability from authoritative sources.
+- Do not enable employee suitability matching until both competency evidence and relevant operational authorisation status are authoritative.
+
+## 15.11 Current DM-018 employee operational authorisation implementation — 30 November 2026
+
+**Status:** Initial employee operational authorisation grant and decision-history workflow implemented, migrated and fully regression-tested.
+
+Implemented:
+- Added `EmployeeOperationalAuthorisation` and `EmployeeAuthorisationEvent`.
+- Grants link an employee to a company authorisation definition through company-safe composite foreign keys.
+- Supported initial scopes: activity and equipment type using a scope code; site and project using company-safe foreign keys.
+- Scope type is taken from the authorisation definition, not supplied independently by the client.
+- Specific-machine authorisations are rejected until DM-004 provides authoritative machine identity. No generic machine UUID/text reference is used.
+- Grant fields include authorisation level, effective start, optional expiry, conditions, restrictions, optional supporting competency assessment, grant reason, grantor and grant timestamp.
+- Overlapping active or suspended grants for the same employee, definition and exact scope are rejected. A later grant may be issued after the previous grant expires or is withdrawn.
+- Grant, suspension, restoration and withdrawal each create append-only event history with event type, event timestamp, effective date, reason and actor. Every action also creates an audit event.
+- Stored grant status is active, suspended or withdrawn. Effective status is derived as active, not_yet_effective, expired, suspended or withdrawn. Expiry does not silently rewrite the stored status or history.
+- A suspended grant may be restored only if it has not expired. A withdrawn grant cannot be restored; a new grant is required.
+- New grants require an active employee and active definition. Site/project scope references must be active and belong to the same company.
+- An optional supporting competency assessment must belong to the same employee and company. It supports, but does not automatically approve, the grant.
+- Added separate permissions: `authorisation_records.read`, `authorisation_records.grant`, `authorisation_records.suspend`, `authorisation_records.restore` and `authorisation_records.withdraw`.
+- Initial endpoints require company-wide permission. Delegated Team Clerk suspension is not yet enabled; site/project-scoped suspension permission evaluation must be implemented before granting that capability to Team Clerks. Restoration remains a separate management permission.
+- Activity/equipment-type scope codes and authorisation levels remain uppercase text pending controlled DM-017 reference values.
+- No automatic task assignment or suitability matching is enabled by these records.
+- SPETD `company_admin` now has 68 permissions, including all eight workforce, competency-evidence and authorisation-record permissions.
+
+Remaining DM-018 work:
+- Employee experience records.
+- Training programmes, sessions, participation and supervised-work records.
+- Qualification/certificate records, verification and expiry.
+- Controlled competency/authorisation categories and levels through DM-017.
+- DM-014 evidence attachments.
+- Specific-machine authorisations after DM-004 machine identity.
+- Site/project-scoped delegated Team Clerk suspension authority.
+- Assignment validation and matching after all authoritative competency, qualification and authorisation records exist.
+
+Validation:
+- Targeted authorisation integration test: **1 passed**, covering activity/site/project scope, grant overlap prevention, status transitions, event history, expiry and future-effective status, specific-machine deferral, supporting-assessment company/employee safety, permission separation and audit events.
+- Full backend suite: **207 passed in 113.90 seconds**.
+- Current Alembic head: `498b565a682a`.
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Read-only post-test counts: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records. Employee competency assessments, employee authorisations/events, competency and authorisation definitions, task workforce requirements, operational tasks, plans and project governance test tables all returned to zero rows.
+- Pre-implementation source/database checkpoint: `00_Project_Control/Backups/Employee_competency_assessments_checkpoint_20261130_080242/`.
+- Post-implementation checkpoint: `00_Project_Control/Backups/Employee_authorisations_checkpoint_20261130_081235/`.
+- Verified database backup: `07_Implementation/Backups/Database/camp_operations_2026-11-30_08-12-35.dump`.
+
+Git:
+- Branch `main`, HEAD `cd8419c`, matching `origin/main`.
+- Working tree remains uncommitted. No files staged, committed or pushed.
+- Preserve all existing untracked review material, source archives and backups.
+
+Next implementation:
+- Continue DM-018 with employee practical experience, training and supervised-work records. Qualification/certificate records and verification are now implemented; DM-014 attachments and DM-017 controlled categories remain outstanding.
+- Implement site/project-scoped permission evaluation before enabling delegated Team Clerk suspension of operational authorisations.
+- Do not enable employee suitability matching until competency evidence, required qualifications and operational authorisation status are authoritative.
+- Continue DM-019 workforce availability from authoritative employment, attendance, leave, training and safety-restriction sources. Do not infer availability from missing records.
+
+
+
+## 15.12 Current DM-018 employee qualification implementation — 30 November 2026
+
+**Status:** Initial employee qualification and certificate register implemented, migrated, documented and fully regression-tested.
+
+Implemented:
+- Added EmployeeQualification linked to the existing employee identity using company-safe composite foreign keys.
+- Qualification records capture qualification name, uppercase category code, issuing organisation, optional certificate/licence number, issue date, expiry date, jurisdiction, applicable activities, narrative evidence summary, recording user and timestamp.
+- New records begin unverified. A reported or uploaded credential is not automatically treated as verified.
+- Added append-only verification events with outcomes verified, not_verified and requires_follow_up; methods original_document, issuing_organisation, official_registry, external_database and other; original-document inspection and issuer-check flags; verification source; concerns; event time and authenticated verifier.
+- Current verification status is derived from the latest recorded verification decision. Previous decisions remain in history.
+- Qualification validity is separate from verification status and is derived as current, expired, not_yet_issued or undated. Expiry does not rewrite the record or automatically suspend an operational authorisation.
+- Records may be superseded by a replacement qualification for the same employee or withdrawn with a reason. Superseding records retain a link to the replacement. Both actions create append-only history and audit events. There is no hard delete or restoration workflow.
+- Added list, create, verification, supersede, withdraw and event-history endpoints.
+- New records require an active employee. The initial API uses company-scope permissions only; project-scoped access is deferred until it can align with DM-019 workforce allocations.
+- Added separate permissions: qualification_records.read, qualification_records.manage, qualification_records.verify and qualification_records.withdraw.
+- SPETD company_admin has been explicitly synchronised with all four new permissions and now has 72 permissions.
+- Actual certificate files are not yet attached; the current evidence summary is narrative. DM-014 attachment integration remains outstanding.
+- Qualification categories remain uppercase text pending controlled DM-017 reference data.
+- Verification does not itself establish competency or grant operational authorisation. No automatic suitability matching is enabled.
+
+Documentation updated:
+- DM-018 section 26.15 records qualification fields, verification, expiry, superseding/withdrawal, evidence and remaining boundaries.
+- DM-016 records the separate qualification permission capabilities and current company-wide access boundary.
+- This continuity brief and the Progress Log record the implementation and validation.
+
+Validation:
+- Targeted qualification integration test: **1 passed**, covering record creation, date validation, unverified state, verified and follow-up decisions, verification history, superseding, withdrawal, expired status, future-verification rejection, audit history and permission separation.
+- Full backend suite: **208 passed in 91.20 seconds**.
+- Current Alembic head: 5697531fdccc.
+- alembic check: no new upgrade operations detected.
+- Python compile check and git diff --check passed.
+- Read-only post-test counts: employee_qualifications 0, employee_qualification_events 0, employee competency assessments 0, employee operational authorisations/events 0, competency and authorisation definitions 0, task workforce requirements 0, operational tasks 0, operational plan revisions 0. Existing data remains: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records.
+- SPETD company_admin permission count: 72.
+- Pre-implementation checkpoint: 00_Project_Control/Backups/Qualifications_preimplementation_20261130_081520/ (backend source archive and verified PostgreSQL dump).
+- Post-implementation checkpoint: 00_Project_Control/Backups/Employee_qualifications_checkpoint_20261130_082129/ (backend source archive and verified PostgreSQL dump).
+
+Git:
+- Branch main, HEAD cd8419c, matching origin/main.
+- All accumulated documentation and implementation changes remain local and uncommitted. Nothing is staged or pushed.
+- Preserve all existing review materials, source archives and backups. Do not use git add . or git add -A.
+
+Next implementation:
+- Continue DM-018 with training programmes, sessions, participation and supervised-work records.
+- Implement site/project-scoped permission evaluation before enabling delegated Team Clerk suspension of operational authorisations.
+- Implement DM-014 evidence attachment links and DM-017 controlled qualification/competency/authorisation reference values.
+- Do not enable employee suitability matching until the relevant competency, qualification and authorisation records are authoritative.
+- Continue DM-019 availability only from authoritative employment, approved attendance/leave, training and safety-restriction sources. Never infer availability merely because no absence is recorded.
+
+
+
+## 15.13 Current DM-018 employee practical experience implementation — 30 November 2026
+
+**Status:** Initial employee practical and professional experience register with append-only review and withdrawal history implemented, migrated, documented and fully regression-tested.
+
+Implemented:
+- Added EmployeeExperienceRecord and EmployeeExperienceEvent, linked to existing employee identity through company-safe composite foreign keys.
+- Experience records capture skill/activity, equipment type or professional area, employer/organisation, approximate start/end dates, current-experience flag, duration in months where known, operating conditions, work performed, evidence summary, recording user and timestamp.
+- Each record identifies its evidence basis as self_reported, reference_supported, company_observed or external_documented. The evidence basis is explicit and is not treated as proof of competence.
+- New records begin unreviewed. Append-only review events record corroborated, not_corroborated, disputed or requires_follow_up outcomes, review method, source where required, findings, review time and authenticated reviewer.
+- Current review status is derived from the latest review event. Earlier reviews remain in history.
+- Experience records are immutable after creation. An inaccurate entry may be withdrawn with a reason, actor and timestamp; the original remains available. Withdrawn records cannot receive further reviews.
+- Added endpoints for list/create, review, withdrawal and event-history retrieval.
+- Added separate company-scope permissions experience_records.read, experience_records.manage, experience_records.review and experience_records.withdraw. Project-scoped access is deferred until it can align with DM-019 workforce allocations.
+- SPETD company_admin has been explicitly synchronised with all four permissions and now has 76 permissions.
+- Experience claims and review outcomes do not create competency assessments, qualifications, authorisations or workforce allocations. No automatic suitability matching is enabled.
+
+Documentation updated:
+- DM-018 section 26.16 documents experience fields, evidence basis, review history, withdrawal and remaining boundaries.
+- DM-016 documents the separate experience permission model and company-wide access boundary.
+- This continuity brief and Progress Log record implementation, validation, backups and next steps.
+
+Validation:
+- Targeted experience integration test: **1 passed**, covering evidence-basis distinctions, date/current-record validation, corroboration and dispute history, source requirements, withdrawal, permission separation and audit events.
+- Full backend suite: **209 passed in 83.03 seconds**.
+- Current Alembic head: 8dea156057d4.
+- alembic check: no new upgrade operations detected.
+- Python compile check and git diff --check passed.
+- Read-only post-test counts: employee_experience_records 0, employee_experience_events 0, employee_qualifications 0, employee_qualification_events 0, employee competency assessments 0, employee operational authorisations/events 0, competency and authorisation definitions 0, task workforce requirements 0, operational tasks 0, operational plan revisions 0. Existing data remains: 11 projects, 11 employees, 11 attendance records, 22 attendance work entries and 5 overtime records.
+- SPETD company_admin permission count: 76.
+- Pre-implementation checkpoint: 00_Project_Control/Backups/Employee_experience_preimplementation_20261130_082305/ (backend source archive and verified PostgreSQL dump).
+- Post-implementation checkpoint: 00_Project_Control/Backups/Employee_experience_checkpoint_20261130_082650/ (backend source archive and verified PostgreSQL dump).
+
+Git:
+- Branch main, HEAD cd8419c, matching origin/main.
+- All accumulated documentation and implementation changes remain local and uncommitted. Nothing is staged or pushed.
+- Preserve all existing review materials, source archives and backups. Do not use git add . or git add -A.
+
+Next implementation:
+- Continue DM-018 with training programmes, sessions, participation and supervised-work records.
+- Implement site/project-scoped permission evaluation before delegated Team Clerk authorisation suspension.
+- Implement DM-014 evidence attachment links and DM-017 controlled qualification/competency/authorisation reference values.
+- Do not enable suitability matching until relevant competency, qualification and authorisation evidence is authoritative.
+- Continue DM-019 availability from authoritative employment, approved attendance/leave, training and safety-restriction sources. Never infer availability from missing records.
+
+
+
+## 15.14 Current DM-018 training and supervised practical-work implementation — 30 November 2026
+
+**Status:** Initial training programme/session/participation/attendance and supervised practical-work register implemented, migrated, documented and fully regression-tested.
+
+Implemented:
+- Added company-scoped TrainingProgram records with company-unique programme code, name, description, category, optional competency definition, provider type/name, location, planned date range, initial status, responsible employee and creator.
+- Added TrainingSession records linked to one programme. Sessions record timezone-aware start/end, duration, subject, location, trainer, practical activities and notes. Exactly one trainer source is required: an active company employee or a named external trainer. Session dates must fit the programme's planned date range where specified.
+- Added TrainingParticipation records linking one employee to one programme, with unique employee/programme enrolment, enrolment date, participation status, outcome, comments and optional practical competency assessment for the same employee.
+- Added TrainingSessionAttendance records separately from programme participation. Attendance is recorded per session and participant as attended, partially attended or absent. Composite foreign keys ensure the session and participation belong to the same programme; duplicate attendance is rejected. Attendance can only be recorded after the session ends.
+- Added SupervisedWorkRecord for actual practical work, including trainee, supervisor, activity, optional project/site/task/programme/participation/competency links, time period, duration, work performed, observations, issues, outcome and follow-up.
+- The trainee and supervisor must be different active employees. The nominated supervisor must hold an active company authorisation effective for the recorded work period and scoped to the recorded activity, site or project. Equipment-type supervision is deferred until DM-004 supplies authoritative equipment classification. Direct supervision is a mandatory explicit confirmation.
+- Task references must belong to the selected project/company. Programme participation references must belong to the trainee and selected programme. Database constraints also enforce programme/participation pairing and task/project pairing.
+- Added separate `training_records.read` and `training_records.manage` permissions. Read and manage permissions are independently enforced. SPETD `company_admin` was synchronised with both new permissions and now has 78 permissions. The addition was recorded in a system audit event.
+- All create/attendance/supervised-work actions create audit events. No automatic competency assessment or independent authorisation is created by attendance or supervised hours.
+
+Documentation updated:
+- DM-018 section 26.17 describes training and supervised-work ownership and the implementation boundary.
+- DM-016 documents separate training read/manage permissions.
+- DM-019 clarifies that training sessions and supervised periods may inform future time-bound availability, but enrolment is not attendance and supervised hours are not independent competence/authorisation.
+- Progress Log updated.
+
+Migration and validation:
+- Migration `95f9dfeaf5c1_add_training_and_supervised_work_records.py` applied.
+- Migration `fc995a310aa4_harden_training_record_integrity.py` applied with provider, participation-outcome and relationship-pair database checks.
+- Current Alembic head: `fc995a310aa4`.
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Full backend suite: **210 passed in 77.89 seconds** after final test additions.
+- Targeted training integration test passed, covering programme/session creation, employee participation, attendance, duplicate attendance rejection, authorised direct supervision, supervisor identity validation, list endpoints and read/manage permission separation.
+- Read-only check: SPETD has 78 company_admin permissions; SPETD itself currently has 0 projects and 0 employee records, consistent with the initial manual-entry/no-historical-migration decision. All five new training tables contain 0 SPETD records after test cleanup.
+- Existing global project/employee counts belong to multiple `TST-*` test companies, not SPETD. These older test-company records were left untouched; do not delete them without a separate review.
+- Pre-implementation checkpoint: `00_Project_Control/Backups/Training_preimplementation_20261130_084356/`.
+- Final post-implementation checkpoint: `00_Project_Control/Backups/Training_final_checkpoint_20261130_085547/`, containing Backend_source.tar.gz and verified PostgreSQL custom-format dump `camp_operations_2026-11-30_08-55-46.dump`.
+
+Git:
+- Branch `main`, HEAD `cd8419c`, matching `origin/main`.
+- All accumulated implementation/documentation changes remain local and uncommitted. Nothing staged or pushed.
+- Preserve all existing review material, source archives and backups.
+
+Known limitations / next implementation:
+- Training programme and participation lifecycle transition endpoints with append-only status history are not yet implemented; current status is set at record creation.
+- DM-014 evidence attachment links and DM-015 notifications remain outstanding.
+- DM-017 controlled training categories, competency levels and authorisation levels remain outstanding; current codes are text.
+- Equipment-type supervised authorisation checks await authoritative DM-004 equipment classification.
+- Site/project-scoped access for delegated Team Clerk authorisation suspension remains outstanding.
+- Continue DM-019 with explicit availability foundations from authoritative employment, attendance/leave, training and safety-restriction sources. Do not infer availability from missing records or enable suitability matching prematurely.
+
+**Next action:** Implement training programme and participation lifecycle transitions with append-only event history, then continue DM-017 controlled reference values and DM-014 evidence integration before using training data in DM-019 availability planning.
+
+
+
+
+## 15.15 Current DM-018 training lifecycle and outcome history — 30 November 2026
+
+**Status:** Controlled training programme and participant lifecycle transitions with append-only event history implemented, migrated and fully regression-tested.
+
+Implemented:
+- Added TrainingProgramEvent and TrainingParticipationEvent append-only event records, each linked to the relevant company/programme or participation and authenticated actor.
+- Programme transitions are controlled: draft to planned/cancelled; planned to in-progress/cancelled; in-progress to completed/cancelled. Completed and cancelled programmes cannot be reopened through the API.
+- Programme completion requires at least one recorded session, all sessions to have ended, and every participant to have a final outcome or withdrawal. A programme cannot be completed while a session is scheduled/in progress or any participant remains enrolled.
+- Participant transitions are controlled from enrolled to completed, unsuccessful or withdrawn. Each transition requires a reason. Completed and unsuccessful outcomes require an outcome description. Completed participation requires attendance at an attended/partially attended session; unsuccessful participation requires an attendance record.
+- Finalised participation cannot be reopened through the API. Programme and participant histories have dedicated read endpoints.
+- Every lifecycle transition is audited. The underlying current status is updated in the same transaction as the append-only event and audit event.
+- New participation creation no longer permits withdrawn status; withdrawal is a controlled transition with a reason.
+
+Documentation updated:
+- DM-018 section 26.17 now documents lifecycle transitions, completion gates and event history.
+- This Continuity Brief and the Progress Log record the new lifecycle foundation.
+
+Migration and validation:
+- Migration `8458303c0a8a_add_training_lifecycle_history.py` applied.
+- Current Alembic head: `8458303c0a8a`.
+- `alembic check`: no new upgrade operations detected.
+- Python compile check and `git diff --check` passed.
+- Full backend suite: **210 passed in 82.95 seconds**.
+- Targeted training integration test passed, including blocked premature programme completion, valid participant completion, programme completion after all participants are finalised, terminal-state reopening rejection, event-history retrieval and permission separation.
+- Existing SPETD company_admin permissions remain 78. No employee/project/attendance/payroll records were changed by this lifecycle slice.
+
+Git:
+- Branch `main`, HEAD `cd8419c`, matching `origin/main`.
+- All implementation/documentation changes remain local and uncommitted. Nothing staged or pushed.
+
+Next implementation:
+- DM-017 controlled training categories, competency levels, qualification categories and authorisation levels.
+- DM-014 evidence attachment links for certificates, assessments, experience and supervised practical work.
+- Equipment-type supervised authorisation after DM-004 provides authoritative equipment classification.
+- Site/project-scoped delegated Team Clerk authorisation suspension.
+- After the evidence and reference foundations, continue DM-019 availability using explicit employment, attendance/leave, training and safety-restriction sources. Do not infer availability from missing records or enable suitability matching prematurely.
+
+**Next action:** Implement DM-017 controlled competency, qualification, training and authorisation reference values, preserving historical values when definitions are retired or changed. Then integrate DM-014 evidence links.
+
+
+**END OF CONTINUITY BRIEF**
+
+---
+
+# 16. WEB CLIENT IMPLEMENTATION UPDATE — 30 NOVEMBER 2026
+
+This section supersedes the earlier statement that all client directories remain empty. The first web-client foundation now exists and has been built successfully.
+
+## Location and stack
+
+- Web client: `07_Implementation/Web_Client`
+- React 19 + TypeScript + Vite 8.
+- `lucide-react` icon library.
+- Vite development server binds only to `127.0.0.1:5173`.
+- Backend API proxy: `/api` to `http://127.0.0.1:8000`.
+- Backend remains FastAPI and binds only to `127.0.0.1:8000`.
+- PostgreSQL development database remains on local socket `/mnt/DATA/CampOpsDev/socket`, port `5433`.
+
+## Initial interface delivered
+
+- Branded CampOps sign-in screen using the existing username/email + password authentication endpoint.
+- Responsive desktop/mobile navigation shell using the established dark-green, black, white and muted-red design direction.
+- Company overview dashboard showing project, employee and site records from the backend after authentication.
+- Project register with status filters and project summary counts.
+- Initial navigation placeholders for People & Teams, Work Planning, Machinery, Inventory, Transport, Training, Reports and Administration. These placeholders are not complete operational modules.
+- Refresh and sign-out controls.
+- Session token is held in browser `sessionStorage` and sent as a Bearer token.
+- Empty states are data-driven; no operational metrics are fabricated.
+
+## Verified API integration points
+
+The frontend uses these existing backend routes:
+- `POST /api/v1/auth/login` with `{identifier, password}`.
+- `GET /api/v1/auth/me`.
+- `POST /api/v1/auth/logout`.
+- `GET /api/v1/companies`.
+- `GET /api/v1/companies/{company_id}/projects`.
+- `GET /api/v1/companies/{company_id}/sites`.
+- `GET /api/v1/employees?company_id={company_id}&limit=200`.
+
+Route definitions and response schemas were checked in backend source. Unauthenticated `/api/v1/auth/me` correctly returns HTTP 401 through the Vite proxy. Do not enable public API documentation merely to support this client; the backend intentionally disables `/docs` and `/openapi.json` by default.
+
+## Startup
+
+Use:
+
+`07_Implementation/Web_Client/start-dev.sh`
+
+Then open:
+
+`http://127.0.0.1:5173/`
+
+The launcher checks PostgreSQL, starts FastAPI if needed, verifies database health, and starts Vite if needed. Logs are written to `/tmp/campops-backend.log` and `/tmp/campops-frontend.log`. Both services bind to loopback only.
+
+## Validation and limitations
+
+- `npm install lucide-react`: successful.
+- `npm run build`: successful; TypeScript project build and Vite production build both pass (2,182 modules transformed).
+- Frontend HTTP response: 200.
+- Backend `/health`: healthy.
+- Backend `/health/database`: healthy, database connected.
+- Vite `/api` proxy reaches FastAPI and receives the expected unauthenticated 401.
+- Firefox headless rendered the sign-in screen to a 1440×1000 screenshot.
+- `npm run lint` could not be used: the installed native oxlint executable terminated with a bus error (exit 135). This did not affect TypeScript compilation or production build.
+- Login with the user's actual credentials and authenticated dashboard data have not yet been manually verified in a browser. Do not claim that authentication has been user-tested until that happens.
+- No backend source, database records, schema or migrations were changed for this frontend slice.
+- No files were staged, committed or pushed.
+
+## Immediate next action
+
+Have the user open the local URL and sign in. Fix any real API/response or visual issues revealed by that first authenticated session. Then implement the first fully connected operational module, prioritising the actual operational workflow rather than adding decorative placeholder pages. Keep the initial web client as a practical web-first step; do not silently cancel the longer-term Android and Linux/macOS client requirements or treat Flutter as formally rejected.
+
+
+# 17. DATABASE COMPLETION AUDIT AND DM-017 REFERENCE DATA FOUNDATION — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Database completion control document: `07_Implementation/Database_Completion_Audit.md`.
+- Current Alembic revision: `76351f709538`.
+- Public PostgreSQL tables: 69.
+- Full backend regression suite after the DM-017 reference-data slice: **213 passed in 80.49 seconds**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- Tracked-file `git diff --check`: passed.
+- SPETD company administrator has 80 permissions, including `reference_data.read` and `reference_data.manage`.
+- Test-created reference categories, items and versions were cleaned up; the three new tables contain zero test records.
+
+## DM-017 first implementation slice
+
+Implemented and migrated:
+- Company-scoped reference categories with owning module, custom-value policy, hierarchy flag and active state.
+- Stable reference-item identities and company/category-scoped unique codes.
+- Append-only effective-dated versions with display name, description, parent, active state, reason, actor and timestamp.
+- As-of-date lookup, preserving current values until future versions become effective.
+- Same-company/same-category parent constraints, cycle prevention and protection against retiring a parent with active children.
+- Read/manage permissions and audit events.
+
+Migration: `76351f709538_add_versioned_company_reference_data.py`.
+Source: `app/models/reference_data.py`, `app/api/reference_data.py`, `app/schemas/reference_data.py`.
+Documentation addenda: DM-017 and DM-016.
+
+Deliberate limits: this is a partial DM-017 foundation, not a generic configuration or executable business-rule engine. Global/system categories, scoped overrides, configuration approval, user preferences and offline configuration distribution remain outstanding. Stable module lifecycle states and existing domain entities are not duplicated as generic reference data.
+
+Pre-implementation checkpoint: `00_Project_Control/Backups/DM017_reference_data_preimplementation_20261130_100757/`, containing a backend source archive and verified PostgreSQL custom-format database dump.
+Post-implementation checkpoint: `00_Project_Control/Backups/DM017_reference_data_checkpoint_20261130_102433/`, containing the validated backend source archive and verified PostgreSQL custom-format dump. SHA-256 checksums are recorded in `SHA256SUMS.txt`.
+
+## Database completion strategy
+
+The 25 data models are not all implemented. Machinery, inventory, purchasing, kitchen, safety, facilities, documents, communications, notifications, transport, accommodation and other domains still require their authoritative database/backend foundations. The current status and recommended sequence are maintained in `Database_Completion_Audit.md`.
+
+The next shared foundation is DM-014 document identity/version/attachment management and a review of durable outbound synchronisation/change-journal requirements. Do not claim the existing inbound sync batch endpoint is a complete offline multi-master engine.
+
+## Client platform decision update
+
+The user confirmed Windows as an official desktop target. Linux, macOS and Windows desktop applications plus Android are required. Flutter is the current accepted cross-platform framework direction, subject to validation. The existing web client remains a secondary access option; it is not the preferred primary GM interface.
+
+## Git state
+
+- Branch `main`, last committed revision `cd8419c`.
+- All current implementation and documentation changes remain local and uncommitted.
+- Nothing staged, committed or pushed.
+- Preserve all existing backups, review material, archives and untracked files.
+
+**Next action:** Verify the post-implementation checkpoint, then begin DM-014 document/attachment foundations after reviewing the full DM-014 storage, retention, integrity and offline requirements. Continue the database audit in the documented sequence.
+
+
+# 18. DM-014 DOCUMENT METADATA AND STORAGE-REFERENCE FOUNDATION — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Current Alembic revision: `a83aecee47f9`.
+- Public PostgreSQL tables: 74.
+- Full backend regression suite: **215 passed in 99.58 seconds**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- Tracked-file `git diff --check`: passed.
+- The five new document tables contain zero rows after test cleanup.
+
+## DM-014 first database slice
+
+Added five company-scoped tables:
+- `documents`: stable logical document identity, title, description, category link, confidentiality, lifecycle status and capture provenance.
+- `document_versions`: original filename, MIME type, large-file byte size, SHA-256, upload state, version number, actor and change reason.
+- `document_storage_locations`: logical storage provider/location metadata; physical root paths remain outside the database.
+- `document_storage_copies`: primary, replica, backup and device-cache references with replication and integrity status.
+- `document_attachments`: version-aware, soft-detachable links to operational records.
+
+Migration: `a83aecee47f9_add_document_and_attachment_metadata_.py`.
+Model: `app/models/documents.py`.
+
+Integrity controls include company-safe foreign keys, same-document version links, unique primary storage location/copy rules, required checksum/size/MIME for stored files, relative storage keys with traversal protection, and active attachment deduplication.
+
+Pre-implementation checkpoint: `00_Project_Control/Backups/DM014_document_metadata_preimplementation_20261130_102836/`.
+Post-implementation checkpoint: `00_Project_Control/Backups/DM014_document_metadata_checkpoint_20261130_103556/`.
+Both contain backend source archives, PostgreSQL custom-format dumps verified with `pg_restore -l`, and SHA-256 manifests.
+
+## DM-014 limitations still open
+
+- No physical storage provider, upload/download service or document metadata API is active yet.
+- No storage location is seeded for SPETD because the development storage root and backup/replication policy are not yet configured.
+- `DocumentAttachment` uses a polymorphic target type/ID. The future service must validate target type, target existence, company ownership and target permissions; no attachment API is exposed yet.
+- Confidentiality levels exist in the schema, but read/download authorization and sensitive-document access auditing are not implemented. Restricted clinical records must not be exposed until the access policy is implemented.
+- Retention rules, legal holds, archival/disposal, document collections, document-to-document relationships, derived representations, OCR, transcription, full-text search and offline transfer remain outstanding.
+- Pending upload must never be presented as a safely stored document. A storage service must verify file persistence and checksum before marking a version stored/verified.
+
+The DM-014 logical document remains a working draft. The current schema is a foundation only, not a complete document-management service.
+
+**Next action:** Review the existing synchronisation design and current inbound sync implementation, then specify the durable outbound change journal, revision/acknowledgement and conflict foundations before implementing file transfer. This is required to avoid designing document upload independently from offline operation.
+
+
+# 19. DURABLE SYNCHRONISATION OUTBOX AND DEVICE CURSORS — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Current Alembic revision: `5fc228ac1ff8`.
+- Public PostgreSQL tables: 78.
+- Full backend regression suite: **220 passed in 82.50 seconds**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- Tracked-file `git diff --check`: passed.
+- Test-created sync sequence, entity revision, outbox event and conflict records were cleaned up; all four tables contain zero rows.
+
+## Implemented server-side sync foundation
+
+- `sync_company_sequences`: monotonic company-wide revision counter.
+- `sync_entity_revisions`: per-company/per-entity revision counter.
+- `sync_outbox_events`: durable ordered change journal with create/update/delete operations and tombstones.
+- `sync_conflicts`: preserved incoming conflicts with base/server revisions and resolution provenance.
+- `sync_devices`: `last_delivered_revision` and `last_acknowledged_revision` cursors with monotonicity constraint.
+- `sync_changes.base_revision` now uses 64-bit integer.
+- Service `app/services/sync_outbox.py` allocates company/entity revisions under row locks and appends events inside the caller's transaction. It does not commit.
+- Inbound change acceptance can be idempotently linked to one outbox event; accepted changes record their processing timestamp.
+- GM desktop devices can pull bounded pages and acknowledge only revisions actually delivered. Repeated pulls return unacknowledged changes; explicit continuation cursors support pagination.
+- Android devices are deliberately denied company-wide outbox delivery until scoped data filtering is implemented.
+
+Migrations:
+- `c713de4478a8_add_durable_sync_outbox_revisions_and_.py`
+- `5fc228ac1ff8_expand_inbound_sync_base_revision_to_.py`
+
+Pre-implementation checkpoint: `00_Project_Control/Backups/Sync_outbox_preimplementation_20261130_103926/`.
+Post-implementation checkpoint: `00_Project_Control/Backups/Sync_outbox_checkpoint_20261130_105031/`.
+Both contain backend source archives, PostgreSQL custom-format dumps verified with `pg_restore -l`, and SHA-256 manifests.
+
+## Critical limitations
+
+- Existing business write endpoints are not yet all integrated with the outbox. No complete company change feed exists until every in-scope mutation writes its event in the same transaction.
+- The inbound processor is not yet connected to record-specific validation and authoritative mutation workflows.
+- Conflict resolution and two-General-Manager authority/decision rules are not implemented.
+- Android scope/subscription filtering is not implemented; Android pull is blocked by design.
+- Client-side local databases, local journals, replay/retry, reconciliation and crash recovery are not implemented.
+- Complete GM database replicas, initial snapshot/bootstrap, snapshot watermarks and resynchronisation are not implemented.
+- Tombstone retention/pruning, event retention, schema migration and safe replay windows remain open.
+- Offline authentication, permission expiry, device revocation while disconnected, authority failover and split-brain prevention remain open.
+- File transfer, resumable media transfer, monitoring and field acceptance remain open.
+- Outbox producers must whitelist fields and never include credentials, restricted clinical data or binary content. The 256 KB JSON payload limit is not a substitute for field-level redaction.
+
+The implementation is a durable server-side outbox and GM cursor foundation, not a complete offline synchronisation engine.
+
+**Next action:** Integrate outbox events into current business write paths and develop conflict-resolution/authority rules. Keep Android pull blocked until data-scope filtering is implemented. Complete document storage transfer only after this sync design is integrated.
+
+
+# 20. DM-004 MACHINERY REGISTER AND OPERATIONAL HISTORY FOUNDATION — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Current Alembic revision: `b93c5698c056`.
+- Public PostgreSQL tables: 98.
+- Full backend regression suite: **224 passed in 129.66 seconds**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- Tracked-file `git diff --check`: passed.
+- Focused maintenance/inspection/repair tests: **2 passed**.
+- All 20 machinery tables contain zero rows after test cleanup.
+
+## Implemented machinery foundation
+
+- `machinery_categories` and `machinery_types`: company-controlled categories/types, meter type and operator/pre-start requirements.
+- `machinery_type_authorisation_requirements`: link from machine type to existing authorisation definitions and minimum level.
+- `machinery_assets`: permanent asset code, type, manufacturer/model, serial/registration, key dates and lifecycle status.
+- `machinery_lifecycle_events`: append-only lifecycle history.
+- `machinery_ownership_periods`: date-ranged ownership/supply history.
+- `machinery_location_events`: append-only physical location history using `ProjectLocation`.
+- `machinery_operational_status_events`: readiness/availability history.
+- `machinery_project_assignments`: date/time-ranged project allocation.
+- `machinery_operator_assignments`: employee appointments with employee-specific authorisation and supervisor-authorisation links.
+- `machinery_meter_readings`: hour-meter/odometer/other observations with source and unit.
+- `machinery_maintenance_plans`: type- or asset-scoped preventive/service interval definitions.
+- `machinery_maintenance_events`: scheduled/due/overdue/in-progress/completed/deferred/cancelled maintenance occurrences with date/meter triggers, performer and completion/deferral evidence.
+- `machinery_inspections`: dated asset inspection and condition/outcome records.
+- `machinery_breakdowns`: original operator/field breakdown reports, preserving the report independently of later diagnosis.
+- `machinery_defects`: persistent defects linked optionally to originating inspection and/or breakdown.
+- `machinery_repairs`: repair work packages with priority, diagnosis, progress, testing and technical readiness/return-to-service evidence.
+- `machinery_repair_defects`: many-to-many relationship between repair work and defects.
+- `machinery_repair_assignments`: date-ranged mechanic assignments without an assumed workshop supervisor.
+- `machinery_repair_progress_events`: employee-attributed repair progress, diagnosis, work, test and readiness history.
+
+Integrity controls include company-safe foreign keys, unique asset codes and identifiers, one current ownership period/project assignment per asset, one active machinery assignment per employee, supervisor/authorisation identity matching, location/project company checks, meter type/unit/value checks, exclusive maintenance-plan scope and required event evidence. Inspection/breakdown/defect/repair relationships are constrained to the same physical machine. Critical safety-related defects require an operational restriction. Repair return-to-service requires a named mechanic, timestamp and explicit readiness decision; restricted readiness requires written restrictions.
+
+Migrations:
+- `c79c923fe0ec_add_machinery_asset_register_and_.py`
+- `638bb4a57d4d_add_machinery_lifecycle_history.py`
+- `47edcc2309de_add_machinery_maintenance_plans_and_.py`
+- `b93c5698c056_add_machinery_inspection_defect_.py`
+
+Machinery register pre-implementation checkpoint: `00_Project_Control/Backups/DM004_machinery_core_preimplementation_20261130_105447/`.
+Machinery register post-implementation checkpoint: `00_Project_Control/Backups/DM004_machinery_core_checkpoint_20261130_110532/`.
+Maintenance-plan pre-implementation checkpoint: `00_Project_Control/Backups/DM004_maintenance_plan_preimplementation_20261130_110655/`.
+Inspection/repair pre-implementation checkpoint: `00_Project_Control/Backups/DM004_maintenance_plan_checkpoint_20261130_150338/`.
+Inspection/repair post-implementation checkpoint: `00_Project_Control/Backups/DM004_inspection_repair_checkpoint_20261130_151037/`.
+These checkpoints contain backend source archives, PostgreSQL custom-format dumps verified with `pg_restore -l`, and SHA-256 manifests.
+
+## Machinery work still outstanding
+
+- Due-date/meter calculation and automatic generation of maintenance events from plans.
+- Maintenance plan versioning/approval and maintenance performer eligibility checks.
+- Inspection templates by machine category and inspection workflow/API.
+- Breakdown reporting API, notifications and project impact communication.
+- Repair state-transition and mechanic allocation services; workshop labour/time capture and repair verification.
+- Post-clearance readiness workflow and automatic operational-status event after the required technical checks.
+- Parts consumption linked to inventory/warehouse.
+- Fuel issue and consumption integration with the diesel inventory model.
+- Contractor/provider master and procurement integration.
+- Operator eligibility service validating authorisation scope, status, expiry, level and current safety restrictions.
+- Meter monotonicity/correction service and telematics ingestion.
+- Machinery APIs, UI and outbox event integration.
+
+The core register is a partial DM-004 implementation. It is not yet a usable machinery/workshop application.
+
+**Next action:** Complete post-clearance readiness events and remaining DM-004 due automation/inspection/repair APIs, then connect repair parts/diesel to DM-005 inventory. Keep the safety interlocks in force throughout.
+
+
+# 21. DM-008 HAZARD, STOP-WORK AND OPERATIONAL RESTRICTION FOUNDATION — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Current Alembic revision: `cbed6e001115`.
+- Public PostgreSQL tables: 103.
+- Full backend regression suite: **225 passed in 114.00 seconds**.
+- Focused safety restriction/interlock test: **1 passed**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- `git diff --check` passed.
+- All five safety tables and all machinery tables contain zero rows after test cleanup.
+
+## Implemented safety structures
+
+- `safety_hazards`: permanent hazard report, reporter, optional machine/project/location, category, severity, status, immediate action and resolution evidence.
+- `safety_stop_work_actions`: stop-work decision, actor/time/scope/reason/protective measures and controlled restart evidence; management approval can be required.
+- `safety_stop_work_targets`: typed target rows for employee, machine, project, location or department.
+- `safety_operational_restrictions`: durable restriction, source hazard/stop-work action, type/severity/reason/scope/controls, review/expiry, imposing employee, management approval and clearance evidence.
+- `safety_restriction_targets`: typed restriction targets for employee, machine, project, location or department.
+
+Hazard category is a configurable text code rather than a hard-coded database enum. Future APIs must validate it against the company's controlled safety reference values.
+
+## Database-enforced safety controls
+
+- Stop-work resumption requires a named employee, time and written explanation; management approval is required when flagged.
+- Restriction clearance requires a company member/GM, timestamp and written clearance; additional management approval is required when flagged.
+- Target rows must contain exactly one typed target and cannot duplicate the same target under the same action/restriction.
+- Inserting a machine-target restriction automatically creates a linked `restricted` machine operational-status event.
+- PostgreSQL triggers block active/review-pending machine restrictions from being bypassed by new operator assignment, project allocation, machine available/assigned status or repair return-to-service.
+- Employee restrictions can be scoped to a machinery type code; an unscoped employee restriction blocks machinery operator assignment.
+- Clearing a restriction does not automatically mark a machine ready. A separate post-clearance readiness decision remains required.
+
+Migrations:
+- `b2769a668879_add_safety_hazards_stop_work_and_.py`
+- `cbed6e001115_make_safety_hazard_categories_.py`
+
+Pre-implementation checkpoint: `00_Project_Control/Backups/DM008_safety_restrictions_preimplementation_20261130_151142/`.
+Post-implementation checkpoint: `00_Project_Control/Backups/DM008_safety_restrictions_checkpoint_20261130_151949/`.
+
+## Outstanding DM-008 work
+
+- Role-authorised hazard/stop-work/restriction APIs and permission catalogue.
+- Incident/injury records, investigation and corrective-action workflows.
+- Employee operational authorisation suspension/restoration integration with DM-018.
+- Restriction expiry/review workflows, notifications and GM dashboards.
+- Emergency response, medical evacuation, contractor/visitor safety and confidential clinical domain.
+- Broader target relationships for activity/team/facility and offline sync integration.
+
+No operational hazard, stop-work or restriction data was entered. Test records were cleaned up.
+
+**Next action:** Complete the remaining DM-008 incident, investigation, corrective-action and authorisation-restriction foundations before exposing safety controls in the UI. Then continue DM-005 inventory/warehouse with explicit links from machinery repairs and diesel consumption.
+
+
+# 22. DM-005 INVENTORY IDENTITY, LOCATIONS, LEDGER AND PHYSICAL COUNTS — 30 NOVEMBER 2026
+
+## Current verified database state
+
+- Current Alembic revision: `7ef238a53297`.
+- Public PostgreSQL tables: 117.
+- Full backend regression suite: **229 passed in 107.11 seconds**.
+- Focused inventory database and API tests: **4 passed**.
+- Alembic model/schema check: no new upgrade operations detected.
+- Python compile check: passed.
+- `git diff --check` passed.
+- All 14 inventory tables contain zero rows after test cleanup.
+
+## Implemented inventory structures
+
+- `inventory_items`: one company-wide item identity with configurable category, stock method, base unit, manufacturer/part number/barcode and optional package/container details.
+- `inventory_locations`: warehouse/workshop/storage hierarchy with site/project context.
+- `inventory_stock_transactions`: draft/posted/voided movement documents.
+- `inventory_stock_transaction_lines`: item movements with unit, condition, from/to locations and optional full/empty container states.
+- `inventory_stock_counts`: physical count sessions with review and adjustment posting evidence.
+- `inventory_stock_count_lines`: system-vs-physical quantity snapshots.
+- `inventory_goods_receipts` / `inventory_goods_receipt_lines`: delivery records with accepted/rejected quantities and a linked posted receipt transaction.
+- `inventory_stock_requests` / `inventory_stock_request_lines`: submitted/approved/partially-approved internal stock requests, with requested and approved quantities.
+- `inventory_reorder_thresholds`: per-item, per-location minimum quantity, including full/empty container states.
+- `inventory_stock_reservations`: approved request quantities committed to a specific item/location/project.
+- `inventory_stock_balances`: derived PostgreSQL view of posted ledger movements by item/location/condition/container state.
+- `inventory_stock_availability`: on-hand, reserved, available and per-location below-minimum quantities.
+- `inventory_stock_request_fulfilment`: approved/issued/outstanding request quantities derived from posted issue movements.
+- `inventory_stock_reservation_fulfilment`: reserved/issued/outstanding quantities derived from posted issue movements.
+- `inventory_reorder_alerts`: persistent open/acknowledged/resolved alert cycles for low-availability thresholds.
+- `inventory_reorder_alert_events`: append-only alert lifecycle history for opening, acknowledgement, reconfirmation and resolution.
+
+## Initial authenticated inventory API
+
+Router: `app/api/inventory.py`, schemas: `app/schemas/inventory.py`, registered in `app/main.py`.
+
+- Item catalogue: list/create.
+- Physical locations: list/create.
+- Stock availability: filter by item/location/below-minimum; returns on-hand, reserved, available and threshold data.
+- Reorder thresholds: create.
+- Reorder alerts: list, read append-only event history and acknowledge.
+- Goods receipts: list/create draft and post accepted quantities into a linked stock transaction. Entirely rejected deliveries are recorded as rejected without posting stock.
+- Stock requests: list/create, submit and decide approved/partially-approved/rejected with explicit line quantities.
+- Existing `inventory.read` / `inventory.manage` permissions protect the initial API; granular requester/approver/storekeeper/Team Clerk permissions remain to be designed.
+- API write actions record audit events; database triggers remain the final authority for stock and workflow invariants.
+- End-to-end API tests cover authentication, company isolation, item/location creation, availability, threshold alerts/acknowledgement, goods receipt posting and stock request approval.
+
+## Database-enforced stock controls
+
+- Company-safe foreign keys and per-company item/location/transaction identity.
+- Posted movements and lines are immutable. Corrections must be new adjustment movements.
+- Unit must match the item's base unit; stock method, base unit and container capacity cannot change after posted movements exist.
+- Posting is rejected if the resulting balance would become negative.
+- Full/empty drum stock requires whole drums, base unit `drum` and a defined capacity. Reclassification records a partly used drum as empty at the same location.
+- Stock count lines are editable only while draft; review and posting require named evidence and a posted adjustment transaction.
+- Goods receipt lines reconcile received = accepted + rejected; only accepted quantities enter a linked posted receipt transaction.
+- Receipt transaction lines must match the goods receipt item/unit/location/condition/container state and accepted quantity.
+- Stock requests must be submitted before decision. Full/partial approval requires named company member and timestamp.
+- Request-linked issue movements cannot exceed approved quantities; requests cannot be marked fulfilled with outstanding quantities.
+- Per-location reorder thresholds must match item unit and full/empty stock method.
+- Reservations require approved request lines and cannot exceed either approved quantities or physical uncommitted stock at the selected location.
+- Transaction-level advisory locks serialize reservations and stock postings for the same stock bucket/request line.
+- Reservation-linked issues must match the reservation and cannot exceed its outstanding quantity.
+- Unreserved issues/transfers/adjustments cannot consume stock committed to active reservations.
+- A reservation cannot be marked fulfilled until its entire reserved quantity has been issued.
+- Threshold changes/deactivation, posted stock movements and reservation changes automatically refresh low-stock alert state. Recovery resolves the alert; a later breach creates a new cycle.
+- Alert acknowledgement requires named member/time evidence and writes an append-only event. Resolved alerts and event history cannot be edited/deleted.
+
+Diesel test: receipt of three full 200 L drums followed by reclassification of one partly used drum results in two full drums (400 L full-drum capacity) and one empty drum. No exact remaining volume is invented for the partly used drum.
+
+Migrations:
+- `36f05b8e39f4_add_inventory_items_locations_ledger_.py`
+- `836590ad8e84_add_inventory_receiving_requests_and_.py`
+- `e4fd5702884b_add_stock_reservations_and_available_.py`
+- `7ef238a53297_add_persistent_inventory_reorder_alerts.py`
+
+Core pre-implementation checkpoint: `00_Project_Control/Backups/DM005_inventory_core_preimplementation_20261130_152110/`.
+Core post-implementation checkpoint: `00_Project_Control/Backups/DM005_inventory_core_checkpoint_20261130_152942/`.
+Receiving/request pre-implementation checkpoint: `00_Project_Control/Backups/DM005_receiving_requests_preimplementation_20261130_153018/`.
+Receiving/request post-implementation checkpoint: `00_Project_Control/Backups/DM005_receiving_requests_checkpoint_20261130_154110/`.
+Reservation pre-implementation checkpoint: `00_Project_Control/Backups/DM005_reservations_preimplementation_20261130_154200/`.
+Reservation post-implementation checkpoint: `00_Project_Control/Backups/DM005_reservations_checkpoint_20261130_155007/`.
+Persistent alert pre-implementation baseline: `00_Project_Control/Backups/DM005_reservations_checkpoint_20261130_155007/`.
+Persistent alert post-implementation checkpoint: `00_Project_Control/Backups/DM005_reorder_alerts_checkpoint_20261130_155846/`.
+Inventory API pre-implementation checkpoint: `00_Project_Control/Backups/DM005_inventory_api_preimplementation_20261130_155949/`.
+Inventory API post-implementation checkpoint: `00_Project_Control/Backups/DM005_inventory_api_checkpoint_20261130_161235/`.
+
+## Outstanding DM-005 work
+
+- Supplier master, purchase-order matching and procurement integration.
+- Team Clerk acknowledgement, storekeeper issue authority, delegated limits and emergency issue regularisation through role-authorised APIs.
+- Notification delivery, escalation rules and dashboard presentation for persistent low-stock/diesel alerts.
+- Stock issue/return/transfer/adjustment/count/reclassification and reservation APIs; item/location updates; threshold maintenance.
+- Reservation lifecycle event history and role-authorised project allocation workflows.
+- Reusable tool identity/accountability, returns and missing/damaged-tool workflows.
+- Transfers in transit and destination receipt confirmation.
+- Machinery repair parts, diesel issue and project consumption integration.
+- APIs, role permissions, offline sync, barcode support, attachments and dashboards.
+- Financial valuation/accounting remain deferred.
+
+No operational inventory data was entered; all test transactions and count records were rolled back. The stock ledger, locations and items are empty in the development database.
+
+**Next action:** Split the current broad inventory permissions into requester, approver, storekeeper and Team Clerk capabilities; then implement stock issue, reservation and return workflows before supplier/PO integration and tool accountability. Connect repair parts and diesel issue to machinery and project domains. Keep accounting deferred.

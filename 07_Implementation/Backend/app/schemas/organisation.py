@@ -1,5 +1,6 @@
 import uuid
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -74,6 +75,7 @@ class OrganisationShortNameUpdate(OrganisationUpdate):
 class ProjectCreate(OrganisationCreate):
     start_date: date | None = None
     end_date: date | None = None
+    priority: Literal["high", "normal", "low"] = "normal"
 
     @model_validator(mode="after")
     def valid_dates(self):
@@ -83,6 +85,8 @@ class ProjectCreate(OrganisationCreate):
 
 
 class ProjectUpdate(OrganisationUpdate):
+    model_config = ConfigDict(extra="forbid")
+
     start_date: date | None = None
     end_date: date | None = None
 
@@ -107,6 +111,8 @@ class OrganisationRead(BaseModel):
 class ProjectRead(OrganisationRead):
     start_date: date | None
     end_date: date | None
+    status: str
+    priority: str
 
 
 class PositionCreate(OrganisationShortNameCreate):

@@ -5,7 +5,7 @@
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Document type:** Logical data model  
-**Related documents:** DM-001, DM-002, DM-005, DM-006, ARC-001, SEC-001 and SYNC-001
+**Related documents:** DM-001, DM-002, DM-005, DM-006, DM-019, DM-020, ARC-001, SEC-001 and SYNC-001
 
 ---
 
@@ -125,6 +125,8 @@ The kitchen model should identify:
 - Relevant responsibilities.
 - Assignment dates.
 - Current or inactive assignment.
+
+These kitchen-role assignments describe the person responsible for kitchen duties over the stated period. They do not replace daily or temporary workforce allocations managed by DM-019, or task accountability and operational scheduling managed by DM-020.
 
 Changes to employment status must follow the central employee model.
 
@@ -520,7 +522,7 @@ The initial system should prioritise food availability, purchasing and kitchen c
 
 Food planning requires a reasonable understanding of how many people are being catered for at each camp.
 
-The system should use available workforce and camp information without treating the employee register as an exact daily meal count.
+The system should use available workforce and camp information without treating the employee register as an exact daily meal count. Where available, planned workforce allocations and work periods from DM-019, together with relevant operational schedules from DM-020, may inform expected meal demand. They must not be treated as proof of attendance or as the final count of people actually catered for.
 
 ### 9.2 Relevant population categories
 

@@ -1,0 +1,94 @@
+CAMP OPERATIONS MANAGER
+GEMINI REVIEW BRIEF
+
+Source package: Backend_Review_Source_20261126.txt
+Commit: 7d79f18
+
+PROJECT: Camp Operations Manager
+REVIEW CHECKPOINT: 26 November 2026
+BRANCH: main
+COMMIT: 7d79f18
+
+PURPOSE
+This is a purpose-built operational platform for a multi-company
+logging and camp operation. It is being developed as a separate
+operational system, with future integration to an existing financial
+web application to be assessed against its actual interfaces and data.
+
+CURRENT DEVELOPMENT POSITION
+The backend has foundations for:
+- Multi-company access control and scoped membership roles.
+- Organisational registers and employee assignments.
+- Employee lifecycle and atomic onboarding.
+- Compensation and pay-rate foundations.
+- Attendance recording, review and correction.
+- Rain-day attendance recording.
+- Overtime recording, approval, actual-hours updates and review history.
+- Audit logging and synchronisation security foundations.
+
+OVERTIME DESIGN
+Overtime is recorded independently from attendance approval.
+Requested, approved and actual hours are separate values.
+Actual hours must be retained even when approval is missing.
+Overtime records preserve their assignment and work-context snapshot.
+Attendance corrections flag existing overtime for reconciliation.
+Approval requires overtime.review permission and matching scope.
+Review history is append-only.
+
+IMPORTANT BUSINESS RULES AND UNRESOLVED POLICIES
+- Standard overtime multiplier is 1.5x.
+- Sunday and public holiday work is intended to receive 2x,
+  overriding rather than stacking with the standard multiplier.
+- No multiplier calculation is implemented yet.
+- Public holiday calendars depend on operating location and are
+  not yet implemented.
+- Saturday afternoon treatment remains unresolved.
+- Security overtime is exceptional and must be handled manually.
+- Exceptional categories must be flagged for review.
+- Do not invent missing business rules.
+
+DATA AND SECURITY EXPECTATIONS
+- Company data must remain properly isolated.
+- Site, department and project scopes must be enforced.
+- Revoked or inactive memberships must not retain access.
+- Audit history must remain trustworthy.
+- Attendance and overtime history must survive corrections.
+- Avoid unsafe assumptions about synchronisation or external systems.
+
+DATABASE STATUS
+The overtime migrations have been applied to the local development
+database. No production database migration has been performed.
+
+TEST STATUS
+The full test suite passed: 175 tests.
+This result was obtained immediately before commit 7d79f18.
+
+REVIEW INSTRUCTIONS
+Review the actual implementation in this package, not hypothetical
+features. Distinguish confirmed defects from recommendations.
+For each finding, provide:
+1. Severity: critical, high, medium or low.
+2. Exact file and function/model/API involved.
+3. Evidence from the supplied code.
+4. Realistic failure or attack scenario.
+5. Recommended correction.
+6. Whether a regression test is needed.
+
+Do not modify code. Do not assume planned features already exist.
+Do not invent requirements or business policies.
+Prioritise correctness, security, data integrity and maintainability.
+
+You are the independent security and data-integrity reviewer.
+
+Concentrate on authentication, authorisation, tenant isolation,
+scoped permissions, revoked memberships, privilege escalation,
+concurrency, transaction boundaries, audit integrity, database
+constraints, migrations and API validation.
+
+Look for ways a user could access or alter another company's data,
+approve something outside their authority, bypass a workflow, or
+cause inconsistent records.
+
+Return concrete findings with exact code evidence, realistic
+scenarios, severity and recommended fixes. Identify important
+security tests that are missing.

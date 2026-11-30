@@ -1137,6 +1137,26 @@ Configuration administration must respect the identity, role and permission stru
 
 The configuration framework must not independently create a competing permission system.
 
+### 21.17 Training, competency and authorisations — DM-018
+
+Training and competency configuration may include skill categories, qualification types, training classifications, assessment methods, authorisation categories, validity periods and expiry rules. Historical assessments and authorisation decisions must retain the reference values and rule versions applicable when they were recorded.
+
+### 21.18 Workforce planning — DM-019
+
+Workforce configuration may include resource categories, availability statuses, planning periods, allocation statuses, transfer types, split-day rules, competency-match classifications, shortage categories and delegated allocation limits. These rules must not override management authority or create automatic workforce allocations.
+
+### 21.19 Operational scheduling — DM-020
+
+Scheduling configuration may include operational plan types, stage and activity categories, task categories, task statuses, priorities, dependency types, completion and verification states, delay categories and approved scheduling rules. Historical plans and tasks must retain the rule versions applicable at the time.
+
+### 21.20 Transport and fleet operations — DM-021
+
+Transport configuration may include vehicle categories, journey types, request priorities, journey statuses, delay categories, approval thresholds and configurable scheduling constraints. Transport rules must remain consistent with vehicle restrictions and driver authorisations.
+
+### 21.21 Accommodation and residential facilities — DM-022
+
+Accommodation configuration may include accommodation categories, occupancy statuses, allocation priorities, reservation types, occupancy limits, inspection classifications and service-status values. Configuration must not override authorised occupancy restrictions or erase historical occupancy records.
+
 ## 22. Configuration governance
 
 The company must retain clear authority over its configuration and reference data.
@@ -1259,3 +1279,42 @@ The configuration and reference data model will be considered sufficiently defin
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Completion:** All four parts drafted; subject to future technical review and formal approval.
+
+
+---
+
+# Implementation Addendum — First Reference Data Foundation (30 November 2026)
+
+**Status:** Initial company-scoped reference category and versioned-value foundation implemented. This addendum records the current technical boundary; it does not constitute formal approval of the full DM-017 model.
+
+## Implemented
+
+- Company-owned reference categories with a stable code, name, description, owning module, custom-value policy, hierarchy flag and active state.
+- Stable reference-item identities with company/category-scoped unique codes.
+- Append-only reference-item versions containing display name, description, optional parent, effective date, active state, change reason, version number, actor and recorded timestamp.
+- As-of-date lookup so future-dated versions do not replace the value currently in force.
+- Company-safe composite foreign keys for category, item, parent and actor relationships.
+- Same-category hierarchy enforcement, cycle prevention and protection against retiring a parent while active child values remain.
+- Separate read/manage permissions and audit events for category, item and version changes.
+- Historical versions remain readable. The API provides no update or delete operation for reference items or their versions.
+
+## Deliberate implementation boundaries
+
+1. The first implementation is company-scoped. Global system-owned reference categories and cross-company inheritance are not yet implemented.
+2. Reference item codes are stable identifiers and are not edited after creation. A change in wording or status creates a new effective-dated version.
+3. New versions must have an effective date later than the previous version. Backdated corrections require a separately designed correction process and are not silently accepted.
+4. Hierarchy is optional per category. Parent and child values must belong to the same company and category.
+5. A category with custom values disabled cannot receive new values through the ordinary company API. System-seeded values will require a controlled migration/seed path.
+6. Stable lifecycle state machines, such as project status and task status, remain owned by their operational modules. They are not converted into editable reference lists merely for uniformity.
+7. Existing domain entities such as Position, CompetencyDefinition and AuthorisationDefinition remain authoritative entities. The reference framework must not create duplicate employee positions, competencies or authorisations.
+8. The generic configuration-item and business-rule engine, site/department/project overrides, approval workflows, user preferences and offline configuration distribution remain unimplemented. No executable or arbitrary user-supplied business rules are stored or evaluated.
+
+## Implementation references
+
+- Backend model: `app/models/reference_data.py`
+- API: `app/api/reference_data.py`
+- Schemas: `app/schemas/reference_data.py`
+- Migration: `76351f709538_add_versioned_company_reference_data.py`
+- API permissions: `reference_data.read`, `reference_data.manage`
+
+The reference-data foundation is therefore a partial implementation of DM-017, not completion of the full configuration model.

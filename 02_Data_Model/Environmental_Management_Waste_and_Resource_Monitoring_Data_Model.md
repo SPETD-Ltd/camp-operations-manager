@@ -727,9 +727,9 @@ Records should identify:
 - Follow-up requirement.
 - Related road, drainage or construction project.
 
-Where the issue relates to a specific construction or infrastructure activity, the record should link to the relevant project and work records.
+Where the issue relates to a specific construction or infrastructure activity, the record should link to the relevant project in DM-003 and, where applicable, the operational plan, stage or corrective task in DM-020.
 
-The environmental module records the condition and environmental implications; the relevant project or maintenance module manages the physical work.
+The environmental module records the condition and environmental implications; the relevant project model provides project context, DM-020 manages operational corrective tasks and progress, and the relevant specialist maintenance module manages technical maintenance work.
 
 ## 28. Fuel, oil and chemical spill records
 
@@ -953,7 +953,7 @@ Environmental records should reference shared identifiers rather than creating d
 - Report observed problems.
 - Coordinate practical corrective work within their authority.
 - Provide relevant project and work information.
-- Confirm completion of assigned operational tasks.
+- Confirm completion of assigned operational tasks through the relevant DM-020 task record, where one exists.
 
 **Team Clerks**
 - Record and submit environmental observations where assigned.

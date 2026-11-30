@@ -5,7 +5,7 @@
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Document type:** Logical data model  
-**Related documents:** DM-001, DM-002, DM-003, DM-004, DM-005, ARC-001, SEC-001 and SYNC-001
+**Related documents:** DM-001, DM-002, DM-003, DM-004, DM-005, DM-019, DM-020, ARC-001, SEC-001 and SYNC-001
 
 ---
 
@@ -293,7 +293,10 @@ A purchase request should support:
 - Operational urgency.
 - Reason for the request.
 - Supporting photographs or documents.
-- Related machinery, repair or project record.
+- Related project identity in DM-003, where applicable.
+- Related operational plan, task or resource requirement in DM-020, where applicable.
+- Related machinery or repair record in DM-004, where applicable.
+- Related stock request or shortage record in DM-005, where applicable.
 - Current status.
 
 The system must not require an estimated price when the requester cannot reasonably know it.
@@ -785,9 +788,9 @@ The original delivery record must remain available.
 
 Deliveries made directly to project sites must be supported without requiring unnecessary intermediate warehouse transactions.
 
-The delivery must still be linked to the relevant purchase, destination, project and receiving person.
+The delivery must still be linked to the relevant purchase, destination, project in DM-003 where applicable, and receiving person. Where the delivery fulfils a specific operational requirement, it should also reference the relevant plan, task or requirement in DM-020.
 
-Where materials become project stock, DM-005 applies.
+Where materials become project stock, DM-005 applies. A direct delivery must not be recorded as a warehouse receipt unless the goods actually enter a controlled stock location.
 
 ---
 

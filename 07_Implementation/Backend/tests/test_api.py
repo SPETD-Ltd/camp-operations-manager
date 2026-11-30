@@ -6,7 +6,8 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionLocal
 from app.main import app
@@ -31,16 +32,77 @@ from app.models import (
     RolePermission,
     SyncChange,
     SyncDevice,
+    SyncCompanySequence,
+    SyncEntityRevision,
+    SyncOutboxEvent,
+    SyncConflict,
     Site,
     Department,
     Project,
+    ProjectTeamAppointment,
+    ProjectTeamHandover,
+    ProjectPriorityHistory,
+    ProjectManagementDecision,
+    OperationalPlan,
+    OperationalPlanRevision,
+    OperationalWorkStage,
+    OperationalActivity,
+    OperationalMilestone,
+    OperationalTask,
+    OperationalTaskStatusHistory,
+    OperationalTaskAssignmentHistory,
+    OperationalTaskContributor,
+    OperationalTaskDependency,
+    OperationalTaskProgressUpdate,
+    OperationalTaskCompletionReport,
+    CompetencyDefinition,
+    AuthorisationDefinition,
+    OperationalTaskWorkforceRequirement,
+    EmployeeCompetencyAssessment,
+    EmployeeOperationalAuthorisation,
+    EmployeeAuthorisationEvent,
+    EmployeeQualification,
+    EmployeeQualificationEvent,
+    EmployeeExperienceRecord,
+    EmployeeExperienceEvent,
+    TrainingProgram, TrainingSession, TrainingParticipation,
+    TrainingSessionAttendance, SupervisedWorkRecord,
+    TrainingProgramEvent, TrainingParticipationEvent,
+    ProjectLocation,
+    ProjectLocationAssignment,
+    ProjectSiteAssignment,
+    ProjectDepartmentAssignment,
     Position,
     User,
+    ReferenceDataCategory,
+    ReferenceDataItem,
+    ReferenceDataItemVersion,
+    Document, DocumentVersion, DocumentStorageLocation,
+    DocumentStorageCopy, DocumentAttachment,
+    MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
+    MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
+    MachineryOperationalStatusEvent, MachineryProjectAssignment,
+    MachineryOperatorAssignment, MachineryMeterReading,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent,
+    MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
+    MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
+    SafetyOperationalRestriction, SafetyRestrictionTarget,
+    InventoryItem, InventoryLocation, InventoryStockTransaction,
+    InventoryStockTransactionLine, InventoryStockCount, InventoryStockCountLine,
+    InventoryGoodsReceipt, InventoryGoodsReceiptLine,
+    InventoryStockRequest, InventoryStockRequestLine, InventoryReorderThreshold,
+    InventoryStockReservation, InventoryReorderAlert, InventoryReorderAlertEvent,
+    ProjectLocation,
 )
 from app.security import hash_password
 from app.services.pay_rates import (
     PayRateNotFoundError,
     resolve_pay_rate,
+)
+from app.services.sync_outbox import (
+    record_sync_conflict,
+    record_sync_outbox_event,
 )
 
 
@@ -73,6 +135,8 @@ def api_context():
 
     permission_codes = [
         "company.read",
+        "inventory.read", "inventory.manage",
+        "reference_data.read", "reference_data.manage",
         "employees.read",
         "employees.create",
         "employees.update",
@@ -84,6 +148,23 @@ def api_context():
         "sites.read", "sites.manage",
         "departments.read", "departments.manage",
         "projects.read", "projects.manage",
+        "project_teams.read", "project_teams.manage",
+        "project_locations.read", "project_locations.manage",
+        "operational_plans.read", "operational_plans.propose", "operational_plans.approve",
+        "tasks.read", "tasks.propose", "tasks.approve", "tasks.assign",
+        "tasks.acknowledge", "tasks.manage", "tasks.verify",
+        "competencies.read", "competencies.manage",
+        "authorisations.read", "authorisations.manage",
+        "workforce_demand.read",
+        "competency_evidence.read", "competency_evidence.manage",
+        "authorisation_records.read", "authorisation_records.grant",
+        "authorisation_records.suspend", "authorisation_records.restore",
+        "authorisation_records.withdraw",
+        "qualification_records.read", "qualification_records.manage",
+        "qualification_records.verify", "qualification_records.withdraw",
+        "experience_records.read", "experience_records.manage",
+        "experience_records.review", "experience_records.withdraw",
+        "training_records.read", "training_records.manage",
         "positions.read", "positions.manage",
         "users.read",
         "users.manage",
@@ -177,6 +258,67 @@ def api_context():
 
     # Remove only records belonging to this temporary test identity.
     with SessionLocal() as db:
+        # Test teardown may bypass historical immutability; application code may not.
+        inventory_guarded_tables = (
+            "inventory_stock_transaction_lines", "inventory_stock_transactions",
+            "inventory_goods_receipt_lines", "inventory_goods_receipts",
+            "inventory_stock_request_lines", "inventory_stock_requests",
+            "inventory_reorder_alert_events", "inventory_reorder_alerts",
+            "inventory_stock_reservations", "inventory_reorder_thresholds",
+        )
+        for table_name in inventory_guarded_tables:
+            db.execute(text(f"ALTER TABLE {table_name} DISABLE TRIGGER USER"))
+        db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
+        db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
+        db.execute(delete(MachineryRepairDefect).where(MachineryRepairDefect.company_id == company_id))
+        db.execute(delete(MachineryRepair).where(MachineryRepair.company_id == company_id))
+        db.execute(delete(MachineryDefect).where(MachineryDefect.company_id == company_id))
+        db.execute(delete(MachineryBreakdown).where(MachineryBreakdown.company_id == company_id))
+        db.execute(delete(MachineryInspection).where(MachineryInspection.company_id == company_id))
+        db.execute(delete(MachineryMaintenanceEvent).where(MachineryMaintenanceEvent.company_id == company_id))
+        db.execute(delete(MachineryMaintenancePlan).where(MachineryMaintenancePlan.company_id == company_id))
+        db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
+        db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
+        db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
+        db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
+        db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
+        db.execute(delete(InventoryReorderAlertEvent).where(InventoryReorderAlertEvent.company_id == company_id))
+        db.execute(delete(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id))
+        db.execute(delete(InventoryStockReservation).where(InventoryStockReservation.company_id == company_id))
+        db.execute(delete(InventoryGoodsReceiptLine).where(InventoryGoodsReceiptLine.company_id == company_id))
+        db.execute(delete(InventoryStockRequestLine).where(InventoryStockRequestLine.company_id == company_id))
+        db.execute(delete(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id))
+        db.execute(delete(InventoryStockRequest).where(InventoryStockRequest.company_id == company_id))
+        db.execute(delete(InventoryReorderThreshold).where(InventoryReorderThreshold.company_id == company_id))
+        db.execute(delete(InventoryStockCount).where(InventoryStockCount.company_id == company_id))
+        db.execute(delete(InventoryStockTransaction).where(InventoryStockTransaction.company_id == company_id))
+        db.execute(delete(InventoryLocation).where(InventoryLocation.company_id == company_id))
+        db.execute(delete(InventoryItem).where(InventoryItem.company_id == company_id))
+        db.execute(delete(SafetyRestrictionTarget).where(SafetyRestrictionTarget.company_id == company_id))
+        db.execute(delete(SafetyStopWorkTarget).where(SafetyStopWorkTarget.company_id == company_id))
+        db.execute(delete(MachineryOperationalStatusEvent).where(MachineryOperationalStatusEvent.company_id == company_id))
+        db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id))
+        db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id))
+        db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
+        db.execute(delete(MachineryMeterReading).where(MachineryMeterReading.company_id == company_id))
+        db.execute(delete(MachineryLifecycleEvent).where(MachineryLifecycleEvent.company_id == company_id))
+        db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
+        db.execute(delete(MachineryTypeAuthorisationRequirement).where(MachineryTypeAuthorisationRequirement.company_id == company_id))
+        db.execute(delete(MachineryAsset).where(MachineryAsset.company_id == company_id))
+        db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
+        db.execute(delete(MachineryCategory).where(MachineryCategory.company_id == company_id))
+        db.execute(delete(SyncConflict).where(SyncConflict.company_id == company_id))
+        db.execute(delete(SyncOutboxEvent).where(SyncOutboxEvent.company_id == company_id))
+        db.execute(delete(SyncEntityRevision).where(SyncEntityRevision.company_id == company_id))
+        db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
+        db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
+        db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
+        db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
+        db.execute(delete(Document).where(Document.company_id == company_id))
+        db.execute(delete(DocumentStorageLocation).where(DocumentStorageLocation.company_id == company_id))
+        db.execute(delete(ReferenceDataItemVersion).where(ReferenceDataItemVersion.company_id == company_id))
+        db.execute(delete(ReferenceDataItem).where(ReferenceDataItem.company_id == company_id))
+        db.execute(delete(ReferenceDataCategory).where(ReferenceDataCategory.company_id == company_id))
         db.execute(
             delete(SyncChange).where(SyncChange.company_id == company_id)
         )
@@ -191,6 +333,43 @@ def api_context():
         db.execute(delete(OvertimeReviewEvent).where(OvertimeReviewEvent.company_id == company_id))
         db.execute(delete(OvertimeRecord).where(OvertimeRecord.company_id == company_id))
         db.execute(delete(AttendanceRecord).where(AttendanceRecord.company_id == company_id))
+        db.execute(delete(ProjectTeamHandover).where(ProjectTeamHandover.company_id == company_id))
+        db.execute(delete(OperationalTaskWorkforceRequirement).where(OperationalTaskWorkforceRequirement.company_id == company_id))
+        db.execute(delete(TrainingProgramEvent).where(TrainingProgramEvent.company_id == company_id))
+        db.execute(delete(TrainingParticipationEvent).where(TrainingParticipationEvent.company_id == company_id))
+        db.execute(delete(SupervisedWorkRecord).where(SupervisedWorkRecord.company_id == company_id))
+        db.execute(delete(TrainingSessionAttendance).where(TrainingSessionAttendance.company_id == company_id))
+        db.execute(delete(TrainingParticipation).where(TrainingParticipation.company_id == company_id))
+        db.execute(delete(TrainingSession).where(TrainingSession.company_id == company_id))
+        db.execute(delete(TrainingProgram).where(TrainingProgram.company_id == company_id))
+        db.execute(delete(EmployeeExperienceEvent).where(EmployeeExperienceEvent.company_id == company_id))
+        db.execute(delete(EmployeeExperienceRecord).where(EmployeeExperienceRecord.company_id == company_id))
+        db.execute(delete(EmployeeQualificationEvent).where(EmployeeQualificationEvent.company_id == company_id))
+        db.execute(delete(EmployeeQualification).where(EmployeeQualification.company_id == company_id))
+        db.execute(delete(EmployeeAuthorisationEvent).where(EmployeeAuthorisationEvent.company_id == company_id))
+        db.execute(delete(EmployeeOperationalAuthorisation).where(EmployeeOperationalAuthorisation.company_id == company_id))
+        db.execute(delete(EmployeeCompetencyAssessment).where(EmployeeCompetencyAssessment.company_id == company_id))
+        db.execute(delete(OperationalTaskCompletionReport).where(OperationalTaskCompletionReport.company_id == company_id))
+        db.execute(delete(OperationalTaskProgressUpdate).where(OperationalTaskProgressUpdate.company_id == company_id))
+        db.execute(delete(OperationalTaskDependency).where(OperationalTaskDependency.company_id == company_id))
+        db.execute(delete(OperationalTaskContributor).where(OperationalTaskContributor.company_id == company_id))
+        db.execute(delete(OperationalTaskAssignmentHistory).where(OperationalTaskAssignmentHistory.company_id == company_id))
+        db.execute(delete(OperationalTaskStatusHistory).where(OperationalTaskStatusHistory.company_id == company_id))
+        db.execute(delete(OperationalTask).where(OperationalTask.company_id == company_id))
+        db.execute(delete(CompetencyDefinition).where(CompetencyDefinition.company_id == company_id))
+        db.execute(delete(AuthorisationDefinition).where(AuthorisationDefinition.company_id == company_id))
+        db.execute(delete(OperationalMilestone).where(OperationalMilestone.company_id == company_id))
+        db.execute(delete(OperationalActivity).where(OperationalActivity.company_id == company_id))
+        db.execute(delete(OperationalWorkStage).where(OperationalWorkStage.company_id == company_id))
+        db.execute(delete(OperationalPlanRevision).where(OperationalPlanRevision.company_id == company_id))
+        db.execute(delete(OperationalPlan).where(OperationalPlan.company_id == company_id))
+        db.execute(delete(ProjectManagementDecision).where(ProjectManagementDecision.company_id == company_id))
+        db.execute(delete(ProjectPriorityHistory).where(ProjectPriorityHistory.company_id == company_id))
+        db.execute(delete(ProjectTeamAppointment).where(ProjectTeamAppointment.company_id == company_id))
+        db.execute(delete(ProjectLocationAssignment).where(ProjectLocationAssignment.company_id == company_id))
+        db.execute(delete(ProjectLocation).where(ProjectLocation.company_id == company_id))
+        db.execute(delete(ProjectSiteAssignment).where(ProjectSiteAssignment.company_id == company_id))
+        db.execute(delete(ProjectDepartmentAssignment).where(ProjectDepartmentAssignment.company_id == company_id))
         db.execute(
             delete(EmploymentAssignment).where(
                 EmploymentAssignment.company_id == company_id
@@ -237,6 +416,8 @@ def api_context():
         )
         db.execute(delete(Role).where(Role.company_id == company_id))
         db.execute(delete(Company).where(Company.id == company_id))
+        for table_name in inventory_guarded_tables:
+            db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
         db.commit()
 
 
@@ -281,6 +462,27 @@ def test_organisation_register_lifecycle(
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["name"] == "Updated Register Name"
+
+    if resource == "projects":
+        premature_completion = client.post(
+            f"/api/v1/companies/{test_company['id']}/projects/{item['id']}/status",
+            headers=auth_headers,
+            json={
+                "new_status": "completed",
+                "reason": "Completion is blocked until closeout controls exist",
+            },
+        )
+        assert premature_completion.status_code == 409
+
+        abandoned = client.post(
+            f"/api/v1/companies/{test_company['id']}/projects/{item['id']}/status",
+            headers=auth_headers,
+            json={
+                "new_status": "abandoned",
+                "reason": "Register lifecycle test uses the controlled abandonment path",
+            },
+        )
+        assert abandoned.status_code == 201, abandoned.text
 
     deactivated = client.patch(
         f"{base}/{item['id']}",
@@ -4685,3 +4887,5575 @@ def test_attendance_and_review_history_pagination(
     )
     assert invalid_limit.status_code == 422
     assert invalid_offset.status_code == 422
+
+
+def test_project_team_appointments_are_date_ranged_and_audited(
+    test_company, auth_headers
+):
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+    project_response = client.post(
+        f"/api/v1/companies/{test_company['id']}/projects",
+        headers=auth_headers,
+        json={"code": f"TEAM-{suffix}", "name": "Project Team Test"},
+    )
+    assert project_response.status_code == 201, project_response.text
+    project_id = project_response.json()["id"]
+
+    with SessionLocal() as db:
+        leader = Employee(
+            company_id=uuid.UUID(test_company["id"]),
+            employee_number=f"TL-{suffix}",
+            first_name="Test",
+            last_name="Leader",
+            is_active=True,
+        )
+        clerk = Employee(
+            company_id=uuid.UUID(test_company["id"]),
+            employee_number=f"TC-{suffix}",
+            first_name="Test",
+            last_name="Clerk",
+            is_active=True,
+        )
+        db.add_all([leader, clerk])
+        db.commit()
+        leader_id = str(leader.id)
+        clerk_id = str(clerk.id)
+
+    base = (
+        f"/api/v1/companies/{test_company['id']}/projects/"
+        f"{project_id}/team-appointments"
+    )
+    leader_created = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "employee_id": leader_id,
+            "responsibility": "team_leader",
+            "start_date": today.isoformat(),
+            "scope_of_responsibility": "Technical project leadership",
+        },
+    )
+    assert leader_created.status_code == 201, leader_created.text
+    assert leader_created.json()["assigned_by_user_id"]
+
+    clerk_created = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "employee_id": clerk_id,
+            "responsibility": "team_clerk",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert clerk_created.status_code == 201, clerk_created.text
+
+    overlapping = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "employee_id": clerk_id,
+            "responsibility": "team_leader",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert overlapping.status_code == 409
+
+    active = client.get(base, headers=auth_headers)
+    assert active.status_code == 200
+    assert len(active.json()) == 2
+
+    ended = client.post(
+        f"{base}/{leader_created.json()['id']}/end",
+        headers=auth_headers,
+        json={"end_date": today.isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["end_date"] == today.isoformat()
+
+    replacement = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "employee_id": clerk_id,
+            "responsibility": "team_leader",
+            "start_date": (today + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert replacement.status_code == 201, replacement.text
+
+    historical = client.get(
+        base, headers=auth_headers, params={"include_history": True}
+    )
+    assert historical.status_code == 200
+    assert len(historical.json()) == 3
+
+    tomorrow = client.get(
+        base, headers=auth_headers,
+        params={"as_of": (today + timedelta(days=1)).isoformat()},
+    )
+    assert tomorrow.status_code == 200
+    assert any(
+        item["id"] == replacement.json()["id"] for item in tomorrow.json()
+    )
+
+
+def test_project_team_appointments_require_separate_permissions(api_context):
+    with SessionLocal() as db:
+        project_permission = db.scalar(
+            select(Permission.id).where(Permission.code == "project_teams.manage")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == project_permission,
+            )
+        )
+        db.commit()
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": "TEAM-PERM", "name": "Permission Test Project"},
+    )
+    assert project.status_code == 201, project.text
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PERM-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Permission",
+            last_name="Test",
+            is_active=True,
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    base = (
+        f"/api/v1/companies/{company_id}/projects/"
+        f"{project.json()['id']}/team-appointments"
+    )
+    assert client.get(base, headers=headers).status_code == 200
+    denied = client.post(
+        base,
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": date.today().isoformat(),
+        },
+    )
+    assert denied.status_code == 403
+
+def test_project_team_appointments_enforce_exact_project_scope(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project_a = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"PA-{suffix}", "name": "Authorised Project"},
+    )
+    project_b = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"PB-{suffix}", "name": "Unauthorised Project"},
+    )
+    assert project_a.status_code == 201, project_a.text
+    assert project_b.status_code == 201, project_b.text
+
+    with SessionLocal() as db:
+        membership_id = uuid.UUID(api_context["membership_id"])
+        role_id = uuid.UUID(api_context["role_id"])
+        project_a_id = uuid.UUID(project_a.json()["id"])
+        db.execute(
+            delete(MembershipRole).where(
+                MembershipRole.membership_id == membership_id
+            )
+        )
+        db.add(
+            MembershipRole(
+                membership_id=membership_id,
+                company_id=uuid.UUID(company_id),
+                role_id=role_id,
+                scope_type="project",
+                project_id=project_a_id,
+                is_active=True,
+            )
+        )
+        db.commit()
+
+    base_a = (
+        f"/api/v1/companies/{company_id}/projects/"
+        f"{project_a.json()['id']}/team-appointments"
+    )
+    base_b = (
+        f"/api/v1/companies/{company_id}/projects/"
+        f"{project_b.json()['id']}/team-appointments"
+    )
+
+    assert client.get(base_a, headers=headers).status_code == 200
+    assert client.get(base_b, headers=headers).status_code == 403
+
+    project_list = client.get(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+    )
+    assert project_list.status_code == 200, project_list.text
+    assert [item["id"] for item in project_list.json()] == [project_a.json()["id"]]
+
+    project_detail_a = client.get(
+        f"/api/v1/companies/{company_id}/projects/{project_a.json()['id']}",
+        headers=headers,
+    )
+    project_detail_b = client.get(
+        f"/api/v1/companies/{company_id}/projects/{project_b.json()['id']}",
+        headers=headers,
+    )
+    assert project_detail_a.status_code == 200
+    assert project_detail_b.status_code == 403
+
+    project_update_a = client.patch(
+        f"/api/v1/companies/{company_id}/projects/{project_a.json()['id']}",
+        headers=headers,
+        json={"name": "Authorised Project Updated"},
+    )
+    project_update_b = client.patch(
+        f"/api/v1/companies/{company_id}/projects/{project_b.json()['id']}",
+        headers=headers,
+        json={"name": "Unauthorised Project Updated"},
+    )
+    assert project_update_a.status_code == 200
+    assert project_update_b.status_code == 403
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PS-{suffix}",
+            first_name="Project",
+            last_name="Scoped",
+            is_active=True,
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    payload = {
+        "employee_id": employee_id,
+        "responsibility": "team_leader",
+        "start_date": date.today().isoformat(),
+    }
+    allowed = client.post(base_a, headers=headers, json=payload)
+    assert allowed.status_code == 201, allowed.text
+
+    denied = client.post(base_b, headers=headers, json=payload)
+    assert denied.status_code == 403
+
+def test_project_lifecycle_requires_team_leader_and_preserves_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"LIFE-{suffix}", "name": "Lifecycle Test Project"},
+    )
+    assert created.status_code == 201, created.text
+    project_id = created.json()["id"]
+    assert created.json()["status"] == "planned"
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+    history_url = f"{base}/status-history"
+
+    initial_history = client.get(history_url, headers=headers)
+    assert initial_history.status_code == 200
+    assert len(initial_history.json()) == 1
+    assert initial_history.json()[0]["new_status"] == "planned"
+    assert initial_history.json()[0]["changed_by_user_id"] == api_context["user_id"]
+
+    premature_completion = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "completed", "reason": "Attempt before closeout workflow"},
+    )
+    assert premature_completion.status_code == 409
+
+    invalid_transition = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "suspended", "reason": "Cannot suspend a project before it starts"},
+    )
+    assert invalid_transition.status_code == 409
+
+    start_without_leader = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Attempt without a Team Leader"},
+    )
+    assert start_without_leader.status_code == 409
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"LIFE-{suffix}",
+            first_name="Lifecycle",
+            last_name="Leader",
+            is_active=True,
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    appointment_url = f"{base}/team-appointments"
+    leader = client.post(
+        appointment_url,
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": (today - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert leader.status_code == 201, leader.text
+
+    started = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Work is authorised to begin"},
+    )
+    assert started.status_code == 201, started.text
+    assert started.json()["previous_status"] == "planned"
+    assert started.json()["new_status"] == "in_progress"
+
+    backwards_transition = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "planned", "reason": "Attempt to reverse active project"},
+    )
+    assert backwards_transition.status_code == 409
+
+    premature_deactivation = client.patch(
+        f"/api/v1/companies/{company_id}/projects/{project_id}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert premature_deactivation.status_code == 409
+
+    blocked_end = client.post(
+        f"{appointment_url}/{leader.json()['id']}/end",
+        headers=headers,
+        json={"end_date": (today - timedelta(days=1)).isoformat()},
+    )
+    assert blocked_end.status_code == 409
+
+    suspended = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "suspended", "reason": "Temporary operational suspension"},
+    )
+    assert suspended.status_code == 201, suspended.text
+
+    ended = client.post(
+        f"{appointment_url}/{leader.json()['id']}/end",
+        headers=headers,
+        json={"end_date": (today - timedelta(days=1)).isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+
+    replacement = client.post(
+        appointment_url,
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert replacement.status_code == 201, replacement.text
+
+    resumed = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Replacement Team Leader appointed"},
+    )
+    assert resumed.status_code == 201, resumed.text
+
+    final_history = client.get(history_url, headers=headers)
+    assert final_history.status_code == 200
+    assert [item["new_status"] for item in final_history.json()] == [
+        "planned", "in_progress", "suspended", "in_progress"
+    ]
+    assert final_history.json()[-1]["changed_by_user_id"] == api_context["user_id"]
+
+def test_project_locations_support_verification_reuse_and_assignment_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"LOC-{suffix}", "name": "Location Test Project"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    invalid_pair = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={
+            "code": f"BAD-{suffix}",
+            "name": "Invalid Coordinate Pair",
+            "latitude": "-9.4",
+        },
+    )
+    assert invalid_pair.status_code == 422
+
+    invalid_range = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={
+            "code": f"BADR-{suffix}",
+            "name": "Invalid Coordinate Range",
+            "latitude": "91",
+            "longitude": "160",
+        },
+    )
+    assert invalid_range.status_code == 422
+
+    location_response = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={
+            "code": f"LOC-{suffix}",
+            "name": "Northern Work Area",
+            "description": "Reusable project location",
+            "latitude": "-9.430100",
+            "longitude": "160.020200",
+            "physical_description": "Cleared work area beside the access track",
+            "access_roads": "Main camp road",
+            "landmarks": "Large mango tree at entrance",
+        },
+    )
+    assert location_response.status_code == 201, location_response.text
+    location_id = location_response.json()["id"]
+    assert location_response.json()["recorded_by_user_id"] == api_context["user_id"]
+    assert location_response.json()["verified_at"] is None
+
+    verify_url = (
+        f"/api/v1/companies/{company_id}/project-locations/{location_id}/verify"
+    )
+    verified = client.post(verify_url, headers=headers)
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["verified_by_user_id"] == api_context["user_id"]
+    assert verified.json()["verified_at"] is not None
+
+    updated = client.patch(
+        f"/api/v1/companies/{company_id}/project-locations/{location_id}",
+        headers=headers,
+        json={"latitude": "-9.430200", "longitude": "160.020300"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["verified_by_user_id"] is None
+    assert updated.json()["verified_at"] is None
+
+    with SessionLocal() as db:
+        update_event = db.scalar(
+            select(AuditLog)
+            .where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.action == "project_location.updated",
+                AuditLog.entity_id == location_id,
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+        assert update_event is not None
+        assert update_event.details["changes"]["latitude"] == {
+            "from": "-9.430100",
+            "to": "-9.430200",
+        }
+
+    verified_again = client.post(verify_url, headers=headers)
+    assert verified_again.status_code == 200, verified_again.text
+
+    project_locations_url = (
+        f"/api/v1/companies/{company_id}/projects/{project_id}/locations"
+    )
+    assignment = client.post(
+        project_locations_url,
+        headers=headers,
+        json={
+            "location_id": location_id,
+            "relationship_type": "main_work_site",
+            "start_date": today.isoformat(),
+            "notes": "Primary work area",
+        },
+    )
+    assert assignment.status_code == 201, assignment.text
+    assert assignment.json()["location"]["id"] == location_id
+    assert assignment.json()["location"]["latitude"] == "-9.430200"
+
+    duplicate = client.post(
+        project_locations_url,
+        headers=headers,
+        json={
+            "location_id": location_id,
+            "relationship_type": "main_work_site",
+            "start_date": (today + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert duplicate.status_code == 409
+
+    second_project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"LOC2-{suffix}", "name": "Second Location Test Project"},
+    )
+    assert second_project.status_code == 201, second_project.text
+    second_assignment = client.post(
+        f"/api/v1/companies/{company_id}/projects/{second_project.json()['id']}/locations",
+        headers=headers,
+        json={
+            "location_id": location_id,
+            "relationship_type": "supporting_facility",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert second_assignment.status_code == 201, second_assignment.text
+
+    ended = client.post(
+        f"{project_locations_url}/{assignment.json()['id']}/end",
+        headers=headers,
+        json={"end_date": today.isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["end_date"] == today.isoformat()
+
+    history = client.get(
+        project_locations_url,
+        headers=headers,
+        params={"include_history": True},
+    )
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["end_date"] == today.isoformat()
+
+def test_project_camp_and_department_relationships_are_dated_and_controlled(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"LINK-{suffix}", "name": "Camp and Department Links"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+
+    sites = []
+    for code, name in [
+        (f"CAMP1-{suffix}", "Primary Camp"),
+        (f"CAMP2-{suffix}", "Supporting Camp"),
+        (f"CAMP3-{suffix}", "Other Camp"),
+    ]:
+        response = client.post(
+            f"/api/v1/companies/{company_id}/sites",
+            headers=headers,
+            json={"code": code, "name": name},
+        )
+        assert response.status_code == 201, response.text
+        sites.append(response.json())
+
+    departments = []
+    for code, name in [
+        (f"DEPT1-{suffix}", "Responsible Department"),
+        (f"DEPT2-{suffix}", "Supporting Department"),
+        (f"DEPT3-{suffix}", "Other Department"),
+    ]:
+        response = client.post(
+            f"/api/v1/companies/{company_id}/departments",
+            headers=headers,
+            json={"code": code, "name": name},
+        )
+        assert response.status_code == 201, response.text
+        departments.append(response.json())
+
+    primary_camp = client.post(
+        f"{base}/sites",
+        headers=headers,
+        json={
+            "site_id": sites[0]["id"],
+            "relationship_type": "primary",
+            "start_date": yesterday.isoformat(),
+        },
+    )
+    assert primary_camp.status_code == 201, primary_camp.text
+
+    supporting_camp = client.post(
+        f"{base}/sites",
+        headers=headers,
+        json={
+            "site_id": sites[1]["id"],
+            "relationship_type": "supporting",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert supporting_camp.status_code == 201, supporting_camp.text
+
+    second_primary = client.post(
+        f"{base}/sites",
+        headers=headers,
+        json={
+            "site_id": sites[2]["id"],
+            "relationship_type": "primary",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert second_primary.status_code == 201, second_primary.text
+
+    duplicate_primary_same_camp = client.post(
+        f"{base}/sites",
+        headers=headers,
+        json={
+            "site_id": sites[0]["id"],
+            "relationship_type": "primary",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert duplicate_primary_same_camp.status_code == 409
+
+    camp_list = client.get(f"{base}/sites", headers=headers)
+    assert camp_list.status_code == 200
+    assert len(camp_list.json()) == 3
+    assert {item["relationship_type"] for item in camp_list.json()} == {
+        "primary", "supporting"
+    }
+
+    blocked_site_deactivation = client.patch(
+        f"/api/v1/companies/{company_id}/sites/{sites[0]['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert blocked_site_deactivation.status_code == 409
+
+    ended_primary_camp = client.post(
+        f"{base}/sites/{primary_camp.json()['id']}/end",
+        headers=headers,
+        json={"end_date": yesterday.isoformat()},
+    )
+    assert ended_primary_camp.status_code == 200, ended_primary_camp.text
+
+    deactivated_site = client.patch(
+        f"/api/v1/companies/{company_id}/sites/{sites[0]['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert deactivated_site.status_code == 200, deactivated_site.text
+
+    responsible_department = client.post(
+        f"{base}/departments",
+        headers=headers,
+        json={
+            "department_id": departments[0]["id"],
+            "relationship_type": "responsible",
+            "start_date": yesterday.isoformat(),
+        },
+    )
+    assert responsible_department.status_code == 201, responsible_department.text
+
+    supporting_department = client.post(
+        f"{base}/departments",
+        headers=headers,
+        json={
+            "department_id": departments[1]["id"],
+            "relationship_type": "supporting",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert supporting_department.status_code == 201, supporting_department.text
+
+    second_responsible = client.post(
+        f"{base}/departments",
+        headers=headers,
+        json={
+            "department_id": departments[2]["id"],
+            "relationship_type": "responsible",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert second_responsible.status_code == 201, second_responsible.text
+
+    duplicate_responsible_same_department = client.post(
+        f"{base}/departments",
+        headers=headers,
+        json={
+            "department_id": departments[0]["id"],
+            "relationship_type": "responsible",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert duplicate_responsible_same_department.status_code == 409
+
+    department_list = client.get(f"{base}/departments", headers=headers)
+    assert department_list.status_code == 200
+    assert len(department_list.json()) == 3
+
+    blocked_department_deactivation = client.patch(
+        f"/api/v1/companies/{company_id}/departments/{departments[0]['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert blocked_department_deactivation.status_code == 409
+
+    ended_responsible_department = client.post(
+        f"{base}/departments/{responsible_department.json()['id']}/end",
+        headers=headers,
+        json={"end_date": yesterday.isoformat()},
+    )
+    assert ended_responsible_department.status_code == 200, ended_responsible_department.text
+
+    deactivated_department = client.patch(
+        f"/api/v1/companies/{company_id}/departments/{departments[0]['id']}",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert deactivated_department.status_code == 200, deactivated_department.text
+
+    camp_history = client.get(
+        f"{base}/sites",
+        headers=headers,
+        params={"include_history": True},
+    )
+    assert camp_history.status_code == 200
+    assert any(item["end_date"] == yesterday.isoformat() for item in camp_history.json())
+
+
+def test_project_team_handover_is_atomic_audited_and_acknowledged(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"HAND-{suffix}", "name": "Project Handover Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    with SessionLocal() as db:
+        outgoing_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"HO-{suffix}-1",
+            first_name="Outgoing",
+            last_name="Leader",
+            is_active=True,
+        )
+        incoming_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"HO-{suffix}-2",
+            first_name="Incoming",
+            last_name="Leader",
+            is_active=True,
+        )
+        db.add_all([outgoing_employee, incoming_employee])
+        db.commit()
+        outgoing_employee_id = str(outgoing_employee.id)
+        incoming_employee_id = str(incoming_employee.id)
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+    appointment_url = f"{base}/team-appointments"
+    outgoing = client.post(
+        appointment_url,
+        headers=headers,
+        json={
+            "employee_id": outgoing_employee_id,
+            "responsibility": "team_leader",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert outgoing.status_code == 201, outgoing.text
+
+    started = client.post(
+        f"{base}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Project authorised to start"},
+    )
+    assert started.status_code == 201, started.text
+
+    handover_url = f"{base}/handovers/team-appointments/{outgoing.json()['id']}"
+    created = client.post(
+        handover_url,
+        headers=headers,
+        json={
+            "incoming_employee_id": incoming_employee_id,
+            "handover_date": today.isoformat(),
+            "handover_summary": "Transfer of project leadership and current work position.",
+            "current_stage_and_progress": "Initial site preparation underway.",
+            "outstanding_work": "Complete the access drainage.",
+            "workforce_and_requirements": "Review next week's crew requirements.",
+            "machinery_status": "Excavator operational.",
+            "materials_and_purchases": "Culvert materials partly delivered.",
+            "open_instructions": "Confirm the revised site access route.",
+            "delays_and_problems": "Recent rain delayed earthworks.",
+            "safety_concerns": "Maintain the temporary exclusion zone.",
+            "supporting_record_references": "See current project reports and safety records.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    handover = created.json()
+    assert handover["status"] == "awaiting_acknowledgement"
+    assert handover["outgoing_employee_id"] == outgoing_employee_id
+    assert handover["incoming_employee_id"] == incoming_employee_id
+
+    appointments_today = client.get(
+        appointment_url, headers=headers, params={"as_of": today.isoformat()}
+    )
+    appointments_tomorrow = client.get(
+        appointment_url, headers=headers, params={"as_of": tomorrow.isoformat()}
+    )
+    assert appointments_today.status_code == 200
+    assert [item["employee_id"] for item in appointments_today.json()] == [
+        outgoing_employee_id
+    ]
+    assert appointments_tomorrow.status_code == 200
+    assert [item["employee_id"] for item in appointments_tomorrow.json()] == [
+        incoming_employee_id
+    ]
+
+    acknowledge_url = f"{base}/handovers/{handover['id']}/acknowledge"
+    incoming_ack = client.post(
+        acknowledge_url,
+        headers=headers,
+        json={
+            "person": "incoming",
+            "acknowledgement_note": "Incoming Team Leader reviewed and accepted the handover.",
+        },
+    )
+    assert incoming_ack.status_code == 200, incoming_ack.text
+    assert incoming_ack.json()["status"] == "awaiting_acknowledgement"
+
+    outgoing_ack = client.post(
+        acknowledge_url,
+        headers=headers,
+        json={
+            "person": "outgoing",
+            "acknowledgement_note": "Outgoing Team Leader confirmed the information handed over.",
+        },
+    )
+    assert outgoing_ack.status_code == 200, outgoing_ack.text
+    assert outgoing_ack.json()["status"] == "completed"
+    assert outgoing_ack.json()["incoming_acknowledged_by_user_id"] == api_context["user_id"]
+    assert outgoing_ack.json()["outgoing_acknowledged_by_user_id"] == api_context["user_id"]
+
+    handovers = client.get(f"{base}/handovers", headers=headers)
+    assert handovers.status_code == 200
+    assert len(handovers.json()) == 1
+    assert handovers.json()[0]["id"] == handover["id"]
+
+
+def test_project_team_handover_records_unavailable_outgoing_person(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"HOVR-{suffix}", "name": "Unavailable Outgoing Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    with SessionLocal() as db:
+        outgoing_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"HOVR-{suffix}-1",
+            first_name="Former",
+            last_name="Employee",
+            is_active=True,
+        )
+        incoming_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"HOVR-{suffix}-2",
+            first_name="Replacement",
+            last_name="Employee",
+            is_active=True,
+        )
+        db.add_all([outgoing_employee, incoming_employee])
+        db.commit()
+        outgoing_employee_id = str(outgoing_employee.id)
+        incoming_employee_id = str(incoming_employee.id)
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+    appointment = client.post(
+        f"{base}/team-appointments",
+        headers=headers,
+        json={
+            "employee_id": outgoing_employee_id,
+            "responsibility": "team_clerk",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert appointment.status_code == 201, appointment.text
+    with SessionLocal() as db:
+        outgoing_employee = db.get(Employee, uuid.UUID(outgoing_employee_id))
+        outgoing_employee.is_active = False
+        db.commit()
+
+    handover_url = f"{base}/handovers/team-appointments/{appointment.json()['id']}"
+    missing_reason = client.post(
+        handover_url,
+        headers=headers,
+        json={
+            "incoming_employee_id": incoming_employee_id,
+            "handover_date": today.isoformat(),
+            "handover_summary": "Administrative duties transferred.",
+        },
+    )
+    assert missing_reason.status_code == 409
+
+    created = client.post(
+        handover_url,
+        headers=headers,
+        json={
+            "incoming_employee_id": incoming_employee_id,
+            "handover_date": today.isoformat(),
+            "handover_summary": "Administrative duties transferred.",
+            "outgoing_unavailable_reason": "Outgoing employee has left employment and cannot acknowledge.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "awaiting_acknowledgement"
+
+    acknowledged = client.post(
+        f"{base}/handovers/{created.json()['id']}/acknowledge",
+        headers=headers,
+        json={"person": "incoming", "acknowledgement_note": "Incoming clerk accepted the handover."},
+    )
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["status"] == "management_override"
+    assert acknowledged.json()["outgoing_acknowledged_at"] is None
+
+
+def test_project_priority_is_management_controlled_and_historic(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={
+            "code": f"PRIO-{suffix}",
+            "name": "Priority History Test",
+            "priority": "high",
+        },
+    )
+    assert created.status_code == 201, created.text
+    project_id = created.json()["id"]
+    assert created.json()["priority"] == "high"
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+    history_url = f"{base}/priority-history"
+    initial_history = client.get(history_url, headers=headers)
+    assert initial_history.status_code == 200
+    assert len(initial_history.json()) == 1
+    assert initial_history.json()[0]["previous_priority"] is None
+    assert initial_history.json()[0]["new_priority"] == "high"
+    assert initial_history.json()[0]["changed_by_user_id"] == api_context["user_id"]
+
+    changed = client.post(
+        f"{base}/priority",
+        headers=headers,
+        json={
+            "new_priority": "low",
+            "reason": "Reduce priority while another project requires urgent resources.",
+        },
+    )
+    assert changed.status_code == 201, changed.text
+    assert changed.json()["previous_priority"] == "high"
+    assert changed.json()["new_priority"] == "low"
+    assert changed.json()["changed_by_user_id"] == api_context["user_id"]
+
+    unchanged = client.post(
+        f"{base}/priority",
+        headers=headers,
+        json={"new_priority": "low", "reason": "No actual change"},
+    )
+    assert unchanged.status_code == 409
+
+    bypass_attempt = client.patch(
+        base,
+        headers=headers,
+        json={"priority": "high"},
+    )
+    assert bypass_attempt.status_code == 422
+
+    history = client.get(history_url, headers=headers)
+    assert history.status_code == 200
+    assert [item["new_priority"] for item in history.json()] == ["high", "low"]
+
+    project_detail = client.get(base, headers=headers)
+    assert project_detail.status_code == 200
+    assert project_detail.json()["priority"] == "low"
+
+
+def test_project_management_decisions_are_append_only_and_audited(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"DEC-{suffix}", "name": "Management Decision Test"},
+    )
+    assert created.status_code == 201, created.text
+    project_id = created.json()["id"]
+    with SessionLocal() as db:
+        related_priority_record_id = db.scalar(
+            select(ProjectPriorityHistory.id).where(
+                ProjectPriorityHistory.company_id == uuid.UUID(company_id),
+                ProjectPriorityHistory.project_id == uuid.UUID(project_id),
+            )
+        )
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}/decisions"
+    decision = client.post(
+        base,
+        headers=headers,
+        json={
+            "decision_category": "scope",
+            "matter_considered": "Whether to extend the project access road.",
+            "decision_outcome": "Approve the additional access-road section.",
+            "reason": "The revised site layout requires reliable vehicle access.",
+            "effective_at": datetime.now(timezone.utc).isoformat(),
+            "related_record_type": "project_priority_history",
+            "related_record_id": str(related_priority_record_id),
+            "supporting_record_references": "Management meeting notes, 29 November.",
+        },
+    )
+    assert decision.status_code == 201, decision.text
+    record = decision.json()
+    assert record["decision_category"] == "scope"
+    assert record["decision_maker_user_id"] == api_context["user_id"]
+    assert record["related_record_type"] == "project_priority_history"
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["id"] == record["id"]
+
+    invalid_reference = client.post(
+        base,
+        headers=headers,
+        json={
+            "decision_category": "other",
+            "matter_considered": "A reference without its record identifier.",
+            "decision_outcome": "Do not accept incomplete references.",
+            "reason": "Validation test.",
+            "related_record_type": "project_status_history",
+        },
+    )
+    assert invalid_reference.status_code == 422
+
+
+def test_operational_plan_revisions_preserve_proposals_and_management_decisions(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    future = today + timedelta(days=30)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"PLAN-{suffix}", "name": "Operational Plan Revision Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PLAN-{suffix}-TL",
+            first_name="Plan",
+            last_name="Leader",
+            is_active=True,
+        )
+        db.add(employee)
+        support_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PLAN-{suffix}-SUP",
+            first_name="Support",
+            last_name="Worker",
+            is_active=True,
+        )
+        db.add(support_employee)
+        db.commit()
+        employee_id = str(employee.id)
+        support_employee_id = str(support_employee.id)
+
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+
+    location = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={
+            "code": f"PL-{suffix}",
+            "name": "Plan Test Work Area",
+            "latitude": -9.430000,
+            "longitude": 159.950000,
+        },
+    )
+    assert location.status_code == 201, location.text
+    location_id = location.json()["id"]
+
+    assignment = client.post(
+        f"{base}/locations",
+        headers=headers,
+        json={
+            "location_id": location_id,
+            "relationship_type": "main_work_site",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert assignment.status_code == 201, assignment.text
+
+    leader = client.post(
+        f"{base}/team-appointments",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "responsibility": "team_leader",
+            "start_date": today.isoformat(),
+        },
+    )
+    assert leader.status_code == 201, leader.text
+
+    plans_url = f"{base}/operational-plans"
+    created = client.post(
+        plans_url,
+        headers=headers,
+        json={
+            "code": f"OP-{suffix}",
+            "title": "Initial field preparation plan",
+            "description": "Prepare the initial work area and access.",
+            "objective": "Make the work area safe and ready.",
+            "project_location_id": location_id,
+            "responsible_team_leader_appointment_id": leader.json()["id"],
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": future.isoformat(),
+            "estimated_duration_hours": "120.00",
+            "priority": "high",
+            "revision_reason": "Initial operational plan.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    plan_id = created.json()["id"]
+
+    revisions_url = f"{plans_url}/{plan_id}/revisions"
+    revisions = client.get(revisions_url, headers=headers)
+    assert revisions.status_code == 200
+    assert len(revisions.json()) == 1
+    first = revisions.json()[0]
+    assert first["revision_number"] == 1
+    assert first["status"] == "draft"
+    assert first["priority"] == "high"
+    assert first["project_location_id"] == location_id
+    assert first["responsible_team_leader_appointment_id"] == leader.json()["id"]
+
+    structure_url = f"{revisions_url}/{first['id']}"
+    stage = client.post(
+        f"{structure_url}/stages",
+        headers=headers,
+        json={
+            "stage_code": "ST-01",
+            "name": "Site preparation",
+            "description": "Prepare the access and initial work area.",
+            "sequence_no": 1,
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": future.isoformat(),
+            "completion_conditions": "Access and work area are ready for the next stage.",
+        },
+    )
+    assert stage.status_code == 201, stage.text
+    stage_id = stage.json()["id"]
+
+    activity = client.post(
+        f"{structure_url}/activities",
+        headers=headers,
+        json={
+            "activity_code": "ACT-01",
+            "stage_id": stage_id,
+            "title": "Clear and prepare the access area",
+            "expected_outcome": "Safe and usable access to the work area.",
+            "sequence_no": 1,
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": future.isoformat(),
+            "completion_criteria": "Access route inspected and accepted.",
+        },
+    )
+    assert activity.status_code == 201, activity.text
+    activity_id = activity.json()["id"]
+
+    milestone = client.post(
+        f"{structure_url}/milestones",
+        headers=headers,
+        json={
+            "milestone_code": "MS-01",
+            "activity_id": activity_id,
+            "title": "Access route ready",
+            "sequence_no": 1,
+            "planned_date": (today + timedelta(days=15)).isoformat(),
+            "completion_evidence_requirements": "Inspection record and photographs.",
+        },
+    )
+    assert milestone.status_code == 201, milestone.text
+    assert milestone.json()["stage_id"] == stage_id
+
+    blocked_stage_move = client.patch(
+        f"{structure_url}/activities/{activity_id}",
+        headers=headers,
+        json={"stage_id": None},
+    )
+    assert blocked_stage_move.status_code == 409
+
+    stages = client.get(f"{structure_url}/stages", headers=headers)
+    activities = client.get(f"{structure_url}/activities", headers=headers)
+    milestones = client.get(f"{structure_url}/milestones", headers=headers)
+    assert len(stages.json()) == 1
+    assert len(activities.json()) == 1
+    assert len(milestones.json()) == 1
+
+    invalid_stage_sequence = client.patch(
+        f"{structure_url}/stages/{stage_id}",
+        headers=headers,
+        json={"sequence_no": None},
+    )
+    assert invalid_stage_sequence.status_code == 422
+
+    protected_stage_delete = client.delete(
+        f"{structure_url}/stages/{stage_id}",
+        headers=headers,
+    )
+    assert protected_stage_delete.status_code == 409
+    protected_activity_delete = client.delete(
+        f"{structure_url}/activities/{activity_id}",
+        headers=headers,
+    )
+    assert protected_activity_delete.status_code == 409
+
+    updated = client.patch(
+        f"{revisions_url}/{first['id']}",
+        headers=headers,
+        json={"title": "Revised field preparation plan"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["title"] == "Revised field preparation plan"
+
+    submitted = client.post(
+        f"{revisions_url}/{first['id']}/submit",
+        headers=headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "proposed"
+
+    locked_structure = client.post(
+        f"{structure_url}/stages",
+        headers=headers,
+        json={
+            "stage_code": "ST-02",
+            "name": "Late draft change",
+            "sequence_no": 2,
+        },
+    )
+    assert locked_structure.status_code == 409
+
+    premature_revision = client.post(
+        revisions_url,
+        headers=headers,
+        json={
+            "title": "Another draft",
+            "revision_reason": "Must wait for the current proposal decision.",
+        },
+    )
+    assert premature_revision.status_code == 409
+
+    approved = client.post(
+        f"{revisions_url}/{first['id']}/decision",
+        headers=headers,
+        json={
+            "decision": "approve",
+            "reason": "Management approves the initial operational plan.",
+        },
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["decision_by_user_id"] == api_context["user_id"]
+
+    tasks_url = f"{base}/tasks"
+    task = client.post(
+        tasks_url,
+        headers=headers,
+        json={
+            "task_code": "TASK-01",
+            "title": "Prepare and inspect the access route",
+            "description": "Complete the initial access preparation.",
+            "expected_outcome": "A safe and usable access route.",
+            "category_code": "site_preparation",
+            "priority": "high",
+            "plan_revision_id": first["id"],
+            "stage_id": stage_id,
+            "activity_id": activity_id,
+            "project_location_id": location_id,
+            "planned_start_date": today.isoformat(),
+            "target_completion_date": future.isoformat(),
+            "expected_duration_hours": "8.00",
+            "completion_criteria": "The Team Leader inspects and accepts the route.",
+            "acknowledgement_required": True,
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+    assert task.json()["status"] == "proposed"
+    assert task.json()["stage_id"] == stage_id
+    assert task.json()["activity_id"] == activity_id
+    assert task.json()["category_code"] == "SITE_PREPARATION"
+
+    contributor = client.post(
+        f"{tasks_url}/{task_id}/contributors",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "contribution_role": "Supporting worker",
+            "notes": "Assists with preparation and inspection.",
+        },
+    )
+    assert contributor.status_code == 201, contributor.text
+    contributor_id = contributor.json()["id"]
+
+    duplicate_contributor = client.post(
+        f"{tasks_url}/{task_id}/contributors",
+        headers=headers,
+        json={"employee_id": support_employee_id},
+    )
+    assert duplicate_contributor.status_code == 409
+
+    contributor_list = client.get(
+        f"{tasks_url}/{task_id}/contributors",
+        headers=headers,
+    )
+    assert len(contributor_list.json()) == 1
+    assert contributor_list.json()[0]["employee_id"] == support_employee_id
+
+    proposed_update = client.patch(
+        f"{tasks_url}/{task_id}",
+        headers=headers,
+        json={"description": "Updated before management approval."},
+    )
+    assert proposed_update.status_code == 200
+
+    task_approved = client.post(
+        f"{tasks_url}/{task_id}/decision",
+        headers=headers,
+        json={
+            "decision": "approve",
+            "reason": "The task is consistent with the approved operational plan.",
+        },
+    )
+    assert task_approved.status_code == 200, task_approved.text
+    assert task_approved.json()["status"] == "approved"
+
+    routine_task = client.post(
+        tasks_url,
+        headers=headers,
+        json={
+            "task_code": "TASK-02",
+            "title": "Routine site inspection",
+            "category_code": "inspection",
+            "approval_required": False,
+            "verification_required": False,
+        },
+    )
+    assert routine_task.status_code == 201, routine_task.text
+    assert routine_task.json()["status"] == "approved"
+    assert routine_task.json()["approval_required"] is False
+    routine_task_id = routine_task.json()["id"]
+
+    dependency = client.post(
+        f"{tasks_url}/{task_id}/dependencies",
+        headers=headers,
+        json={
+            "prerequisite_task_id": routine_task_id,
+            "relationship_type": "finish_to_start",
+            "lag_days": 1,
+            "reason": "The inspection must be completed before the access preparation task proceeds.",
+        },
+    )
+    assert dependency.status_code == 201, dependency.text
+    dependency_id = dependency.json()["id"]
+    assert dependency.json()["direction"] == "predecessor"
+
+    dependencies = client.get(
+        f"{tasks_url}/{task_id}/dependencies",
+        headers=headers,
+    )
+    assert len(dependencies.json()) == 1
+    assert dependencies.json()[0]["prerequisite_task_id"] == routine_task_id
+
+    circular_dependency = client.post(
+        f"{tasks_url}/{routine_task_id}/dependencies",
+        headers=headers,
+        json={
+            "prerequisite_task_id": task_id,
+            "relationship_type": "finish_to_start",
+            "reason": "This would create a cycle.",
+        },
+    )
+    assert circular_dependency.status_code == 409
+
+    ended_dependency = client.post(
+        f"{tasks_url}/{task_id}/dependencies/{dependency_id}/end",
+        headers=headers,
+        json={"reason": "The work sequence was revised before either task was assigned."},
+    )
+    assert ended_dependency.status_code == 200, ended_dependency.text
+    assert ended_dependency.json()["is_active"] is False
+
+    active_dependency = client.post(
+        f"{tasks_url}/{task_id}/dependencies",
+        headers=headers,
+        json={
+            "prerequisite_task_id": routine_task_id,
+            "relationship_type": "finish_to_start",
+            "lag_days": 0,
+            "reason": "The routine inspection must be completed before the main task starts.",
+        },
+    )
+    assert active_dependency.status_code == 201, active_dependency.text
+
+    contributor_owner_conflict = client.post(
+        f"{tasks_url}/{task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "reason": "Must not make a contributor the owner while their contributor record is active.",
+        },
+    )
+    assert contributor_owner_conflict.status_code == 409
+
+    ended_contributor = client.post(
+        f"{tasks_url}/{task_id}/contributors/{contributor_id}/end",
+        headers=headers,
+        json={"reason": "Supporting work is complete before task ownership is assigned."},
+    )
+    assert ended_contributor.status_code == 200, ended_contributor.text
+    assert ended_contributor.json()["ended_at"] is not None
+
+    assigned = client.post(
+        f"{tasks_url}/{task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "reason": "Assign the project Team Leader as the accountable task owner.",
+        },
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["status"] == "assigned"
+    assert assigned.json()["responsible_employee_id"] == employee_id
+
+    premature_start = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Must wait for acknowledgement."},
+    )
+    assert premature_start.status_code == 409
+
+    acknowledged = client.post(
+        f"{tasks_url}/{task_id}/acknowledge",
+        headers=headers,
+        json={"note": "Management recorded the employee's acknowledgement."},
+    )
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["status"] == "acknowledged"
+
+    dependency_blocked_start = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "The prerequisite inspection is not complete yet."},
+    )
+    assert dependency_blocked_start.status_code == 409
+
+    routine_assigned = client.post(
+        f"{tasks_url}/{routine_task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "reason": "Assign the support worker to complete the prerequisite inspection.",
+        },
+    )
+    assert routine_assigned.status_code == 200, routine_assigned.text
+
+    routine_started = client.post(
+        f"{tasks_url}/{routine_task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Routine inspection has started."},
+    )
+    assert routine_started.status_code == 200, routine_started.text
+
+    routine_completion = client.post(
+        f"{tasks_url}/{routine_task_id}/completion-reports",
+        headers=headers,
+        json={
+            "reported_by_employee_id": support_employee_id,
+            "work_performed": "Completed the routine inspection and confirmed the access route is suitable.",
+            "completion_comments": "No outstanding items.",
+        },
+    )
+    assert routine_completion.status_code == 201, routine_completion.text
+    assert routine_completion.json()["status"] == "not_required"
+    assert routine_completion.json()["verification_required"] is False
+
+    unnecessary_verification = client.post(
+        f"{tasks_url}/{routine_task_id}/completion-reports/{routine_completion.json()['id']}/decision",
+        headers=headers,
+        json={"decision": "verify", "reason": "No independent verification was required."},
+    )
+    assert unnecessary_verification.status_code == 409
+
+    started = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Work has started."},
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "in_progress"
+    assert started.json()["actual_start_at"] is not None
+
+    blocked = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "blocked", "reason": "Heavy rain has made the access route unsafe."},
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["status"] == "blocked"
+
+    resumed = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Weather cleared and access is safe again."},
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["status"] == "in_progress"
+
+    progress_update = client.post(
+        f"{tasks_url}/{task_id}/progress-updates",
+        headers=headers,
+        json={
+            "reported_by_employee_id": employee_id,
+            "work_completed": "The access route has been cleared and inspected.",
+            "remaining_work": "Final acceptance inspection.",
+            "workforce_changes": "One supporting worker assisted.",
+            "machinery_used": "Company excavator.",
+            "materials_consumed": "Minor gravel placement.",
+            "difficulties": "Work paused during heavy rain.",
+            "revised_completion_estimate": future.isoformat(),
+            "comments": "Work resumed after weather improved.",
+        },
+    )
+    assert progress_update.status_code == 201, progress_update.text
+    assert progress_update.json()["update_number"] == 1
+
+    progress_history = client.get(
+        f"{tasks_url}/{task_id}/progress-updates",
+        headers=headers,
+    )
+    assert len(progress_history.json()) == 1
+
+    first_completion = client.post(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "reported_by_employee_id": employee_id,
+            "work_performed": "Completed access preparation and carried out the required inspection.",
+            "outstanding_items": "Management acceptance inspection remains.",
+            "completion_comments": "Work is ready for independent verification.",
+            "evidence_summary": "Inspection notes and site photographs recorded.",
+        },
+    )
+    assert first_completion.status_code == 201, first_completion.text
+    assert first_completion.json()["report_number"] == 1
+    assert first_completion.json()["status"] == "pending_verification"
+    assert first_completion.json()["verification_required"] is True
+
+    returned_report = client.post(
+        f"{tasks_url}/{task_id}/completion-reports/{first_completion.json()['id']}/decision",
+        headers=headers,
+        json={
+            "decision": "return",
+            "reason": "The acceptance inspection requires one additional drainage photograph.",
+        },
+    )
+    assert returned_report.status_code == 200, returned_report.text
+    assert returned_report.json()["status"] == "returned"
+
+    after_return = client.get(f"{tasks_url}/{task_id}", headers=headers)
+    assert after_return.json()["status"] == "in_progress"
+    assert after_return.json()["completed_at"] is None
+
+    second_completion = client.post(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+        json={
+            "actual_completion_at": datetime.now(timezone.utc).isoformat(),
+            "reported_by_employee_id": employee_id,
+            "work_performed": "Added the requested drainage evidence and reconfirmed the completed work.",
+            "completion_comments": "All completion criteria have now been met.",
+            "evidence_summary": "Updated inspection notes and drainage photograph.",
+        },
+    )
+    assert second_completion.status_code == 201, second_completion.text
+    assert second_completion.json()["report_number"] == 2
+
+    verified_report = client.post(
+        f"{tasks_url}/{task_id}/completion-reports/{second_completion.json()['id']}/decision",
+        headers=headers,
+        json={
+            "decision": "verify",
+            "reason": "The work and supporting evidence satisfy the completion criteria.",
+        },
+    )
+    assert verified_report.status_code == 200, verified_report.text
+    assert verified_report.json()["status"] == "verified"
+
+    final_task = client.get(f"{tasks_url}/{task_id}", headers=headers)
+    assert final_task.json()["status"] == "verified"
+    assert final_task.json()["completed_at"] is not None
+    assert final_task.json()["verified_at"] is not None
+
+    completion_history = client.get(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+    )
+    assert [item["status"] for item in completion_history.json()] == [
+        "returned", "verified",
+    ]
+
+    task_status_history = client.get(
+        f"{tasks_url}/{task_id}/status-history",
+        headers=headers,
+    )
+    assert [item["new_status"] for item in task_status_history.json()] == [
+        "proposed", "approved", "assigned", "acknowledged",
+        "in_progress", "blocked", "in_progress", "completed",
+        "in_progress", "completed", "verified",
+    ]
+    task_assignment_history = client.get(
+        f"{tasks_url}/{task_id}/assignment-history",
+        headers=headers,
+    )
+    assert task_assignment_history.status_code == 200
+    assert len(task_assignment_history.json()) == 1
+    assert task_assignment_history.json()[0]["new_employee_id"] == employee_id
+
+    unnecessary_decision = client.post(
+        f"{tasks_url}/{routine_task_id}/decision",
+        headers=headers,
+        json={"decision": "approve", "reason": "Already approved at creation."},
+    )
+    assert unnecessary_decision.status_code == 409
+
+    second = client.post(
+        revisions_url,
+        headers=headers,
+        json={
+            "title": "Updated field preparation plan",
+            "description": "Revised work sequence after site review.",
+            "objective": "Prepare the work area and access in the revised sequence.",
+            "project_location_id": location_id,
+            "responsible_team_leader_appointment_id": leader.json()["id"],
+            "planned_start_date": today.isoformat(),
+            "planned_completion_date": future.isoformat(),
+            "estimated_duration_hours": "136.00",
+            "priority": "normal",
+            "revision_reason": "Adjust the sequence and duration after site review.",
+        },
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["revision_number"] == 2
+    assert second.json()["status"] == "draft"
+
+    task_against_draft = client.post(
+        tasks_url,
+        headers=headers,
+        json={
+            "task_code": "TASK-03",
+            "title": "Premature task",
+            "category_code": "GENERAL",
+            "plan_revision_id": second.json()["id"],
+        },
+    )
+    assert task_against_draft.status_code == 409
+
+    second_submit = client.post(
+        f"{revisions_url}/{second.json()['id']}/submit",
+        headers=headers,
+    )
+    assert second_submit.status_code == 200
+
+    rejected = client.post(
+        f"{revisions_url}/{second.json()['id']}/decision",
+        headers=headers,
+        json={
+            "decision": "reject",
+            "reason": "The revised duration needs further technical justification.",
+        },
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "rejected"
+
+    final_revisions = client.get(revisions_url, headers=headers)
+    assert final_revisions.status_code == 200
+    assert [item["status"] for item in final_revisions.json()] == [
+        "approved",
+        "rejected",
+    ]
+
+
+def test_task_workforce_requirements_are_versioned_and_company_safe(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"WR-{suffix}", "name": "Workforce Requirement Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+    base = f"/api/v1/companies/{company_id}/projects/{project_id}"
+
+    task = client.post(
+        f"{base}/tasks",
+        headers=headers,
+        json={
+            "task_code": f"WORK-{suffix}",
+            "title": "Prepare rice nursery beds",
+            "category_code": "field_preparation",
+            "approval_required": False,
+            "verification_required": False,
+            "planned_start_date": today.isoformat(),
+            "target_completion_date": (today + timedelta(days=14)).isoformat(),
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+
+    competency = client.post(
+        f"/api/v1/companies/{company_id}/competency-definitions",
+        headers=headers,
+        json={
+            "code": f"RICE-NURSERY-{suffix}",
+            "name": "Rice nursery preparation",
+            "category_code": "AGRONOMY",
+            "applicable_activity": "Nursery bed preparation",
+        },
+    )
+    assert competency.status_code == 201, competency.text
+    competency_id = competency.json()["id"]
+
+    authorisation = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={
+            "code": f"TRACTOR-{suffix}",
+            "name": "Tractor operation",
+            "scope_type": "equipment_type",
+        },
+    )
+    assert authorisation.status_code == 201, authorisation.text
+    authorisation_id = authorisation.json()["id"]
+
+    requirements_url = f"{base}/tasks/{task_id}/workforce-requirements"
+    payload = {
+        "requirement_code": "NURSERY-TEAM",
+        "required_headcount": 4,
+        "competency_definition_id": competency_id,
+        "required_competency_level": "PRACTICAL",
+        "authorisation_definition_id": authorisation_id,
+        "required_authorisation_level": "CURRENT",
+        "minimum_experience_months": 3,
+        "supervision_required": True,
+        "required_start_date": today.isoformat(),
+        "required_end_date": (today + timedelta(days=7)).isoformat(),
+        "estimated_hours_per_person": "16.00",
+        "notes": "Four workers with practical nursery preparation experience.",
+    }
+    created = client.post(requirements_url, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()["version_number"] == 1
+    assert created.json()["required_headcount"] == 4
+    assert created.json()["competency_definition_id"] == competency_id
+    assert created.json()["authorisation_definition_id"] == authorisation_id
+
+    duplicate = client.post(requirements_url, headers=headers, json=payload)
+    assert duplicate.status_code == 409
+
+    revised_payload = {
+        **payload,
+        "required_headcount": 6,
+        "estimated_hours_per_person": "20.00",
+        "notes": "Increased crew for the revised nursery preparation schedule.",
+        "revision_reason": "Management increased the crew after reviewing the revised nursery area.",
+    }
+    revised = client.post(
+        f"{requirements_url}/{created.json()['id']}/revise",
+        headers=headers,
+        json=revised_payload,
+    )
+    assert revised.status_code == 201, revised.text
+    assert revised.json()["version_number"] == 2
+    assert revised.json()["required_headcount"] == 6
+
+    history = client.get(requirements_url, headers=headers)
+    assert history.status_code == 200
+    assert [item["version_number"] for item in history.json()] == [1, 2]
+    assert history.json()[0]["is_current"] is False
+    assert history.json()[1]["is_current"] is True
+    assert history.json()[0]["superseded_by_user_id"] == api_context["user_id"]
+    assert history.json()[0]["supersede_reason"] == revised_payload["revision_reason"]
+
+    current = client.get(
+        f"{requirements_url}?include_history=false",
+        headers=headers,
+    )
+    assert current.status_code == 200
+    assert len(current.json()) == 1
+    assert current.json()[0]["version_number"] == 2
+
+    invalid_dates = {
+        **payload,
+        "requirement_code": "INVALID-DATES",
+        "required_start_date": (today + timedelta(days=20)).isoformat(),
+        "required_end_date": (today + timedelta(days=25)).isoformat(),
+    }
+    invalid = client.post(requirements_url, headers=headers, json=invalid_dates)
+    assert invalid.status_code == 422
+
+    ended = client.post(
+        f"{requirements_url}/{revised.json()['id']}/end",
+        headers=headers,
+        json={"reason": "The nursery preparation requirement has been withdrawn."},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["is_current"] is False
+    assert ended.json()["supersede_reason"] == "The nursery preparation requirement has been withdrawn."
+
+    no_current = client.get(
+        f"{requirements_url}?include_history=false",
+        headers=headers,
+    )
+    assert no_current.status_code == 200
+    assert no_current.json() == []
+
+
+
+def test_workforce_demand_report_consolidates_current_task_requirements_and_enforces_scope(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    today = date.today()
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    def create_project(code):
+        response = client.post(
+            f"/api/v1/companies/{company_id}/projects",
+            headers=headers,
+            json={"code": f"{code}-{suffix}", "name": f"{code} Workforce Project"},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    def create_task(project_id, code, *, start=None, end=None):
+        payload = {
+            "task_code": f"{code}-{suffix}",
+            "title": f"{code} operational work",
+            "category_code": "GENERAL",
+            "approval_required": False,
+            "verification_required": False,
+        }
+        if start is not None:
+            payload["planned_start_date"] = start.isoformat()
+        if end is not None:
+            payload["target_completion_date"] = end.isoformat()
+        response = client.post(
+            f"/api/v1/companies/{company_id}/projects/{project_id}/tasks",
+            headers=headers,
+            json=payload,
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    project_a_id = create_project("WDA")
+    project_b_id = create_project("WDB")
+
+    task_a_id = create_task(
+        project_a_id, "DATED", start=today, end=today + timedelta(days=14)
+    )
+    task_a_unscheduled_id = create_task(project_a_id, "UNSCHEDULED")
+    task_b_id = create_task(
+        project_b_id, "OTHER", start=today + timedelta(days=1), end=today + timedelta(days=4)
+    )
+
+    requirement_a_url = (
+        f"/api/v1/companies/{company_id}/projects/{project_a_id}/"
+        f"tasks/{task_a_id}/workforce-requirements"
+    )
+    requirement_a = client.post(
+        requirement_a_url,
+        headers=headers,
+        json={
+            "requirement_code": "FIELD-CREW",
+            "required_headcount": 4,
+            "required_start_date": today.isoformat(),
+            "required_end_date": (today + timedelta(days=7)).isoformat(),
+            "estimated_hours_per_person": "16.00",
+        },
+    )
+    assert requirement_a.status_code == 201, requirement_a.text
+    revised_a = client.post(
+        f"{requirement_a_url}/{requirement_a.json()['id']}/revise",
+        headers=headers,
+        json={
+            "requirement_code": "FIELD-CREW",
+            "required_headcount": 6,
+            "required_start_date": today.isoformat(),
+            "required_end_date": (today + timedelta(days=7)).isoformat(),
+            "estimated_hours_per_person": "20.00",
+            "revision_reason": "Management increased the required crew after reviewing the work area.",
+        },
+    )
+    assert revised_a.status_code == 201, revised_a.text
+
+    unscheduled_url = (
+        f"/api/v1/companies/{company_id}/projects/{project_a_id}/"
+        f"tasks/{task_a_unscheduled_id}/workforce-requirements"
+    )
+    unscheduled = client.post(
+        unscheduled_url,
+        headers=headers,
+        json={"requirement_code": "GENERAL-HAND", "required_headcount": 3},
+    )
+    assert unscheduled.status_code == 201, unscheduled.text
+
+    requirement_b_url = (
+        f"/api/v1/companies/{company_id}/projects/{project_b_id}/"
+        f"tasks/{task_b_id}/workforce-requirements"
+    )
+    requirement_b = client.post(
+        requirement_b_url,
+        headers=headers,
+        json={
+            "requirement_code": "TRACTOR-CREW",
+            "required_headcount": 2,
+            "estimated_hours_per_person": "10.00",
+        },
+    )
+    assert requirement_b.status_code == 201, requirement_b.text
+
+    report_url = f"/api/v1/companies/{company_id}/workforce/demand"
+    params = {
+        "period_start": today.isoformat(),
+        "period_end": (today + timedelta(days=7)).isoformat(),
+    }
+    report = client.get(report_url, headers=headers, params=params)
+    assert report.status_code == 200, report.text
+    data = report.json()
+
+    assert data["project_count"] == 2
+    assert data["dated_requirement_count"] == 2
+    assert data["dated_required_headcount_total"] == 8
+    assert data["dated_estimated_person_hours_total"] == "140.00"
+    assert data["dated_requirements_without_hours_estimate"] == 0
+    assert data["unscheduled_requirement_count"] == 1
+    assert data["unscheduled_required_headcount_total"] == 3
+
+    project_a = next(item for item in data["projects"] if item["project_id"] == project_a_id)
+    assert len(project_a["requirements"]) == 1
+    assert project_a["requirements"][0]["source_requirement_id"] == revised_a.json()["id"]
+    assert project_a["requirements"][0]["version_number"] == 2
+    assert project_a["requirements"][0]["required_headcount"] == 6
+    assert project_a["requirements"][0]["estimated_person_hours"] == "120.00"
+    assert project_a["requirements"][0]["date_status"] == "dated"
+    assert project_a["requirements"][0]["start_date_source"] == "requirement"
+    assert len(project_a["unscheduled_requirements"]) == 1
+    assert project_a["unscheduled_requirements"][0]["date_status"] == "unscheduled"
+
+    project_b = next(item for item in data["projects"] if item["project_id"] == project_b_id)
+    assert project_b["requirements"][0]["start_date_source"] == "task_plan"
+    assert project_b["requirements"][0]["end_date_source"] == "task_plan"
+
+    filtered = client.get(
+        report_url,
+        headers=headers,
+        params={**params, "project_id": project_a_id},
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert [item["project_id"] for item in filtered.json()["projects"]] == [project_a_id]
+
+    invalid_period = client.get(
+        report_url,
+        headers=headers,
+        params={
+            "period_start": (today + timedelta(days=2)).isoformat(),
+            "period_end": today.isoformat(),
+        },
+    )
+    assert invalid_period.status_code == 422
+
+    with SessionLocal() as db:
+        membership_id = uuid.UUID(api_context["membership_id"])
+        role_id = uuid.UUID(api_context["role_id"])
+        db.execute(
+            delete(MembershipRole).where(
+                MembershipRole.membership_id == membership_id
+            )
+        )
+        db.add(
+            MembershipRole(
+                membership_id=membership_id,
+                company_id=uuid.UUID(company_id),
+                role_id=role_id,
+                scope_type="project",
+                project_id=uuid.UUID(project_a_id),
+                is_active=True,
+            )
+        )
+        db.commit()
+
+    scoped_report = client.get(report_url, headers=headers, params=params)
+    assert scoped_report.status_code == 200, scoped_report.text
+    assert [item["project_id"] for item in scoped_report.json()["projects"]] == [project_a_id]
+
+    denied_project = client.get(
+        report_url,
+        headers=headers,
+        params={**params, "project_id": project_b_id},
+    )
+    assert denied_project.status_code == 404
+
+
+
+def test_employee_competency_assessments_preserve_history_and_require_separate_permissions(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"COMP-{suffix}",
+            "first_name": "Competency",
+            "last_name": "Candidate",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+
+    definition = client.post(
+        f"/api/v1/companies/{company_id}/competency-definitions",
+        headers=headers,
+        json={
+            "code": f"RICE-PREP-{suffix}",
+            "name": "Rice field preparation",
+            "category_code": "PRODUCTIVE_OPERATIONS",
+            "applicable_activity": "Field preparation",
+        },
+    )
+    assert definition.status_code == 201, definition.text
+    definition_id = definition.json()["id"]
+
+    base = (
+        f"/api/v1/companies/{company_id}/employees/{employee_id}/"
+        "competency-assessments"
+    )
+    first_payload = {
+        "competency_definition_id": definition_id,
+        "assessed_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
+        "assessment_method": "direct_observation",
+        "outcome": "developing",
+        "assessed_level": "basic",
+        "observed_conditions": "Observed during normal field preparation work.",
+        "findings": "Understands the preparation sequence but still needs guidance on depth consistency.",
+        "limitations": "Requires periodic checks while working independently.",
+        "recommended_development": "Complete further supervised field preparation.",
+        "follow_up_action": "Team Leader to review after the next work cycle.",
+        "evidence_summary": "Direct observation and review of completed field rows.",
+        "next_review_date": (today + timedelta(days=30)).isoformat(),
+    }
+    first = client.post(base, headers=headers, json=first_payload)
+    assert first.status_code == 201, first.text
+    assert first.json()["outcome"] == "developing"
+    assert first.json()["assessed_level"] == "BASIC"
+    assert first.json()["previous_assessment_id"] is None
+
+    second_payload = {
+        **first_payload,
+        "assessed_at": datetime.now(timezone.utc).isoformat(),
+        "assessment_method": "practical_demonstration",
+        "outcome": "demonstrated",
+        "assessed_level": "independent",
+        "findings": "Completed the field preparation sequence consistently to the required standard.",
+        "limitations": None,
+        "recommended_development": "Continue normal practical experience.",
+        "follow_up_action": None,
+        "evidence_summary": "Practical demonstration reviewed by the assessor.",
+    }
+    second = client.post(base, headers=headers, json=second_payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["outcome"] == "demonstrated"
+    assert second.json()["assessed_level"] == "INDEPENDENT"
+    assert second.json()["previous_assessment_id"] == first.json()["id"]
+
+    history = client.get(base, headers=headers)
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 2
+    assert [item["id"] for item in history.json()] == [
+        second.json()["id"],
+        first.json()["id"],
+    ]
+
+    current = client.get(
+        base,
+        headers=headers,
+        params={"include_history": "false"},
+    )
+    assert current.status_code == 200, current.text
+    assert len(current.json()) == 1
+    assert current.json()[0]["id"] == second.json()["id"]
+
+    filtered = client.get(
+        base,
+        headers=headers,
+        params={"competency_definition_id": definition_id},
+    )
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 2
+
+    future_assessment = client.post(
+        base,
+        headers=headers,
+        json={
+            **second_payload,
+            "assessed_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert future_assessment.status_code == 422
+
+    foreign_definition = client.post(
+        base,
+        headers=headers,
+        json={
+            **second_payload,
+            "competency_definition_id": str(uuid.uuid4()),
+        },
+    )
+    assert foreign_definition.status_code == 404
+
+    invalid_review_date = client.post(
+        base,
+        headers=headers,
+        json={
+            **first_payload,
+            "next_review_date": (today - timedelta(days=3)).isoformat(),
+        },
+    )
+    assert invalid_review_date.status_code == 422
+
+    deactivated = client.post(
+        f"/api/v1/employees/{employee_id}/deactivate",
+        headers=headers,
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    inactive_employee_assessment = client.post(
+        base,
+        headers=headers,
+        json=second_payload,
+    )
+    assert inactive_employee_assessment.status_code == 409
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "competency_evidence.manage")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    readable = client.get(base, headers=headers)
+    assert readable.status_code == 200
+    denied = client.post(
+        base,
+        headers=headers,
+        json=second_payload,
+    )
+    assert denied.status_code == 403
+
+    with SessionLocal() as db:
+        audit_actions = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "employee_competency_assessment",
+                AuditLog.entity_id.in_([
+                    first.json()["id"],
+                    second.json()["id"],
+                ]),
+            )
+        ).all()
+    assert audit_actions.count("employee.competency_assessment_recorded") == 2
+
+
+
+def test_employee_operational_authorisations_enforce_scope_and_preserve_decision_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"AUTH-{suffix}",
+            "first_name": "Authorisation",
+            "last_name": "Candidate",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+
+    competency = client.post(
+        f"/api/v1/companies/{company_id}/competency-definitions",
+        headers=headers,
+        json={
+            "code": f"FORKLIFT-SKILL-{suffix}",
+            "name": "Forklift operation",
+            "category_code": "MACHINERY_OPERATION",
+        },
+    )
+    assert competency.status_code == 201, competency.text
+
+    assessment = client.post(
+        f"/api/v1/companies/{company_id}/employees/{employee_id}/competency-assessments",
+        headers=headers,
+        json={
+            "competency_definition_id": competency.json()["id"],
+            "assessed_at": datetime.now(timezone.utc).isoformat(),
+            "assessment_method": "practical_demonstration",
+            "outcome": "demonstrated",
+            "assessed_level": "independent",
+            "findings": "Demonstrated safe and consistent forklift operation.",
+        },
+    )
+    assert assessment.status_code == 201, assessment.text
+
+    definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={
+            "code": f"FORKLIFT-AUTH-{suffix}",
+            "name": "Forklift operation authorisation",
+            "scope_type": "activity",
+        },
+    )
+    assert definition.status_code == 201, definition.text
+
+    base = (
+        f"/api/v1/companies/{company_id}/employees/{employee_id}/authorisations"
+    )
+    grant_payload = {
+        "authorisation_definition_id": definition.json()["id"],
+        "scope_code": "forklift_operation",
+        "authorisation_level": "independent",
+        "effective_start_date": today.isoformat(),
+        "expiry_date": (today + timedelta(days=30)).isoformat(),
+        "conditions": "Operate only within the rated capacity and normal site conditions.",
+        "restrictions": "No elevated-load handling.",
+        "supporting_assessment_id": assessment.json()["id"],
+        "grant_reason": "Management approved independent operation after practical assessment.",
+    }
+
+    granted = client.post(base, headers=headers, json=grant_payload)
+    assert granted.status_code == 201, granted.text
+    grant_id = granted.json()["id"]
+    assert granted.json()["scope_type"] == "activity"
+    assert granted.json()["scope_code"] == "FORKLIFT_OPERATION"
+    assert granted.json()["authorisation_level"] == "INDEPENDENT"
+    assert granted.json()["effective_status"] == "active"
+    assert granted.json()["status"] == "active"
+
+    duplicate = client.post(base, headers=headers, json=grant_payload)
+    assert duplicate.status_code == 409
+
+    history_url = f"{base}/{grant_id}/history"
+    initial_history = client.get(history_url, headers=headers)
+    assert initial_history.status_code == 200
+    assert [item["event_type"] for item in initial_history.json()] == ["granted"]
+
+    suspended = client.post(
+        f"{base}/{grant_id}/suspend",
+        headers=headers,
+        json={"reason": "Immediate temporary suspension pending a safety review."},
+    )
+    assert suspended.status_code == 200, suspended.text
+    assert suspended.json()["status"] == "suspended"
+    assert suspended.json()["effective_status"] == "suspended"
+
+    duplicate_while_suspended = client.post(base, headers=headers, json=grant_payload)
+    assert duplicate_while_suspended.status_code == 409
+
+    restored = client.post(
+        f"{base}/{grant_id}/restore",
+        headers=headers,
+        json={"reason": "Review completed; the operator may resume under the recorded conditions."},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "active"
+    assert restored.json()["effective_status"] == "active"
+
+    withdrawn = client.post(
+        f"{base}/{grant_id}/withdraw",
+        headers=headers,
+        json={"reason": "The company has withdrawn this operational permission."},
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["status"] == "withdrawn"
+    assert withdrawn.json()["effective_status"] == "withdrawn"
+
+    cannot_restore_withdrawn = client.post(
+        f"{base}/{grant_id}/restore",
+        headers=headers,
+        json={"reason": "Attempt to restore a withdrawn grant."},
+    )
+    assert cannot_restore_withdrawn.status_code == 409
+
+    history = client.get(history_url, headers=headers)
+    assert history.status_code == 200, history.text
+    assert [item["event_type"] for item in history.json()] == [
+        "granted", "suspended", "restored", "withdrawn"
+    ]
+    assert all(item["reason"] for item in history.json())
+
+    expired_payload = {
+        **grant_payload,
+        "effective_start_date": (today - timedelta(days=30)).isoformat(),
+        "expiry_date": (today - timedelta(days=1)).isoformat(),
+        "grant_reason": "Historical grant entered for completeness.",
+        "supporting_assessment_id": None,
+    }
+    expired = client.post(base, headers=headers, json=expired_payload)
+    assert expired.status_code == 201, expired.text
+    assert expired.json()["status"] == "active"
+    assert expired.json()["effective_status"] == "expired"
+
+    future_payload = {
+        **grant_payload,
+        "effective_start_date": (today + timedelta(days=1)).isoformat(),
+        "expiry_date": (today + timedelta(days=31)).isoformat(),
+        "grant_reason": "Future-dated grant after the previous grant expired.",
+    }
+    future = client.post(base, headers=headers, json=future_payload)
+    assert future.status_code == 201, future.text
+    assert future.json()["effective_status"] == "not_yet_effective"
+
+    site = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={"code": f"AUTH-SITE-{suffix}", "name": "Authorisation Test Site"},
+    )
+    assert site.status_code == 201, site.text
+    site_definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={
+            "code": f"SITE-AUTH-{suffix}",
+            "name": "Site-scoped operational authorisation",
+            "scope_type": "site",
+        },
+    )
+    assert site_definition.status_code == 201, site_definition.text
+    site_grant = client.post(
+        base,
+        headers=headers,
+        json={
+            "authorisation_definition_id": site_definition.json()["id"],
+            "site_id": site.json()["id"],
+            "authorisation_level": "restricted",
+            "effective_start_date": today.isoformat(),
+            "grant_reason": "Management approved a site-limited operational authorisation.",
+        },
+    )
+    assert site_grant.status_code == 201, site_grant.text
+    assert site_grant.json()["scope_type"] == "site"
+    assert site_grant.json()["site_code"] == site.json()["code"]
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"AUTH-PROJECT-{suffix}", "name": "Authorisation Test Project"},
+    )
+    assert project.status_code == 201, project.text
+    project_definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={
+            "code": f"PROJECT-AUTH-{suffix}",
+            "name": "Project-scoped operational authorisation",
+            "scope_type": "project",
+        },
+    )
+    assert project_definition.status_code == 201, project_definition.text
+    project_grant = client.post(
+        base,
+        headers=headers,
+        json={
+            "authorisation_definition_id": project_definition.json()["id"],
+            "project_id": project.json()["id"],
+            "authorisation_level": "supervised",
+            "effective_start_date": today.isoformat(),
+            "grant_reason": "Management approved a project-limited operational authorisation.",
+        },
+    )
+    assert project_grant.status_code == 201, project_grant.text
+    assert project_grant.json()["scope_type"] == "project"
+    assert project_grant.json()["project_code"] == project.json()["code"]
+
+    machine_definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={
+            "code": f"MACHINE-AUTH-{suffix}",
+            "name": "Specific machine authorisation",
+            "scope_type": "specific_machine",
+        },
+    )
+    assert machine_definition.status_code == 201, machine_definition.text
+    unsupported_machine_grant = client.post(
+        base,
+        headers=headers,
+        json={
+            **grant_payload,
+            "authorisation_definition_id": machine_definition.json()["id"],
+            "scope_code": "EXCAVATOR-01",
+        },
+    )
+    assert unsupported_machine_grant.status_code == 409
+
+    invalid_supporting_assessment = client.post(
+        base,
+        headers=headers,
+        json={
+            **future_payload,
+            "supporting_assessment_id": str(uuid.uuid4()),
+            "grant_reason": "Must reject an assessment belonging to another identity.",
+        },
+    )
+    assert invalid_supporting_assessment.status_code == 404
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 5
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "authorisation_records.grant")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    readable = client.get(base, headers=headers)
+    assert readable.status_code == 200
+    denied_grant = client.post(base, headers=headers, json=future_payload)
+    assert denied_grant.status_code == 403
+
+    with SessionLocal() as db:
+        event_types = db.scalars(
+            select(EmployeeAuthorisationEvent.event_type).where(
+                EmployeeAuthorisationEvent.company_id == uuid.UUID(company_id),
+                EmployeeAuthorisationEvent.authorisation_id == uuid.UUID(grant_id),
+            ).order_by(EmployeeAuthorisationEvent.event_at)
+        ).all()
+        audit_actions = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "employee_operational_authorisation",
+                AuditLog.entity_id == grant_id,
+            )
+        ).all()
+    assert event_types == ["granted", "suspended", "restored", "withdrawn"]
+    assert len(audit_actions) == 4
+
+
+
+def test_employee_qualifications_preserve_verification_and_lifecycle_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"QUAL-{suffix}",
+            "first_name": "Qualification",
+            "last_name": "Candidate",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+    base = (
+        f"/api/v1/companies/{company_id}/employees/{employee_id}/qualifications"
+    )
+
+    payload = {
+        "qualification_name": "Heavy vehicle driver licence",
+        "category_code": "DRIVING_LICENCE",
+        "issuing_organisation": "Solomon Islands Licensing Authority",
+        "certificate_number": f"LIC-{suffix}",
+        "issue_date": today.isoformat(),
+        "expiry_date": (today + timedelta(days=365)).isoformat(),
+        "jurisdiction": "Solomon Islands",
+        "applicable_activities": "Driving authorised heavy vehicles.",
+        "evidence_summary": "Original licence sighted by management.",
+    }
+    created = client.post(base, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    qualification_id = created.json()["id"]
+    assert created.json()["category_code"] == "DRIVING_LICENCE"
+    assert created.json()["record_status"] == "active"
+    assert created.json()["validity_status"] == "current"
+    assert created.json()["verification_status"] == "unverified"
+
+    invalid_dates = client.post(
+        base,
+        headers=headers,
+        json={
+            **payload,
+            "certificate_number": f"BAD-{suffix}",
+            "expiry_date": (today - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert invalid_dates.status_code == 422
+
+    verified = client.post(
+        f"{base}/{qualification_id}/verifications",
+        headers=headers,
+        json={
+            "verification_outcome": "verified",
+            "verification_method": "original_document",
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "original_document_inspected": True,
+            "issuing_organisation_checked": False,
+            "verification_source": "Original physical licence inspected by management.",
+        },
+    )
+    assert verified.status_code == 201, verified.text
+    assert verified.json()["verification_status"] == "verified"
+    assert verified.json()["latest_verification_method"] == "original_document"
+
+    later_review = client.post(
+        f"{base}/{qualification_id}/verifications",
+        headers=headers,
+        json={
+            "verification_outcome": "requires_follow_up",
+            "verification_method": "issuing_organisation",
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "original_document_inspected": False,
+            "issuing_organisation_checked": True,
+            "concerns": "Issuer confirmation is required because the register entry could not be located.",
+        },
+    )
+    assert later_review.status_code == 201, later_review.text
+    assert later_review.json()["verification_status"] == "requires_follow_up"
+
+    replacement = client.post(
+        base,
+        headers=headers,
+        json={
+            **payload,
+            "certificate_number": f"LIC-RENEWED-{suffix}",
+            "issue_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=730)).isoformat(),
+            "evidence_summary": "Renewed licence record.",
+        },
+    )
+    assert replacement.status_code == 201, replacement.text
+    replacement_id = replacement.json()["id"]
+
+    superseded = client.post(
+        f"{base}/{qualification_id}/supersede",
+        headers=headers,
+        json={
+            "replacement_qualification_id": replacement_id,
+            "reason": "A renewed licence has replaced the previous certificate.",
+        },
+    )
+    assert superseded.status_code == 200, superseded.text
+    assert superseded.json()["record_status"] == "superseded"
+    assert superseded.json()["superseded_by_qualification_id"] == replacement_id
+    assert superseded.json()["verification_status"] == "requires_follow_up"
+
+    duplicate_transition = client.post(
+        f"{base}/{qualification_id}/withdraw",
+        headers=headers,
+        json={"reason": "This record has already been superseded."},
+    )
+    assert duplicate_transition.status_code == 409
+
+    withdrawn = client.post(
+        f"{base}/{replacement_id}/withdraw",
+        headers=headers,
+        json={"reason": "The issuing authority cancelled this qualification record."},
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["record_status"] == "withdrawn"
+    assert withdrawn.json()["validity_status"] == "withdrawn"
+
+    cannot_verify_withdrawn = client.post(
+        f"{base}/{replacement_id}/verifications",
+        headers=headers,
+        json={
+            "verification_outcome": "verified",
+            "verification_method": "original_document",
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "original_document_inspected": True,
+        },
+    )
+    assert cannot_verify_withdrawn.status_code == 409
+
+    expired = client.post(
+        base,
+        headers=headers,
+        json={
+            **payload,
+            "certificate_number": f"LIC-EXPIRED-{suffix}",
+            "issue_date": (today - timedelta(days=400)).isoformat(),
+            "expiry_date": (today - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert expired.status_code == 201, expired.text
+    assert expired.json()["validity_status"] == "expired"
+    assert expired.json()["verification_status"] == "unverified"
+
+    future_verification = client.post(
+        f"{base}/{expired.json()['id']}/verifications",
+        headers=headers,
+        json={
+            "verification_outcome": "verified",
+            "verification_method": "original_document",
+            "verified_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            "original_document_inspected": True,
+        },
+    )
+    assert future_verification.status_code == 422
+
+    history = client.get(
+        f"{base}/{qualification_id}/history",
+        headers=headers,
+    )
+    assert history.status_code == 200, history.text
+    assert [event["event_type"] for event in history.json()] == [
+        "verification_recorded",
+        "verification_recorded",
+        "superseded",
+    ]
+    assert [event["verification_outcome"] for event in history.json()[:2]] == [
+        "verified",
+        "requires_follow_up",
+    ]
+    assert history.json()[-1]["replacement_qualification_id"] == replacement_id
+    assert all(event["actor_user_id"] == api_context["user_id"] for event in history.json())
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 3
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "qualification_records.verify"
+            )
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    still_readable = client.get(base, headers=headers)
+    assert still_readable.status_code == 200
+    denied_verification = client.post(
+        f"{base}/{expired.json()['id']}/verifications",
+        headers=headers,
+        json={
+            "verification_outcome": "verified",
+            "verification_method": "original_document",
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "original_document_inspected": True,
+        },
+    )
+    assert denied_verification.status_code == 403
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(EmployeeQualificationEvent).where(
+                EmployeeQualificationEvent.company_id == uuid.UUID(company_id),
+                EmployeeQualificationEvent.employee_id == uuid.UUID(employee_id),
+            )
+        ).all()
+        audit_actions = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "employee_qualification",
+            )
+        ).all()
+    assert len(events) == 4
+    assert len(audit_actions) == 7
+
+
+
+def test_employee_experience_records_distinguish_evidence_and_preserve_reviews(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+
+    employee = client.post(
+        "/api/v1/employees",
+        headers=headers,
+        json={
+            "company_id": company_id,
+            "employee_number": f"EXP-{suffix}",
+            "first_name": "Experience",
+            "last_name": "Candidate",
+        },
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+    base = f"/api/v1/companies/{company_id}/employees/{employee_id}/experience"
+
+    payload = {
+        "skill_or_activity": "Grader operation",
+        "equipment_type_or_professional_area": "Motor grader",
+        "employer_or_organisation": "Previous employer",
+        "start_date": (today - timedelta(days=1500)).isoformat(),
+        "end_date": (today - timedelta(days=400)).isoformat(),
+        "experience_duration_months": 36,
+        "operating_conditions": "Rural road construction and maintenance.",
+        "work_performed": "Operated a motor grader for road formation, drainage shaping and maintenance.",
+        "evidence_basis": "self_reported",
+        "evidence_summary": "Experience described by the employee during onboarding.",
+    }
+    created = client.post(base, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    experience_id = created.json()["id"]
+    assert created.json()["evidence_basis"] == "self_reported"
+    assert created.json()["review_status"] == "unreviewed"
+    assert created.json()["record_status"] == "active"
+
+    invalid_dates = client.post(
+        base,
+        headers=headers,
+        json={
+            **payload,
+            "skill_or_activity": "Invalid future experience",
+            "start_date": (today + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert invalid_dates.status_code == 422
+
+    invalid_current = client.post(
+        base,
+        headers=headers,
+        json={
+            **payload,
+            "skill_or_activity": "Invalid current experience",
+            "is_current": True,
+            "end_date": today.isoformat(),
+        },
+    )
+    assert invalid_current.status_code == 422
+
+    first_review = client.post(
+        f"{base}/{experience_id}/reviews",
+        headers=headers,
+        json={
+            "review_outcome": "corroborated",
+            "review_method": "reference_checked",
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "review_source": "Former employer reference checked by management.",
+            "findings": "The former employer confirmed the stated grader operating duties and approximate period.",
+        },
+    )
+    assert first_review.status_code == 201, first_review.text
+    assert first_review.json()["review_status"] == "corroborated"
+
+    second_review = client.post(
+        f"{base}/{experience_id}/reviews",
+        headers=headers,
+        json={
+            "review_outcome": "disputed",
+            "review_method": "company_work_records_reviewed",
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "findings": "The available company records do not support the full duration claimed.",
+        },
+    )
+    assert second_review.status_code == 201, second_review.text
+    assert second_review.json()["review_status"] == "disputed"
+
+    invalid_review_source = client.post(
+        f"{base}/{experience_id}/reviews",
+        headers=headers,
+        json={
+            "review_outcome": "corroborated",
+            "review_method": "reference_checked",
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "findings": "A source is required for reference checking.",
+        },
+    )
+    assert invalid_review_source.status_code == 422
+
+    current_experience = client.post(
+        base,
+        headers=headers,
+        json={
+            "skill_or_activity": "Rice field preparation",
+            "equipment_type_or_professional_area": "Agricultural operations",
+            "start_date": (today - timedelta(days=180)).isoformat(),
+            "is_current": True,
+            "experience_duration_months": 6,
+            "work_performed": "Prepared and maintained rice field areas as part of current company duties.",
+            "evidence_basis": "company_observed",
+            "evidence_summary": "Based on recorded company work and Team Leader observations.",
+        },
+    )
+    assert current_experience.status_code == 201, current_experience.text
+    current_experience_id = current_experience.json()["id"]
+    assert current_experience.json()["is_current"] is True
+    assert current_experience.json()["evidence_basis"] == "company_observed"
+
+    withdrawn = client.post(
+        f"{base}/{current_experience_id}/withdraw",
+        headers=headers,
+        json={"reason": "The entry was recorded against the wrong employee and must be withdrawn."},
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json()["record_status"] == "withdrawn"
+
+    cannot_review_withdrawn = client.post(
+        f"{base}/{current_experience_id}/reviews",
+        headers=headers,
+        json={
+            "review_outcome": "corroborated",
+            "review_method": "practical_demonstration",
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "findings": "A withdrawn record cannot receive a new review.",
+        },
+    )
+    assert cannot_review_withdrawn.status_code == 409
+
+    history = client.get(f"{base}/{experience_id}/history", headers=headers)
+    assert history.status_code == 200, history.text
+    assert [event["event_type"] for event in history.json()] == [
+        "review_recorded",
+        "review_recorded",
+    ]
+    assert [event["review_outcome"] for event in history.json()] == [
+        "corroborated",
+        "disputed",
+    ]
+    assert all(event["actor_user_id"] == api_context["user_id"] for event in history.json())
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 2
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "experience_records.review"
+            )
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    still_readable = client.get(base, headers=headers)
+    assert still_readable.status_code == 200
+    denied_review = client.post(
+        f"{base}/{experience_id}/reviews",
+        headers=headers,
+        json={
+            "review_outcome": "corroborated",
+            "review_method": "management_review",
+            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "findings": "Review permission has been removed.",
+        },
+    )
+    assert denied_review.status_code == 403
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(EmployeeExperienceEvent).where(
+                EmployeeExperienceEvent.company_id == uuid.UUID(company_id),
+                EmployeeExperienceEvent.employee_id == uuid.UUID(employee_id),
+            )
+        ).all()
+        audit_actions = db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "employee_experience_record",
+            )
+        ).all()
+    assert len(events) == 3
+    assert len(audit_actions) == 5
+
+
+
+def test_training_programmes_sessions_participation_and_supervised_work(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = datetime.now(timezone.utc).date()
+
+    trainee_response = client.post(
+        "/api/v1/employees", headers=headers,
+        json={"company_id": company_id, "employee_number": f"TRN-{suffix}-T",
+              "first_name": "Training", "last_name": "Trainee"},
+    )
+    supervisor_response = client.post(
+        "/api/v1/employees", headers=headers,
+        json={"company_id": company_id, "employee_number": f"TRN-{suffix}-S",
+              "first_name": "Training", "last_name": "Supervisor"},
+    )
+    assert trainee_response.status_code == 201, trainee_response.text
+    assert supervisor_response.status_code == 201, supervisor_response.text
+    trainee_id = trainee_response.json()["id"]
+    supervisor_id = supervisor_response.json()["id"]
+
+    competency_response = client.post(
+        f"/api/v1/companies/{company_id}/competency-definitions",
+        headers=headers,
+        json={"code": f"TRN-{suffix}", "name": "Grader operation",
+              "category_code": "MACHINERY", "applicable_activity": "Grader operation"},
+    )
+    assert competency_response.status_code == 201, competency_response.text
+    competency_id = competency_response.json()["id"]
+
+    authorisation_definition_response = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={"code": f"SUP-{suffix}", "name": "Grader operation supervisor",
+              "scope_type": "activity"},
+    )
+    assert authorisation_definition_response.status_code == 201, authorisation_definition_response.text
+    authorisation_definition_id = authorisation_definition_response.json()["id"]
+
+    grant_response = client.post(
+        f"/api/v1/companies/{company_id}/employees/{supervisor_id}/authorisations",
+        headers=headers,
+        json={"authorisation_definition_id": authorisation_definition_id,
+              "scope_code": "GRADER_OPERATION", "authorisation_level": "SUPERVISOR",
+              "effective_start_date": (today - timedelta(days=1)).isoformat(),
+              "grant_reason": "Management confirmed the employee is authorised to supervise grader operation."},
+    )
+    assert grant_response.status_code == 201, grant_response.text
+    supervisor_authorisation_id = grant_response.json()["id"]
+
+    programme_response = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes",
+        headers=headers,
+        json={"programme_code": f"TRN-{suffix}", "programme_name": "Grader familiarisation",
+              "description": "Practical introduction and supervised operation.",
+              "category_code": "MACHINERY", "competency_definition_id": competency_id,
+              "provider_type": "internal", "planned_start_date": (today - timedelta(days=1)).isoformat(),
+              "planned_end_date": today.isoformat(), "status": "planned",
+              "responsible_employee_id": supervisor_id},
+    )
+    assert programme_response.status_code == 201, programme_response.text
+    programme_id = programme_response.json()["id"]
+
+    now = datetime.now(timezone.utc)
+    session_response = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/sessions",
+        headers=headers,
+        json={"starts_at": (now - timedelta(hours=2)).isoformat(),
+              "ends_at": (now - timedelta(hours=1)).isoformat(),
+              "duration_minutes": 60, "trainer_employee_id": supervisor_id,
+              "subject": "Grader controls and safe operating procedure",
+              "practical_activities": "Pre-start inspection and familiarisation."},
+    )
+    assert session_response.status_code == 201, session_response.text
+    session_id = session_response.json()["id"]
+
+    participation_response = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/participations",
+        headers=headers,
+        json={"employee_id": trainee_id, "enrolled_on": (today - timedelta(days=1)).isoformat(),
+              "participation_status": "enrolled",
+              "comments": "Initial practical training."},
+    )
+    assert participation_response.status_code == 201, participation_response.text
+    participation_id = participation_response.json()["id"]
+
+    attendance_response = client.post(
+        f"/api/v1/companies/{company_id}/training-sessions/{session_id}/attendance",
+        headers=headers,
+        json={"participation_id": participation_id, "attendance_status": "attended"},
+    )
+    assert attendance_response.status_code == 201, attendance_response.text
+    assert attendance_response.json()["attendance_status"] == "attended"
+
+    duplicate_attendance = client.post(
+        f"/api/v1/companies/{company_id}/training-sessions/{session_id}/attendance",
+        headers=headers,
+        json={"participation_id": participation_id, "attendance_status": "attended"},
+    )
+    assert duplicate_attendance.status_code == 409
+
+    supervised_response = client.post(
+        f"/api/v1/companies/{company_id}/supervised-work",
+        headers=headers,
+        json={"trainee_employee_id": trainee_id,
+              "supervisor_employee_id": supervisor_id,
+              "supervisor_authorisation_id": supervisor_authorisation_id,
+              "activity_code": "GRADER_OPERATION",
+              "activity_description": "Supervised grader operation",
+              "programme_id": programme_id, "participation_id": participation_id,
+              "competency_definition_id": competency_id,
+              "starts_at": (now - timedelta(hours=4)).isoformat(),
+              "ends_at": (now - timedelta(hours=3)).isoformat(),
+              "duration_minutes": 60, "direct_supervision_confirmed": True,
+              "work_performed": "Completed pre-start checks and supervised basic manoeuvres.",
+              "observations": "Followed instructions and maintained safe awareness.",
+              "training_outcome": "in_progress",
+              "follow_up_requirements": "Continue supervised practice."},
+    )
+    assert supervised_response.status_code == 201, supervised_response.text
+    assert supervised_response.json()["supervisor_authorisation_id"] == supervisor_authorisation_id
+    assert supervised_response.json()["direct_supervision_confirmed"] is True
+
+    wrong_supervisor_authorisation = client.post(
+        f"/api/v1/companies/{company_id}/supervised-work",
+        headers=headers,
+        json={"trainee_employee_id": supervisor_id,
+              "supervisor_employee_id": trainee_id,
+              "supervisor_authorisation_id": supervisor_authorisation_id,
+              "activity_code": "GRADER_OPERATION",
+              "activity_description": "Invalid supervisor identity",
+              "starts_at": (now - timedelta(hours=4)).isoformat(),
+              "ends_at": (now - timedelta(hours=3)).isoformat(),
+              "direct_supervision_confirmed": True,
+              "work_performed": "This must not be accepted.",
+              "training_outcome": "in_progress"},
+    )
+    assert wrong_supervisor_authorisation.status_code == 422
+
+    listed_programmes = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes", headers=headers,
+    )
+    listed_sessions = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/sessions",
+        headers=headers,
+    )
+    listed_participations = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/participations",
+        headers=headers,
+    )
+    listed_supervised = client.get(
+        f"/api/v1/companies/{company_id}/supervised-work?trainee_employee_id={trainee_id}",
+        headers=headers,
+    )
+    assert listed_programmes.status_code == 200 and len(listed_programmes.json()) == 1
+    assert listed_sessions.status_code == 200 and len(listed_sessions.json()) == 1
+    assert listed_participations.status_code == 200 and len(listed_participations.json()) == 1
+    assert listed_supervised.status_code == 200 and len(listed_supervised.json()) == 1
+
+    programme_status_url = f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/status"
+    started_programme = client.post(
+        programme_status_url, headers=headers,
+        json={"new_status": "in_progress", "reason": "The first training session has started."},
+    )
+    assert started_programme.status_code == 200, started_programme.text
+    premature_completion = client.post(
+        programme_status_url, headers=headers,
+        json={"new_status": "completed", "reason": "This must wait for participant outcomes."},
+    )
+    assert premature_completion.status_code == 409
+
+    completed_participation = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/participations/{participation_id}/status",
+        headers=headers,
+        json={"new_status": "completed",
+              "training_outcome": "Completed the familiarisation session and demonstrated the basic checks.",
+              "reason": "The participant attended the session and completed the required practical objectives."},
+    )
+    assert completed_participation.status_code == 200, completed_participation.text
+    assert completed_participation.json()["participation_status"] == "completed"
+
+    completed_programme = client.post(
+        programme_status_url, headers=headers,
+        json={"new_status": "completed", "reason": "All sessions and participant outcomes are final."},
+    )
+    assert completed_programme.status_code == 200, completed_programme.text
+    assert completed_programme.json()["status"] == "completed"
+    cannot_reopen_programme = client.post(
+        programme_status_url, headers=headers,
+        json={"new_status": "planned", "reason": "A completed programme cannot be reopened."},
+    )
+    assert cannot_reopen_programme.status_code == 409
+
+    programme_history = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/history",
+        headers=headers,
+    )
+    participation_history = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes/{programme_id}/participations/{participation_id}/history",
+        headers=headers,
+    )
+    assert programme_history.status_code == 200
+    assert [event["new_status"] for event in programme_history.json()] == ["in_progress", "completed"]
+    assert participation_history.status_code == 200
+    assert [event["new_status"] for event in participation_history.json()] == ["completed"]
+
+    with SessionLocal() as db:
+        manage_permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "training_records.manage")
+        )
+        db.execute(delete(RolePermission).where(
+            RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+            RolePermission.permission_id == manage_permission_id,
+        ))
+        db.commit()
+
+    still_readable = client.get(
+        f"/api/v1/companies/{company_id}/training-programmes", headers=headers,
+    )
+    denied_create = client.post(
+        f"/api/v1/companies/{company_id}/training-programmes",
+        headers=headers,
+        json={"programme_code": f"DENY-{suffix}", "programme_name": "Permission test",
+              "category_code": "TEST", "provider_type": "internal"},
+    )
+    assert still_readable.status_code == 200
+    assert denied_create.status_code == 403
+
+    with SessionLocal() as db:
+        actions = db.scalars(select(AuditLog.action).where(
+            AuditLog.company_id == uuid.UUID(company_id),
+            AuditLog.entity_type.in_(("training_programme", "training_session",
+                                      "training_participation", "training_session_attendance",
+                                      "supervised_work_record")),
+        )).all()
+    assert len(actions) == 8
+
+
+# DM-017: company-scoped reference values use stable identities and
+# append-only effective-dated versions.
+def test_reference_data_versioning_and_effective_dates(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/reference-data"
+    today = date.today()
+    future = today + timedelta(days=10)
+    retirement = today + timedelta(days=20)
+
+    category_response = client.post(
+        f"{base}/categories",
+        headers=headers,
+        json={
+            "code": "MACHINERY_TYPE",
+            "name": "Machinery type",
+            "owner_module": "machinery",
+            "description": "Controlled machinery classification.",
+            "is_hierarchical": True,
+        },
+    )
+    assert category_response.status_code == 201, category_response.text
+    category = category_response.json()
+
+    root_response = client.post(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        json={
+            "code": "EARTHMOVING",
+            "display_name": "Earthmoving equipment",
+            "effective_from": today.isoformat(),
+            "change_reason": "Initial company reference value.",
+        },
+    )
+    assert root_response.status_code == 201, root_response.text
+    root = root_response.json()
+    assert root["current_version"]["version_number"] == 1
+
+    child_response = client.post(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        json={
+            "code": "EXCAVATOR",
+            "display_name": "Excavator",
+            "parent_item_id": root["id"],
+            "effective_from": today.isoformat(),
+            "change_reason": "Initial child classification.",
+        },
+    )
+    assert child_response.status_code == 201, child_response.text
+    child = child_response.json()
+
+    child_revision = client.post(
+        f"{base}/items/{child['id']}/versions",
+        headers=headers,
+        json={
+            "description": "A child value whose parent must be retained.",
+            "effective_from": future.isoformat(),
+            "change_reason": "Add a description without changing the parent.",
+        },
+    )
+    assert child_revision.status_code == 201, child_revision.text
+    assert child_revision.json()["parent_item_id"] == root["id"]
+
+    empty_revision = client.post(
+        f"{base}/items/{root['id']}/versions",
+        headers=headers,
+        json={
+            "effective_from": future.isoformat(),
+            "change_reason": "Attempt an empty revision.",
+        },
+    )
+    assert empty_revision.status_code == 422
+
+    renamed = client.post(
+        f"{base}/items/{root['id']}/versions",
+        headers=headers,
+        json={
+            "display_name": "Earthmoving machinery",
+            "description": "Updated wording, same stable reference identity.",
+            "parent_item_id": None,
+            "effective_from": future.isoformat(),
+            "is_active": True,
+            "change_reason": "Management-approved terminology update.",
+        },
+    )
+    assert renamed.status_code == 201, renamed.text
+    assert renamed.json()["version_number"] == 2
+
+    backdated = client.post(
+        f"{base}/items/{root['id']}/versions",
+        headers=headers,
+        json={
+            "display_name": "Backdated value",
+            "effective_from": (today + timedelta(days=5)).isoformat(),
+            "change_reason": "Attempt a backdated version.",
+        },
+    )
+    assert backdated.status_code == 422
+
+    today_items = client.get(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        params={"as_of_date": today.isoformat()},
+    )
+    assert today_items.status_code == 200, today_items.text
+    today_root = next(row for row in today_items.json() if row["id"] == root["id"])
+    assert today_root["current_version"]["display_name"] == "Earthmoving equipment"
+
+    future_items = client.get(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        params={"as_of_date": future.isoformat()},
+    )
+    assert future_items.status_code == 200, future_items.text
+    future_root = next(row for row in future_items.json() if row["id"] == root["id"])
+    assert future_root["current_version"]["display_name"] == "Earthmoving machinery"
+    future_child = next(row for row in future_items.json() if row["id"] == child["id"])
+    assert future_child["current_version"]["parent_item_id"] == root["id"]
+
+    retired = client.post(
+        f"{base}/items/{child['id']}/versions",
+        headers=headers,
+        json={
+            "display_name": "Excavator",
+            "description": None,
+            "parent_item_id": root["id"],
+            "effective_from": retirement.isoformat(),
+            "is_active": False,
+            "change_reason": "Retired for lifecycle validation.",
+        },
+    )
+    assert retired.status_code == 201, retired.text
+
+    history = client.get(
+        f"{base}/items/{root['id']}/history", headers=headers
+    )
+    assert history.status_code == 200
+    assert [row["version_number"] for row in history.json()] == [1, 2]
+
+    current_items = client.get(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        params={"as_of_date": retirement.isoformat()},
+    )
+    assert current_items.status_code == 200
+    assert all(row["id"] != child["id"] for row in current_items.json())
+
+    historical_items = client.get(
+        f"{base}/categories/{category['id']}/items",
+        headers=headers,
+        params={"as_of_date": retirement.isoformat(), "include_inactive": "true"},
+    )
+    assert historical_items.status_code == 200
+    retired_child = next(row for row in historical_items.json() if row["id"] == child["id"])
+    assert retired_child["current_version"]["is_active"] is False
+
+
+def test_reference_data_rejects_hierarchy_cycles_and_parent_retirement(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/reference-data"
+    today = date.today()
+    future = today + timedelta(days=5)
+
+    category = client.post(
+        f"{base}/categories", headers=headers,
+        json={"code": "HIERARCHY_TEST", "name": "Hierarchy test", "owner_module": "test", "is_hierarchical": True},
+    )
+    assert category.status_code == 201, category.text
+    category_id = category.json()["id"]
+
+    parent = client.post(
+        f"{base}/categories/{category_id}/items", headers=headers,
+        json={"code": "PARENT", "display_name": "Parent", "effective_from": today.isoformat(), "change_reason": "Initial parent value."},
+    )
+    assert parent.status_code == 201, parent.text
+    parent_id = parent.json()["id"]
+
+    child = client.post(
+        f"{base}/categories/{category_id}/items", headers=headers,
+        json={"code": "CHILD", "display_name": "Child", "parent_item_id": parent_id, "effective_from": today.isoformat(), "change_reason": "Initial child value."},
+    )
+    assert child.status_code == 201, child.text
+    child_id = child.json()["id"]
+
+    cycle = client.post(
+        f"{base}/items/{parent_id}/versions", headers=headers,
+        json={"display_name": "Parent", "parent_item_id": child_id, "effective_from": future.isoformat(), "is_active": True, "change_reason": "Attempt a hierarchy cycle."},
+    )
+    assert cycle.status_code == 422, cycle.text
+
+    retire_parent = client.post(
+        f"{base}/items/{parent_id}/versions", headers=headers,
+        json={"display_name": "Parent", "parent_item_id": None, "effective_from": future.isoformat(), "is_active": False, "change_reason": "Attempt to retire a parent with an active child."},
+    )
+    assert retire_parent.status_code == 409, retire_parent.text
+
+
+def test_reference_data_company_scope_and_category_controls(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/reference-data"
+
+    category = client.post(
+        f"{base}/categories", headers=headers,
+        json={"code": "LOCKED_LIST", "name": "Locked list", "owner_module": "test", "allow_custom_values": False},
+    )
+    assert category.status_code == 201, category.text
+
+    rejected = client.post(
+        f"{base}/categories/{category.json()['id']}/items", headers=headers,
+        json={"code": "VALUE", "display_name": "Value", "change_reason": "Attempt custom value."},
+    )
+    assert rejected.status_code == 403
+
+    foreign_company = str(uuid.uuid4())
+    hidden = client.get(
+        f"/api/v1/companies/{foreign_company}/reference-data/categories",
+        headers=headers,
+    )
+    # The API deliberately hides companies where the user has no membership.
+    assert hidden.status_code == 404
+
+
+# DM-014: document identity and file-storage metadata are separated from
+# physical files, with company-safe relationships and storage-copy controls.
+def test_document_metadata_storage_and_attachment_constraints(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+    checksum = "a" * 64
+
+    with SessionLocal() as db:
+        document = Document(
+            company_id=company_id,
+            title="Excavator inspection photograph",
+            description="Original evidence image.",
+            confidentiality="internal",
+            status="active",
+            created_by_user_id=user_id,
+        )
+        db.add(document)
+        db.flush()
+
+        version = DocumentVersion(
+            company_id=company_id,
+            document_id=document.id,
+            version_number=1,
+            original_filename="inspection.jpg",
+            mime_type="image/jpeg",
+            file_size_bytes=1024,
+            sha256_checksum=checksum,
+            upload_status="verified",
+            change_reason="Initial original evidence file.",
+            created_by_user_id=user_id,
+            uploaded_by_user_id=user_id,
+            uploaded_at=now,
+        )
+        location = DocumentStorageLocation(
+            company_id=company_id,
+            code="PRIMARY_LOCAL",
+            name="Primary local document storage",
+            storage_type="local",
+            provider_code="local_filesystem",
+            encryption_status="encrypted",
+            health_status="available",
+            is_primary=True,
+            is_active=True,
+            created_by_user_id=user_id,
+        )
+        db.add_all([version, location])
+        db.flush()
+
+        copy = DocumentStorageCopy(
+            company_id=company_id,
+            document_version_id=version.id,
+            storage_location_id=location.id,
+            storage_key="objects/aa/aa/inspection.jpg",
+            copy_role="primary",
+            replication_status="verified",
+            checksum_verified_at=now,
+            last_verified_at=now,
+        )
+        attachment = DocumentAttachment(
+            company_id=company_id,
+            document_id=document.id,
+            document_version_id=version.id,
+            target_record_type="project",
+            target_record_id=uuid.uuid4(),
+            attachment_purpose="inspection_evidence",
+            description="Inspection evidence attached to a project record.",
+            attached_by_user_id=user_id,
+        )
+        db.add_all([copy, attachment])
+        db.flush()
+
+        # A company can have only one active primary storage location.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentStorageLocation(
+                    company_id=company_id,
+                    code="SECOND_PRIMARY",
+                    name="Invalid second primary location",
+                    storage_type="nas",
+                    provider_code="company_nas",
+                    is_primary=True,
+                    is_active=True,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        secondary = DocumentStorageLocation(
+            company_id=company_id,
+            code="SECONDARY_NAS",
+            name="Secondary NAS storage",
+            storage_type="nas",
+            provider_code="company_nas",
+            encryption_status="encrypted",
+            health_status="available",
+            is_primary=False,
+            is_active=True,
+            created_by_user_id=user_id,
+        )
+        db.add(secondary)
+        db.flush()
+
+        # One version cannot have two live primary copies.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentStorageCopy(
+                    company_id=company_id,
+                    document_version_id=version.id,
+                    storage_location_id=secondary.id,
+                    storage_key="objects/aa/aa/second-primary.jpg",
+                    copy_role="primary",
+                    replication_status="available",
+                ))
+                db.flush()
+
+        # Storage keys are relative and may not traverse parent directories.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentStorageCopy(
+                    company_id=company_id,
+                    document_version_id=version.id,
+                    storage_location_id=secondary.id,
+                    storage_key="../outside/inspection.jpg",
+                    copy_role="replica",
+                    replication_status="available",
+                ))
+                db.flush()
+
+        # Stored/verified versions must have file size, MIME type and SHA-256.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentVersion(
+                    company_id=company_id,
+                    document_id=document.id,
+                    version_number=2,
+                    original_filename="broken.pdf",
+                    mime_type="application/pdf",
+                    file_size_bytes=200,
+                    sha256_checksum=None,
+                    upload_status="verified",
+                    change_reason="Invalid incomplete file metadata.",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # The same active document link cannot be duplicated.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentAttachment(
+                    company_id=company_id,
+                    document_id=document.id,
+                    document_version_id=version.id,
+                    target_record_type="project",
+                    target_record_id=attachment.target_record_id,
+                    attachment_purpose="duplicate_link",
+                    attached_by_user_id=user_id,
+                ))
+                db.flush()
+
+        db.commit()
+
+
+def test_document_attachment_cannot_reference_another_documents_version(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+
+    with SessionLocal() as db:
+        first = Document(
+            company_id=company_id, title="First document",
+            confidentiality="internal", created_by_user_id=user_id,
+        )
+        second = Document(
+            company_id=company_id, title="Second document",
+            confidentiality="internal", created_by_user_id=user_id,
+        )
+        db.add_all([first, second])
+        db.flush()
+        version = DocumentVersion(
+            company_id=company_id,
+            document_id=second.id,
+            version_number=1,
+            original_filename="second.pdf",
+            upload_status="pending_upload",
+            change_reason="Initial pending file registration.",
+            created_by_user_id=user_id,
+        )
+        db.add(version)
+        db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentAttachment(
+                    company_id=company_id,
+                    document_id=first.id,
+                    document_version_id=version.id,
+                    target_record_type="project",
+                    target_record_id=uuid.uuid4(),
+                    attachment_purpose="invalid_cross_document_version",
+                    attached_by_user_id=user_id,
+                ))
+                db.flush()
+        db.commit()
+
+
+# Synchronisation foundation: company and entity revisions, durable outbox,
+# conflict preservation, and GM desktop delivery/acknowledgement cursors.
+def test_sync_outbox_assigns_monotonic_company_and_entity_revisions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+    entity_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        first = record_sync_outbox_event(
+            db, company_id=company_id, entity_type="Project",
+            entity_id=entity_id, operation_type="create",
+            payload={"name": "Initial project"}, actor_user_id=actor_id,
+            occurred_at=now,
+        )
+        second = record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="update",
+            payload={"name": "Updated project"}, actor_user_id=actor_id,
+            occurred_at=now + timedelta(seconds=1),
+        )
+        deleted = record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="delete",
+            payload={"deleted": True}, actor_user_id=actor_id,
+            occurred_at=now + timedelta(seconds=2),
+        )
+        db.commit()
+
+        assert [first.company_revision, second.company_revision, deleted.company_revision] == [1, 2, 3]
+        assert [first.entity_revision, second.entity_revision, deleted.entity_revision] == [1, 2, 3]
+        assert deleted.is_tombstone is True
+
+
+def test_sync_inbound_change_is_idempotently_accepted_into_outbox(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+    device_id = uuid.uuid4()
+    entity_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+    payload = {"status": "updated_offline"}
+
+    with SessionLocal() as db:
+        device = SyncDevice(
+            id=device_id, company_id=company_id, membership_id=membership_id,
+            installation_id=uuid.uuid4(), device_name="Test GM device",
+            device_type="gm_desktop", platform="Linux", app_version="test",
+            device_token_hash="b" * 64,
+        )
+        db.add(device)
+        db.flush()
+        change = SyncChange(
+            company_id=company_id, device_id=device_id,
+            change_id=uuid.uuid4(), actor_user_id=user_id,
+            origin_user_id=user_id, entity_type="project", entity_id=entity_id,
+            operation_type="update", occurred_at=now, base_revision=1,
+            payload=payload, status="received",
+        )
+        db.add(change)
+        db.flush()
+
+        event = record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="update", payload=payload,
+            actor_user_id=user_id, occurred_at=now,
+            origin_device_id=device_id, source_change_id=change.id,
+        )
+        retry = record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="update", payload=payload,
+            actor_user_id=user_id, occurred_at=now,
+            origin_device_id=device_id, source_change_id=change.id,
+        )
+        db.commit()
+
+        assert event.id == retry.id
+        assert event.company_revision == 1
+        assert change.status == "accepted"
+        assert change.processed_at is not None
+
+
+def test_sync_conflict_is_preserved_without_overwriting_inbound_change(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+    device_id = uuid.uuid4()
+    entity_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        device = SyncDevice(
+            id=device_id, company_id=company_id, membership_id=membership_id,
+            installation_id=uuid.uuid4(), device_name="Conflict test device",
+            device_type="gm_desktop", platform="Linux", app_version="test",
+            device_token_hash="c" * 64,
+        )
+        db.add(device)
+        db.flush()
+        change = SyncChange(
+            company_id=company_id, device_id=device_id,
+            change_id=uuid.uuid4(), actor_user_id=user_id,
+            origin_user_id=user_id, entity_type="project", entity_id=entity_id,
+            operation_type="update", occurred_at=now, base_revision=4,
+            payload={"priority": "high"}, status="received",
+        )
+        db.add(change)
+        db.flush()
+        conflict = record_sync_conflict(
+            db, company_id=company_id, sync_change_id=change.id,
+            conflict_type="concurrent_update", server_revision=5,
+            details={"reason": "The project was changed centrally while this device was offline."},
+        )
+        db.commit()
+
+        assert conflict.status == "open"
+        assert conflict.base_revision == 4
+        assert conflict.server_revision == 5
+        assert change.status == "conflict"
+
+
+def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    device_credential = "gm-sync-device-credential-2026-0001"
+    registration = client.post(
+        f"/api/v1/sync/companies/{company_id}/devices",
+        headers=api_context["headers"],
+        json={
+            "installation_id": str(uuid.uuid4()),
+            "device_name": "GM Linux test replica",
+            "device_type": "gm_desktop",
+            "platform": "Linux",
+            "app_version": "test",
+            "device_credential": device_credential,
+        },
+    )
+    assert registration.status_code == 201, registration.text
+    device_id = registration.json()["id"]
+    device_headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": device_credential,
+    }
+
+    with SessionLocal() as db:
+        entity_id = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="create",
+            payload={"name": "First event"}, actor_user_id=user_id,
+            occurred_at=now,
+        )
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=entity_id, operation_type="update",
+            payload={"name": "Second event"}, actor_user_id=user_id,
+            occurred_at=now + timedelta(seconds=1),
+        )
+        db.commit()
+
+    first_page = client.get(
+        f"/api/v1/sync/devices/{device_id}/changes",
+        headers=device_headers,
+        params={"limit": 1},
+    )
+    assert first_page.status_code == 200, first_page.text
+    assert first_page.json()["through_revision"] == 1
+    assert first_page.json()["has_more"] is True
+    assert len(first_page.json()["changes"]) == 1
+
+    second_page = client.get(
+        f"/api/v1/sync/devices/{device_id}/changes",
+        headers=device_headers,
+        params={"after_revision": 1, "limit": 1},
+    )
+    assert second_page.status_code == 200, second_page.text
+    assert second_page.json()["through_revision"] == 2
+    assert second_page.json()["has_more"] is False
+
+    too_far = client.post(
+        f"/api/v1/sync/devices/{device_id}/acknowledge",
+        headers=device_headers,
+        json={"through_revision": 3},
+    )
+    assert too_far.status_code == 422
+
+    acknowledged = client.post(
+        f"/api/v1/sync/devices/{device_id}/acknowledge",
+        headers=device_headers,
+        json={"through_revision": 2},
+    )
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["last_acknowledged_revision"] == 2
+
+    backwards = client.post(
+        f"/api/v1/sync/devices/{device_id}/acknowledge",
+        headers=device_headers,
+        json={"through_revision": 1},
+    )
+    assert backwards.status_code == 409
+
+    empty = client.get(
+        f"/api/v1/sync/devices/{device_id}/changes",
+        headers=device_headers,
+    )
+    assert empty.status_code == 200
+    assert empty.json()["changes"] == []
+
+
+
+def test_android_device_cannot_pull_unscoped_company_outbox(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    credential = "android-sync-device-credential-2026-0001"
+    registration = client.post(
+        f"/api/v1/sync/companies/{company_id}/devices",
+        headers=api_context["headers"],
+        json={
+            "installation_id": str(uuid.uuid4()),
+            "device_name": "Android Team Clerk test device",
+            "device_type": "android",
+            "platform": "Android",
+            "app_version": "test",
+            "device_credential": credential,
+        },
+    )
+    assert registration.status_code == 201, registration.text
+    device_id = registration.json()["id"]
+    response = client.get(
+        f"/api/v1/sync/devices/{device_id}/changes",
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": credential,
+        },
+    )
+    assert response.status_code == 403
+
+
+# DM-004: core machinery identity, ownership, location, status and meter history.
+def test_machinery_core_identity_and_history_constraints(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    today = date.today()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        category = MachineryCategory(
+            company_id=company_id,
+            code="HEAVY_MACHINERY",
+            name="Heavy machinery",
+            requires_operator=True,
+            requires_prestart_inspection=True,
+            created_by_user_id=user_id,
+        )
+        db.add(category)
+        db.flush()
+
+        machinery_type = MachineryType(
+            company_id=company_id,
+            category_id=category.id,
+            code="EXCAVATOR",
+            name="Excavator",
+            meter_type="hour_meter",
+            requires_operator_authorisation=True,
+            requires_prestart_inspection=True,
+            created_by_user_id=user_id,
+        )
+        db.add(machinery_type)
+        db.flush()
+
+        asset = MachineryAsset(
+            company_id=company_id,
+            asset_code="EXC-001",
+            name="Main excavator",
+            machinery_type_id=machinery_type.id,
+            manufacturer="Caterpillar",
+            model="320D",
+            serial_number="CAT-320D-TEST-001",
+            lifecycle_status="active",
+            created_by_user_id=user_id,
+        )
+        db.add(asset)
+        db.flush()
+
+        ownership = MachineryOwnershipPeriod(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            ownership_type="owned",
+            owner_name="SPETD Ltd",
+            start_date=today,
+            recorded_by_user_id=user_id,
+        )
+        location = ProjectLocation(
+            company_id=company_id,
+            code="WORKSHOP",
+            name="Main workshop",
+            physical_description="Camp 1 workshop area",
+            recorded_by_user_id=user_id,
+        )
+        db.add_all([ownership, location])
+        db.flush()
+
+        lifecycle_event = MachineryLifecycleEvent(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            status="active",
+            effective_at=now,
+            reason="Initial asset commissioning record.",
+            recorded_by_user_id=user_id,
+        )
+        location_event = MachineryLocationEvent(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            event_type="arrival",
+            to_location_id=location.id,
+            effective_at=now,
+            reason="Initial machine location registration.",
+            recorded_by_user_id=user_id,
+        )
+        status_event = MachineryOperationalStatusEvent(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            status="available",
+            effective_at=now,
+            reason="Initial operational status assessment.",
+            recorded_by_user_id=user_id,
+        )
+        meter = MachineryMeterReading(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            meter_type="hour_meter",
+            reading_value=Decimal("1250.50"),
+            unit="hours",
+            reading_at=now,
+            source="manual",
+            recorded_by_user_id=user_id,
+        )
+        db.add_all([lifecycle_event, location_event, status_event, meter])
+        db.flush()
+
+        assert asset.asset_code == "EXC-001"
+        assert machinery_type.category_id == category.id
+        assert meter.reading_value == Decimal("1250.50")
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryOwnershipPeriod(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    ownership_type="owned",
+                    owner_name="SPETD Ltd",
+                    start_date=today,
+                    recorded_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryAsset(
+                    company_id=company_id,
+                    asset_code="EXC-002",
+                    name="Duplicate serial test",
+                    machinery_type_id=machinery_type.id,
+                    serial_number="CAT-320D-TEST-001",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMeterReading(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    meter_type="hour_meter",
+                    reading_value=Decimal("-1"),
+                    unit="hours",
+                    reading_at=now + timedelta(minutes=1),
+                    source="manual",
+                    recorded_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryOperationalStatusEvent(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    status="running_fast_and_loose",
+                    effective_at=now + timedelta(minutes=1),
+                    reason="Invalid status should be rejected.",
+                    recorded_by_user_id=user_id,
+                ))
+                db.flush()
+
+        db.commit()
+
+
+
+def test_machinery_project_and_operator_assignments_require_valid_links(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        category = MachineryCategory(
+            company_id=company_id, code="VEHICLES", name="Vehicles",
+            created_by_user_id=user_id,
+        )
+        db.add(category)
+        db.flush()
+        machinery_type = MachineryType(
+            company_id=company_id, category_id=category.id,
+            code="EXCAVATOR", name="Excavator", meter_type="hour_meter",
+            requires_operator_authorisation=True, created_by_user_id=user_id,
+        )
+        db.add(machinery_type)
+        db.flush()
+        asset = MachineryAsset(
+            company_id=company_id, asset_code="EXC-ASSIGN-01",
+            name="Assignment test excavator", machinery_type_id=machinery_type.id,
+            created_by_user_id=user_id,
+        )
+        operator = Employee(
+            company_id=company_id, employee_number="LAB901",
+            first_name="Operator", last_name="One", is_active=True,
+        )
+        trainee = Employee(
+            company_id=company_id, employee_number="LAB902",
+            first_name="Trainee", last_name="Two", is_active=True,
+        )
+        project_one = Project(
+            company_id=company_id, code="MACH-P1", name="Machinery project one",
+            status="planned", priority="normal", is_active=True,
+        )
+        project_two = Project(
+            company_id=company_id, code="MACH-P2", name="Machinery project two",
+            status="planned", priority="normal", is_active=True,
+        )
+        db.add_all([asset, operator, trainee, project_one, project_two])
+        db.flush()
+
+        definition = AuthorisationDefinition(
+            company_id=company_id, code="EXCAVATOR_OPERATOR",
+            name="Excavator operator", scope_type="equipment_type",
+            description="Authority to operate the excavator type.", is_active=True,
+        )
+        db.add(definition)
+        db.flush()
+
+        operator_grant = EmployeeOperationalAuthorisation(
+            company_id=company_id, employee_id=operator.id,
+            authorisation_definition_id=definition.id,
+            scope_type="equipment_type", scope_code="EXCAVATOR",
+            authorisation_level="A", effective_start_date=date.today(),
+            grant_reason="Test authorisation grant.", granted_at=now,
+            granted_by_user_id=user_id, status="active",
+        )
+        trainee_grant = EmployeeOperationalAuthorisation(
+            company_id=company_id, employee_id=trainee.id,
+            authorisation_definition_id=definition.id,
+            scope_type="equipment_type", scope_code="EXCAVATOR",
+            authorisation_level="A", effective_start_date=date.today(),
+            grant_reason="Test supervisor authorisation grant.", granted_at=now,
+            granted_by_user_id=user_id, status="active",
+        )
+        db.add_all([operator_grant, trainee_grant])
+        db.flush()
+
+        requirement = MachineryTypeAuthorisationRequirement(
+            company_id=company_id, machinery_type_id=machinery_type.id,
+            authorisation_definition_id=definition.id,
+            minimum_authorisation_level="A", is_required=True,
+            created_by_user_id=user_id,
+        )
+        project_assignment = MachineryProjectAssignment(
+            company_id=company_id, machinery_asset_id=asset.id,
+            project_id=project_one.id, start_at=now,
+            assigned_by_user_id=user_id,
+        )
+        independent_assignment = MachineryOperatorAssignment(
+            company_id=company_id, machinery_asset_id=asset.id,
+            employee_id=operator.id, assignment_type="independent",
+            authorisation_id=operator_grant.id, start_at=now,
+            assigned_by_user_id=user_id,
+        )
+        supervised_assignment = MachineryOperatorAssignment(
+            company_id=company_id, machinery_asset_id=asset.id,
+            employee_id=trainee.id, assignment_type="supervised",
+            supervisor_employee_id=operator.id,
+            supervisor_authorisation_id=operator_grant.id,
+            start_at=now, assigned_by_user_id=user_id,
+        )
+        db.add_all([requirement, project_assignment, independent_assignment, supervised_assignment])
+        db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryProjectAssignment(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    project_id=project_two.id, start_at=now + timedelta(minutes=1),
+                    assigned_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryOperatorAssignment(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    employee_id=trainee.id, assignment_type="supervised",
+                    supervisor_employee_id=operator.id,
+                    supervisor_authorisation_id=trainee_grant.id,
+                    start_at=now + timedelta(minutes=1),
+                    assigned_by_user_id=user_id,
+                ))
+                db.flush()
+
+        db.commit()
+        assert requirement.machinery_type_id == machinery_type.id
+        assert project_assignment.project_id == project_one.id
+        assert independent_assignment.authorisation_id == operator_grant.id
+        assert supervised_assignment.supervisor_authorisation_id == operator_grant.id
+
+
+
+def test_machinery_maintenance_plan_and_event_constraints(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    today = date.today()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        category = MachineryCategory(
+            company_id=company_id, code="MAINTENANCE_TEST",
+            name="Maintenance test category", created_by_user_id=user_id,
+        )
+        db.add(category)
+        db.flush()
+        machinery_type = MachineryType(
+            company_id=company_id, category_id=category.id,
+            code="GENERATOR", name="Generator", meter_type="hour_meter",
+            created_by_user_id=user_id,
+        )
+        db.add(machinery_type)
+        db.flush()
+        asset = MachineryAsset(
+            company_id=company_id, asset_code="GEN-001",
+            name="Main generator", machinery_type_id=machinery_type.id,
+            created_by_user_id=user_id,
+        )
+        db.add(asset)
+        db.flush()
+
+        plan = MachineryMaintenancePlan(
+            company_id=company_id,
+            plan_code="GEN-250H",
+            name="250-hour generator service",
+            machinery_type_id=machinery_type.id,
+            maintenance_type="service",
+            interval_type="operating_hours",
+            interval_value=Decimal("250"),
+            warning_threshold=Decimal("25"),
+            effective_start_date=today,
+            is_active=True,
+            created_by_user_id=user_id,
+        )
+        db.add(plan)
+        db.flush()
+
+        scheduled = MachineryMaintenanceEvent(
+            company_id=company_id,
+            machinery_asset_id=asset.id,
+            maintenance_plan_id=plan.id,
+            status="scheduled",
+            due_meter_type="hour_meter",
+            due_meter_value=Decimal("1500"),
+            created_by_user_id=user_id,
+            notes="Schedule from the 250-hour service interval.",
+        )
+        db.add(scheduled)
+        db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenancePlan(
+                    company_id=company_id,
+                    plan_code="BAD-SCOPE",
+                    name="Invalid plan scope",
+                    machinery_type_id=machinery_type.id,
+                    machinery_asset_id=asset.id,
+                    maintenance_type="service",
+                    interval_type="calendar_days",
+                    interval_value=Decimal("30"),
+                    effective_start_date=today,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenancePlan(
+                    company_id=company_id,
+                    plan_code="BAD-INTERVAL",
+                    name="Invalid zero interval",
+                    machinery_type_id=machinery_type.id,
+                    maintenance_type="service",
+                    interval_type="operating_hours",
+                    interval_value=Decimal("0"),
+                    effective_start_date=today,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenanceEvent(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    status="scheduled",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenanceEvent(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    status="completed",
+                    due_at=now,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenanceEvent(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    status="in_progress",
+                    due_at=now,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryMaintenanceEvent(
+                    company_id=company_id,
+                    machinery_asset_id=asset.id,
+                    status="deferred",
+                    due_at=now,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        db.commit()
+        assert scheduled.maintenance_plan_id == plan.id
+        assert scheduled.due_meter_value == Decimal("1500")
+
+
+
+def test_machinery_inspection_defect_breakdown_and_repair_integrity(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        category = MachineryCategory(
+            company_id=company_id, code="WORKSHOP_TEST",
+            name="Workshop test category", created_by_user_id=user_id,
+        )
+        db.add(category)
+        db.flush()
+        machinery_type = MachineryType(
+            company_id=company_id, category_id=category.id,
+            code="TEST_MACHINE", name="Test machine", meter_type="hour_meter",
+            created_by_user_id=user_id,
+        )
+        db.add(machinery_type)
+        db.flush()
+        asset = MachineryAsset(
+            company_id=company_id, asset_code="WORK-001",
+            name="Workshop test machine", machinery_type_id=machinery_type.id,
+            created_by_user_id=user_id,
+        )
+        other_asset = MachineryAsset(
+            company_id=company_id, asset_code="WORK-002",
+            name="Second test machine", machinery_type_id=machinery_type.id,
+            created_by_user_id=user_id,
+        )
+        inspector = Employee(
+            company_id=company_id, employee_number="WORK-EMP-01",
+            first_name="Workshop", last_name="Inspector",
+        )
+        mechanic = Employee(
+            company_id=company_id, employee_number="WORK-EMP-02",
+            first_name="Workshop", last_name="Mechanic",
+        )
+        db.add_all([asset, other_asset, inspector, mechanic])
+        db.flush()
+
+        inspection = MachineryInspection(
+            company_id=company_id, machinery_asset_id=asset.id,
+            inspector_employee_id=inspector.id, inspection_type="post_breakdown",
+            inspected_at=now, machine_condition="major_defects",
+            outcome="defect_found", summary="Hydraulic hose leaking.",
+            created_by_user_id=user_id,
+        )
+        breakdown = MachineryBreakdown(
+            company_id=company_id, machinery_asset_id=asset.id,
+            reported_by_employee_id=inspector.id, reported_at=now,
+            description="Hydraulic hose failed during operation.",
+            symptoms="Oil leak and loss of hydraulic pressure.",
+            machine_stopped=True, safety_concern=True,
+            status="reported", created_by_user_id=user_id,
+        )
+        db.add_all([inspection, breakdown])
+        db.flush()
+
+        defect = MachineryDefect(
+            company_id=company_id, machinery_asset_id=asset.id,
+            inspection_id=inspection.id, breakdown_id=breakdown.id,
+            reported_by_employee_id=inspector.id,
+            assigned_to_employee_id=mechanic.id, reported_at=now,
+            category="hydraulic", severity="critical", safety_related=True,
+            operation_restricted=True,
+            description="Hydraulic hose ruptured and requires replacement.",
+            immediate_action="Machine stopped and isolated.",
+            created_by_user_id=user_id,
+        )
+        db.add(defect)
+        db.flush()
+
+        repair = MachineryRepair(
+            company_id=company_id, machinery_asset_id=asset.id,
+            breakdown_id=breakdown.id, repair_code="REP-0001",
+            status="in_progress", priority="critical",
+            diagnosis="Hydraulic hose failure.", started_at=now,
+            created_by_user_id=user_id,
+        )
+        db.add(repair)
+        db.flush()
+
+        link = MachineryRepairDefect(
+            company_id=company_id, repair_id=repair.id,
+            defect_id=defect.id, machinery_asset_id=asset.id,
+        )
+        assignment = MachineryRepairAssignment(
+            company_id=company_id, repair_id=repair.id,
+            employee_id=mechanic.id, assigned_by_user_id=user_id,
+            assigned_at=now, role="Mechanic",
+        )
+        progress = MachineryRepairProgressEvent(
+            company_id=company_id, repair_id=repair.id,
+            recorded_by_employee_id=mechanic.id,
+            event_type="diagnosis", recorded_at=now,
+            status_after="in_progress", notes="Confirmed failed hydraulic hose.",
+        )
+        db.add_all([link, assignment, progress])
+        db.flush()
+
+        # A defect cannot point to an inspection belonging to a different asset.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryDefect(
+                    company_id=company_id, machinery_asset_id=other_asset.id,
+                    inspection_id=inspection.id,
+                    reported_by_employee_id=inspector.id, reported_at=now,
+                    category="mechanical", severity="low",
+                    description="Cross-asset inspection link must fail.",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A repair cannot be linked to a breakdown for a different asset.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryRepair(
+                    company_id=company_id, machinery_asset_id=other_asset.id,
+                    breakdown_id=breakdown.id, repair_code="REP-BAD-1",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A critical safety defect cannot be recorded without restricting use.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryDefect(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    reported_by_employee_id=inspector.id, reported_at=now,
+                    category="safety", severity="critical", safety_related=True,
+                    operation_restricted=False,
+                    description="Unsafe defect must trigger restriction.",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # Return to service requires explicit technical readiness evidence.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryRepair(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    repair_code="REP-BAD-2", status="returned_to_service",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        repair.status = "returned_to_service"
+        repair.completed_at = now
+        repair.work_performed = "Replaced hydraulic hose and pressure-tested the system."
+        repair.readiness_outcome = "ready_with_restrictions"
+        repair.restrictions = "Operate below the specified pressure until follow-up inspection."
+        repair.test_results = "Pressure test passed; follow-up inspection scheduled."
+        repair.returned_to_service_at = now
+        repair.returned_to_service_by_employee_id = mechanic.id
+
+        db.commit()
+        assert link.machinery_asset_id == asset.id
+        assert assignment.employee_id == mechanic.id
+        assert progress.status_after == "in_progress"
+        assert repair.readiness_outcome == "ready_with_restrictions"
+
+
+
+def test_safety_hazard_stop_work_restriction_and_machine_status_integrity(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        category = MachineryCategory(
+            company_id=company_id, code="SAFETY_TEST",
+            name="Safety test category", created_by_user_id=user_id,
+        )
+        db.add(category)
+        db.flush()
+        machinery_type = MachineryType(
+            company_id=company_id, category_id=category.id,
+            code="SAFETY_MACHINE", name="Safety test machine",
+            meter_type="hour_meter", created_by_user_id=user_id,
+        )
+        db.add(machinery_type)
+        db.flush()
+        asset = MachineryAsset(
+            company_id=company_id, asset_code="SAFE-001",
+            name="Safety test machine", machinery_type_id=machinery_type.id,
+            created_by_user_id=user_id,
+        )
+        reporter = Employee(
+            company_id=company_id, employee_number="SAFE-EMP-01",
+            first_name="Safety", last_name="Reporter",
+        )
+        db.add_all([asset, reporter])
+        db.flush()
+
+        hazard = SafetyHazard(
+            company_id=company_id, hazard_code="HAZ-0001",
+            reported_at=now, reported_by_employee_id=reporter.id,
+            machinery_asset_id=asset.id, category="company_specific_machine_hazard",
+            severity="critical", status="immediate_action",
+            description="Hydraulic leak creates a serious operating hazard.",
+            immediate_action="Machine stopped and isolated.",
+            created_by_user_id=user_id,
+        )
+        db.add(hazard)
+        db.flush()
+
+        stop_action = SafetyStopWorkAction(
+            company_id=company_id, action_code="STOP-0001",
+            hazard_id=hazard.id, stopped_by_employee_id=reporter.id,
+            stopped_at=now, scope_type="machine",
+            reason="Unsafe hydraulic leak.",
+            protective_measures="Engine stopped; keys secured; area marked.",
+            status="active", created_by_user_id=user_id,
+        )
+        db.add(stop_action)
+        db.flush()
+
+        stop_target = SafetyStopWorkTarget(
+            company_id=company_id, stop_work_action_id=stop_action.id,
+            target_type="machine", machinery_asset_id=asset.id,
+        )
+        restriction = SafetyOperationalRestriction(
+            company_id=company_id, restriction_code="REST-0001",
+            hazard_id=hazard.id, stop_work_action_id=stop_action.id,
+            restriction_type="machinery_prohibited", severity="critical",
+            status="active", management_approval_required=True,
+            reason="Do not operate until inspected and repaired.",
+            controls="Keep machine isolated and keys controlled.",
+            imposed_at=now, imposed_by_employee_id=reporter.id,
+            created_by_user_id=user_id,
+        )
+        db.add_all([stop_target, restriction])
+        db.flush()
+
+        restriction_target = SafetyRestrictionTarget(
+            company_id=company_id, restriction_id=restriction.id,
+            target_type="machine", machinery_asset_id=asset.id,
+        )
+        db.add(restriction_target)
+        db.flush()
+        restricted_status = db.scalar(
+            select(MachineryOperationalStatusEvent).where(
+                MachineryOperationalStatusEvent.company_id == company_id,
+                MachineryOperationalStatusEvent.safety_restriction_id == restriction.id,
+            )
+        )
+        assert restricted_status is not None
+        assert restricted_status.status == "restricted"
+
+        # A target row must contain exactly the identifier matching its type.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(SafetyRestrictionTarget(
+                    company_id=company_id, restriction_id=restriction.id,
+                    target_type="machine", employee_id=reporter.id,
+                ))
+                db.flush()
+
+        # A stop-work action cannot be resumed without named responsibility and evidence.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(SafetyStopWorkAction(
+                    company_id=company_id, action_code="STOP-BAD-1",
+                    stopped_by_employee_id=reporter.id, stopped_at=now,
+                    scope_type="machine", reason="Missing restart evidence.",
+                    status="resumed", created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A work stoppage requiring management approval cannot be resumed without it.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(SafetyStopWorkAction(
+                    company_id=company_id, action_code="STOP-BAD-2",
+                    stopped_by_employee_id=reporter.id, stopped_at=now,
+                    scope_type="machine", reason="Management approval required.",
+                    status="resumed", management_approval_required=True,
+                    resumed_at=now, resumed_by_employee_id=reporter.id,
+                    resume_notes="Restart requested without GM approval.",
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # Active machine restrictions block new operator assignments at database level.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryOperatorAssignment(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    employee_id=reporter.id, assignment_type="independent",
+                    start_at=now, assigned_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A restricted machine cannot be allocated to a project.
+        project = Project(
+            company_id=company_id, code="SAFE-PROJ",
+            name="Safety restriction test project",
+        )
+        db.add(project)
+        db.flush()
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryProjectAssignment(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    project_id=project.id, start_at=now,
+                    assigned_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A machine cannot be marked available while its restriction is active.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryOperationalStatusEvent(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    status="available", effective_at=now,
+                    reason="Must be blocked by active restriction.",
+                    recorded_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # Repair completion cannot override an active safety restriction.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(MachineryRepair(
+                    company_id=company_id, machinery_asset_id=asset.id,
+                    repair_code="SAFE-RETURN-BLOCKED", status="returned_to_service",
+                    started_at=now, completed_at=now, returned_to_service_at=now,
+                    returned_to_service_by_employee_id=reporter.id,
+                    readiness_outcome="ready", created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A restriction cannot be cleared without a decision maker and written clearance.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(SafetyOperationalRestriction(
+                    company_id=company_id, restriction_code="REST-BAD-1",
+                    restriction_type="machinery_prohibited", severity="high",
+                    status="cleared", reason="Invalid clearance.", imposed_at=now,
+                    imposed_by_employee_id=reporter.id,
+                    created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # A restriction requiring GM approval cannot be cleared by evidence alone.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                restriction.status = "cleared"
+                restriction.cleared_at = now
+                restriction.cleared_by_user_id = user_id
+                restriction.clearance_notes = "Inspection and repair verified."
+                db.flush()
+
+        restriction.status = "cleared"
+        restriction.cleared_at = now
+        restriction.cleared_by_user_id = user_id
+        restriction.clearance_notes = "Inspection and repair verified."
+        restriction.management_approved_by_user_id = user_id
+        restriction.management_approved_at = now
+        db.flush()
+        available_status = MachineryOperationalStatusEvent(
+            company_id=company_id, machinery_asset_id=asset.id,
+            status="available", safety_restriction_id=None,
+            effective_at=now + timedelta(seconds=1),
+            reason="Safety restriction cleared after GM approval.",
+            recorded_by_user_id=user_id,
+        )
+        db.add(available_status)
+        db.commit()
+        assert restricted_status.safety_restriction_id == restriction.id
+        assert available_status.safety_restriction_id is None
+        assert stop_target.machinery_asset_id == asset.id
+        assert restriction_target.machinery_asset_id == asset.id
+
+
+
+def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        warehouse = InventoryLocation(
+            company_id=company_id, location_code="WH-01",
+            name="Camp 1 Warehouse", location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        db.add(warehouse)
+        db.flush()
+        workshop = InventoryLocation(
+            company_id=company_id, location_code="WS-01",
+            name="Camp 1 Workshop Store", location_type="workshop",
+            parent_location_id=warehouse.id, created_by_user_id=user_id,
+        )
+        bolts = InventoryItem(
+            company_id=company_id, item_code="BOLT-M12",
+            name="M12 Hex Bolt", category="fasteners",
+            stock_method="quantity", base_unit="pcs",
+            created_by_user_id=user_id,
+        )
+        diesel = InventoryItem(
+            company_id=company_id, item_code="DIESEL-200",
+            name="Diesel 200 L Drum", category="diesel_fuel",
+            stock_method="full_empty_containers", base_unit="drum",
+            container_capacity_litres=Decimal("200"),
+            created_by_user_id=user_id,
+        )
+        receiver = Employee(
+            company_id=company_id, employee_number="INV-RECEIVER-01",
+            first_name="Inventory", last_name="Receiver",
+        )
+        db.add_all([workshop, bolts, diesel, receiver])
+        db.flush()
+
+        def post_transaction(code, transaction_type, line_values):
+            transaction = InventoryStockTransaction(
+                company_id=company_id, transaction_code=code,
+                transaction_type=transaction_type, status="draft",
+                occurred_at=now, created_by_user_id=user_id,
+            )
+            db.add(transaction)
+            db.flush()
+            lines = [InventoryStockTransactionLine(
+                company_id=company_id, transaction_id=transaction.id,
+                line_number=index, item_id=item.id,
+                **values,
+            ) for index, (item, values) in enumerate(line_values, start=1)]
+            db.add_all(lines)
+            db.flush()
+            linked_receipts = {}
+            for _, values in line_values:
+                receipt_line_id = values.get("goods_receipt_line_id")
+                if receipt_line_id is not None:
+                    receipt_line = db.get(InventoryGoodsReceiptLine, receipt_line_id)
+                    linked_receipts[receipt_line.goods_receipt_id] = db.get(
+                        InventoryGoodsReceipt, receipt_line.goods_receipt_id
+                    )
+            for linked_receipt in linked_receipts.values():
+                linked_receipt.stock_transaction_id = transaction.id
+            db.flush()
+            transaction.status = "posted"
+            transaction.posted_at = now
+            transaction.posted_by_user_id = user_id
+            db.flush()
+            for linked_receipt in linked_receipts.values():
+                linked_receipt.status = "posted"
+                linked_receipt.posted_at = now
+                linked_receipt.posted_by_user_id = user_id
+            db.flush()
+            return transaction, lines
+
+        bolts_receipt = InventoryGoodsReceipt(
+            company_id=company_id, receipt_code="GRN-BOLTS-001",
+            location_id=warehouse.id, received_at=now,
+            received_by_employee_id=receiver.id, supplier_name="Test Supplier",
+            status="draft", created_by_user_id=user_id,
+        )
+        db.add(bolts_receipt)
+        db.flush()
+        bolts_receipt_line = InventoryGoodsReceiptLine(
+            company_id=company_id, goods_receipt_id=bolts_receipt.id,
+            line_number=1, item_id=bolts.id,
+            quantity_received=Decimal("10"), quantity_accepted=Decimal("10"),
+            quantity_rejected=Decimal("0"), unit="pcs",
+        )
+        db.add(bolts_receipt_line)
+        db.flush()
+
+        receipt, receipt_lines = post_transaction(
+            "STK-REC-001", "receipt", [
+                (bolts, dict(movement_type="receipt", from_location_id=None,
+                             to_location_id=warehouse.id, quantity=Decimal("10"),
+                             unit="pcs", stock_condition="available",
+                             goods_receipt_line_id=bolts_receipt_line.id)),
+            ],
+        )
+        post_transaction(
+            "STK-ISS-001", "issue", [
+                (bolts, dict(movement_type="issue", from_location_id=warehouse.id,
+                             to_location_id=None, quantity=Decimal("3"),
+                             unit="pcs", stock_condition="available")),
+            ],
+        )
+        post_transaction(
+            "STK-TRF-001", "transfer", [
+                (bolts, dict(movement_type="transfer", from_location_id=warehouse.id,
+                             to_location_id=workshop.id, quantity=Decimal("2"),
+                             unit="pcs", stock_condition="available")),
+            ],
+        )
+
+        warehouse_balance = db.execute(text("""
+            SELECT quantity_on_hand FROM inventory_stock_balances
+            WHERE company_id=:company_id AND item_id=:item_id
+              AND location_id=:location_id AND stock_condition='available'
+              AND container_state IS NULL
+        """), {"company_id": company_id, "item_id": bolts.id,
+               "location_id": warehouse.id}).scalar_one()
+        workshop_balance = db.execute(text("""
+            SELECT quantity_on_hand FROM inventory_stock_balances
+            WHERE company_id=:company_id AND item_id=:item_id
+              AND location_id=:location_id AND stock_condition='available'
+              AND container_state IS NULL
+        """), {"company_id": company_id, "item_id": bolts.id,
+               "location_id": workshop.id}).scalar_one()
+        assert warehouse_balance == Decimal("5.000")
+        assert workshop_balance == Decimal("2.000")
+
+        # Posting cannot make a location/item/condition/container balance negative.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                overissue = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="STK-OVERISSUE-001",
+                    transaction_type="issue", occurred_at=now,
+                    created_by_user_id=user_id,
+                )
+                db.add(overissue)
+                db.flush()
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id, transaction_id=overissue.id,
+                    line_number=1, item_id=bolts.id, movement_type="issue",
+                    from_location_id=warehouse.id, to_location_id=None,
+                    quantity=Decimal("99"), unit="pcs",
+                ))
+                db.flush()
+                overissue.status = "posted"
+                overissue.posted_at = now
+                overissue.posted_by_user_id = user_id
+                db.flush()
+
+        # Posted transaction headers are immutable as well as their lines.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                receipt.notes = "Attempted edit after posting."
+                db.flush()
+
+        # Posted ledger lines are immutable; corrections must use new movements.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                receipt_lines[0].quantity = Decimal("99")
+                db.flush()
+
+        # A transaction cannot be posted without at least one movement line.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                empty = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="STK-EMPTY-001",
+                    transaction_type="receipt", occurred_at=now,
+                    created_by_user_id=user_id, status="posted",
+                    posted_at=now, posted_by_user_id=user_id,
+                )
+                db.add(empty)
+                db.flush()
+
+        # A line's movement type must agree with the parent transaction document.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                bad = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="STK-BAD-001",
+                    transaction_type="receipt", occurred_at=now,
+                    created_by_user_id=user_id,
+                )
+                db.add(bad)
+                db.flush()
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id, transaction_id=bad.id,
+                    line_number=1, item_id=bolts.id, movement_type="issue",
+                    from_location_id=warehouse.id, to_location_id=None,
+                    quantity=Decimal("1"), unit="pcs",
+                ))
+                db.flush()
+
+        # Diesel is counted as full or empty 200-litre drums, never fractional drums.
+        diesel_receipt = InventoryGoodsReceipt(
+            company_id=company_id, receipt_code="GRN-DIESEL-001",
+            location_id=warehouse.id, received_at=now,
+            received_by_employee_id=receiver.id, supplier_name="Fuel Supplier",
+            status="draft", created_by_user_id=user_id,
+        )
+        db.add(diesel_receipt)
+        db.flush()
+        diesel_receipt_line = InventoryGoodsReceiptLine(
+            company_id=company_id, goods_receipt_id=diesel_receipt.id,
+            line_number=1, item_id=diesel.id,
+            quantity_received=Decimal("3"), quantity_accepted=Decimal("3"),
+            quantity_rejected=Decimal("0"), unit="drum",
+            container_state="full",
+        )
+        db.add(diesel_receipt_line)
+        db.flush()
+        post_transaction(
+            "DSL-REC-001", "receipt", [
+                (diesel, dict(movement_type="receipt", from_location_id=None,
+                              to_location_id=warehouse.id, quantity=Decimal("3"),
+                              unit="drum", to_container_state="full",
+                              goods_receipt_line_id=diesel_receipt_line.id)),
+            ],
+        )
+        post_transaction(
+            "DSL-RECLASS-001", "container_reclassification", [
+                (diesel, dict(movement_type="container_reclassify",
+                              from_location_id=warehouse.id, to_location_id=warehouse.id,
+                              quantity=Decimal("1"), unit="drum",
+                              from_container_state="full", to_container_state="empty")),
+            ],
+        )
+        diesel_balances = db.execute(text("""
+            SELECT container_state, quantity_on_hand, full_container_litres
+            FROM inventory_stock_balances
+            WHERE company_id=:company_id AND item_id=:item_id
+              AND location_id=:location_id AND stock_condition='available'
+            ORDER BY container_state
+        """), {"company_id": company_id, "item_id": diesel.id,
+               "location_id": warehouse.id}).all()
+        assert [(row.container_state, row.quantity_on_hand) for row in diesel_balances] == [
+            ("empty", Decimal("1.000")), ("full", Decimal("2.000")),
+        ]
+        assert next(row.full_container_litres for row in diesel_balances if row.container_state == "full") == Decimal("400.000")
+
+        # Measurement identity cannot be changed after posted stock exists.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                diesel.container_capacity_litres = Decimal("250")
+                db.flush()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                bad_diesel = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="DSL-BAD-001",
+                    transaction_type="adjustment", occurred_at=now,
+                    created_by_user_id=user_id,
+                )
+                db.add(bad_diesel)
+                db.flush()
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id, transaction_id=bad_diesel.id,
+                    line_number=1, item_id=diesel.id, movement_type="adjustment_in",
+                    to_location_id=warehouse.id, quantity=Decimal("0.5"),
+                    unit="drum", to_container_state="full",
+                ))
+                db.flush()
+
+        counter = Employee(
+            company_id=company_id, employee_number="INV-COUNT-01",
+            first_name="Stock", last_name="Counter",
+        )
+        db.add(counter)
+        db.flush()
+        count = InventoryStockCount(
+            company_id=company_id, count_code="COUNT-001",
+            location_id=warehouse.id, counted_at=now,
+            counted_by_employee_id=counter.id,
+            created_by_user_id=user_id,
+        )
+        db.add(count)
+        db.flush()
+        count_line = InventoryStockCountLine(
+            company_id=company_id, count_id=count.id, line_number=1,
+            item_id=bolts.id, system_quantity=Decimal("5"),
+            counted_quantity=Decimal("4"), unit="pcs",
+        )
+        db.add(count_line)
+        assert count_line.counted_quantity == Decimal("4")
+        # Keep all posted-ledger test records inside this transaction and roll them back.
+        # Production ledger immutability must remain intact; test cleanup must not bypass it.
+        db.rollback()
+
+
+
+def test_inventory_receipts_stock_requests_and_location_reorder_thresholds(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        item = InventoryItem(
+            company_id=company_id, item_code="FILTER-001",
+            name="Engine Oil Filter", category="machinery_filters",
+            stock_method="quantity", base_unit="pcs",
+            created_by_user_id=user_id,
+        )
+        location = InventoryLocation(
+            company_id=company_id, location_code="WH-REC-01",
+            name="Central Warehouse", location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        receiver = Employee(
+            company_id=company_id, employee_number="INV-WORKFLOW-01",
+            first_name="Inventory", last_name="Receiver",
+        )
+        db.add_all([item, location, receiver])
+        db.flush()
+
+        receipt = InventoryGoodsReceipt(
+            company_id=company_id, receipt_code="GRN-0001",
+            location_id=location.id, received_at=now,
+            received_by_employee_id=receiver.id,
+            supplier_name="Approved Parts Supplier",
+            supplier_delivery_reference="DEL-7781",
+            status="draft", created_by_user_id=user_id,
+        )
+        db.add(receipt)
+        db.flush()
+        receipt_line = InventoryGoodsReceiptLine(
+            company_id=company_id, goods_receipt_id=receipt.id,
+            line_number=1, item_id=item.id,
+            quantity_expected=Decimal("12"),
+            quantity_received=Decimal("12"),
+            quantity_accepted=Decimal("10"),
+            quantity_rejected=Decimal("2"), unit="pcs",
+            stock_condition="available",
+            discrepancy_notes="Two filters were damaged and rejected.",
+        )
+        db.add(receipt_line)
+        db.flush()
+
+        receipt_tx = InventoryStockTransaction(
+            company_id=company_id, transaction_code="GRN-STK-0001",
+            transaction_type="receipt", occurred_at=now,
+            created_by_user_id=user_id,
+        )
+        db.add(receipt_tx)
+        db.flush()
+        db.add(InventoryStockTransactionLine(
+            company_id=company_id, transaction_id=receipt_tx.id,
+            line_number=1, item_id=item.id, movement_type="receipt",
+            to_location_id=location.id, quantity=Decimal("10"), unit="pcs",
+            stock_condition="available", goods_receipt_line_id=receipt_line.id,
+        ))
+        db.flush()
+        receipt.stock_transaction_id = receipt_tx.id
+        db.flush()
+        receipt_tx.status = "posted"
+        receipt_tx.posted_at = now
+        receipt_tx.posted_by_user_id = user_id
+        db.flush()
+        receipt.stock_transaction_id = receipt_tx.id
+        receipt.status = "posted"
+        receipt.posted_at = now
+        receipt.posted_by_user_id = user_id
+        db.flush()
+
+        request = InventoryStockRequest(
+            company_id=company_id, request_code="REQ-0001",
+            requested_by_employee_id=receiver.id,
+            requested_at=now, purpose="Scheduled generator servicing.",
+            status="draft", created_by_user_id=user_id,
+        )
+        db.add(request)
+        db.flush()
+        request_line = InventoryStockRequestLine(
+            company_id=company_id, request_id=request.id,
+            line_number=1, item_id=item.id,
+            quantity_requested=Decimal("4"), unit="pcs",
+            technical_specification="Genuine compatible filter only.",
+        )
+        db.add(request_line)
+        db.flush()
+        request.status = "submitted"
+        db.flush()
+        request_line.quantity_approved = Decimal("4")
+        db.flush()
+        request.status = "approved"
+        request.approved_by_user_id = user_id
+        request.approved_at = now
+        request.approval_notes = "Approved for scheduled maintenance."
+        db.flush()
+
+        threshold = InventoryReorderThreshold(
+            company_id=company_id, item_id=item.id, location_id=location.id,
+            minimum_quantity=Decimal("8"), unit="pcs",
+            stock_condition="available", created_by_user_id=user_id,
+        )
+        db.add(threshold)
+        db.flush()
+        assert db.scalar(select(InventoryReorderAlert).where(
+            InventoryReorderAlert.company_id == company_id,
+            InventoryReorderAlert.threshold_id == threshold.id,
+            InventoryReorderAlert.status == "open",
+        )) is None
+
+        reservation = InventoryStockReservation(
+            company_id=company_id, reservation_code="RSV-0001",
+            request_line_id=request_line.id, item_id=item.id,
+            location_id=location.id, quantity_reserved=Decimal("3"),
+            unit="pcs", stock_condition="available", status="active",
+            reserved_at=now, created_by_user_id=user_id,
+        )
+        db.add(reservation)
+        db.flush()
+
+        reserved_availability = db.execute(text("""
+            SELECT quantity_on_hand, quantity_reserved, quantity_available
+            FROM inventory_stock_availability
+            WHERE company_id=:company_id AND item_id=:item_id
+              AND location_id=:location_id AND stock_condition='available'
+              AND container_state IS NULL
+        """), {"company_id": company_id, "item_id": item.id,
+               "location_id": location.id}).one()
+        assert reserved_availability.quantity_on_hand == Decimal("10.000")
+        assert reserved_availability.quantity_reserved == Decimal("3.000")
+        assert reserved_availability.quantity_available == Decimal("7.000")
+
+        # A separate approved request cannot reserve stock already committed or unavailable.
+        second_request = InventoryStockRequest(
+            company_id=company_id, request_code="REQ-0002",
+            requested_by_employee_id=receiver.id, requested_at=now,
+            purpose="Large project stock requirement.",
+            status="draft", created_by_user_id=user_id,
+        )
+        db.add(second_request)
+        db.flush()
+        second_request_line = InventoryStockRequestLine(
+            company_id=company_id, request_id=second_request.id,
+            line_number=1, item_id=item.id,
+            quantity_requested=Decimal("20"), unit="pcs",
+        )
+        db.add(second_request_line)
+        db.flush()
+        second_request.status = "submitted"
+        db.flush()
+        second_request_line.quantity_approved = Decimal("20")
+        db.flush()
+        second_request.status = "approved"
+        second_request.approved_by_user_id = user_id
+        second_request.approved_at = now
+        second_request.approval_notes = "Approved for test of physical reservation limits."
+        db.flush()
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(InventoryStockReservation(
+                    company_id=company_id, reservation_code="RSV-OVERSTOCK-01",
+                    request_line_id=second_request_line.id, item_id=item.id,
+                    location_id=location.id, quantity_reserved=Decimal("20"),
+                    unit="pcs", stock_condition="available", status="active",
+                    reserved_at=now, created_by_user_id=user_id,
+                ))
+                db.flush()
+
+        # An unreserved issue cannot consume stock committed to another request.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                unreserved_issue = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="ISS-UNRESERVED-BLOCKED",
+                    transaction_type="issue", occurred_at=now,
+                    created_by_user_id=user_id,
+                )
+                db.add(unreserved_issue)
+                db.flush()
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id, transaction_id=unreserved_issue.id,
+                    line_number=1, item_id=item.id, movement_type="issue",
+                    from_location_id=location.id, quantity=Decimal("8"),
+                    unit="pcs", stock_condition="available",
+                ))
+                db.flush()
+                unreserved_issue.status = "posted"
+                unreserved_issue.posted_at = now
+                unreserved_issue.posted_by_user_id = user_id
+                db.flush()
+
+        # A reservation cannot exceed the remaining approved request quantity.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                reservation.quantity_reserved = Decimal("5")
+                db.flush()
+
+        issue_tx = InventoryStockTransaction(
+            company_id=company_id, transaction_code="ISS-REQ-0001",
+            transaction_type="issue", occurred_at=now,
+            created_by_user_id=user_id,
+        )
+        db.add(issue_tx)
+        db.flush()
+        db.add(InventoryStockTransactionLine(
+            company_id=company_id, transaction_id=issue_tx.id,
+            line_number=1, item_id=item.id, movement_type="issue",
+            from_location_id=location.id, quantity=Decimal("3"),
+            unit="pcs", stock_condition="available",
+            stock_request_line_id=request_line.id,
+            reservation_id=reservation.id,
+        ))
+        db.flush()
+        issue_tx.status = "posted"
+        issue_tx.posted_at = now
+        issue_tx.posted_by_user_id = user_id
+        db.flush()
+        reservation.status = "fulfilled"
+        db.flush()
+
+        reservation_fulfilment = db.execute(text("""
+            SELECT quantity_reserved, quantity_issued, quantity_outstanding
+            FROM inventory_stock_reservation_fulfilment
+            WHERE company_id=:company_id AND reservation_id=:reservation_id
+        """), {"company_id": company_id, "reservation_id": reservation.id}).one()
+        assert reservation_fulfilment.quantity_reserved == Decimal("3.000")
+        assert reservation_fulfilment.quantity_issued == Decimal("3.000")
+        assert reservation_fulfilment.quantity_outstanding == Decimal("0.000")
+
+        fulfilment = db.execute(text("""
+            SELECT quantity_approved, quantity_issued, quantity_outstanding
+            FROM inventory_stock_request_fulfilment
+            WHERE company_id=:company_id AND request_line_id=:line_id
+        """), {"company_id": company_id, "line_id": request_line.id}).one()
+        assert fulfilment.quantity_approved == Decimal("4.000")
+        assert fulfilment.quantity_issued == Decimal("3.000")
+        assert fulfilment.quantity_outstanding == Decimal("1.000")
+
+        # The approved request quantity cannot be exceeded by later issue transactions.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                overissue = InventoryStockTransaction(
+                    company_id=company_id, transaction_code="ISS-OVER-REQ-0001",
+                    transaction_type="issue", occurred_at=now,
+                    created_by_user_id=user_id,
+                )
+                db.add(overissue)
+                db.flush()
+                db.add(InventoryStockTransactionLine(
+                    company_id=company_id, transaction_id=overissue.id,
+                    line_number=1, item_id=item.id, movement_type="issue",
+                    from_location_id=location.id, quantity=Decimal("2"),
+                    unit="pcs", stock_condition="available",
+                    stock_request_line_id=request_line.id,
+                ))
+                db.flush()
+                overissue.status = "posted"
+                overissue.posted_at = now
+                overissue.posted_by_user_id = user_id
+                db.flush()
+
+        availability = db.execute(text("""
+            SELECT quantity_on_hand, quantity_reserved, quantity_available,
+                   minimum_quantity, is_below_minimum
+            FROM inventory_stock_availability
+            WHERE company_id=:company_id AND item_id=:item_id
+              AND location_id=:location_id AND stock_condition='available'
+              AND container_state IS NULL
+        """), {"company_id": company_id, "item_id": item.id,
+               "location_id": location.id}).one()
+        assert availability.quantity_on_hand == Decimal("7.000")
+        assert availability.quantity_reserved == Decimal("0.000")
+        assert availability.quantity_available == Decimal("7.000")
+        assert availability.minimum_quantity == Decimal("8.000")
+        assert availability.is_below_minimum is True
+
+        alert = db.scalar(select(InventoryReorderAlert).where(
+            InventoryReorderAlert.company_id == company_id,
+            InventoryReorderAlert.threshold_id == threshold.id,
+            InventoryReorderAlert.status == "open",
+        ))
+        assert alert is not None
+        assert alert.quantity_available_at_last_detection == Decimal("7.000")
+        opened_event = db.scalar(select(InventoryReorderAlertEvent).where(
+            InventoryReorderAlertEvent.company_id == company_id,
+            InventoryReorderAlertEvent.alert_id == alert.id,
+            InventoryReorderAlertEvent.event_type == "opened",
+        ))
+        assert opened_event is not None
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                opened_event.notes = "Attempted history alteration."
+                db.flush()
+        alert.status = "acknowledged"
+        alert.acknowledged_at = now
+        alert.acknowledged_by_user_id = user_id
+        db.flush()
+
+        # Raising/retiring the threshold resolves the alert with an immutable event.
+        threshold.minimum_quantity = Decimal("5")
+        db.flush()
+        db.refresh(alert)
+        assert alert.status == "resolved"
+        alert_events = set(db.scalars(select(InventoryReorderAlertEvent.event_type).where(
+            InventoryReorderAlertEvent.company_id == company_id,
+            InventoryReorderAlertEvent.alert_id == alert.id,
+        )))
+        assert {"opened", "acknowledged", "resolved"}.issubset(alert_events)
+
+        # A later threshold breach creates a new alert cycle instead of reopening history.
+        threshold.minimum_quantity = Decimal("9")
+        db.flush()
+        renewed_alert = db.scalar(select(InventoryReorderAlert).where(
+            InventoryReorderAlert.company_id == company_id,
+            InventoryReorderAlert.threshold_id == threshold.id,
+            InventoryReorderAlert.status == "open",
+        ))
+        assert renewed_alert is not None and renewed_alert.id != alert.id
+
+        # A request cannot be marked fulfilled while an approved quantity remains outstanding.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                request.status = "fulfilled"
+                db.flush()
+
+        final_issue = InventoryStockTransaction(
+            company_id=company_id, transaction_code="ISS-REQ-0001-FINAL",
+            transaction_type="issue", occurred_at=now,
+            created_by_user_id=user_id,
+        )
+        db.add(final_issue)
+        db.flush()
+        db.add(InventoryStockTransactionLine(
+            company_id=company_id, transaction_id=final_issue.id,
+            line_number=1, item_id=item.id, movement_type="issue",
+            from_location_id=location.id, quantity=Decimal("1"),
+            unit="pcs", stock_condition="available",
+            stock_request_line_id=request_line.id,
+        ))
+        db.flush()
+        final_issue.status = "posted"
+        final_issue.posted_at = now
+        final_issue.posted_by_user_id = user_id
+        db.flush()
+        request.status = "fulfilled"
+        db.flush()
+        completed_fulfilment = db.execute(text("""
+            SELECT quantity_issued, quantity_outstanding
+            FROM inventory_stock_request_fulfilment
+            WHERE company_id=:company_id AND request_line_id=:line_id
+        """), {"company_id": company_id, "line_id": request_line.id}).one()
+        assert completed_fulfilment.quantity_issued == Decimal("4.000")
+        assert completed_fulfilment.quantity_outstanding == Decimal("0.000")
+        db.refresh(renewed_alert)
+        assert renewed_alert.quantity_available_at_last_detection == Decimal("6.000")
+
+        # All workflow and ledger records are rolled back after the assertions.
+        db.rollback()
+
+
+
+def test_inventory_catalogue_availability_and_alert_api(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    # Inventory endpoints remain protected by the normal authenticated API boundary.
+    assert client.get(f"/api/v1/companies/{company_id}/inventory/items").status_code == 401
+
+    item_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={
+            "item_code": "diesel-200l",
+            "name": "Diesel 200 L Drum",
+            "category": "fuel",
+            "stock_method": "full_empty_containers",
+            "base_unit": "drum",
+            "container_capacity_litres": "200",
+        },
+    )
+    assert item_response.status_code == 201, item_response.text
+    item = item_response.json()
+    assert item["item_code"] == "DIESEL-200L"
+    assert item["container_capacity_litres"] == "200.000"
+
+    location_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": "camp1-warehouse",
+            "name": "Camp 1 Main Warehouse",
+            "location_type": "warehouse",
+        },
+    )
+    assert location_response.status_code == 201, location_response.text
+    location = location_response.json()
+
+    threshold_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/reorder-thresholds",
+        headers=headers,
+        json={
+            "item_id": item["id"],
+            "location_id": location["id"],
+            "minimum_quantity": "2",
+            "unit": "drum",
+            "stock_condition": "available",
+            "container_state": "full",
+        },
+    )
+    assert threshold_response.status_code == 201, threshold_response.text
+
+    availability_response = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?below_minimum_only=true",
+        headers=headers,
+    )
+    assert availability_response.status_code == 200, availability_response.text
+    availability = availability_response.json()
+    assert len(availability) == 1
+    assert availability[0]["quantity_available"] == "0"
+    assert availability[0]["minimum_quantity"] == "2.000"
+    assert availability[0]["is_below_minimum"] is True
+
+    alerts_response = client.get(
+        f"/api/v1/companies/{company_id}/inventory/reorder-alerts?status=open",
+        headers=headers,
+    )
+    assert alerts_response.status_code == 200, alerts_response.text
+    alerts = alerts_response.json()
+    assert len(alerts) == 1
+    alert_id = alerts[0]["id"]
+
+    acknowledge_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/reorder-alerts/{alert_id}/acknowledge",
+        headers=headers,
+    )
+    assert acknowledge_response.status_code == 200, acknowledge_response.text
+    assert acknowledge_response.json()["status"] == "acknowledged"
+
+    events_response = client.get(
+        f"/api/v1/companies/{company_id}/inventory/reorder-alerts/{alert_id}/events",
+        headers=headers,
+    )
+    assert events_response.status_code == 200, events_response.text
+    assert {event["event_type"] for event in events_response.json()} == {"opened", "acknowledged"}
+
+    items_response = client.get(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+    )
+    assert items_response.status_code == 200
+    assert [entry["id"] for entry in items_response.json()] == [item["id"]]
+
+
+
+def test_inventory_goods_receipt_and_stock_request_api(api_context):
+    from datetime import datetime, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    user_id = uuid.UUID(api_context["user_id"])
+
+    with SessionLocal() as db:
+        receiver = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number="INV-API-RECEIVER-01",
+            first_name="Stock",
+            last_name="Receiver",
+        )
+        db.add(receiver)
+        db.flush()
+        receiver_id = str(receiver.id)
+        db.commit()
+
+    item_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={
+            "item_code": "FILTER-API-001",
+            "name": "Generator Oil Filter",
+            "category": "machinery_filters",
+            "stock_method": "quantity",
+            "base_unit": "pcs",
+        },
+    )
+    assert item_response.status_code == 201, item_response.text
+    item_id = item_response.json()["id"]
+
+    location_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": "WH-API-001",
+            "name": "Central Warehouse",
+            "location_type": "warehouse",
+        },
+    )
+    assert location_response.status_code == 201, location_response.text
+    location_id = location_response.json()["id"]
+
+    now = datetime.now(timezone.utc).isoformat()
+    receipt_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": "GRN-API-001",
+            "location_id": location_id,
+            "received_at": now,
+            "received_by_employee_id": receiver_id,
+            "supplier_name": "Approved Parts Supplier",
+            "supplier_delivery_reference": "DEL-API-7781",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_expected": "12",
+                "quantity_received": "12",
+                "quantity_accepted": "10",
+                "quantity_rejected": "2",
+                "unit": "pcs",
+                "stock_condition": "available",
+                "discrepancy_notes": "Two filters damaged on arrival.",
+            }],
+        },
+    )
+    assert receipt_response.status_code == 201, receipt_response.text
+    receipt_id = receipt_response.json()["id"]
+    assert receipt_response.json()["status"] == "draft"
+
+    post_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts/{receipt_id}/post",
+        headers=headers,
+    )
+    assert post_receipt.status_code == 200, post_receipt.text
+    assert post_receipt.json()["status"] == "posted"
+    assert post_receipt.json()["stock_transaction_id"] is not None
+
+    availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert availability.status_code == 200, availability.text
+    assert len(availability.json()) == 1
+    assert availability.json()[0]["quantity_on_hand"] == "10.000"
+
+    request_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests",
+        headers=headers,
+        json={
+            "request_code": "REQ-API-001",
+            "requested_by_employee_id": receiver_id,
+            "requested_at": now,
+            "needed_by": now,
+            "purpose": "Scheduled generator servicing.",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_requested": "4",
+                "unit": "pcs",
+                "technical_specification": "Genuine compatible filter only.",
+            }],
+        },
+    )
+    assert request_response.status_code == 201, request_response.text
+    request_id = request_response.json()["id"]
+
+    with SessionLocal() as db:
+        request_line = db.scalar(select(InventoryStockRequestLine).where(
+            InventoryStockRequestLine.company_id == uuid.UUID(company_id),
+            InventoryStockRequestLine.request_id == uuid.UUID(request_id),
+        ))
+        request_line_id = str(request_line.id)
+
+    submit_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}/submit",
+        headers=headers,
+    )
+    assert submit_response.status_code == 200, submit_response.text
+    assert submit_response.json()["status"] == "submitted"
+
+    decision_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}/decision",
+        headers=headers,
+        json={
+            "decision": "approved",
+            "approval_notes": "Approved for scheduled generator servicing.",
+            "line_approvals": [{
+                "request_line_id": request_line_id,
+                "quantity_approved": "4",
+            }],
+        },
+    )
+    assert decision_response.status_code == 200, decision_response.text
+    assert decision_response.json()["status"] == "approved"
+    assert uuid.UUID(decision_response.json()["approved_by_user_id"]) == user_id
+
+    # Company scope is checked independently of a valid bearer token.
+    wrong_company = str(uuid.uuid4())
+    cross_company = client.get(
+        f"/api/v1/companies/{wrong_company}/inventory/items",
+        headers=headers,
+    )
+    assert cross_company.status_code == 404

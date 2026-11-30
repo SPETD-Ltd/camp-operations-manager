@@ -350,6 +350,13 @@ It must integrate with:
 - DM-012 — Productive Operations and Production Management Data Model.
 - DM-013 — Production Data Traceability and Quality Management Data Model.
 - DM-014 — Documents, Attachments and Records Management Data Model.
+- DM-016 — User Accounts, Roles and Permissions Data Model.
+- DM-017 — System Configuration, Reference Data and Business Rules Data Model.
+- DM-018 — Training, Competency, Qualifications and Authorisations Data Model.
+- DM-019 — Workforce Planning, Skills Allocation and Resource Availability Data Model.
+- DM-020 — Operational Scheduling, Work Planning and Task Management Data Model.
+- DM-021 — Transport, Fleet Operations and Journey Management Data Model.
+- DM-022 — Accommodation, Personnel Housing and Residential Facilities Data Model.
 
 Each module remains responsible for its own business records and rules. DM-015 provides the shared event, notification, delivery and acknowledgement mechanisms.
 

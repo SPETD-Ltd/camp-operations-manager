@@ -10,7 +10,7 @@
 
 ## 1. Purpose
 
-This document defines the logical data model for company projects, organisational assignments, operational teams and workforce allocation.
+This document defines the logical data model for company projects, project-team appointments, organisational relationships and project-level governance. It also defines the project model's relationships with operational planning under DM-020 and workforce planning under DM-019.
 
 The model must allow management to organise work across multiple camps, departments, projects and operating locations while maintaining one coherent company structure.
 
@@ -56,15 +56,17 @@ Teams represent people organised to perform work.
 
 These concepts must remain separate, even when the same people work together regularly.
 
-### 2.4 Management retains allocation authority
+### 2.4 Management retains project and workforce decision authority
 
-The data model must support recommendations from Team Leaders and Team Clerks while preserving final workforce and project allocation authority for the General Managers.
+The data model must support recommendations from Team Leaders and Team Clerks while preserving the General Managers' final authority over project priorities, project-team appointments and company-wide workforce allocation.
+
+Workforce allocation records and workflows are defined in DM-019. This model provides the project context and records project-team appointments.
 
 The system must not automatically make management decisions simply because data is available.
 
 ### 2.5 Preserve project and assignment history
 
-Changes to project plans, responsibilities, workforce allocation and project status must remain traceable.
+Changes to project identity, project-team responsibilities, project lifecycle and project status must remain traceable. Operational plan revisions are governed by DM-020; workforce allocation changes and history are governed by DM-019. This model must preserve project-level history and links to those records.
 
 The system must preserve the original information and record approved changes rather than silently replacing historical records.
 
@@ -217,6 +219,16 @@ The initial controlled project statuses are:
 - Completed.
 - Abandoned.
 
+The initial lifecycle transition rules are:
+
+- Planned may move to In progress or Abandoned.
+- In progress may move to Suspended or Abandoned.
+- Suspended may move to In progress or Abandoned.
+- Completed may be reopened to In progress only through an authorised management decision with a recorded reason.
+- Abandoned is terminal and cannot be reopened through the ordinary status-change workflow.
+
+A project must not be marked Completed until the project completion report, management verification, acceptance and closeout controls have been completed. Completion of an individual task, stage or activity is not sufficient. Until the full project completion workflow exists, the application must block the Completed transition rather than imply that unimplemented checks have been satisfied.
+
 Status changes must record:
 
 - Previous status.
@@ -225,6 +237,10 @@ Status changes must record:
 - Responsible management person.
 - Reason.
 - Supporting records where relevant.
+
+Where lifecycle decisions depend on a date-ranged project-team appointment, the effective timestamp must first be interpreted in the operating company's local timezone before comparing its calendar date with the appointment dates. The current development host is configured for Pacific/Guadalcanal. A future company timezone setting in DM-017 must replace reliance on the host timezone when multi-timezone operation is introduced.
+
+Every status change must be retained as an append-only history record. The current status is a summary of the latest effective status event and must not replace or erase earlier events.
 
 A suspended project remains an existing project and must retain its team, history, outstanding work and restart conditions.
 
@@ -241,6 +257,8 @@ The initial priorities are:
 Priority changes must retain history and identify the responsible management person.
 
 Priority is not a substitute for project status or urgency of an individual task.
+
+A new project defaults to Normal priority unless management selects High or Low during creation. Subsequent priority changes must use a controlled management action and retain the previous value, new value, effective date and time, responsible management person and reason. Priority must not be changed through an ordinary project-detail update that bypasses its history.
 
 ### 4.6 Project relationships
 
@@ -261,6 +279,8 @@ A project may be associated with:
 - Management decisions.
 
 All these relationships must reference their central entities rather than duplicating their identities.
+
+Camp/site and department relationships must retain their relationship type and effective dates. A project may involve multiple camps and departments concurrently, including multiple relationships of the same type where operationally required. The model must not assume a single primary camp or a single responsible department unless a later management rule explicitly establishes that restriction. Duplicate overlapping relationships to the same camp/site or department must be prevented.
 
 ---
 
@@ -340,7 +360,9 @@ The assignment must support:
 
 A project must have at least one designated Team Leader responsible for technical leadership.
 
-The system must allow the General Managers to change that assignment while preserving history.
+A project may move to **In progress** only when a valid Team Leader appointment covers the effective start date. Team Leader appointment coverage must remain continuous throughout every In progress period; the system must not knowingly permit a gap in technical leadership.
+
+The system must allow the General Managers to change that assignment while preserving history. A change must be completed through a controlled handover or a formal project suspension/resumption process, with the outgoing and incoming responsibility periods retained separately.
 
 ### 6.3 Team Clerk assignment
 
@@ -400,242 +422,93 @@ Changing a team must not erase its earlier work history.
 
 ---
 
-## 7. Project Plans and Work Breakdown
+## 7. Operational Plans, Work Breakdown and Scheduling Boundary
 
-### 7.1 Project plan entity
+DM-003 owns the project identity, project lifecycle and project-level management context. It does not own the detailed operational plan, stage, activity, task or schedule records.
 
-Each project may have one or more plans and approved revisions.
+Those records are defined and maintained by **DM-020 — Operational Scheduling, Work Planning and Task Management**.
 
-The original plan must be retained.
+DM-003 provides DM-020 with the relevant project context, including:
 
-Subsequent revisions must be recorded separately so management can compare the original intention with later approved changes.
+- Permanent project identity.
+- Project description and objectives.
+- Project lifecycle and status.
+- Project priority and management decisions.
+- Project locations and camp relationships.
+- Project Team Leader and Team Clerk appointments.
+- Project-level suspension, resumption and closeout decisions.
 
-### 7.2 Project stages and milestones
+DM-020 owns:
 
-The project plan should support identifiable stages and milestones.
+- Operational plan records and revisions.
+- Work stages, activities and milestones.
+- Task records and task dependencies.
+- Task accountability and supporting personnel.
+- Operational schedules and planned dates.
+- Task progress, delays, completion and verification.
 
-Each stage or milestone may contain:
+Project suspension or resumption remains a project lifecycle decision under DM-003. The operational consequences for plans, schedules and individual tasks must be recorded in DM-020.
 
-- Reference.
-- Description.
-- Sequence.
-- Responsible person or team.
-- Planned start date.
-- Planned completion date.
-- Current status.
-- Dependencies.
-- Completion evidence.
-- Actual completion date.
+DM-003 owns project-level financial estimates and cost governance. DM-020 owns operational plans and the task-, stage- or activity-specific resource requirements, estimated quantities and work-duration estimates needed to execute them. DM-019 owns consolidated workforce demand planning, workforce availability, competency matching and workforce allocations. It uses linked workforce requirements from DM-020 to assess and coordinate supply across projects. The models may reference one another, but must not independently maintain the same operational requirement, plan, task, schedule, allocation or estimate record.
 
-Not every small task requires a complicated work breakdown.
+## 8. Workforce Requirements and Allocation Boundary
 
-The system must allow simple projects to remain simple while supporting larger projects with multiple stages.
+DM-003 owns project identity, project-level governance and project-team responsibility appointments. It does not own daily or temporary workforce allocation records.
 
-### 7.3 Tasks and work activities
+**DM-019 — Workforce Planning, Skills Allocation and Resource Availability** is the authoritative model for:
 
-Tasks must be identifiable work activities linked to a project or stage.
+- Consolidated project workforce demand planning, using task-, stage- and activity-specific requirements linked from DM-020.
+- Workforce availability and planning periods.
+- Skills and competency matching.
+- Proposed, approved and active workforce allocations.
+- Daily and temporary allocations.
+- Transfers between projects.
+- Split-day allocation periods and allocation-conflict checks.
+- Allocation changes, corrections and history.
+- Workforce shortages and resource conflicts.
 
-A task should support:
+DM-003 provides the project context required by DM-019, including project identity, lifecycle and status, priority, locations, and the appointed project Team Leader and Team Clerk.
 
-- Description.
-- Responsible person or team.
-- Planned dates.
-- Priority.
-- Current status.
-- Required resources.
-- Completion information.
-- Relevant instructions and reports.
+Project-team appointments under section 6 must remain distinct from workforce allocations under DM-019. Appointment as a Team Leader or Team Clerk does not itself allocate that employee to every work period or task.
 
-Task completion must not automatically mean the entire project or stage is complete.
+Actual attendance and hours worked remain separate from planned workforce allocations. Attendance records must not be treated as a substitute for the allocation and transfer history maintained by DM-019.
 
-### 7.4 Project estimates
+## 9. Machinery and Resource Relationships with Projects
 
-Project planning must support estimates for:
+### 9.1 Project machinery relationship
 
-- Workforce.
-- Labour duration.
-- Materials.
-- Machinery.
-- Transport.
-- Contractors.
-- Other relevant resources.
+A project may require or use one or more machines. The project model must provide the project relationship and reporting context, referencing the central machinery identity and the authoritative machine-assignment record maintained by DM-004.
 
-Estimated quantities and costs must remain distinguishable from verified actual consumption and expenditure.
+DM-003 must not create a competing machine-assignment record. The assignment period, physical work location, responsible authority, operator relationship, assignment status and assignment history are governed by DM-004.
 
-### 7.5 Technical planning responsibility
+### 9.2 Readiness and project relationship
 
-Team Leaders may prepare or revise technical proposals.
+Machinery readiness and technical restrictions remain governed by DM-004.
 
-The model must preserve:
+A machine may be associated with a project but be under repair, restricted or unavailable. The project relationship must not imply that the machine is ready for use.
 
-- Original technical plan.
-- Proposed revision.
-- Person submitting the proposal.
-- Submission date.
-- Supporting explanation.
-- Management review.
-- Approval or rejection.
-- Approved revision history.
-
-General Managers retain final authority over project plan changes.
-
-### 7.6 Schedule revisions
-
-The project must distinguish:
-
-- Original target completion date.
-- Current approved target date.
-- Proposed revised date.
-- Actual completion date.
-
-A delay report or proposed new date must not silently change the approved project schedule.
-
-Schedule revisions must retain their reasons and approval history.
-
-### 7.7 Project suspension and resumption
-
-A suspended project must retain:
-
-- Last approved plan.
-- Current stage.
-- Work already completed.
-- Outstanding work.
-- Workforce and machinery status.
-- Materials received and outstanding.
-- Open instructions.
-- Safety restrictions.
-- Suspension reason.
-- Conditions required for resumption.
-
-Resumption must be recorded as a management decision.
-
-The project must not lose its previous team or historical progress when suspended.
-
----
-
-## 8. Workforce Allocation
-
-### 8.1 Separate workforce allocation entity
-
-Daily and temporary workforce allocations must be represented as identifiable records linked to the employee and project.
-
-The employee's permanent employment record must not be changed merely because daily work allocation changes.
-
-### 8.2 Allocation information
-
-An allocation should support:
-
-- Employee.
-- Project or mission.
-- Work team.
-- Main or temporary assignment.
-- Work date.
-- Planned start and end time where relevant.
-- Actual allocation duration where recorded.
-- Allocating management person.
-- Relevant Team Leader.
-- Assigned Team Clerk where applicable.
-- Allocation status.
-
-### 8.3 Daily allocation authority
-
-General Managers retain authority to allocate employees between projects and missions.
-
-Team Leaders and Team Clerks may provide recommendations based on technical requirements, workforce availability and operational circumstances.
-
-The system should support these recommendations without automatically converting them into approved allocations.
-
-### 8.4 Temporary transfers
-
-Employees may be temporarily transferred between projects during the working day.
-
-The model must support:
-
-- Employee.
-- Originating project.
-- Receiving project.
-- Transfer date.
-- Transfer time.
-- Expected duration.
-- Actual duration where known.
-- Originating Team Clerk.
-- Receiving Team Clerk.
-- Agreement or approval status.
-- Transfer history.
-
-The receiving Team Clerk must agree to the administrative transfer where the established workflow requires it.
-
-### 8.5 Split-day allocations
-
-An employee may legitimately work on more than one project during the same day.
-
-The data model must support multiple non-overlapping allocation periods.
-
-It must prevent accidental double allocation while allowing legitimate changes and transfers.
-
-### 8.6 Permanent or longer-term reallocation
-
-A longer-term or permanent change in workforce allocation must be recorded as a management decision.
-
-It must not be confused with a short temporary transfer.
-
-### 8.7 Actual work versus planned allocation
-
-The system must distinguish the planned allocation from what actually occurred.
-
-Attendance, reports and transfer records may provide evidence of actual work.
-
-The system must not assume that an employee completed the planned assignment simply because an allocation was created.
-
----
-
-## 9. Machinery and Resource Allocation to Projects
-
-### 9.1 Machinery assignment
-
-Machinery allocated to a project must reference the central machinery identity.
-
-An assignment should support:
-
-- Machine.
-- Project.
-- Physical work location.
-- Assigned operator where applicable.
-- Assignment start and end.
-- Responsible management person.
-- Operational status.
-- Movement history.
-
-### 9.2 Readiness and assignment
-
-Machinery readiness must remain separate from project assignment.
-
-A machine may be assigned to a project but be under repair or unavailable.
-
-The system must not allow a project assignment to override a mechanic's operational restriction.
+No project assignment or management instruction may override a mechanic's technical restriction or an applicable safety restriction.
 
 ### 9.3 Shared machinery
 
-A machine may support several projects over time.
+A machine may support several projects over time. DM-004 must preserve the authoritative assignment periods and any temporary movements between locations.
 
-The model must preserve the periods of assignment and any temporary movements between locations.
+DM-003 may display or report the machine's relationship to a project using those linked records, without duplicating the assignment history.
 
 ### 9.4 Materials and equipment
 
-Project resource requirements must be distinct from actual stock transactions.
+The project record must link to the operational material and equipment requirements defined in DM-020 and to the relevant request, purchasing and inventory records.
 
-The model must distinguish:
+The models must distinguish:
 
-- Estimated project requirement.
-- Material request.
-- Approved request.
-- Actual stock issue.
-- Direct delivery.
-- Quantity received.
-- Quantity consumed where recorded.
-- Remaining or returned quantity where applicable.
+- Planned material and equipment requirements, including estimated quantities, under DM-020.
+- Material requests and their approval workflow under the relevant purchasing or inventory model.
+- Actual stock issues and direct deliveries recorded by the relevant inventory or receiving workflow.
+- Quantities received, consumed, remaining or returned where recorded.
 
-This allows project estimates to be compared with actual recorded use without treating an estimate as a stock transaction.
+DM-003 provides the project relationship and reporting context. It must not create a competing copy of operational requirement, purchasing-request or stock-transaction records.
+
+This allows project estimates to be compared with verified actual use without treating an estimate as a stock transaction.
 
 ### 9.5 Contractors and external resources
 
@@ -663,7 +536,7 @@ A handover should support:
 - Handover date.
 - Current stage and progress.
 - Outstanding work.
-- Workforce allocation.
+- Current workforce allocations and outstanding workforce requirements, referenced from DM-019.
 - Machinery status.
 - Materials requested, received and outstanding.
 - Open instructions.
@@ -673,19 +546,25 @@ A handover should support:
 - Supporting documents.
 - Acknowledgement by the incoming person.
 
+Where detailed operational records are owned by another model, the handover should reference those authoritative records rather than create competing copies. A point-in-time narrative summary may be retained to explain the position at the moment of transfer.
+
 ### 10.3 Handover acknowledgement
 
 The outgoing person should confirm the information being handed over.
 
 The incoming person should review and acknowledge receipt.
 
-Where the outgoing person is unavailable, management must record the reason and arrange the handover.
+The system must retain the acknowledgement time and the management user who recorded each acknowledgement. Where the application cannot yet authenticate the employee directly, this is a management-recorded confirmation and must not be represented as direct employee authentication.
+
+Where the outgoing person is unavailable, management must record the reason and arrange the handover. The incoming person's acknowledgement remains required. The record must distinguish this management override from a handover acknowledged by both parties.
 
 ### 10.4 Historical responsibility
 
 The system must preserve who was responsible for a project at each point in time.
 
 A new Team Clerk or Team Leader must not appear as responsible for work that occurred before their assignment.
+
+For a dated handover, the outgoing appointment remains effective through the handover date and the incoming appointment begins on the following day. Both changes and the handover record must be committed as one transaction so that no responsibility gap is introduced.
 
 ### 10.5 Management authority
 
@@ -697,81 +576,88 @@ The handover record documents the transition; it does not independently grant au
 
 ## 11. Project Progress, Delays and Completion
 
-### 11.1 Progress records
+### 11.1 Project-level progress oversight
 
-Project progress must be recorded as a sequence of identifiable updates.
+DM-003 owns the overall project progress position and management oversight.
 
-A progress record should support:
+Detailed operational progress updates must be recorded against the relevant plans, stages, activities or tasks under DM-020. DM-003 may present or retain project-level summaries derived from those records, but must not create a competing copy of the operational progress history.
 
-- Project and stage.
+A project-level progress summary should identify:
+
+- Project.
 - Reporting person.
 - Reporting date and time.
-- Work completed.
-- Work remaining.
-- Current difficulties.
-- Relevant workforce and machinery information.
-- Photographs.
-- Voice recordings.
-- Supporting documents.
-- Follow-up actions.
+- Overall project position.
+- Significant work completed.
+- Significant work remaining.
+- Major difficulties or risks.
+- Management attention or decisions required.
+- References to relevant operational updates and supporting evidence in DM-020.
 
-Progress updates must not overwrite earlier reports.
+The underlying operational reports, photographs, voice recordings and task evidence remain governed by DM-020 and their relevant evidence models.
 
-### 11.2 Progress estimates
+### 11.2 Project progress estimates
 
-Progress estimates must be distinguishable from verified completion.
+Project-level progress estimates must be distinguishable from verified completion.
 
-The system may support percentage estimates or milestone-based progress, but must not present an unverified estimate as a confirmed measurement.
+The system may support percentage estimates or milestone-based summaries, but must not present an unverified estimate as a confirmed measurement.
 
-The reporting person and date must remain identifiable.
+The reporting person and date must remain identifiable. Verified task and milestone completion must be supported by the records and verification workflow defined in DM-020.
 
-### 11.3 Delay records
+### 11.3 Project-level delays and schedule governance
 
-A delay must be recorded as an identifiable event linked to the affected project, stage or milestone.
+Detailed delay and interruption events affecting tasks, activities or stages must be recorded under DM-020.
 
-The record should support:
+DM-003 must retain the project-level impact and management decision where a delay affects the overall project, its commitments or its approved target completion date.
 
-- Delay date.
-- Reporting person.
-- Reason.
-- Affected work.
-- Expected impact.
-- Supporting photographs or recordings.
+The project-level record should support:
+
+- Affected project.
+- References to the relevant delay records in DM-020.
+- Overall impact on project objectives or completion.
 - Proposed recovery action.
-- Proposed revised completion date.
-- Management decision.
+- Proposed revised project completion date.
+- Management decision and approval.
+- Effective date of an approved change.
 
-The original schedule must remain unchanged until an authorised revision is approved.
+The original project target and its approval history must remain available. A reported delay or proposed revised date must not silently change the approved project target.
 
-### 11.4 Weather-related interruption
+### 11.4 Weather-related interruption, suspension and resumption
 
-Weather events must be distinguishable from ordinary project delays.
+Operational interruptions affecting particular tasks, activities or work areas must be recorded under DM-020.
 
-The model should support:
+DM-003 owns the formal project lifecycle decision where the interruption requires the whole project to be suspended or formally resumed.
 
-- Weather-related work interruption.
-- Partial work suspension.
-- Full project suspension.
-- Affected work area.
-- Safety concerns.
-- Machinery and site protection measures.
-- Notification to management.
-- Restart conditions.
-- Management decision.
+The system must distinguish:
 
-A Team Leader may stop unsafe work and take immediate protective action.
+- A temporary stop to unsafe work.
+- A partial interruption affecting a work area or activity.
+- A full project suspension.
+- Formal project resumption.
 
-Formal project suspension and restart decisions remain with the General Managers.
+A Team Leader may stop unsafe work and take immediate protective action. This does not itself change the formal project status.
+
+Where a formal project suspension or resumption is required, the General Managers retain decision authority. The project record must preserve:
+
+- Suspension or resumption decision.
+- Effective date and time.
+- Responsible General Manager.
+- Reason and supporting information.
+- Conditions required for resumption.
+- References to affected operational interruptions and records under DM-020.
+
+The last approved project plan, project team history, completed work and outstanding work must remain reviewable throughout suspension and after resumption.
 
 ### 11.5 Project completion
 
-Project completion must be a controlled event.
+Project completion is a controlled project-level event and is distinct from completion of an individual task, activity or stage under DM-020.
 
-The completion record should support:
+The project completion record should support:
 
 - Completion date.
-- Responsible Team Leader.
-- Completion report.
+- Responsible Team Leader at the relevant time.
+- Project completion report.
+- References to completed and verified operational work.
 - Management verification.
 - Outstanding defects or incomplete work.
 - Follow-up requirements.
@@ -779,25 +665,25 @@ The completion record should support:
 - Approval or acceptance.
 - Final project status.
 
+The project must not be marked completed merely because an individual task or stage has been marked complete. Required project-level checks and management acceptance must be completed.
+
 ### 11.6 Project closeout
 
 Project closeout must preserve a complete historical record, including:
 
-- Original project objectives.
-- Original plan.
-- Approved revisions.
-- Initial and revised estimates.
-- Recorded actual expenditure.
-- Stages and milestones.
-- Progress history.
-- Photographs and documents.
-- Management instructions.
-- Delays and decisions.
-- Completion report.
-- Outstanding defects or follow-up.
-- Final responsibility and approval.
+- Original project identity, objectives and scope.
+- Original project-level financial estimate and approved revisions.
+- Original operational plan and approved revisions under DM-020.
+- Project-level cost information and links to verified source transactions.
+- Stages, milestones and task history under DM-020.
+- Project progress summaries and references to the underlying operational progress history.
+- Photographs, documents and supporting evidence.
+- Management instructions and decisions.
+- Project-level delays, suspension and resumption decisions.
+- Completion report and management acceptance.
+- Outstanding defects, follow-up requirements and final responsibility.
 
-Closing a project must not delete its underlying records.
+Closing a project must not delete its underlying records or the historical records maintained by related models.
 
 ### 11.7 Reopening a completed project
 
@@ -807,61 +693,55 @@ The model must support reopening through an authorised management decision.
 
 The system must preserve the original completion event and record the reason for reopening.
 
-A reopened project must retain its previous completion and subsequent work history.
-
----
+A reopened project must retain its previous completion, closeout and subsequent work history.
 
 ## 12. Project Instructions and Management Decisions
 
-### 12.1 Instruction relationships
+### 12.1 Formal instruction relationships
 
-Management instructions must reference the relevant project, task, person or team.
+Formal management instructions are governed by **DM-010 — Communications, Instructions and Reporting**.
 
-An instruction may relate to multiple records where appropriate.
+DM-010 owns the instruction identity and workflow, including:
+- Instruction content and issuing authority.
+- Accountable recipient and any assigned team.
+- Delivery and acknowledgement.
+- Instruction status, progress and blocked reporting.
+- Reassignment and changes.
+- Completion, verification and instruction history.
 
-The system must preserve the instruction's original identity and history.
+DM-003 links formal instructions to the relevant project and preserves the project context. It must not create a duplicate instruction record or instruction-status workflow.
 
-### 12.2 Instruction responsibility
+An instruction may reference a project, operational plan, stage, activity, task, workforce allocation or other relevant record.
 
-Each instruction must have one accountable responsible person at a time.
+### 12.2 Project-level management decisions
 
-Other employees may contribute, but responsibility must remain clear.
+DM-003 must preserve identifiable management decisions that govern the project itself.
 
-Reassignment must be an authorised action with a recorded history.
+These may include decisions concerning:
+- Project approval, priority and scope.
+- Project-level objectives and commitments.
+- Appointment or replacement of project Team Leaders and Team Clerks.
+- Formal project suspension and resumption.
+- Project-level target completion commitments.
+- Project completion, acceptance, closeout or reopening.
+- Project-level financial estimates and cost governance.
 
-### 12.3 Instruction progress
+A project decision record should identify the affected project, decision maker, decision date, matter considered, decision or outcome, reason, effective date where applicable, and links to relevant proposals, instructions, reports or supporting evidence.
 
-The instruction record must support:
+The decision record must preserve the management context and rationale. Where a decision results in a change governed by a dedicated history model, the decision record should reference that authoritative record rather than duplicate its state or workflow. For example, project priority changes remain authoritative in the priority history, and lifecycle changes remain authoritative in the lifecycle history.
 
-- Issued.
-- Delivered.
-- Acknowledged.
-- In progress.
-- Blocked.
-- Clarification requested.
-- Completed.
-- Cancelled.
+The initial decision categories should cover project approval, scope, objectives, team responsibility, priority, lifecycle, target completion, financial estimates, acceptance, closeout, reopening and other project-level matters. Each record must retain the matter considered, decision outcome, reason, decision maker, decision date, optional effective date and any linked-record or supporting-evidence references.
 
-Delivery to a device must not be treated as acknowledgement by the responsible person.
+### 12.3 Decisions governed by specialist models
 
-Acknowledgement confirms that the instruction has been seen, not necessarily agreed with or completed.
+Where a management decision changes a specialist record, the decision and resulting change must be recorded in the authoritative model:
+- Operational plan approval, plan revision, task or schedule changes: DM-020.
+- Workforce demand planning, allocation, transfer or allocation changes: DM-019.
+- Formal instruction content, assignment, acknowledgement and progress: DM-010.
 
-### 12.4 Blocked instructions
-
-When work is blocked, the responsible person should be able to provide an explanation through text, voice or photographs.
-
-The instruction remains open until management decides what action is appropriate.
-
-Possible management actions include clarification, additional resources, revised instructions, reassignment, suspension or cancellation.
-
-### 12.5 Management decisions
-
-Important decisions affecting project scope, resources, schedule, responsibility or suspension must be retained as identifiable decision records.
-
-The system must link decisions to the affected project and any relevant requests, instructions or reports.
+DM-003 may retain the project-level decision context and links to those records, but must not duplicate their detailed workflows.
 
 Original proposals and earlier decisions must remain available for historical review.
-
 ---
 
 ## 13. Project Risks and Operational Status
@@ -1026,7 +906,7 @@ The project and work assignment model must integrate with the other central comp
 | Company | Owns and operates all company projects |
 | Camp | Identifies physical and operational association |
 | Department | Provides organisational responsibility or support |
-| Employee | Participates in project work and responsibilities |
+| Employee | Participates in project-team appointments and operational work; detailed workforce allocations are defined in DM-019 |
 | Team | Groups assigned employees |
 | Machinery | Provides operational resources |
 | Stock item | Represents required and issued materials |
@@ -1057,13 +937,17 @@ Project references and internal identifiers must be unique.
 
 A project must not receive a new identity simply because its name or status changes.
 
-### 17.2 Assignment validity
+### 17.2 Project responsibility validity
 
-Project assignments must reference valid employees and projects.
+Project-team appointments must reference valid employees and projects and retain their effective dates and historical changes.
 
-The system must validate dates and identify conflicting allocations.
+Project-to-camp/site and project-to-department relationships must reference active records belonging to the same company, preserve their effective dates and retain ended relationships as history. A camp/site or department must not be deactivated while it remains linked to a current or future project relationship or active project location.
 
-Legitimate split-day work and approved transfers must remain possible.
+Before a project enters In progress, the system must verify that a date-valid Team Leader appointment exists and that the recorded appointment sequence does not contain a known future coverage gap. Changes to Team Leader appointments during In progress must preserve continuous coverage through a controlled handover or formal suspension/resumption.
+
+Daily workforce allocation periods, temporary transfers, split-day periods and allocation conflicts are validated under DM-019.
+
+Task responsibility and task assignment history are validated under DM-020.
 
 ### 17.3 Responsibility history
 
@@ -1071,11 +955,13 @@ The system must be able to identify who was responsible for a project or assignm
 
 Ending an assignment must not delete its history.
 
-### 17.4 Schedule integrity
+### 17.4 Project and operational schedule integrity
 
-The system must distinguish original dates, proposed dates, approved revisions and actual dates.
+Project lifecycle dates and management decisions must remain traceable under DM-003.
 
-A proposed change must never silently become an approved schedule change.
+Operational plan revisions, task dates, schedule changes and actual task dates are governed by DM-020. Original, proposed, approved and actual dates must remain distinguishable.
+
+A proposed operational schedule change must never silently become an approved change.
 
 ### 17.5 Resource consistency
 
@@ -1099,28 +985,28 @@ Conflicting changes must follow SYNC-001 rather than being silently overwritten.
 
 ## 18. Project Data Model Development Sequence
 
-The detailed database design should be developed in the following order:
+The project-specific design and implementation sequence is:
 
 1. Project identity and core information.
 2. Project locations and geographical records.
-3. Camps, departments and operational units.
-4. Project teams and responsibilities.
-5. Team Leader and Team Clerk assignments.
-6. Project stages, milestones and tasks.
-7. Workforce allocations and transfers.
-8. Machinery and resource assignments.
-9. Project plans, estimates and revisions.
-10. Progress reports and delays.
-11. Suspension, resumption and closeout.
-12. Instructions, requests and decisions.
-13. Project risks and alerts.
-14. Cost classifications and operational costs.
-15. Photographs, documents and evidence.
-16. Validation, audit history and synchronisation.
+3. Project relationships with camps, departments and operational units.
+4. Project teams and dated responsibilities.
+5. Project lifecycle, status, priority and management decisions.
+6. Project handover and responsibility history.
+7. Project-level suspension, resumption, completion and closeout.
+8. Project relationships with operational plans and tasks defined in DM-020.
+9. Project relationships with workforce requirements and allocations defined in DM-019.
+10. Machinery, material, contractor and other resource relationships.
+11. Project progress context, risks, instructions and management reporting.
+12. Cost classifications and operational cost relationships.
+13. Photographs, documents and evidence.
+14. Validation, audit history and synchronisation.
 
-The detailed model must be reviewed together with DM-001 and DM-002 before final database implementation.
+Detailed operational plans, stages, activities, tasks and schedules must be designed under DM-020.
 
----
+Detailed workforce requirements, allocations, transfers and split-day rules must be designed under DM-019.
+
+The project model must be reviewed together with DM-001, DM-002, DM-019 and DM-020 before final database implementation.
 
 ## 19. Outstanding Project Data Model Decisions
 
@@ -1144,31 +1030,30 @@ These decisions will be developed in the appropriate design documents.
 
 ## 20. Initial Acceptance Criteria
 
-The project and work assignment data model will be considered suitable for detailed database design when:
+The project data model will be considered suitable for detailed database design when:
 
 - Every project has one permanent identity.
 - Camps, departments, facilities and projects remain distinct entities.
 - Projects can operate across multiple camps and locations.
-- Team Leaders and Team Clerks have separate, traceable assignments.
+- Team Leaders and Team Clerks have separate, traceable project-team appointments.
 - Project teams can change without losing historical responsibility.
-- Workforce allocations support daily work and legitimate transfers.
-- Split-day allocations are possible without accidental double allocation.
-- Planned work is distinguishable from actual work.
-- Project plans and approved revisions remain historically available.
+- Project lifecycle, suspension, resumption and closeout preserve project history.
+- Project-level management decisions and handovers remain traceable.
+- Workforce requirements, daily allocations, transfers and split-day periods are defined and validated under DM-019.
+- Operational plans, tasks, task accountability and approved schedule revisions are defined and validated under DM-020.
+- Planned workforce allocation is distinguishable from actual attendance and task execution.
 - Machinery and stock allocations reference central company records.
-- Suspended projects retain their progress and outstanding responsibilities.
-- Handover and completion preserve project history.
 - Project costs distinguish estimates from verified actuals.
 - Photographs and reports retain their original metadata.
 - Management retains final authority over project priorities and resource allocation.
 
----
+The detailed acceptance criteria for workforce planning and operational scheduling are maintained in DM-019 and DM-020 respectively.
 
 ## 21. Review and Approval
 
 **Document status:** Initial working draft.
 
-This document defines the logical project, organisational assignment and workforce allocation data model for Camp Operations Manager.
+This document defines the logical project, project-team and organisational relationship data model for Camp Operations Manager, including its boundaries with operational planning and workforce allocation.
 
 It is not a final database schema or implementation specification.
 

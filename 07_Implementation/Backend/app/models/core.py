@@ -91,6 +91,14 @@ class Project(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("id", "company_id", name="uq_project_id_company"),
         UniqueConstraint("company_id", "code", name="uq_project_company_code"),
+        CheckConstraint(
+            "status IN ('planned', 'in_progress', 'suspended', 'completed', 'abandoned')",
+            name="ck_project_status",
+        ),
+        CheckConstraint(
+            "priority IN ('high', 'normal', 'low')",
+            name="ck_project_priority",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -104,6 +112,12 @@ class Project(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(
+        String(20), default="planned", server_default="planned", nullable=False
+    )
+    priority: Mapped[str] = mapped_column(
+        String(20), default="normal", server_default="normal", nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 

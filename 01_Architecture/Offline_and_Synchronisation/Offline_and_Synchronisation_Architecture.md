@@ -1048,3 +1048,57 @@ The detailed protocols, database replication mechanisms, conflict-resolution rul
 
 **End of document — SYNC-001**
 
+
+
+---
+
+# Implementation Addendum — Durable Outbox and GM Device Cursors (30 November 2026)
+
+**Status:** Initial server-side database/service foundation implemented. This addendum does not approve the complete offline/synchronisation architecture and does not claim production-ready replication.
+
+## Implemented foundation
+
+- `sync_company_sequences`: transactional monotonic company-wide revision counter.
+- `sync_entity_revisions`: per-company/per-entity revision tracking.
+- `sync_outbox_events`: durable ordered event journal with company revision, entity revision, operation type, tombstone flag, schema version, compact JSON payload, actor, originating device/change, event time and server-recorded time.
+- `sync_conflicts`: preserved incoming conflict records with base/server revision, conflict type, status, details and resolution provenance fields.
+- `sync_devices.last_delivered_revision` and `last_acknowledged_revision`: monotonic delivery/acknowledgement cursors, constrained so acknowledgement cannot exceed delivery.
+- `sync_changes.base_revision` expanded to 64-bit integer.
+- Service functions `record_sync_outbox_event` and `record_sync_conflict`. The outbox service allocates company and entity revisions under row locks and deliberately does not commit; callers must write the business change and outbox event in the same transaction.
+- Inbound changes can be accepted into the outbox idempotently using their source change identity. A successful acceptance changes the inbound record to accepted and records its processing time.
+- GM desktop pull endpoint supports bounded pages and explicit continuation cursors. Acknowledgement is monotonic and cannot advance beyond a revision delivered to that device.
+- Android devices are explicitly denied company-wide outbox delivery until scoped filtering and permitted-data subscriptions exist.
+
+## Integrity and security boundaries
+
+1. The outbox payload is limited to 256 KB of valid JSON. Photographs, audio and other large binary media must use a separate transfer path.
+2. A delete operation must be represented as a tombstone event.
+3. Company and entity revisions are allocated in the same database transaction as the event, so rollback does not publish a revision.
+4. A source change can produce only one accepted outbox event. Retried identical acceptance returns the existing event; mismatched content is rejected.
+5. Source change, originating device, actor and company must agree.
+6. Device acknowledgements cannot move backwards or exceed the highest revision delivered to that device.
+7. The current GM desktop endpoint returns the complete company outbox. It must not be used for Android or other restricted clients.
+8. Outbox producers must whitelist synchronisable fields and must never include passwords, authentication tokens, restricted clinical data, or binary content. Payload redaction is a producer responsibility and remains a required security review item.
+
+## Not yet implemented
+
+- Existing operational write endpoints are not yet all wired to `record_sync_outbox_event`. Until every in-scope mutation records its event in the same transaction, the outbox is not a complete change feed.
+- The inbound change processor is not yet connected to record-specific business validation and authoritative mutation workflows.
+- Conflict resolution API, role/authority rules, two-General-Manager decision handling and merge policies remain outstanding.
+- Android scope/subscription filtering, delta payload permissions and device-specific data boundaries remain outstanding.
+- Client-side local databases, local change journals, reconciliation, replay, retry and crash recovery are not implemented.
+- Complete General Manager replicas, initial snapshot/bootstrap, snapshot watermarks and resynchronisation are not implemented.
+- Tombstone retention, safe pruning after all required devices acknowledge, schema-version migration and long-term event retention are not implemented.
+- Offline authentication/permission expiry, device revocation while disconnected, authority failover and split-brain prevention remain open.
+- Attachment transfer, resumable/chunked file transfer and storage integrity recovery remain open.
+- Monitoring, sync health dashboards, alerting, field testing and restore/failover acceptance remain open.
+
+## Implementation references
+
+- Models: `app/models/sync.py`
+- Outbox/conflict service: `app/services/sync_outbox.py`
+- API: `app/api/sync.py`
+- Schemas: `app/schemas/sync.py`
+- Migrations: `c713de4478a8_add_durable_sync_outbox_revisions_and_.py`, `5fc228ac1ff8_expand_inbound_sync_base_revision_to_.py`
+
+The current result is a durable server-side outbox and cursor foundation only. It is not a working offline replica or complete synchronisation protocol.

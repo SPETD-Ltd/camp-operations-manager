@@ -1,13 +1,22 @@
 from uuid import UUID
 
+from datetime import date, datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.authorization import require_company_permission
+from app.authorization import (
+    get_authorized_project_ids,
+    require_company_permission,
+    require_project_permission,
+)
 from app.database import get_db
-from app.models import Site, Department, Project, Position
+from app.models import (
+    Site, Department, Project, Position, ProjectStatusHistory, ProjectPriorityHistory,
+    ProjectLocation, ProjectSiteAssignment, ProjectDepartmentAssignment,
+)
 from app.schemas.organisation import (
     OrganisationCreate,
     OrganisationUpdate,
@@ -29,13 +38,14 @@ from app.request_context import get_client_ip
 router = APIRouter(tags=["Organisation"])
 
 
-def _get_item(db, model, company_id, item_id):
-    item = db.scalar(
-        select(model).where(
-            model.id == item_id,
-            model.company_id == company_id,
-        )
+def _get_item(db, model, company_id, item_id, *, lock=False):
+    statement = select(model).where(
+        model.id == item_id,
+        model.company_id == company_id,
     )
+    if lock:
+        statement = statement.with_for_update()
+    item = db.scalar(statement)
     if item is None:
         raise HTTPException(status_code=404, detail="Record not found.")
     return item
@@ -62,6 +72,29 @@ def _create(db, auth, request, company_id, resource, model, payload):
 
     try:
         db.flush()
+        if isinstance(item, Project):
+            db.add(
+                ProjectStatusHistory(
+                    company_id=company_id,
+                    project_id=item.id,
+                    previous_status=None,
+                    new_status=item.status,
+                    effective_at=datetime.now(timezone.utc),
+                    changed_by_user_id=auth.user.id,
+                    reason="Initial project status recorded at creation.",
+                )
+            )
+            db.add(
+                ProjectPriorityHistory(
+                    company_id=company_id,
+                    project_id=item.id,
+                    previous_priority=None,
+                    new_priority=item.priority,
+                    effective_at=datetime.now(timezone.utc),
+                    changed_by_user_id=auth.user.id,
+                    reason="Initial project priority recorded at creation.",
+                )
+            )
         _audit(
             db, auth, request, company_id,
             f"{resource}.created", resource, item,
@@ -85,8 +118,13 @@ def _update(
     db, auth, request, company_id, item_id,
     resource, model, payload,
 ):
-    require_company_permission(db, auth, company_id, f"{resource}.manage")
-    item = _get_item(db, model, company_id, item_id)
+    if model is Project:
+        require_project_permission(
+            db, auth, company_id, item_id, f"{resource}.manage"
+        )
+    else:
+        require_company_permission(db, auth, company_id, f"{resource}.manage")
+    item = _get_item(db, model, company_id, item_id, lock=True)
     changes = payload.model_dump(exclude_unset=True)
 
     # Null cannot be used to clear required fields.
@@ -94,7 +132,66 @@ def _update(
         if field in changes and changes[field] is None:
             changes.pop(field)
 
+    if model is Site and changes.get("is_active") is False and item.is_active:
+        active_project_link = db.scalar(
+            select(ProjectSiteAssignment.id).where(
+                ProjectSiteAssignment.company_id == company_id,
+                ProjectSiteAssignment.site_id == item.id,
+                or_(
+                    ProjectSiteAssignment.end_date.is_(None),
+                    ProjectSiteAssignment.end_date >= date.today(),
+                ),
+            ).limit(1)
+        )
+        active_location = db.scalar(
+            select(ProjectLocation.id).where(
+                ProjectLocation.company_id == company_id,
+                ProjectLocation.site_id == item.id,
+                ProjectLocation.is_active.is_(True),
+            ).limit(1)
+        )
+        if active_project_link is not None or active_location is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A camp/site linked to current or future projects or active project "
+                    "locations cannot be deactivated."
+                ),
+            )
+
+    if (
+        model is Department
+        and changes.get("is_active") is False
+        and item.is_active
+    ):
+        active_project_link = db.scalar(
+            select(ProjectDepartmentAssignment.id).where(
+                ProjectDepartmentAssignment.company_id == company_id,
+                ProjectDepartmentAssignment.department_id == item.id,
+                or_(
+                    ProjectDepartmentAssignment.end_date.is_(None),
+                    ProjectDepartmentAssignment.end_date >= date.today(),
+                ),
+            ).limit(1)
+        )
+        if active_project_link is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="A department linked to a current or future project cannot be deactivated.",
+            )
+
     if isinstance(item, Project):
+        if (
+            changes.get("is_active") is False
+            and item.status not in {"completed", "abandoned"}
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A project must be Completed or Abandoned before it can be deactivated. "
+                    "Use the project lifecycle endpoint to record the formal status first."
+                ),
+            )
         new_start = changes.get("start_date", item.start_date)
         new_end = changes.get("end_date", item.end_date)
         if new_start is not None and new_end is not None and new_end < new_start:
@@ -146,8 +243,17 @@ def _register(resource, model, read_schema, create_schema, update_schema):
         db: Session = Depends(get_db),
         auth: CurrentAuth = Depends(get_current_auth),
     ):
-        require_company_permission(db, auth, company_id, f"{resource}.read")
+        if model is Project:
+            allowed_project_ids = get_authorized_project_ids(
+                db, auth, company_id, f"{resource}.read"
+            )
+        else:
+            require_company_permission(db, auth, company_id, f"{resource}.read")
+            allowed_project_ids = None
+
         statement = select(model).where(model.company_id == company_id)
+        if model is Project and allowed_project_ids is not None:
+            statement = statement.where(model.id.in_(allowed_project_ids))
         if not include_inactive:
             statement = statement.where(model.is_active.is_(True))
         return db.scalars(
@@ -173,7 +279,12 @@ def _register(resource, model, read_schema, create_schema, update_schema):
         db: Session = Depends(get_db),
         auth: CurrentAuth = Depends(get_current_auth),
     ):
-        require_company_permission(db, auth, company_id, f"{resource}.read")
+        if model is Project:
+            require_project_permission(
+                db, auth, company_id, item_id, f"{resource}.read"
+            )
+        else:
+            require_company_permission(db, auth, company_id, f"{resource}.read")
         item = _get_item(db, model, company_id, item_id)
         if not item.is_active:
             raise HTTPException(status_code=404, detail="Record not found.")

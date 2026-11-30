@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models import CompanyMembership, SyncChange, SyncDevice
+from app.models import CompanyMembership, SyncChange, SyncDevice, SyncOutboxEvent
 from app.schemas.sync import (
     SyncChangeBatch,
     SyncChangeBatchReceipt,
@@ -17,6 +17,9 @@ from app.schemas.sync import (
     SyncDeviceRead,
     SyncDeviceRegister,
     SyncDeviceCredentialRotate,
+    SyncChangePullRead,
+    SyncChangeAcknowledgeRequest,
+    SyncChangeAcknowledgeRead,
 )
 from app.security import (
     CurrentAuth,
@@ -468,4 +471,138 @@ def receive_changes(
     return SyncChangeBatchReceipt(
         device_id=device.id,
         results=results,
+    )
+
+
+@router.get(
+    "/devices/{device_id}/changes",
+    response_model=SyncChangePullRead,
+)
+def pull_changes(
+    device_id: uuid.UUID,
+    request: Request,
+    after_revision: int | None = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    device = authenticate_sync_device(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    if device.device_type != "gm_desktop":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Scoped Android change delivery is not enabled yet.",
+        )
+    if not 1 <= limit <= 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Change batch limit must be between 1 and 500.",
+        )
+
+    acknowledged = device.last_acknowledged_revision
+    if after_revision is None:
+        start_revision = acknowledged
+    else:
+        if after_revision < acknowledged or after_revision > device.last_delivered_revision:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Requested cursor is outside the device's delivered revision range.",
+            )
+        start_revision = after_revision
+
+    changes = db.scalars(
+        select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == device.company_id,
+            SyncOutboxEvent.company_revision > start_revision,
+        ).order_by(
+            SyncOutboxEvent.company_revision,
+        ).limit(limit)
+    ).all()
+
+    through_revision = (
+        changes[-1].company_revision if changes else start_revision
+    )
+    if changes:
+        device.last_delivered_revision = max(
+            device.last_delivered_revision, through_revision
+        )
+
+    has_more = db.scalar(
+        select(SyncOutboxEvent.id).where(
+            SyncOutboxEvent.company_id == device.company_id,
+            SyncOutboxEvent.company_revision > through_revision,
+        ).limit(1)
+    ) is not None
+    device.last_seen_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return SyncChangePullRead(
+        device_id=device.id,
+        after_revision=start_revision,
+        through_revision=through_revision,
+        has_more=has_more,
+        changes=changes,
+    )
+
+
+@router.post(
+    "/devices/{device_id}/acknowledge",
+    response_model=SyncChangeAcknowledgeRead,
+)
+def acknowledge_changes(
+    device_id: uuid.UUID,
+    data: SyncChangeAcknowledgeRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    device = authenticate_sync_device(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    if device.device_type != "gm_desktop":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Scoped Android change acknowledgement is not enabled yet.",
+        )
+
+    if data.through_revision < device.last_acknowledged_revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An acknowledgement cannot move the device cursor backwards.",
+        )
+    if data.through_revision > device.last_delivered_revision:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A device cannot acknowledge revisions that were not delivered to it.",
+        )
+
+    device.last_acknowledged_revision = data.through_revision
+    device.last_seen_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(device)
+    return SyncChangeAcknowledgeRead(
+        device_id=device.id,
+        last_delivered_revision=device.last_delivered_revision,
+        last_acknowledged_revision=device.last_acknowledged_revision,
     )

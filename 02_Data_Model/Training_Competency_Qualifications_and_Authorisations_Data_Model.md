@@ -935,11 +935,13 @@ Employee competency profiles must link to permanent employee identity and employ
 
 A change of occupation, camp or employment status must not erase previously acquired skills, qualifications or historical authorisations.
 
-### 26.3 Projects and work assignments — DM-003
+### 26.3 Project, workforce and scheduling integration — DM-003, DM-019 and DM-020
 
-Project assignments may use competency and authorisation information to help management select suitable personnel.
+Project-team appointments under DM-003 and workforce matching and allocation under DM-019 may use competency and authorisation information to help management select suitable personnel.
 
-The system must distinguish proposed assignment from confirmed management allocation.
+DM-020 may define the competency and authorisation requirements for an operational task. DM-018 remains authoritative for the employee's competency evidence, qualifications, training and authorisation status.
+
+The system must distinguish a competency match or proposed assignment from a confirmed workforce allocation under DM-019. A project-team appointment under DM-003 is a separate responsibility and does not itself confirm a daily workforce allocation.
 
 ### 26.4 Machinery and maintenance — DM-004
 
@@ -972,6 +974,95 @@ Access to competency information, assessment records and authorisation administr
 ### 26.9 Configuration and reference data — DM-017
 
 Skill categories, competency classifications, training types, assessment methods, authorisation levels and status values must use the common configuration and reference data framework.
+
+### 26.10 Workforce planning — DM-019
+
+DM-019 uses competency, qualification and authorisation information to assess workforce suitability and availability. It must reference the authoritative evidence and status maintained by DM-018 rather than create duplicate competency or authorisation records.
+
+### 26.11 Operational scheduling — DM-020
+
+DM-020 may specify the competency, qualification or authorisation required for an operational plan, activity or task. It must reference the relevant requirements and employee evidence maintained by DM-018. Task assignment and workforce allocation remain governed by DM-020 and DM-019 respectively.
+
+### 26.12 Company competency and authorisation definitions
+
+DM-018 owns the company-controlled definitions used to describe competencies and operational authorisations. Each definition has a company-unique code, name, classification or scope, description where needed, and active/inactive status.
+
+Task requirements in DM-020 reference these definitions. Retiring a definition prevents it from being selected for new requirements but does not erase historical references. The definition itself is not an employee assessment, certificate, qualification, training event or authorisation grant.
+
+The initial backend implementation provides the company competency and authorisation definition catalogues, task-specific workforce requirements, append-only employee competency assessments, operational authorisation grants and decision history, qualification records with verification and lifecycle history, practical experience records with review history, and the initial training programme/session/participation and supervised-work register described in sections 26.13–26.17.
+
+Competency categories, competency levels and authorisation levels must ultimately use controlled reference values maintained through DM-017 rather than unconstrained free text.
+
+### 26.13 Initial employee competency assessment records
+
+The initial employee competency evidence implementation adds append-only assessment records linked to an employee and a company competency definition. Each assessment records its assessment date/time, method, outcome, optional assessed level, observed conditions, findings, competency limitations, recommended development, follow-up action, evidence summary, next review date and authenticated assessor.
+
+A new assessment links to the previous assessment for the same employee and competency. The history is never overwritten or deleted. The latest recorded assessment may be presented as the current profile result, while the complete history remains available to authorised management.
+
+Only active employees and active competency definitions may receive a new assessment. Historical assessments remain readable after an employee is deactivated or a definition is retired. Assessment outcomes and competency levels do not grant operational authorisation and do not themselves establish a qualification or licence.
+
+The initial evidence summary is narrative only. Actual photographs, documents and other attachments must be linked through DM-014 when that integration is implemented. Assessed level values remain uppercase codes pending controlled DM-017 reference data.
+
+The initial backend uses separate `competency_evidence.read` and `competency_evidence.manage` permissions, granted at company scope only. The existing `competencies.read/manage` permissions continue to govern the company definition catalogue and do not grant access to individual employee assessment histories.
+
+Not yet implemented under DM-018: controlled competency, qualification and authorisation categories/levels through DM-017; DM-014 evidence attachments; training requirement/development-plan workflow; specific-machine grants after DM-004 machine identity; and delegated Team Clerk suspension through site/project-scoped permissions. Automatic assignment validation is also subsequent work. Suitability matching must not be enabled until the relevant evidence and authorisation records are authoritative.
+
+### 26.14 Initial employee operational authorisation records
+
+The initial employee authorisation implementation adds a grant record linked to one employee and one company authorisation definition. The definition determines the scope type. Initial supported scopes are activity and equipment type using a scope code, or a specific company site or project using company-safe foreign keys. Activity and equipment-type scope codes remain controlled by future DM-017 reference data.
+
+Specific-machine grants are deliberately not supported until DM-004 provides authoritative machine identity. The system must not store a machine identifier as an unvalidated generic text or UUID reference.
+
+A grant records its authorisation level, effective start date, optional expiry date, conditions, restrictions, optional supporting competency assessment, grant reason, grantor and grant timestamp. A supporting competency assessment is evidence for the management decision; it does not automatically create or approve the grant.
+
+Grant, suspension, restoration and withdrawal actions each create an append-only event containing the event type, timestamp, effective date, reason and responsible user. The grant record retains the current stored status. Its effective status is derived from the stored status and effective/expiry dates, distinguishing active, not-yet-effective, expired, suspended and withdrawn. Expiry does not silently rewrite the grant or its history.
+
+Overlapping active or suspended grants for the same employee, definition and exact scope are rejected. A suspended grant may be restored only while it has not expired. A withdrawn grant cannot be restored; a new grant and decision are required. Every decision requires a reason and is audited.
+
+The initial backend uses separate company-scope permissions for reading, granting, suspending, restoring and withdrawing authorisations. Delegated Team Clerk suspension is not yet enabled because the current endpoints require company-wide permission. Site/project-scoped suspension authority must be implemented before granting Team Clerks this capability. The General Managers retain restoration authority.
+
+The initial implementation does not yet provide qualification verification, training evidence, automatic assignment validation or specific-machine authorisations. DM-019 must not treat an authorisation as a workforce allocation or automatically assign a person to work.
+
+### 26.15 Initial employee qualification and certificate records
+
+The initial qualification implementation adds an employee qualification register linked to the existing employee identity. A record captures qualification name, company category code, issuing organisation, certificate or licence number where available, issue and expiry dates, jurisdiction, applicable activities, narrative evidence summary, recording authority and timestamp.
+
+A newly recorded qualification begins as unverified. Uploading or reporting a certificate is not verification. Verification decisions are append-only events and record the outcome (verified, not verified or requires follow-up), verification method, whether the original document was inspected, whether the issuing organisation was checked, the verification source, unresolved concerns, event time and authenticated verifier. The current verification status is derived from the latest recorded verification decision; earlier decisions remain in history.
+
+Qualification validity is distinct from verification. The API reports current, expired, not-yet-issued or undated validity separately from verification status. Expiry is derived from the recorded dates and does not silently rewrite the record or automatically suspend a related company operational authorisation. Any consequence for an authorisation must follow the applicable legal and company rule.
+
+Qualification records may be superseded by a replacement record for the same employee, or withdrawn with a recorded reason. Both actions preserve append-only event history. A superseded record links to its replacement. Superseded and withdrawn records remain visible as historical records; there is no hard-delete or restoration workflow. Corrections and renewals are represented by a new record and an explicit supersede decision rather than overwriting the original credential details.
+
+The initial API supports record creation, listing, verification history, superseding, withdrawal and event-history retrieval. New records require an active employee. The initial endpoints use company-scope permissions qualification_records.read, qualification_records.manage, qualification_records.verify and qualification_records.withdraw. Project-scoped access is deferred until it can be aligned with DM-019 workforce allocations.
+
+The initial evidence summary is narrative only. Actual certificates, licence scans and other supporting files must be linked through DM-014 when that integration is implemented. Qualification category codes remain uppercase text pending controlled DM-017 reference data. Qualification verification does not itself establish competency or grant operational authorisation, and no automatic suitability matching is enabled.
+
+### 26.16 Initial employee practical experience records
+
+The initial experience implementation adds practical and professional experience records linked to the existing employee identity. Records capture skill or activity, equipment type or professional area, employer or organisation where known, approximate start and end dates, whether the experience is current, duration in months where known, operating conditions, work performed, evidence summary, recording authority and timestamp.
+
+Each record identifies its evidence basis as self_reported, reference_supported, company_observed or external_documented. These classifications are not interchangeable and do not automatically establish competence or qualification. A newly recorded experience entry begins as unreviewed.
+
+Experience reviews are append-only events. They record an outcome of corroborated, not_corroborated, disputed or requires_follow_up, the review method, source where applicable, findings, review time and authenticated reviewer. The current review status is derived from the latest recorded review; previous review decisions remain in history.
+
+Experience records are immutable after creation. An inaccurate or inappropriate entry may be withdrawn with a reason, actor and timestamp. Withdrawal is preserved as an event and does not delete the original record. Withdrawn entries cannot receive further reviews. A new record must be created for corrected information.
+
+The initial API supports record creation and listing, review decisions, withdrawal and event-history retrieval. New records require an active employee. Separate company-scope permissions are used: experience_records.read, experience_records.manage, experience_records.review and experience_records.withdraw. Project-scoped access is deferred until it can align with DM-019 workforce allocations.
+
+Experience records and review outcomes are evidence inputs only. They do not create competency assessments, formal qualifications, operational authorisations or workforce allocations. Automatic suitability matching remains disabled. The initial evidence summary is narrative; actual supporting documents and references must be linked through DM-014 when implemented.
+
+
+### 26.17 Initial training and supervised practical-work records
+
+The initial training register adds company-scoped training programmes, dated sessions, employee participation and per-session attendance. Programmes identify their code, name, category, provider type, optional provider and location, planned date range, optional competency definition, responsible employee and initial status. Programme codes are unique within a company. New programmes begin as draft, planned or in-progress; completed and cancelled states cannot be assigned at creation. Programme status transitions are controlled and append-only: draft to planned/cancelled, planned to in-progress/cancelled, and in-progress to completed/cancelled. Completion is blocked until at least one session has been recorded, all sessions have ended, and every participant has a final outcome or withdrawal. Terminal programme states cannot be reopened.
+
+Sessions belong to one programme and record their start/end timestamps with timezone, duration, subject, location, practical activities and notes. Exactly one trainer source is required: an active company employee or a named external trainer. Session dates must fall within the programme's planned date range where one is specified. Sessions cannot be added to completed or cancelled programmes.
+
+Participation links one employee to one programme and is unique for that employee/programme pair. The record captures enrolment date, current participation status, outcome, comments and an optional practical competency assessment belonging to the same employee and company. A completed or unsuccessful participation requires an outcome. A participant may be finalised only from enrolled to completed, unsuccessful or withdrawn, with a mandatory reason and append-only event history. Completion requires attendance at at least one session; an unsuccessful outcome requires an attendance record. Finalised participation cannot be reopened through the API. Session attendance is separately recorded for each participant and session as attended, partially attended or absent. The database enforces that the session and participation belong to the same programme. Duplicate attendance entries are rejected. Attendance can only be recorded after the session has ended.
+
+The first supervised practical-work register records the trainee, supervisor, supervisor's authorisation, activity code and description, optional project/site/task/programme/participation/competency references, actual time period, duration, work performed, observations, issues, outcome and follow-up requirements. The trainee and supervisor must be different active employees. The nominated supervisor must hold an active company authorisation that was effective for the full recorded work period and whose scope matches the activity, site or project recorded. Equipment-type supervision is deferred until DM-004 provides authoritative equipment classification. Direct supervision is an explicit mandatory confirmation. The task reference, when supplied, must belong to the selected project and company; programme participation must belong to the trainee and selected programme.
+
+Training and supervised-work records are audited and use separate `training_records.read` and `training_records.manage` company-scope permissions. The initial implementation does not create competency assessments or independent authorisations automatically. Training attendance, programme completion and supervised hours are evidence inputs only. Programme and participation lifecycle transition endpoints, append-only transition history, attachments through DM-014, notifications through DM-015 and controlled categories through DM-017 remain follow-on work. These records are not yet used to infer workforce availability or suitability.
 
 ## 27. Data protection and historical integrity
 
@@ -1025,8 +1116,8 @@ The implementation must provide:
 3. Support for formal and informal training.
 4. Practical supervised-work records.
 5. Training progression and development plans.
-6. Qualification and licence verification.
-7. Expiry tracking and reminders.
+6. Qualification and licence records, verification history and expiry status (initial employee register implemented; attachment and notification integration remains).
+7. Expiry tracking and reminders through DM-015 (notification workflow remains).
 8. Machine-specific and activity-specific authorisations.
 9. Defined restrictions and supervision requirements.
 10. Suspension and restoration workflows.

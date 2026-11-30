@@ -126,7 +126,19 @@ Examples include:
 - Inspection.
 - Completion.
 
-Stages may have their own planned dates, dependencies, responsible personnel and completion conditions.
+Each stage should support:
+- Stage reference, name and description.
+- Sequence within the plan.
+- Responsible person or team.
+- Planned start and completion dates.
+- Current status.
+- Dependencies on other stages or activities.
+- Completion conditions and supporting evidence.
+- Actual completion date where recorded.
+
+A stage may contain milestones, activities and tasks. Completion of a stage must not be inferred solely from the completion of one task.
+
+Stage dates, location and responsible employee must be consistent with the parent plan revision. A stage may use the plan's default location or identify a more specific project location assigned for the planned period.
 
 ### 4.2 Activities
 
@@ -134,9 +146,27 @@ An activity represents a defined operational operation or group of related tasks
 
 It may involve several employees, machines and materials.
 
-Activities should be linked to the relevant project and work stage where applicable.
+Activities should be linked to the relevant project and work stage where applicable. An activity may remain directly under the plan revision when a formal stage structure would add unnecessary complexity.
 
-### 4.3 Tasks
+An activity should retain its expected outcome, sequence, planned dates, estimated duration, responsible person where applicable, work location and completion criteria.
+
+### 4.3 Milestones
+
+A milestone represents a significant planned or achieved point in the operational plan.
+
+A milestone should support:
+- Milestone reference and description.
+- Sequence or position in the plan.
+- Responsible person or team where applicable.
+- Planned date.
+- Dependencies where applicable.
+- Current status.
+- Completion evidence.
+- Actual completion date where recorded.
+
+A milestone may mark a decision, delivery, inspection, stage boundary or other significant event. It does not replace the underlying task records. Where a milestone is linked to an activity within a stage, its stage relationship must match the activity's stage.
+
+### 4.4 Tasks
 
 Tasks should be sufficiently specific to establish what must be done and how completion will be recognised.
 
@@ -170,6 +200,29 @@ An operational plan should contain:
 The plan must identify whether it is a proposal, draft, approved plan, active plan, suspended plan or completed plan.
 
 Only authorised management personnel may approve changes to company priorities and approved operational plans.
+
+### 5.1 Plan identity and revision history
+
+A plan has a permanent identity within its project. Its code must be unique within that project.
+
+The plan content is stored as numbered revisions. Each revision must preserve its title, description, objective, location, responsible Team Leader appointment where applicable, planned start and completion dates, estimated duration, priority, author and reason for the revision.
+
+The initial revision workflow uses these states:
+
+- Draft.
+- Proposed.
+- Approved.
+- Rejected.
+
+A draft may be edited by an authorised proposer. Submission makes that revision read-only. Management must approve or reject the submitted revision with a recorded reason. Rejected revisions remain in history. A new revision may be created only after the latest revision has received a decision.
+
+Where several revisions have been approved, the latest approved revision number is the current approved plan. An unapproved later draft or proposal does not replace the current approved plan.
+
+The responsible Team Leader reference, when supplied, must be a valid Team Leader appointment for the project and must cover the planned start date. A selected project location must be active and assigned to the project for the planned period.
+
+The initial technical implementation provides plan identity, numbered draft/proposal/approval/rejection history and project-scoped permissions. Work stages, activities and milestones are stored within a draft revision and become read-only when that revision is submitted. Activation, suspension, completion, task execution and resource coordination are implemented in later DM-020 stages.
+
+Planned stage/activity/milestone structure must remain distinguishable from actual execution. Actual progress, actual completion dates, delay events and verification decisions will be recorded in the later execution workflow rather than mutating an approved plan revision.
 
 ## 6. Work planning and operational flexibility
 
@@ -303,6 +356,10 @@ They must not create unnecessary restrictions on legitimate operational activiti
 
 Every active task must have one clearly identified accountable owner.
 
+A task is a project work record and may be standalone or linked to an approved operational plan revision, stage and activity. A task linked to a plan revision must reference the same project and may not be created against a draft, proposed or rejected revision.
+
+A task should retain its project-local code, title, description, expected outcome, configurable category, priority, work location, planned dates, expected duration, completion criteria, issuing authority and creation history. Not every field is mandatory for every task type.
+
 Other employees or contractors may contribute to the task.
 
 The system must distinguish the accountable person from supporting personnel.
@@ -331,7 +388,9 @@ The system should record:
 - Relevant instructions.
 - Acknowledgement where required.
 
-Reassignment must be performed by an authorised person and preserve the previous assignment history.
+Reassignment must be performed by an authorised person and preserve the previous assignment history. The accountable owner is one person at a time; supporting employees are recorded separately as contributors.
+
+A task may require management approval before it becomes approved. An authorised manager may create a routine task directly in Approved status when approval is not required. Assignment records the previous and new accountable employee, assigning authority, timestamp and reason.
 
 ### 11.2 Contributors
 
@@ -340,6 +399,8 @@ Several people may work together on one task.
 The system should allow supporting personnel to be recorded without creating several competing accountable owners.
 
 Where different people have separate responsibilities, the work should be divided into distinct tasks or clearly defined actions.
+
+Each contributor record identifies the employee, contribution role, adding authority, start of participation and, when finished, the ending authority, timestamp and reason. An employee cannot simultaneously be the accountable owner and an active contributor on the same task. Ending a contributor record preserves its history.
 
 ## 12. Management instructions and tasks
 
@@ -370,6 +431,8 @@ Where applicable, an instruction should identify:
 - Reporting or completion requirements.
 
 ### 12.2 Acknowledgement
+
+Where an employee account is not yet linked to the employee master record, acknowledgement recorded by management must identify the management user who recorded it and must not be represented as a direct employee login action. Direct employee acknowledgement can be introduced when employee identity and authentication are linked.
 
 The system must distinguish:
 
@@ -406,7 +469,9 @@ The initial proposed statuses are:
 
 The precise workflow may vary according to task category.
 
-Not every task needs every status.
+Not every task needs every status. Where approval is required, a task begins as a proposal and must receive a management decision before assignment. An authorised manager may create a routine task directly in Approved status when an additional approval round is unnecessary. Acknowledgement is required only where the task or instruction specifies it.
+
+The initial implementation supports Proposed, Approved, Assigned, Acknowledged, In progress, Blocked, Suspended, Completed, Verified and Cancelled. Completion and Verified are separate outcomes when independent verification is required. Category codes are stored now; controlled category validation will use DM-017 configuration.
 
 The system must prevent inappropriate transitions.
 
@@ -435,7 +500,7 @@ Updates may include:
 - Photographs.
 - Revised completion estimate.
 
-Progress updates should remain linked to the original task.
+Progress updates should remain linked to the original task. Each update is append-only and may record work completed, remaining work, workforce changes, machinery used, materials consumed, difficulties, a revised completion estimate and comments. A revised estimate does not silently change the task's approved target date.
 
 ### 13.3 Blocked tasks
 
@@ -490,6 +555,10 @@ The system should record:
 
 Completion and management verification must remain separate where the nature of the work requires independent confirmation.
 
+A completion submission is a numbered report and must preserve its actual completion time, reporting authority, work performed, outstanding items, comments and evidence summary. Where verification is required, the task remains Completed pending a management decision. If the report is returned for correction, the task returns to In progress and the returned report remains in history. A corrected submission receives a new report number.
+
+Where verification is not required, the task may remain Completed without entering Verified status. Where verification is required and accepted, the task enters Verified status and records the verifying authority, time and reason. Supporting photographs and documents will link through DM-014.
+
 ## 14. Task dependencies
 
 Some tasks cannot begin until other work has been completed.
@@ -504,9 +573,13 @@ Examples include:
 - Inspection before acceptance.
 - Completion of one stage before the next stage begins.
 
-A dependency should identify the prerequisite task and the task affected.
+A dependency should identify the prerequisite task and the task affected. It may record the relationship type and a planned lag period. The initial relationship types are finish-to-start, start-to-start, finish-to-finish and start-to-finish.
+
+Dependencies must remain within the same project and must not create circular task sequences. Adding or ending a dependency is restricted to the planning stage before either task is assigned. The history and reason for ending a dependency must be retained.
 
 The system should identify when a delayed prerequisite may affect subsequent work.
+
+Dependency relationships must be respected at the relevant transition. Finish-to-start prerequisites must be completed or verified before dependent work starts; start-to-start prerequisites must have started before dependent work starts. Finish-to-finish prerequisites must be completed or verified before the dependent task is completed; start-to-finish prerequisites must have started before dependent work is completed.
 
 It must not automatically change project dates or cancel dependent work.
 
@@ -639,6 +712,31 @@ Where useful, the system should record which personnel actually performed the wo
 Attendance and payroll records remain governed by their respective data models.
 
 Task participation must not become an alternative attendance or payroll system.
+
+### 17.3 Task-specific workforce requirements
+
+Each task may define one or more versioned workforce requirements. A requirement may specify:
+
+- Requirement code and version.
+- Required headcount.
+- Required position or occupation.
+- Required competency and level.
+- Required operational authorisation and level.
+- Minimum relevant experience.
+- Whether supervision is required.
+- Required start and end dates.
+- Estimated hours per person.
+- Operational notes.
+
+The requirement belongs to the task and remains authoritative in DM-020. DM-019 consumes and consolidates these requirements for workforce demand planning, availability analysis, matching and allocation. DM-019 must not create a second task-level requirement record.
+
+A requirement revision must preserve the previous version, the person making the change, the time and the reason. Ending a requirement must preserve its history. Only one current version of a requirement code may exist for a task.
+
+Competency and authorisation references must use definitions maintained by DM-018. Employee competency evidence, qualifications and current authorisation status remain authoritative in DM-018. A requirement is not evidence that any employee meets it.
+
+Task requirements must not directly assign employees. Confirmed allocations and temporary transfers remain owned by DM-019.
+
+The initial implementation records headcount, position, competency, authorisation, experience, supervision, required period and estimated hours per person. Machinery and material requirement records remain separate follow-on work linked to DM-004, DM-005 and DM-006.
 
 ## 18. Machinery and equipment coordination
 
@@ -959,16 +1057,15 @@ Issued reports should follow the common document and PDF presentation requiremen
 
 The system must preserve the distinction between operational coordination and management authority.
 
-General Managers retain company-wide authority over:
+General Managers retain company-wide authority over decisions within the relevant model responsibilities:
 
-- Project priorities.
-- Approved plans.
-- Significant resource allocations.
-- Project scope changes.
-- Major schedule changes.
-- Suspension and restart decisions.
-- Significant additional expenditure.
+- Project priorities, project scope and formal project lifecycle decisions under DM-003.
+- Approval of operational plans and significant plan or schedule revisions under DM-020.
+- Significant workforce demand and allocation decisions under DM-019.
+- Significant additional expenditure and project-level financial governance under the applicable project and financial models.
 - Exceptional operational arrangements.
+
+The system must preserve the distinction between the authority to make a decision and the model that records the affected operational or project record. A formal project suspension or resumption decision remains under DM-003; DM-020 records the resulting operational interruption, affected plans and tasks, and conditions for work to resume.
 
 Team Leaders manage technical execution within their assigned responsibilities and provide recommendations.
 
@@ -1015,7 +1112,9 @@ Provides employee identity, employment status and relevant employment informatio
 
 ### 25.3 Projects and work assignments — DM-003
 
-Provides project identity, project status, priorities, plans and project assignments.
+Provides project identity, project lifecycle and status, priorities, project locations, project-team structure, dated Team Leader and Team Clerk appointments, project-level management decisions and project history.
+
+DM-020 references these project records. DM-020 itself owns operational plans, plan revisions, stages, activities, tasks, task accountability, schedules, progress and execution.
 
 ### 25.4 Machinery and maintenance — DM-004
 
@@ -1071,9 +1170,11 @@ Provides competency, qualification, training and authorisation information relev
 
 ### 25.16 Workforce planning — DM-019
 
-Provides workforce availability, allocation and resource matching.
+Provides consolidated workforce demand planning, workforce availability, competency matching, proposed and approved allocations, temporary transfers, split-day allocation periods, workforce shortages and allocation history.
 
-Operational task scheduling must use these linked records rather than maintaining duplicate workforce information.
+DM-020 defines the task-, stage- and activity-specific workforce requirements within its operational plans and tasks. These requirements are linked to DM-019, which uses them to assess consolidated demand, availability and allocation feasibility across projects. DM-020 may record actual task contributors, but it must not maintain a duplicate workforce allocation or transfer system.
+
+Task accountability and task-specific workforce requirements under DM-020 remain distinct from consolidated workforce planning and workforce allocation under DM-019.
 
 ## 26. Data integrity and audit history
 

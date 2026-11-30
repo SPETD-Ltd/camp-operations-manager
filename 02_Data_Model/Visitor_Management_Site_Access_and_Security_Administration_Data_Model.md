@@ -418,7 +418,7 @@ Access permission does not replace:
 - Technical supervision.
 - Delivery or goods-receipt procedures.
 
-These records remain within their respective modules.
+Formal company instructions and their acknowledgement workflow remain in DM-010. Operational plans, task accountability and task execution remain in DM-020. Workforce allocations and work periods remain in DM-019. These records remain within their respective modules.
 
 ## 18. Visitor identification and badges
 
@@ -721,7 +721,9 @@ Principal relationships include:
 |---|---|
 | Employee identity and employment | DM-002 |
 | Contractor and supplier records | DM-006 |
-| Project and work assignments | DM-003 |
+| Project identity and project-team appointments | DM-003 |
+| Operational plans, work instructions and task records | DM-010 / DM-020 |
+| Workforce allocations and work-period context | DM-019 |
 | Machinery and equipment | DM-004 |
 | Transport and company fleet | DM-021 |
 | Accommodation and residential facilities | DM-022 |

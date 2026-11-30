@@ -5,7 +5,7 @@
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Document type:** Logical data model  
-**Related documents:** DM-001, DM-002, DM-003, DM-004, ARC-001, SEC-001 and SYNC-001
+**Related documents:** DM-001, DM-002, DM-003, DM-004, DM-019, DM-020, ARC-001, SEC-001 and SYNC-001
 
 ---
 
@@ -1037,7 +1037,7 @@ Where an employee leaves the company, historical safety records must remain inta
 
 ### 13.3 Project integration
 
-Safety hazards and incidents must reference the appropriate project or work activity under DM-003.
+Safety hazards and incidents must reference the relevant project identity under DM-003 and, where applicable, the operational plan, stage, activity or task under DM-020. Where a hazard or incident affects workforce availability or an allocation, the relevant workforce planning records must be linked under DM-019.
 
 A serious hazard may affect project status or require a work restriction.
 
@@ -1283,3 +1283,46 @@ This document establishes the initial logical data model for the Camp Operations
 
 Future revisions must preserve the separation between operational safety information and confidential clinical medical records.
 
+
+
+---
+
+# Implementation Addendum — Hazard, Stop-Work and Operational Restriction Foundation (30 November 2026)
+
+**Status:** Initial DM-008 operational safety foundation implemented and migrated. This is not a complete health-and-safety application.
+
+## Implemented database structures
+
+- `safety_hazards`: permanent company hazard record with unique hazard code, report time/person, optional machine/project/location links, configurable category value, severity, lifecycle status, description, immediate action, follow-up owner and resolution evidence.
+- `safety_stop_work_actions`: immediate stop-work decision, actor, time, scope, reason, protective measures, optional originating hazard, status and controlled resumption evidence. Management approval can be required for restart.
+- `safety_stop_work_targets`: typed target links for employee, machine, project, location or department. Each row must contain exactly one target of the declared type.
+- `safety_operational_restrictions`: durable operational restriction with optional hazard/stop-work source, restriction type, severity, reason, scope code, controls, imposed/review/expiry times, imposing employee, optional management approval and formal clearance evidence.
+- `safety_restriction_targets`: typed target links for employee, machine, project, location or department, with one target identity per row.
+
+## Integrity and machinery interlocks
+
+- All entity relationships use company-safe composite foreign keys.
+- Hazard categories are not hard-coded to a fixed database enum. The future API must validate company-configured values and maintain their reference-data lifecycle.
+- Stop-work resumption requires a named employee, timestamp and written explanation. Where management approval is required, a company membership actor and approval timestamp are mandatory.
+- Restriction clearance requires a named General Manager/company member, timestamp and written clearance. Where management approval is required, approval evidence is also mandatory.
+- Target association rows require exactly one typed target; partial unique indexes prevent duplicate targets of the same type.
+- A machine-target restriction automatically writes a `restricted` event to `machinery_operational_status_events`, linked to the safety restriction.
+- Database triggers prevent a machine with an active/review-pending restriction from being assigned to a project, assigned to an operator, marked available/assigned, or returned to service by a repair record.
+- Employee-target restrictions can optionally be scoped to a machinery type code. An unrestricted employee target blocks machinery operator assignment.
+- Clearing a restriction does not automatically declare the machine ready. A later, separately authorised readiness event must be recorded after the appropriate checks.
+
+## Deliberate boundaries
+
+1. No safety API, UI or permission catalogue has been exposed yet. Team Clerk/Team Leader/General Manager authority must be enforced by the future service, not inferred from a user-supplied employee ID.
+2. No automatic hazard ID/code allocator, notification delivery, escalation or GM dashboard feed is implemented.
+3. The target tables support employee, machine, project, location and department scopes. Team, activity and facility-specific target relationships need further design as those modules are implemented.
+4. Incident/injury records, investigations, corrective actions, emergency response/evacuation, contractor/visitor safety and the separate clinical medical domain remain outstanding.
+5. The database does not automatically expire restrictions or resume work. Expiry review, clearance and readiness decisions require explicit workflows.
+6. Employee authorisation suspension/restoration must integrate with the existing DM-018 authorisation history; this slice does not create a duplicate authorisation catalogue.
+7. The restriction interlocks cover machine project/operator assignment, operational status and repair return-to-service. Other operational pathways must be reviewed before the system is treated as a complete safety control system.
+
+## Implementation references
+
+- Models: `SafetyHazard`, `SafetyStopWorkAction`, `SafetyStopWorkTarget`, `SafetyOperationalRestriction`, `SafetyRestrictionTarget` in `app/models/safety.py`.
+- Migrations: `b2769a668879_add_safety_hazards_stop_work_and_.py`, `cbed6e001115_make_safety_hazard_categories_.py`.
+- Test: `test_safety_hazard_stop_work_restriction_and_machine_status_integrity`.

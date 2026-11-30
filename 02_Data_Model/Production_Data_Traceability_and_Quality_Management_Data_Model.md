@@ -1128,7 +1128,7 @@ Where relevant, production records may identify:
 - Skills and authorisations.
 - Supervisory responsibility.
 
-Production records must not independently redefine employee identity or employment status.
+Production records must not independently redefine employee identity or employment status. Planned workforce demand and allocations remain authoritative in DM-019; operational task accountability and schedules remain in DM-020. Production traceability may record actual participation and production-specific responsibility, but must not duplicate those planning or allocation records.
 
 ### 14.2 Machinery and Equipment Integration
 
@@ -1143,7 +1143,7 @@ Relevant information may include:
 - Maintenance and downtime.
 - Operator assignment.
 
-Machinery maintenance and service history must remain managed by the machinery and maintenance module.
+Machinery assignments and assignment history remain authoritative in DM-004. Production traceability may record activity-specific machine use, operating measurements and production contribution, but must not create duplicate machine assignments. Machinery maintenance and service history must remain managed by the machinery and maintenance module.
 
 ### 14.3 Inventory and Purchasing Integration
 
@@ -1166,7 +1166,7 @@ Production activities should be linked to the relevant project, site, camp, fiel
 
 The system should use common geographical and project references.
 
-Production records should not create duplicate project or location identities.
+Production records should not create duplicate project or location identities. Project identity and lifecycle remain in DM-003. Links to operational plans, stages, activities and tasks should use DM-020 records; production-specific cycle and batch information remains within DM-012 and DM-013.
 
 ### 14.5 Financial Integration
 
@@ -1435,7 +1435,7 @@ These decisions should be made using real operational requirements, applicable r
 
 **Scope:** Production identity, batch genealogy, measurements, quality specifications, inspections, non-conformities, product history, traceability, reconciliation, reporting and integration with the common operational foundation.
 
-**Dependencies:** DM-001 and relevant employee, project, machinery, inventory, purchasing and financial data model documents.
+**Dependencies:** DM-001 and the relevant employee, project, workforce, scheduling, machinery, inventory, purchasing and financial data model documents, including DM-002, DM-003, DM-004, DM-019 and DM-020.
 
 This document defines the proposed data model and business requirements. It does not constitute a final database schema or an implementation specification.
 

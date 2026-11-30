@@ -63,6 +63,124 @@ def require_company_permission(
     return membership
 
 
+def require_project_permission(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    project_id: UUID,
+    permission_code: str,
+) -> CompanyMembership:
+    """Require a permission granted company-wide or for this exact project.
+
+    Site- and department-scoped grants do not implicitly grant project access.
+    Project-team appointments never grant permissions by themselves.
+    """
+
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Company not found.",
+        )
+
+    permission_exists = db.scalar(
+        select(MembershipRole.id)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            MembershipRole.membership_id == membership.id,
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(
+                MembershipRole.scope_type == "company",
+                and_(
+                    MembershipRole.scope_type == "project",
+                    MembershipRole.project_id == project_id,
+                ),
+            ),
+        )
+        .limit(1)
+    )
+
+    if permission_exists is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to perform this action in this project.",
+        )
+
+    return membership
+
+
+
+def get_authorized_project_ids(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    permission_code: str,
+) -> list[UUID] | None:
+    """Return permitted project IDs, or None when company-wide access applies.
+
+    Only company and exact-project scopes grant project-register access.
+    Site and department scopes are not treated as project access.
+    """
+
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Company not found.",
+        )
+
+    scopes = db.execute(
+        select(MembershipRole.scope_type, MembershipRole.project_id)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            MembershipRole.membership_id == membership.id,
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            MembershipRole.scope_type.in_(("company", "project")),
+        )
+    ).all()
+
+    if any(scope_type == "company" for scope_type, _ in scopes):
+        return None
+
+    project_ids = list(dict.fromkeys(
+        project_id
+        for scope_type, project_id in scopes
+        if scope_type == "project" and project_id is not None
+    ))
+    if not project_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to access any project in this company.",
+        )
+
+    return project_ids
+
+
 def get_authorized_company_ids(
     db: Session,
     auth: CurrentAuth,

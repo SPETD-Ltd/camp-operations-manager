@@ -848,3 +848,26 @@ The following matters must remain visible until resolved:
 ---
 
 **End of Decision Register — Version 0.1 Working Draft**
+
+
+### DEC-082 — Flutter as the shared client framework
+
+**Status:** Working decision
+
+Flutter is the accepted working direction for the standalone CampOps client applications across Linux, macOS, Windows and Android.
+
+The desktop applications must launch as their own software windows with their own navigation and controls. The browser-based web client remains a secondary access option rather than the preferred primary GM interface.
+
+Before the framework is treated as fully validated, the implementation must demonstrate acceptable packaging, updates, performance, offline storage and device integration on all four native client platforms.
+
+**Reason:** A shared client framework should reduce duplicated interface work while preserving one consistent user experience and one backend/business-rule authority.
+
+### DEC-083 — Windows as a first-class desktop platform
+
+**Status:** Confirmed
+
+Windows is an official CampOps desktop target alongside Linux and macOS. It must be considered during architecture, packaging, testing and release planning rather than added as an afterthought.
+
+Android remains the handheld client platform. The existing web client remains available as a secondary access option.
+
+**Reason:** Company and external users may rely on Windows computers, and the platform must not exclude them.

@@ -18,8 +18,10 @@ The model must support current operations across Camp 1 and Camp 2 and allow fut
 
 It must connect inventory with:
 
-- Projects and work assignments.
+- Project identity and project context under DM-003.
+- Operational plans, tasks and material requirements under DM-020.
 - Machinery and workshop maintenance.
+- Workforce allocations and work periods where relevant under DM-019.
 - Employees and responsible personnel.
 - Suppliers and purchasing.
 - Goods deliveries.
@@ -487,10 +489,13 @@ The system must link documents to the correct delivery and purchase records.
 
 Team Clerks may request tools, materials and consumables for their assigned projects or missions.
 
+A stock request is an internal request for items already held in company inventory. It is distinct from a purchase request under DM-006. If stock is unavailable or insufficient, the shortage may be linked to a separate purchasing request; submitting a stock request does not itself authorise a purchase.
+
 Requests must identify:
 
 - Requesting Team Clerk.
-- Project or mission.
+- Project or mission, linked to DM-003 where applicable.
+- Related operational plan, task or material requirement in DM-020 where applicable.
 - Required item.
 - Quantity.
 - Purpose.
@@ -805,9 +810,9 @@ Management should be able to identify when a shortage began, when it was acknowl
 
 ### 13.1 Reservations
 
-The system may reserve available stock for an approved project requirement.
+The system may reserve available stock for an approved operational material requirement under DM-020, linked to the relevant project in DM-003 where applicable.
 
-A reservation must not be treated as a physical issue.
+A reservation must reference the originating requirement and approval. It must not be treated as a physical issue or as a purchase request under DM-006.
 
 Reserved quantities must be distinguishable from quantities physically issued.
 
@@ -1147,3 +1152,132 @@ The model must remain consistent with DM-001, DM-002, DM-003, DM-004, ARC-001, S
 Formal approval will follow detailed design and review.
 
 **End of document DM-005.**
+
+
+---
+
+# Implementation Addendum — Inventory Identity, Locations, Stock Ledger and Physical Counts (30 November 2026)
+
+**Status:** Initial DM-005 inventory foundation implemented and migrated. The warehouse workflow, request/issue approvals and integrations are not yet complete.
+
+## Implemented structures
+
+- `inventory_items`: one company-wide item identity, unique item code, description, configurable category value, manufacturer/part number/barcode, stock method, base unit, packaging description, optional container capacity and minimum stock threshold.
+- `inventory_locations`: physical storage hierarchy with warehouse, storage area, shelf, workshop, project-site, vehicle and other location types; optional parent, site and project links.
+- `inventory_stock_transactions`: draft/posted/voided stock movement document, unique transaction code, type, occurrence time, source reference, creator, poster and void evidence.
+- `inventory_stock_transaction_lines`: positive quantity movement with item, unit, stock condition, from/to locations and optional full/empty container states.
+- `inventory_stock_counts`: physical count session tied to one location, counted employee, review evidence and posted adjustment transaction.
+- `inventory_stock_count_lines`: immutable-after-review snapshot of system quantity and physically counted quantity by item, condition and container state.
+- `inventory_goods_receipts` and `inventory_goods_receipt_lines`: physical delivery evidence, expected/received/accepted/rejected quantities, supplier/delivery references and linked posted receipt transaction. Rejected goods never enter stock.
+- `inventory_stock_requests` and `inventory_stock_request_lines`: internal requests with submit/approve/partial/reject/fulfil lifecycle, requested and approved quantities, technical specification and project context.
+- `inventory_reorder_thresholds`: minimum stock threshold by item, physical location, condition and optional full/empty container state.
+- `inventory_stock_reservations`: approved request quantity committed to a specific item/location/project, with active/fulfilled/released/cancelled lifecycle.
+- `inventory_stock_balances`: PostgreSQL view derived only from posted movement lines. It calculates on-hand quantity by company/item/location/condition/container state and calculates full-container litre equivalents.
+- `inventory_stock_availability`: balance plus active reservations and per-location threshold, including on-hand, reserved, available and below-minimum quantities.
+- `inventory_stock_reservation_fulfilment`: reserved, issued and outstanding quantity per reservation, derived only from posted issue movements.
+- `inventory_stock_request_fulfilment`: approved, issued and outstanding quantities per request line, calculated only from posted issue movements.
+
+## Integrity and ledger controls
+
+- Company-safe composite foreign keys for items, locations, projects, sites, employees, transactions and company memberships.
+- Item code, location code and transaction code are unique per company. Manufacturer part numbers and barcodes have duplicate-prevention indexes.
+- Stock movement quantity must be positive; unit must match the item's permanent base unit.
+- A transaction document type must match its line movement types and location direction.
+- Full/empty container items use whole drums only, base unit `drum` and a defined litre capacity. Other stock methods cannot carry drum-state values.
+- Container reclassification moves a whole container between full and empty states at the same location. This records the camp rule that a partly used diesel drum is counted as empty; it does not pretend to measure the remaining litres in that drum.
+- Posting is rejected if any resulting item/location/condition/container balance would become negative.
+- A posted transaction and its lines cannot be edited or deleted. Corrections use new adjustment movements.
+- Item stock method, base unit and container capacity cannot change after posted movements exist.
+- Physical count lines can only be edited while the count is a draft. Review requires a named reviewer/time; posting requires a posted adjustment transaction.
+- Goods receipt lines require received quantity to equal accepted plus rejected quantity. Receipt posting requires a linked posted receipt transaction that accounts for every accepted unit exactly; receipt lines are immutable after posting.
+- Receipt movements must reference a goods receipt line, match its item/unit/location/condition/container state and cannot exceed accepted quantity.
+- Stock requests must be submitted before approval/rejection. Approval requires a named company member and time; partial approval is distinguished from full approval.
+- Request-linked issues must match the approved item/unit/container state and cumulative posted issues cannot exceed approved quantity. A request cannot be marked fulfilled while any approved quantity remains outstanding.
+- Reorder thresholds must match the item's base unit and full/empty stock method.
+- Reservations require an approved request line and cannot exceed either its remaining approved quantity or the physical uncommitted stock at the selected location.
+- Reservation creation and stock posting take transaction-level advisory locks for the affected stock bucket/request line to prevent concurrent over-reservation.
+- An issue linked to a reservation must match the reservation item/location/condition/container state and cannot exceed its outstanding quantity.
+- Unreserved issues, transfers and adjustments cannot consume stock committed to active reservations. Reserved and available quantities are distinct in the availability view.
+- A reservation cannot be marked fulfilled until its full reserved quantity has been issued.
+
+## Diesel control
+
+The initial 200-litre drum implementation records whole full and empty drums. Three full drums followed by reclassification of one partly used drum produce two full drums (400 litres of full-drum capacity) and one empty drum. The remaining fuel in a partly used drum is deliberately not represented as a precise volume under the current operating rule.
+
+## Deliberate boundaries
+
+1. No inventory API, UI or role-specific permission catalogue is implemented yet. Team Clerk acknowledgement, storekeeper issue authority, delegated limits and emergency issue regularisation must be enforced by services.
+2. Supplier master, purchase-order integration, expected-delivery matching and procurement discrepancy workflows remain outstanding.
+3. Reusable tool serialisation, individual tool accountability, returns and missing/damaged-tool workflows remain outstanding.
+4. Transfers are represented as direct posted movements. Multi-stage dispatch/in-transit/receipt workflow is not implemented yet.
+5. Thresholds are stored per item/location, but persistent low-stock/diesel alerts, escalation and notifications remain outstanding.
+6. Machinery repair parts, fuel issue and project consumption must integrate through this ledger in later slices. No stock is automatically created by a purchase request or supplier invoice.
+7. Offline synchronisation, attachments, barcodes and management dashboards are not implemented.
+8. Financial valuation and accounting remain deferred.
+
+## Implementation references
+
+- Models: `InventoryItem`, `InventoryLocation`, `InventoryStockTransaction`, `InventoryStockTransactionLine`, `InventoryStockCount`, `InventoryStockCountLine` in `app/models/inventory.py`.
+- Migrations: `36f05b8e39f4_add_inventory_items_locations_ledger_.py`, `836590ad8e84_add_inventory_receiving_requests_and_.py`, `e4fd5702884b_add_stock_reservations_and_available_.py`.
+- View: `inventory_stock_balances`.
+- Tests: `test_inventory_ledger_locations_counts_and_diesel_drum_rules`, `test_inventory_receipts_stock_requests_and_location_reorder_thresholds` (includes reservation and unreserved-issue protection).
+
+
+## Implementation Addendum — Persistent Reorder Alerts (30 November 2026)
+
+**Status:** Persistent low-stock alert lifecycle and immutable event history implemented in PostgreSQL. Notification delivery and escalation are not implemented.
+
+- `inventory_reorder_alerts`: one current alert cycle per active threshold, with open/acknowledged/resolved status, first/last detection, available quantity snapshot, acknowledgement evidence and resolution reason/time.
+- `inventory_reorder_alert_events`: append-only event history for opened, acknowledged, reconfirmed and resolved events.
+- A company-scoped composite unique key on `(inventory_reorder_thresholds.id, company_id)` supports tenant-safe alert references.
+- Threshold changes/deactivation automatically refresh or resolve the corresponding alert.
+- Posting stock movements refreshes affected location thresholds.
+- Creating, changing, fulfilling or releasing reservations refreshes affected availability alerts.
+- Falling below a threshold opens a persistent alert. Continuing shortage refreshes its last-detected quantity/time. Recovery or threshold deactivation resolves the alert. A later shortage creates a new alert cycle rather than reopening historical records.
+- Management acknowledgement requires a named company member and timestamp and automatically writes an immutable event.
+- Alert identity cannot be changed; resolved alerts cannot be edited; alert records cannot be deleted; event records cannot be updated or deleted.
+- Alert state is driven by `inventory_stock_availability`, so active reservations reduce available stock before threshold evaluation.
+
+Migration: `7ef238a53297_add_persistent_inventory_reorder_alerts.py`.
+
+**Remaining:** notification delivery, escalation rules, acknowledgement permissions/API/UI, dashboard presentation and offline event delivery.
+
+
+## Implementation Addendum — Initial Authenticated Inventory API (30 November 2026)
+
+**Status:** Initial FastAPI endpoints implemented and covered by end-to-end tests. These endpoints are a first API surface, not a complete warehouse application.
+
+### Implemented endpoints
+
+All endpoints are company-scoped under `/api/v1/companies/{company_id}/inventory` and require an authenticated session plus the existing `inventory.read` or `inventory.manage` permission.
+
+- `GET /items` and `POST /items`: list and create central stock items.
+- `GET /locations` and `POST /locations`: list and create physical stock locations.
+- `GET /availability`: filter by item, location and below-minimum status; returns on-hand, reserved, available, threshold and full-container capacity.
+- `POST /reorder-thresholds`: create a per-location minimum threshold.
+- `GET /reorder-alerts`: list persistent alert cycles, optionally filtered by status.
+- `GET /reorder-alerts/{alert_id}/events`: read the append-only alert history.
+- `POST /reorder-alerts/{alert_id}/acknowledge`: record management acknowledgement; database trigger creates the immutable event.
+- `GET /goods-receipts` and `POST /goods-receipts`: list and create draft delivery records with expected/received/accepted/rejected quantities.
+- `POST /goods-receipts/{receipt_id}/post`: creates and posts the linked stock receipt transaction using accepted quantities only. If every delivered quantity is rejected, the receipt is recorded as rejected and no stock is posted.
+- `GET /stock-requests` and `POST /stock-requests`: list and create internal requests for stock already held by the company.
+- `POST /stock-requests/{request_id}/submit`: submit a complete draft request.
+- `POST /stock-requests/{request_id}/decision`: approve, partially approve or reject a submitted request. Approval requires one explicit quantity per request line; partial approval status is checked against the line quantities.
+
+### API controls
+
+- Company permission checks run before access; unknown or out-of-scope company identifiers return not found.
+- All create, post, submit, decision and acknowledgement actions write audit events with actor and request context.
+- Business lifecycle and stock integrity remain enforced by PostgreSQL triggers and constraints, not trusted solely to API validation.
+- Goods receipt posting links the draft receipt to its draft stock transaction before posting, as required by the database posting guard.
+- Request-line approval quantities are flushed before the request header decision, allowing the database to verify all line decisions before the header changes.
+
+### Remaining API work
+
+- Granular permissions for requester, approver, storekeeper, Team Clerk, stock adjustment and alert acknowledgement; current API uses the existing broad `inventory.read` and `inventory.manage` permissions.
+- Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
+- Stock issue, return, transfer, adjustment, container reclassification and physical count/reconciliation endpoints.
+- Reservation create/release/fulfilment endpoints and stock-request detail/line fulfilment views.
+- Supplier/purchase-order integration, stock-in-transit, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
+
+API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`; router registered in `app/main.py`.

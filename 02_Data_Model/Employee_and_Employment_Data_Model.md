@@ -329,21 +329,25 @@ Each change should preserve:
 
 A new occupation must not create a new employee identity.
 
-### 6.3 Temporary assignments
+### 6.3 Temporary occupational or pay classification
 
-Temporary tasks and occupations must be recorded separately from the employee's main occupation.
+A temporary change in the occupation or pay classification applied to an employee must be recorded separately from the employee's main occupation.
 
-A temporary assignment should support:
+This record concerns the employment classification and applicable pay treatment. It is not the operational record assigning an employee to a project, activity, work period or task.
+
+A temporary occupational or pay-classification record should support:
 
 - Employee.
-- Temporary task or occupation.
-- Project or work location.
-- Start and end date or time.
-- Assigning person.
-- Relevant authorisation.
-- Applicable pay treatment.
+- Temporary occupation or classification.
+- Effective start and end dates.
+- Authorising management person.
+- Reason or supporting decision.
+- Relevant qualification or authorisation reference where applicable.
+- Applicable pay treatment and effective rate reference.
 
-Temporary work must not automatically change the employee's permanent occupation.
+Project and work-period allocations are governed by DM-019. Operational task accountability is governed by DM-020. Those records may reference the applicable temporary occupational or pay classification where relevant.
+
+A temporary classification must not automatically change the employee's permanent occupation.
 
 ### 6.4 Employment category
 
@@ -385,9 +389,9 @@ Camp assignment must not change the employee's identity or employer.
 
 ### 7.2 Temporary camp transfers
 
-Temporary work at another camp must be recorded separately from a permanent camp assignment.
+A temporary change in an employee's camp placement or base must be distinguishable from the employee's normal camp assignment.
 
-The system must be able to distinguish where the employee normally belongs from where the employee actually worked on a particular day.
+The system must be able to distinguish where the employee normally belongs from the camp or site at which the employee was placed for a defined period. Where the move is for project or task work, the corresponding workforce allocation and effective work period must also be recorded under DM-019, without duplicating that allocation in the employment record.
 
 ### 7.3 Department assignment
 
@@ -397,17 +401,32 @@ Department assignments must support effective dates and history.
 
 The same employee may support more than one department where authorised.
 
-### 7.4 Multiple assignments
+### 7.4 Project placement within an employment assignment
 
-The data model must allow an employee to have more than one concurrent operational relationship where appropriate.
+An employment assignment may include an optional project reference where it represents the employee's date-ranged organisational placement or primary project context.
+
+This project reference belongs to the employee's organisational assignment alongside the relevant site, department and position. It must retain its effective dates and history.
+
+This is not a daily or temporary workforce allocation. It must not be used to record split-day work, short-term transfers, the employee's actual work on a particular date, or accountability for an individual operational task.
+
+The related responsibilities remain separate:
+- DM-003 owns project identity, lifecycle and project-team appointments, including dated Team Leader and Team Clerk responsibilities.
+- DM-019 owns daily and temporary workforce allocations, transfers between projects, split-day periods, availability and allocation history.
+- DM-020 owns operational task accountability, task contributors, schedules and execution records.
+
+The same employee may therefore have a date-ranged organisational project placement and separate daily workforce allocations across one or more projects. The latter must not silently change the employment assignment.
+
+### 7.5 Multiple assignments
+
+The data model must allow an employee to have more than one concurrent organisational relationship where appropriate.
 
 For example, a mechanic based at Camp 1 may support machinery operating at Camp 2.
 
-The model must not assume that physical location, department and project assignment are always identical.
+The model must not assume that physical location, department and project placement are always identical.
 
-### 7.5 Assignment history
+### 7.6 Assignment history
 
-Every significant change in camp, department or organisational assignment must preserve the previous assignment and the effective date of the new one.
+Every significant change in camp, department, project placement or other organisational assignment must preserve the previous assignment and the effective date of the new one.
 
 Historical reports must be able to identify the employee's assignment at the time of an earlier event.
 
@@ -780,7 +799,7 @@ The employee entity must be the common reference point for all employee-related 
 |---|---|
 | Attendance | Identity, employment status and work assignment |
 | Payroll | Identity, employment terms and applicable pay rates |
-| Projects | Workforce allocation and project responsibilities |
+| Projects and workforce | DM-003 project-team appointments and responsibilities; DM-019 workforce requirements and allocations; DM-020 task accountability where relevant |
 | Machinery | Operator competency and authorisations |
 | Workshop | Mechanic identity and maintenance responsibility |
 | Inventory | Requests, issues and accountability |

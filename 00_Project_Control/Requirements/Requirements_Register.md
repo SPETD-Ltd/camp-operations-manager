@@ -36,7 +36,7 @@ This document describes required behaviour, not necessarily the final technical 
 | SYS-002 | Support multiple camps, projects, departments and operational areas within one company. | Confirmed |
 | SYS-003 | Maintain one central authoritative company database. | Confirmed |
 | SYS-004 | Provide both General Managers with complete synchronised local database replicas. | Confirmed |
-| SYS-005 | Support Linux, macOS, Android and web platforms. | Confirmed |
+| SYS-005 | Support Linux, macOS, Windows, Android and web platforms. | Confirmed |
 | SYS-006 | Share business rules, permissions and core data across all platforms. | Confirmed |
 | SYS-007 | Support offline operation as a foundational capability. | Confirmed |
 | SYS-008 | Preserve offline changes and synchronise them safely when connectivity returns. | Confirmed |
@@ -46,6 +46,7 @@ This document describes required behaviour, not necessarily the final technical 
 | SYS-012 | Remain maintainable and transferable to future company management and technical administrators. | Confirmed |
 | SYS-013 | Keep the existing attendance and payroll tools operational until the replacement is complete and accepted. | Confirmed |
 | SYS-014 | Avoid unnecessary duplication of records, business rules and information between modules. | Confirmed |
+| SYS-015 | Provide standalone desktop applications with their own windows and navigation; a browser is not the primary GM interface. | Confirmed |
 
 # 3. Architecture and infrastructure
 
@@ -73,7 +74,7 @@ This document describes required behaviour, not necessarily the final technical 
 | ARC-020 | Support reproducible builds and controlled application updates. | Confirmed |
 | ARC-021 | Assess PostgreSQL as the central database technology. | Proposed |
 | ARC-022 | Assess Python for backend services. | Proposed |
-| ARC-023 | Assess Flutter for shared desktop and Android clients. | Proposed |
+| ARC-023 | Use Flutter as the shared client framework for Linux, macOS, Windows and Android, subject to platform packaging, performance and offline validation. | Confirmed |
 | ARC-024 | Assess the appropriate web application architecture. | Open |
 | ARC-025 | Assess Rocky Linux as the eventual production server operating system. | Proposed |
 | ARC-026 | Establish a documented, company-owned recovery and administration process. | Confirmed |

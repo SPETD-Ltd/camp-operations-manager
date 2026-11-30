@@ -280,95 +280,53 @@ Temporary work must not silently change the employee's permanent occupation.
 
 ## 5. Projects and Work Organisation
 
+The core data model recognises projects as persistent company entities and establishes their relationships with camps, departments, employees, teams and other operational records.
+
+It does not define the detailed project, workforce-allocation or operational-scheduling schemas. Those responsibilities belong to the specialist data models identified below.
+
 ### 5.1 Central project identity
 
 Each project must have one permanent identity shared across all relevant modules.
 
-The project record must support:
-
-- Project reference and name.
-- Description and objectives.
-- Responsible camp or camps.
-- Physical location.
-- Project status.
-- Management priority.
-- Assigned Team Leader.
-- Assigned Team Clerk where applicable.
-- Planned start and completion dates.
-- Actual start and completion dates.
-- Relevant budgets and estimates.
-- Historical plans and revisions.
-
-A project may involve several departments, teams, machinery items and operating locations.
+The core model establishes the project as a common reference entity. Its detailed information, lifecycle, status, priority, geographical records, governance and project-team responsibilities are defined in **DM-003 — Projects, Work Assignments and Organisational Structure**.
 
 ### 5.2 Project status and history
 
-Project status must be maintained as a controlled attribute.
+Project lifecycle and status changes must remain traceable and linked to the permanent project identity.
 
-The initial statuses are:
-
-- Planned.
-- In progress.
-- Suspended.
-- Completed.
-- Abandoned.
-
-Status changes must retain their history, including the date, responsible person and reason.
-
-Suspended and completed projects must remain available for management review.
+The authoritative project lifecycle, status values, suspension, resumption, completion and historical responsibility rules are defined in DM-003.
 
 ### 5.3 Project location
 
-Project location information must be stored separately from the camp classification.
+Project locations must remain distinguishable from camps and other organisational locations.
 
-The location record should support:
+The core model establishes the need for stable location identities and relationships. Detailed project-location records, geographical information, coordinate verification and navigation-provider handling are defined in DM-003.
 
-- GPS latitude and longitude.
-- Location description.
-- Access roads and landmarks.
-- Site photographs.
-- Relevant location history.
+### 5.4 Workforce requirements and allocations
 
-Coordinates must be captured or verified by authorised personnel.
+Employee identity and employment history remain governed by DM-002.
 
-The initial external navigation provider will be Google Maps, but the underlying location data must not depend on Google Maps.
+The core model recognises that employees may be required by projects and may work across different projects or locations. It does not own daily workforce planning, availability, allocation periods, temporary transfers or split-day allocation records.
 
-### 5.4 Work assignments and workforce allocation
+Those records, including workforce requirements and allocation history, are defined in **DM-019 — Workforce Planning, Skills Allocation and Resource Availability**.
 
-Project workforce assignments must reference existing employee records.
-
-The model must distinguish:
-
-- Permanent employment.
-- Main occupation.
-- Current camp assignment.
-- Project assignment.
-- Temporary work allocation.
-- Assignment history.
-
-Employees may work on different projects over time, and legitimate split-day allocations must be supported.
-
-Temporary transfers between projects must retain their origin, destination, responsible personnel and relevant times.
+Actual attendance and hours worked remain governed by the attendance and payroll models. A planned workforce allocation is not proof of attendance or work performed.
 
 ### 5.5 Project teams and responsibilities
 
-Team Leaders and Team Clerks are people with assigned responsibilities, not separate employee identities.
+Team Leaders and Team Clerks are employees assigned project responsibilities; they are not separate employee identities or user-account permission roles.
 
-Their responsibilities must be represented through assignments and role permissions.
+The core model recognises these relationships. Project-specific team structures, dated Team Leader and Team Clerk appointments, responsibility changes and handovers are defined in DM-003.
 
-The model must support:
+Task accountability, operational plans, stages, activities, tasks and scheduling are defined separately in **DM-020 — Operational Scheduling, Work Planning and Task Management**.
 
-- Team Leader assignments.
-- Team Clerk assignments.
-- Project and mission responsibilities.
-- Assignment start and end dates.
-- Handover records.
-- Changes of responsibility.
-- Historical assignment records.
+The same employee may therefore have:
+- An employment assignment under DM-002.
+- A project-team responsibility under DM-003.
+- A workforce allocation for a particular period under DM-019.
+- Accountability for a particular task under DM-020.
 
-The same employee may have different responsibilities at different times.
-
----
+These are distinct relationships and must not be collapsed into one assignment record.
 
 ## 6. Machinery and Equipment
 

@@ -1387,3 +1387,131 @@ The model must remain consistent with DM-001, DM-002, DM-003, ARC-001, SEC-001 a
 Formal approval will follow detailed design and review.
 
 **End of document DM-004.**
+
+
+---
+
+# Implementation Addendum — Machinery Register and Operational History Foundation (30 November 2026)
+
+**Status:** Initial machinery identity and operational-history schema implemented. DM-004 remains a partial implementation and the logical model remains a working draft.
+
+## Implemented database structures
+
+- `machinery_categories`: company-controlled machinery/equipment classification and default operator/pre-start requirements.
+- `machinery_types`: category-linked equipment types, meter type, operator authorisation requirement and pre-start requirement.
+- `machinery_type_authorisation_requirements`: links machine types to existing company authorisation definitions and minimum authorisation level.
+- `machinery_assets`: permanent company asset identity, asset code, name, type, manufacturer/model, serial/registration identifiers, manufacture/acquisition/commissioning dates and lifecycle status.
+- `machinery_lifecycle_events`: append-only asset lifecycle history.
+- `machinery_ownership_periods`: date-ranged owned, leased, rented, contractor-supplied, loaned or other ownership/supply arrangements.
+- `machinery_location_events`: append-only location history using the existing reusable `ProjectLocation` records, with external-location support.
+- `machinery_operational_status_events`: append-only availability/readiness history.
+- `machinery_project_assignments`: date/time-ranged project allocation.
+- `machinery_operator_assignments`: operator appointment with employee-specific authorisation and supervised/trainee supervisor-authorisation relationships.
+- `machinery_meter_readings`: append-only hour-meter, odometer and other meter observations with manual/telematics/service/import source.
+
+## Integrity controls
+
+- All machinery records are company-scoped with composite foreign keys.
+- Asset codes, type codes and category codes are unique within a company and uppercase.
+- Serial numbers and registration identifiers are unique within a company when supplied.
+- Asset type must belong to the same company.
+- Only one open ownership period and one current project assignment may exist per asset.
+- Only one active machinery assignment may exist per employee at a time.
+- Supervised/trainee assignments require a distinct supervisor and an authorisation grant belonging to that supervisor.
+- Independent operator authorisation grants must belong to the assigned employee when supplied.
+- Project and location links must belong to the same company.
+- Meter values cannot be negative and meter type/unit combinations are constrained.
+- Lifecycle, location, operational status and meter readings have separate history tables.
+
+## Deliberate implementation boundaries
+
+1. This slice is the machinery register and operational assignment foundation only.
+2. Maintenance plans/events, inspection records, defects, breakdown reports and repair work-package database foundations are now implemented. Due automation, inspection templates, operational APIs, repair workflow services, workshop labour, parts consumption and fuel issues remain outstanding.
+3. Inventory/warehouse integration is not implemented. Machinery parts and diesel must not be recorded as free-text stock balances in this module.
+4. Contractor/provider identity is currently recorded as a name/reference on ownership periods. A shared contractor master and procurement integration remain outstanding.
+5. The schema links machine types to existing employee authorisation definitions and grants, but it does not yet implement the eligibility service that checks grant status, expiry, scope code, minimum level and current safety restrictions at assignment time.
+6. Meter readings are append-only at the intended service boundary. Monotonic reading validation, correction/reversal workflow and telematics ingestion remain outstanding.
+7. Current location, readiness and lifecycle state are derived from history and/or maintained as a transactionally updated current field by the future service. No API currently updates these records.
+8. No machinery API, user interface or synchronisation event integration is exposed yet. The schema is not yet a usable machinery-management workflow.
+
+## Implementation references
+
+- Model: `app/models/machinery.py`
+- Migrations: `c79c923fe0ec_add_machinery_asset_register_and_.py`, `638bb4a57d4d_add_machinery_lifecycle_history.py`
+
+The implemented result establishes permanent machine identity, company ownership history, physical/project/operator assignment and operational meter/status history. It does not complete maintenance, workshop, fuel, inventory or machinery workflows.
+
+
+## Maintenance plan and scheduled maintenance event implementation addendum — 30 November 2026
+
+**Status:** Initial maintenance-plan and scheduled-event database foundation implemented and migrated. It is not yet a complete maintenance/workshop workflow.
+
+### Implemented structures
+
+- `machinery_maintenance_plans`: company-scoped plan code/name, one explicit scope (machinery type or individual asset), maintenance classification, interval basis (calendar days, operating hours or distance), positive interval, optional warning threshold, effective dates and active flag.
+- `machinery_maintenance_events`: individual scheduled/due/overdue/in-progress/completed/deferred/cancelled occurrence linked to one asset and optionally to its originating plan. Records due date and/or due meter, work start/completion time, completion meter, performing employee, next due date/meter, deferral date/reason and maintenance reference/notes.
+
+### Integrity controls
+
+- Composite company-safe foreign keys to machine type/asset, maintenance plan, performing employee and creator membership.
+- A plan must target exactly one machinery type or one individual asset.
+- Plan code is uppercase and unique per company; plan name is non-empty.
+- Interval value must be positive; warning threshold cannot be negative; effective end cannot precede effective start.
+- Maintenance event must have a date or meter due trigger; meter values cannot be negative and meter type must be compatible.
+- In-progress events require a start timestamp; completed events require completion timestamp and performer; deferred events require a deferral timestamp and non-empty reason.
+- Completion cannot precede recorded start.
+
+### Deliberate boundaries
+
+1. Due-date/meter calculation and automatic creation of events from plans are not implemented as services.
+2. No workflow/API currently transitions events, validates maintenance performer competence, records task steps/materials, or verifies return-to-service.
+3. Inspections, defects, breakdown reports, repair jobs, workshop labour, parts consumption and fuel issue integration remain outstanding.
+4. Plan version history and formal approval/revision workflow remain outstanding.
+5. Maintenance events are operational records, not accounting or inventory transactions.
+
+### Implementation references
+
+- Models: `MachineryMaintenancePlan` and `MachineryMaintenanceEvent` in `app/models/machinery.py`.
+- Migration: `47edcc2309de_add_machinery_maintenance_plans_and_.py`.
+- Test: `test_machinery_maintenance_plan_and_event_constraints`.
+
+
+## Inspection, defect, breakdown and repair implementation addendum — 30 November 2026
+
+**Status:** Initial database foundations implemented and migrated. This provides linked records and integrity constraints, not yet the live workshop application or operator-facing reporting API.
+
+### Implemented structures
+
+- `machinery_inspections`: dated inspection of an asset, inspector, type (pre-start, transfer, post-breakdown, post-repair, periodic, condition or other), machine condition, outcome, project/location context, summary, recommended action and restrictions.
+- `machinery_breakdowns`: original operator/field report with asset, reporter, timestamp, project/location context, description, symptoms, stopped/safety flags, operational impact, initial response and lifecycle status. Resolution requires timestamp and notes.
+- `machinery_defects`: persistent asset defect with optional originating inspection and/or breakdown, reporter, assigned mechanic, category, severity, safety flag, operational restriction, description, immediate action and resolution evidence. Critical safety-related defects cannot be recorded without an operational restriction.
+- `machinery_repairs`: distinct repair work package with company repair code, asset, optional originating breakdown, priority, status, diagnosis, work performed, external assistance/provider, start/completion/time spent, test results and technical readiness/return-to-service evidence.
+- `machinery_repair_defects`: many-to-many relationship allowing one repair to address multiple defects and one defect to be addressed across multiple repair activities.
+- `machinery_repair_assignments`: date-ranged mechanic assignments. Multiple mechanics may be assigned; the design does not invent a separate workshop supervisor.
+- `machinery_repair_progress_events`: dated progress/diagnosis/work/test/readiness entries with employee attribution.
+
+### Integrity controls
+
+- Company-safe composite foreign keys for all asset, employee, project, location, breakdown, inspection, repair, defect and membership relationships.
+- Additional composite keys ensure a defect's inspection/breakdown and a repair's breakdown belong to the same physical machine. Repair-defect links enforce same-company and same-machine identity on both sides.
+- Critical safety-related defects require the machine to be marked operationally restricted.
+- Resolved breakdowns require a resolution timestamp and non-empty resolution notes.
+- Repair states enforce start/completion timestamps; return-to-service requires a mechanic, timestamp and a technical outcome of ready or ready-with-restrictions. Restricted readiness requires explicit restrictions.
+- Mechanic assignments cannot have an end before their start and duplicate active assignments are prevented.
+- Repair progress event types and resulting status values are constrained.
+
+### Deliberate boundaries
+
+1. No inspection templates/forms by machinery category or API workflow is exposed yet.
+2. Operator/field breakdown reporting API, notification delivery and project impact notification are not implemented.
+3. Repair state transitions, mechanic allocation services, labour/time capture, task-step/material records and external provider workflows remain outstanding.
+4. Active DM-008 safety restrictions now block repair return-to-service and machine available/assigned status at the database boundary. The future workflow must still record the post-clearance readiness event and integrate technical sign-off with the machine's operational-status history.
+5. Parts requests and consumption must integrate with DM-005 inventory; no free-text stock ledger or parts balance is created here.
+6. Attachments/photographs/voice recordings require DM-014 document storage and are not stored as binary data in these tables.
+7. These tables are operational evidence foundations. They do not replace a workshop UI, offline sync integration or management reporting.
+
+### Implementation references
+
+- Models: `MachineryInspection`, `MachineryBreakdown`, `MachineryDefect`, `MachineryRepair`, `MachineryRepairDefect`, `MachineryRepairAssignment`, `MachineryRepairProgressEvent` in `app/models/machinery.py`.
+- Migration: `b93c5698c056_add_machinery_inspection_defect_.py`.
+- Test: `test_machinery_inspection_defect_breakdown_and_repair_integrity`.

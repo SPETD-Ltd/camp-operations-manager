@@ -660,7 +660,7 @@ For example:
 - Machinery breakdown details should link to the machinery record.
 - Material requests should link to inventory or purchasing.
 - Safety incidents should link to DM-008.
-- Project progress should link to DM-003.
+- Detailed operational progress should link to the relevant plan, stage, activity or task in DM-020; project-level status and management summaries should link to DM-003.
 - Facility defects should link to DM-009.
 
 The daily report should summarise relevant developments and provide links to the underlying records.
@@ -1128,7 +1128,7 @@ Employee access and permissions must follow the central account and role model.
 
 ### 12.2 Project and workforce integration
 
-Communications concerning work must link to the relevant project, mission or work assignment in DM-003.
+Communications concerning work must link to the relevant authoritative records: project identity and project-team appointments in DM-003, operational plans and tasks in DM-020, and workforce allocations in DM-019.
 
 Examples include:
 
@@ -1140,7 +1140,12 @@ Examples include:
 - Management decisions.
 - Project completion reports.
 
-The communications module records the exchange and its history. The project module remains authoritative for project status, plans, milestones and workforce allocation.
+The communications module records the exchange and its history. Ownership remains separated:
+- DM-003 is authoritative for project identity, lifecycle/status, project-team appointments and project-level governance.
+- DM-020 is authoritative for operational plans, plan revisions, stages, milestones, tasks, schedules and progress.
+- DM-019 is authoritative for workforce requirements, availability, allocations, transfers and allocation history.
+
+Communications records must reference these authoritative records rather than duplicate them.
 
 ### 12.3 Machinery and workshop integration
 

@@ -39,6 +39,8 @@ class SyncDeviceRead(BaseModel):
     registered_at: datetime
     last_seen_at: datetime | None
     revoked_at: datetime | None
+    last_delivered_revision: int
+    last_acknowledged_revision: int
 
 
 class SyncDeviceCredentialRotate(BaseModel):
@@ -152,3 +154,42 @@ class SyncChangeReceipt(BaseModel):
 class SyncChangeBatchReceipt(BaseModel):
     device_id: uuid.UUID
     results: list[SyncChangeReceipt]
+
+
+class SyncOutboxEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    company_revision: int
+    entity_type: str
+    entity_id: uuid.UUID
+    entity_revision: int
+    operation_type: str
+    is_tombstone: bool
+    schema_version: int
+    payload: dict[str, Any]
+    actor_user_id: uuid.UUID
+    origin_device_id: uuid.UUID | None
+    source_change_id: uuid.UUID | None
+    occurred_at: datetime
+    recorded_at: datetime
+
+
+class SyncChangePullRead(BaseModel):
+    device_id: uuid.UUID
+    after_revision: int
+    through_revision: int
+    has_more: bool
+    changes: list[SyncOutboxEventRead]
+
+
+class SyncChangeAcknowledgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    through_revision: int = Field(ge=0)
+
+
+class SyncChangeAcknowledgeRead(BaseModel):
+    device_id: uuid.UUID
+    last_delivered_revision: int
+    last_acknowledged_revision: int

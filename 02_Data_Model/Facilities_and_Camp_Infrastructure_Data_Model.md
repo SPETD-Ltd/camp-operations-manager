@@ -5,7 +5,7 @@
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Document type:** Logical data model  
-**Related documents:** DM-001, DM-003, DM-004, DM-005, DM-008, ARC-001, SEC-001 and SYNC-001
+**Related documents:** DM-001, DM-003, DM-004, DM-005, DM-008, DM-019, DM-020, ARC-001, SEC-001 and SYNC-001
 
 ---
 
@@ -428,7 +428,7 @@ The system must distinguish construction progress from operational availability.
 
 Once installation and commissioning are complete, the facility record may be updated to reflect its verified operational status.
 
-Construction work remains managed through DM-003.
+The construction project identity, scope and formal lifecycle decisions remain under DM-003. Detailed construction plans, stages, tasks, schedules, progress and completion verification use DM-020; workforce requirements and allocations use DM-019.
 
 ---
 
@@ -1227,7 +1227,12 @@ Maintenance responsibility, reporting persons and inspection personnel must not 
 
 New buildings and major infrastructure improvements must link to DM-003.
 
-The project module remains responsible for project planning, workforce allocation, progress and completion.
+Project responsibilities are divided across the specialist models:
+- DM-003 owns project identity, lifecycle/status, project-team appointments, handovers and project-level governance.
+- DM-020 owns operational plans, stages, tasks, schedules, progress and work completion.
+- DM-019 owns workforce requirements, availability and workforce allocations.
+
+The facilities module must reference the relevant project and operational records without duplicating their planning or allocation structures.
 
 The facilities module receives the completed infrastructure record through an appropriate handover or commissioning process.
 

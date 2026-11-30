@@ -1,0 +1,381 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class InventoryItemCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=180)
+    description: str | None = None
+    category: str = Field(min_length=1, max_length=60)
+    manufacturer: str | None = Field(default=None, max_length=160)
+    manufacturer_part_number: str | None = Field(default=None, max_length=120)
+    barcode: str | None = Field(default=None, max_length=120)
+    stock_method: Literal["quantity", "volume", "full_empty_containers", "individual_asset", "periodic_count"]
+    base_unit: str = Field(min_length=1, max_length=30)
+    package_description: str | None = Field(default=None, max_length=180)
+    container_capacity_litres: Decimal | None = Field(default=None, gt=0)
+    minimum_stock_threshold: Decimal | None = Field(default=None, ge=0)
+
+    @field_validator("item_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Item code cannot be blank")
+        return value
+
+    @field_validator("name", "category", "base_unit")
+    @classmethod
+    def clean_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank")
+        return value
+
+    @field_validator("base_unit")
+    @classmethod
+    def canonicalise_base_unit(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("description", "manufacturer", "manufacturer_part_number", "barcode", "package_description")
+    @classmethod
+    def clean_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_container_setup(self):
+        if self.stock_method == "full_empty_containers":
+            if self.base_unit != "drum" or self.container_capacity_litres is None:
+                raise ValueError("Full/empty container items require base unit 'drum' and a container capacity")
+        return self
+
+
+class InventoryItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    item_code: str
+    name: str
+    description: str | None
+    category: str
+    manufacturer: str | None
+    manufacturer_part_number: str | None
+    barcode: str | None
+    stock_method: str
+    base_unit: str
+    package_description: str | None
+    container_capacity_litres: Decimal | None
+    minimum_stock_threshold: Decimal | None
+    is_active: bool
+
+
+class InventoryLocationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=180)
+    location_type: Literal["warehouse", "storage_area", "shelf", "workshop", "project_site", "vehicle", "other"]
+    parent_location_id: UUID | None = None
+    site_id: UUID | None = None
+    project_id: UUID | None = None
+    description: str | None = None
+
+    @field_validator("location_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Location code cannot be blank")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Location name cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_project_site(self):
+        if self.location_type == "project_site" and self.project_id is None:
+            raise ValueError("A project-site location must be linked to a project")
+        return self
+
+
+class InventoryLocationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    location_code: str
+    name: str
+    location_type: str
+    parent_location_id: UUID | None
+    site_id: UUID | None
+    project_id: UUID | None
+    description: str | None
+    is_active: bool
+
+
+class InventoryReorderThresholdCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    location_id: UUID
+    minimum_quantity: Decimal = Field(ge=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available", "quarantined", "damaged"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryReorderThresholdRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    item_id: UUID
+    location_id: UUID
+    minimum_quantity: Decimal
+    unit: str
+    stock_condition: str
+    container_state: str | None
+    is_active: bool
+
+
+class InventoryAvailabilityRead(BaseModel):
+    item_id: UUID
+    item_code: str
+    item_name: str
+    location_id: UUID
+    location_code: str
+    location_name: str
+    stock_condition: str
+    container_state: str | None
+    unit: str
+    quantity_on_hand: Decimal
+    quantity_reserved: Decimal
+    quantity_available: Decimal
+    minimum_quantity: Decimal | None
+    is_below_minimum: bool
+    full_container_litres: Decimal
+
+
+class InventoryReorderAlertRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    threshold_id: UUID
+    item_id: UUID
+    location_id: UUID
+    stock_condition: str
+    container_state: str | None
+    unit: str
+    minimum_quantity: Decimal
+    quantity_available_at_last_detection: Decimal
+    status: str
+    first_detected_at: datetime
+    last_detected_at: datetime
+    acknowledged_at: datetime | None
+    acknowledged_by_user_id: UUID | None
+    resolved_at: datetime | None
+    resolution_reason: str | None
+
+
+class InventoryReorderAlertEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    alert_id: UUID
+    event_type: str
+    occurred_at: datetime
+    quantity_available: Decimal
+    minimum_quantity: Decimal
+    actor_user_id: UUID | None
+    notes: str | None
+
+
+class InventoryGoodsReceiptLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    quantity_expected: Decimal | None = Field(default=None, ge=0)
+    quantity_received: Decimal = Field(gt=0)
+    quantity_accepted: Decimal = Field(ge=0)
+    quantity_rejected: Decimal = Field(ge=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available", "quarantined"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+    discrepancy_notes: str | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_disposition(self):
+        if self.quantity_accepted + self.quantity_rejected != self.quantity_received:
+            raise ValueError("Accepted and rejected quantities must add up to the received quantity")
+        return self
+
+
+class InventoryGoodsReceiptCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    receipt_code: str = Field(min_length=1, max_length=60)
+    location_id: UUID
+    received_at: datetime
+    received_by_employee_id: UUID
+    supplier_name: str | None = Field(default=None, max_length=180)
+    supplier_delivery_reference: str | None = Field(default=None, max_length=160)
+    purchase_order_reference: str | None = Field(default=None, max_length=160)
+    notes: str | None = None
+    lines: list[InventoryGoodsReceiptLineCreate] = Field(min_length=1)
+
+    @field_validator("receipt_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Receipt code cannot be blank")
+        return value
+
+
+class InventoryGoodsReceiptRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    receipt_code: str
+    location_id: UUID
+    received_at: datetime
+    received_by_employee_id: UUID
+    supplier_name: str | None
+    supplier_delivery_reference: str | None
+    purchase_order_reference: str | None
+    status: str
+    stock_transaction_id: UUID | None
+    notes: str | None
+    rejection_reason: str | None
+    created_by_user_id: UUID
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+
+
+class InventoryStockRequestLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    quantity_requested: Decimal = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    container_state: Literal["full", "empty"] | None = None
+    technical_specification: str | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_code: str = Field(min_length=1, max_length=60)
+    requested_by_employee_id: UUID
+    project_id: UUID | None = None
+    project_location_id: UUID | None = None
+    requested_at: datetime
+    needed_by: datetime | None = None
+    purpose: str = Field(min_length=1)
+    lines: list[InventoryStockRequestLineCreate] = Field(min_length=1)
+
+    @field_validator("request_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Request code cannot be blank")
+        return value
+
+    @field_validator("purpose")
+    @classmethod
+    def clean_purpose(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Request purpose cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.needed_by is not None and self.needed_by < self.requested_at:
+            raise ValueError("Needed-by time cannot be before request time")
+        return self
+
+
+class InventoryStockRequestLineDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_line_id: UUID
+    quantity_approved: Decimal = Field(ge=0)
+
+
+class InventoryStockRequestDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approved", "partially_approved", "rejected"]
+    approval_notes: str | None = None
+    line_approvals: list[InventoryStockRequestLineDecision] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_decision(self):
+        if self.decision == "rejected":
+            if not self.approval_notes or not self.approval_notes.strip():
+                raise ValueError("A rejection reason is required")
+            if self.line_approvals:
+                raise ValueError("Rejected requests must not include approval quantities")
+        elif not self.line_approvals:
+            raise ValueError("Approval quantities are required for every request line")
+        return self
+
+
+class InventoryStockRequestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    request_code: str
+    requested_by_employee_id: UUID
+    project_id: UUID | None
+    project_location_id: UUID | None
+    requested_at: datetime
+    needed_by: datetime | None
+    purpose: str
+    status: str
+    created_by_user_id: UUID
+    approved_by_user_id: UUID | None
+    approved_at: datetime | None
+    approval_notes: str | None

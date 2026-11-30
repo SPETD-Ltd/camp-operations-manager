@@ -381,7 +381,7 @@ Potential responsibilities include:
 - Reviewing relevant work reports.
 - Providing technical completion confirmation.
 
-Team Leaders must not automatically receive company-wide management authority.
+Team Leaders must not automatically receive company-wide management authority. Project scope is derived from authorised project-team responsibilities under DM-003; workforce allocation permissions are evaluated against DM-019 records, and task-level responsibilities are evaluated against DM-020 records.
 
 ### 13.4 Team Clerk
 
@@ -400,7 +400,7 @@ Potential responsibilities include:
 - Coordinating routine administrative communication.
 - Reporting unresolved matters to management.
 
-Team Clerks must not automatically receive authority to approve purchases, change project priorities or make management decisions.
+Team Clerks must not automatically receive authority to approve purchases, change project priorities or make management decisions. Their project scope is derived from authorised appointments under DM-003, and any workforce-movement or temporary-transfer actions must remain within the delegated permissions and approval rules applied to DM-019.
 
 ### 13.5 Mechanic
 
@@ -513,6 +513,24 @@ For example, the ability to submit a purchasing request is different from the ab
 The ability to record physical receipt of goods is different from the ability to authorise payment.
 
 These distinctions must be enforced by the application.
+
+Project Team Leader and Team Clerk appointments require distinct permission capabilities for viewing and managing appointment records. Those permissions must be evaluated within the user's authorised project scope, and the ability to administer an appointment must not be inferred merely from technical access or an employee's project-team position.
+
+Reusable project-location master records require explicit read/manage permissions. Project-location relationships must additionally be evaluated within the user's authorised project scope. Access to a location record must not automatically grant access to every project that references that location.
+
+The project register itself must follow the same rule: a company-wide project permission may expose the company register, while a project-scoped permission may expose only the exact authorised projects. Project list, detail and update operations must not fall back to company-wide access for a project-scoped user.
+
+Consolidated workforce demand reporting uses the dedicated `workforce_demand.read` permission. It may be granted company-wide or for exact projects. A project-scoped user must receive demand entries only for the projects explicitly covered by that permission. Project-team appointment status or task responsibility does not independently grant workforce demand access.
+
+Individual employee competency assessments use separate `competency_evidence.read` and `competency_evidence.manage` permissions. These are distinct from `competencies.read/manage`, which govern the company definition catalogue. The initial employee evidence endpoints require company-wide scope because the appropriate project/operational visibility rules must be aligned with DM-019 allocations before scoped access is granted. Recording an assessment does not grant an operational authorisation.
+
+Employee operational authorisations use separate `authorisation_records.read`, `authorisation_records.grant`, `authorisation_records.suspend`, `authorisation_records.restore` and `authorisation_records.withdraw` capabilities. The initial endpoints require company-wide scope. In particular, the immediate Team Clerk suspension authority described in DM-018 is not yet exposed to project-scoped Team Clerks; the application must implement site/project-targeted permission evaluation before granting that capability to them. Restoration remains a separate management permission.
+
+Employee qualification and certificate records use separate qualification_records.read, qualification_records.manage, qualification_records.verify and qualification_records.withdraw permissions. These capabilities are distinct from employee competency assessment and operational authorisation permissions. The initial qualification endpoints require company-wide scope; project-scoped access is deferred until visibility can be aligned with DM-019 workforce allocations. Verification and withdrawal decisions must not be inferred from the ability to record or view a qualification.
+
+Employee practical experience records use separate experience_records.read, experience_records.manage, experience_records.review and experience_records.withdraw permissions. These are distinct from competency assessment, qualification verification and operational authorisation capabilities. The initial endpoints require company-wide scope; project-scoped access is deferred until visibility can be aligned with DM-019 workforce allocations. Recording an experience claim does not establish competence or authorise an activity.
+
+Training programmes, sessions, employee participation, session attendance and supervised practical-work records use separate `training_records.read` and `training_records.manage` permissions. The initial training endpoints require company-wide scope. Recording attendance or supervised work does not grant competency, qualification or independent operational authorisation. The supervised-work endpoint also verifies that the nominated supervisor holds a current, effective authorisation for the recorded activity or applicable site/project scope.
 
 ## 15. Permission assignment and access scope
 
@@ -1131,6 +1149,12 @@ It must integrate with:
 - DM-013 — Production Data Traceability and Quality Management Data Model.
 - DM-014 — Documents, Attachments and Records Management Data Model.
 - DM-015 — Notifications, Alerts and Event Management Data Model.
+- DM-017 — System Configuration, Reference Data and Business Rules Data Model.
+- DM-018 — Training, Competency, Qualifications and Authorisations Data Model.
+- DM-019 — Workforce Planning, Skills Allocation and Resource Availability Data Model.
+- DM-020 — Operational Scheduling, Work Planning and Task Management Data Model.
+- DM-021 — Transport, Fleet Operations and Journey Management Data Model.
+- DM-022 — Accommodation, Personnel Housing and Residential Facilities Data Model.
 
 All modules must use the same central user identity and permission framework.
 
@@ -1193,3 +1217,15 @@ It establishes a consistent identity and access-control foundation for all curre
 **Completion:** Four parts drafted; review and approval pending.
 
 **End of DM-016 — User Accounts, Roles and Permissions Data Model**
+
+
+---
+
+# Implementation Addendum — Reference Data Permissions (30 November 2026)
+
+The initial DM-017 reference-data API uses two company-scoped permissions:
+
+- `reference_data.read`: view company reference categories, current effective values and version history.
+- `reference_data.manage`: create categories and values, add effective-dated versions, and activate/deactivate categories.
+
+These permissions do not grant access to technical configuration, user preferences, arbitrary business-rule administration or unrelated operational modules. Reference-value changes are audited. The SPETD company administrator currently holds both permissions; delegated role templates and finer category-level authority remain subject to the wider role/scope review.

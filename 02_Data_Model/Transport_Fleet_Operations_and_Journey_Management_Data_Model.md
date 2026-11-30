@@ -190,6 +190,8 @@ Before a driver is assigned, the system should be able to check:
 - Availability.
 - Existing commitments.
 
+Driver availability, planned work periods and general workforce allocations must be obtained from DM-019. DM-021 owns the journey-specific selection and recorded assignment of a suitable driver to a particular journey, linked to the relevant employee or contractor identity and, where applicable, the related DM-019 allocation.
+
 The system should identify problems before a journey is approved.
 
 It must not automatically assign a driver merely because their name appears in the employee register.
@@ -290,7 +292,8 @@ A planned journey should include:
 - Journey reference.
 - Related transport request.
 - Vehicle.
-- Driver.
+- Driver, linked to the relevant employee or contractor identity.
+- Related DM-019 workforce allocation, where applicable.
 - Origin.
 - Destination.
 - Planned departure.
@@ -946,6 +949,8 @@ DM-021 must integrate with existing data models rather than create duplicate rec
 | DM-018 — Training, Competency and Authorisations | Driver licences, qualifications and authorisations |
 | DM-019 — Workforce Planning and Resource Availability | Driver availability and workforce assignments |
 | DM-020 — Operational Scheduling and Task Management | Transport tasks, dependencies and operational scheduling |
+
+DM-021 owns transport requests, journey planning, journey-specific vehicle and driver links, journey execution and transport history. It must reuse the employee and contractor identities, driver availability and workforce allocation information supplied by the related models. A journey-specific driver field must not create a duplicate employee identity or general workforce-allocation record.
 
 Additional models may be linked as the platform develops.
 

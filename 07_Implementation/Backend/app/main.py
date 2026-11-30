@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import (
     audit, auth, companies, employees, assignments, attendance, overtime, membership_roles,
-    organisation, roles, users, sync, compensation,
+    organisation, reference_data, roles, users, sync, compensation, project_teams, project_lifecycle, project_locations, project_relationships, project_handovers, project_priority, project_decisions, operational_plans, operational_plan_structure, operational_tasks, operational_task_collaboration, operational_task_reporting, competency_catalogue, task_workforce_requirements, workforce_planning, employee_competency, employee_authorisations, employee_qualifications, employee_experience, training, inventory,
 )
 from app.database import test_database_connection
 
@@ -29,12 +29,36 @@ app.include_router(assignments.router, prefix="/api/v1")
 app.include_router(attendance.router, prefix="/api/v1")
 app.include_router(overtime.router, prefix="/api/v1")
 app.include_router(organisation.router, prefix="/api/v1")
+app.include_router(reference_data.router, prefix="/api/v1")
+app.include_router(project_teams.router, prefix="/api/v1")
+app.include_router(project_handovers.router, prefix="/api/v1")
+app.include_router(project_priority.router, prefix="/api/v1")
+app.include_router(project_decisions.router, prefix="/api/v1")
+app.include_router(operational_plans.router, prefix="/api/v1")
+app.include_router(operational_plan_structure.router, prefix="/api/v1")
+app.include_router(operational_tasks.router, prefix="/api/v1")
+app.include_router(operational_task_collaboration.router, prefix="/api/v1")
+app.include_router(operational_task_reporting.router, prefix="/api/v1")
+app.include_router(competency_catalogue.competency_router, prefix="/api/v1")
+app.include_router(competency_catalogue.authorisation_router, prefix="/api/v1")
+app.include_router(task_workforce_requirements.router, prefix="/api/v1")
+app.include_router(workforce_planning.router, prefix="/api/v1")
+app.include_router(employee_competency.router, prefix="/api/v1")
+app.include_router(employee_authorisations.router, prefix="/api/v1")
+app.include_router(employee_qualifications.router, prefix="/api/v1")
+app.include_router(employee_experience.router, prefix="/api/v1")
+app.include_router(training.router, prefix="/api/v1")
+app.include_router(project_lifecycle.router, prefix="/api/v1")
+app.include_router(project_locations.company_router, prefix="/api/v1")
+app.include_router(project_locations.project_router, prefix="/api/v1")
+app.include_router(project_relationships.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(roles.router, prefix="/api/v1")
 app.include_router(membership_roles.router, prefix="/api/v1")
 app.include_router(sync.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(compensation.router, prefix="/api/v1")
+app.include_router(inventory.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])

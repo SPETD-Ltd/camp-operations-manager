@@ -1237,19 +1237,29 @@ The machinery module should reference:
 
 These documents should be accessible through the relevant machinery history.
 
-### 14.3 Projects and Operational Management
+### 14.3 Projects, Workforce and Operational Management
 
-Project records should reference:
-- Plans and drawings.
-- Instructions.
+Project records under DM-003 should reference:
+- Project proposals and approvals.
+- Project-level decisions.
+- Project-team appointment and handover evidence.
 - Site photographs.
-- Progress reports.
-- Completion evidence.
-- Handover documents.
-- Technical approvals.
 - Relevant correspondence.
 
-The document service should preserve the chronological relationship between evidence and project activities.
+Operational plans, stages, activities and tasks under DM-020 should reference:
+- Approved operational plans and revisions.
+- Technical drawings and work instructions.
+- Task and stage completion evidence.
+- Progress reports and delay evidence.
+- Operational handover documents and technical verification.
+
+Workforce planning records under DM-019 should reference:
+- Workforce demand assessments.
+- Proposed and approved allocations.
+- Temporary transfer and split-day records.
+- Allocation change approvals and handover evidence.
+
+The document service must attach evidence to the authoritative source record and preserve the chronological relationship between the evidence and the project, workforce or operational event. It must not create a duplicate plan, task, allocation or instruction record.
 
 ### 14.4 Purchasing, Inventory and Financial Management
 
@@ -1432,8 +1442,57 @@ These decisions should be finalised during detailed security, infrastructure and
 
 **Scope:** Document identity, metadata, file storage, attachments, versioning, access control, retention, search, offline operation, synchronisation, backup, recovery and integration with operational modules.
 
-**Dependencies:** DM-001 — Core Data Model, together with the relevant employee, project, machinery, inventory, purchasing, financial, safety and production data models.
+**Dependencies:** DM-001 — Core Data Model, together with the relevant employee, project, workforce, operational scheduling, machinery, inventory, purchasing, financial, safety and production data models.
 
 This document defines the proposed data model and business requirements. It does not constitute a final database schema, storage implementation or approved records-retention policy.
 
 Further refinement and approval will follow architectural review, security assessment, practical workflow validation and confirmation of company records-management requirements.
+
+
+---
+
+# Implementation Addendum — Document Metadata and Storage Reference Foundation (30 November 2026)
+
+**Status:** Initial database foundation implemented and migrated. DM-014 remains a partial implementation and the logical model remains an unapproved working draft.
+
+## Implemented database structures
+
+- `documents`: stable company-scoped logical document identity, title, description, DM-017 category reference, confidentiality classification, lifecycle status, retention classification label and capture provenance.
+- `document_versions`: immutable version metadata, original filename, MIME type, 64-character SHA-256 checksum, large-file byte size, upload state, capture/upload timestamps, actor and change reason.
+- `document_storage_locations`: company-owned logical storage locations, provider/type, encryption state, health state and primary-location designation.
+- `document_storage_copies`: physical-copy references for primary, replica, backup and device-cache copies, including relative storage key, replication state and integrity-check timestamps.
+- `document_attachments`: auditable, soft-detachable relationships between a managed document or specific version and an operational record.
+
+## Database integrity controls
+
+- Company-safe foreign keys bind documents, versions, storage locations, storage copies and actors to the same company.
+- A document's category item must belong to the same company and category.
+- An attachment's optional version must belong to the same document and company.
+- One active primary storage location is permitted per company.
+- One non-failed/non-revoked primary physical copy is permitted per document version.
+- Stored or verified file versions require file size, MIME type and SHA-256 metadata.
+- SHA-256 values must be lowercase hexadecimal strings of the correct length.
+- Storage keys are relative identifiers; absolute paths and parent-directory traversal are rejected.
+- Active duplicate attachment relationships are prevented by a partial unique index.
+- Detachment preserves the relationship history and requires both detachment actor and timestamp.
+
+## Deliberate implementation boundaries
+
+1. PostgreSQL stores metadata and relationships only. Binary file content is not stored in the transactional database.
+2. Physical storage root paths and credentials must remain in protected server configuration, not in database rows. Database storage keys are relative to a configured storage location.
+3. The schema can represent local, NAS, object, remote and device storage, but no physical storage provider or upload/download service is active yet.
+4. No storage location has been seeded for SPETD because the development document-storage root and operational backup/replication policy have not yet been configured.
+5. `DocumentAttachment.target_record_type` and `target_record_id` form a polymorphic relationship and cannot have a conventional foreign key to every operational module. The future document service must validate supported target types, confirm target existence and company ownership, enforce target-record permissions, and provide orphan reconciliation. No attachment API is exposed yet.
+6. Document confidentiality is represented in the schema, but document read/download authorization and sensitive-document access auditing are not yet implemented. Restricted clinical documents must not be exposed until the specific access policy is implemented and tested.
+7. Retention classification is currently metadata only. Retention rules, legal holds, archival and disposal workflows are not implemented.
+8. Document collections, document-to-document relationships, derived representations, OCR, transcription, full-text indexing, external sharing and access-event history remain future slices.
+9. No document metadata API or binary upload endpoint is exposed yet. The database foundation must not be mistaken for a usable document-management workflow.
+10. A pending upload is not a safely stored document. Only the storage service may transition a version to stored/verified after successful file persistence and checksum validation.
+
+## Implementation references
+
+- Backend model: `app/models/documents.py`
+- Migration: `a83aecee47f9_add_document_and_attachment_metadata_.py`
+- Tables: `documents`, `document_versions`, `document_storage_locations`, `document_storage_copies`, `document_attachments`
+
+The first DM-014 database slice establishes identity, version, storage-reference and attachment relationships only. It does not complete the storage service, document permissions or records-management lifecycle.

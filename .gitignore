@@ -36,3 +36,9 @@ venv/
 
 # Local pre-sync rollback archives
 /07_Implementation/Backend_pre_sync_*.tar.gz
+
+# Local recovery checkpoints and generated backup archives
+/00_Project_Control/Backups/
+/07_Implementation/*backup*/
+/07_Implementation/*backup*.tar.gz
+/07_Implementation/Backend_*.tar.gz

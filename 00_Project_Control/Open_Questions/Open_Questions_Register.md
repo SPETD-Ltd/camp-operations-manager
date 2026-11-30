@@ -69,16 +69,16 @@ No production technology should be frozen without appropriate validation.
 **Priority:** High  
 **Status:** Open
 
-Python is a current backend candidate. Flutter is a current cross-platform application candidate.
+Python/FastAPI is the current implemented backend direction. Flutter is the accepted working direction for standalone Linux, macOS, Windows and Android clients. Windows is a first-class desktop target. The browser-based web client is secondary to the standalone GM desktop applications.
 
-Questions:
+Questions remaining:
 
-- Confirm backend framework and API architecture.
-- Confirm desktop application architecture for Linux and macOS.
-- Confirm Android application architecture.
-- Confirm web application architecture.
+- Validate the backend framework and API architecture for production use.
+- Validate Flutter desktop packaging and updates on Linux, macOS and Windows.
+- Validate Android packaging, device integration and offline behaviour.
+- Confirm the secondary web application architecture and its long-term role.
 - Establish how shared business logic and validation rules remain consistent.
-- Confirm packaging, updates and long-term maintenance requirements.
+- Confirm long-term maintenance and release procedures.
 
 ### Q-ARC-003 — Complete local management replicas
 
