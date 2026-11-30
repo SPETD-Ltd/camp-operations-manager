@@ -2145,3 +2145,14 @@ The reusable-tool workflow now supports project-level custody handover between T
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** missing-tool investigation/recovery, damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains disabled pending Q-INV-003. External database review remains gated by Database_Completion_Audit.md.
+
+
+### 42. Team Clerk appointment validation hardening — 1 December 2026
+
+The final tool-handover implementation now validates formal project appointments:
+- The outgoing custodian must have held a Team Clerk appointment on the project.
+- The incoming custodian must have a current or future Team Clerk appointment on that project when the handover is prepared.
+- Incoming acceptance rechecks the appointment, preventing acceptance after the incoming assignment is no longer valid.
+- The integrated tool regression test creates both appointment records and exercises cancellation followed by a fresh handover.
+- Focused integrated test: 1 passed in 7.38 seconds. Full backend suite: **232 passed in 181.15 seconds**.
+- No migration was needed; current Alembic head remains 86cb1ee06190.

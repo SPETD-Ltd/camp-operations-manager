@@ -1717,3 +1717,8 @@ The approved project-level handover workflow is implemented in migration 86cb1ee
 - Current revision 86cb1ee06190; 134 public tables, 31 inventory tables and 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled. Local implementation commits dc01aa7 and 4a8569d; nothing pushed.
 
 Remaining: missing-tool investigation/recovery, documented inspection and repair clearance/retirement, and exact-identity tool-aware transfers, physical counts and adjustments. Supplier/PO integration and Q-INV-003 delegated monetary approval remain separate outstanding work.
+
+
+### 7.1 Team Clerk appointment validation
+
+The project-level handover API validates project responsibility as well as employee identity. The outgoing custodian must have held a Team Clerk appointment on the project; the incoming custodian must have a current or future Team Clerk appointment at preparation time. The incoming appointment is rechecked when acceptance is acknowledged. This authorization hardening is covered by the integrated reusable-tool regression; the focused test passed and the full backend suite passed (**232 passed in 181.15 seconds**). No migration was required.

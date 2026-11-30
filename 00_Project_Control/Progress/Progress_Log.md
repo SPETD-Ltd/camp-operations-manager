@@ -2440,3 +2440,15 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
 
 **Next:** missing-tool investigation/recovery, damaged-tool inspection and repair clearance/retirement, then exact-identity tool-aware transfers, physical counts and adjustments. Supplier/PO integration and the wider inventory completion items follow. Delegated monetary approval remains disabled pending Q-INV-003; external review remains gated by the database completion audit.
+
+
+## 1 December 2026 — Team Clerk appointment validation for tool handovers
+
+A final authorization hardening pass was added after the initial handover completion commit:
+
+- Preparing a project tool handover now requires the outgoing employee to have held a Team Clerk appointment on that project and the incoming employee to have a current or future Team Clerk appointment on that same project.
+- Incoming acceptance rechecks that the incoming employee still has a current or future Team Clerk appointment. A pending handover cannot be accepted after that appointment is no longer valid.
+- The integrated reusable-tool regression fixture now creates the required outgoing and incoming project appointments, and exercises cancellation followed by a fresh handover.
+- Focused integrated tool workflow test: **1 passed in 7.38 seconds**.
+- Full backend suite after this change: **232 passed in 181.15 seconds**.
+- This is a code-only hardening change; no new database migration is required. The previously verified migration head remains 86cb1ee06190.

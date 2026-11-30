@@ -161,3 +161,8 @@ The reviewer gate is about database and domain-model readiness, not completion o
 - Local commits dc01aa7 and 4a8569d; branch is twenty-four commits ahead of origin/main. Nothing pushed.
 
 **Next DM-005 work:** missing-tool investigation/recovery, repair clearance/retirement, tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.
+
+
+### 7.1 Final tool-handover authorization hardening
+
+Handover preparation now requires an outgoing employee with a prior Team Clerk appointment on the project and an incoming employee with a current/future Team Clerk appointment on that project. Incoming acknowledgement revalidates the appointment. The focused integrated test passed (1 test); the full backend suite passed again: **232 passed in 181.15 seconds**. No schema change or migration was required; Alembic head remains 86cb1ee06190.
