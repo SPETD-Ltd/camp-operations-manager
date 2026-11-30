@@ -1965,3 +1965,12 @@ Controlled stock transfers are implemented with a draft/dispatch/partial-receipt
 - Two external review-source text artifacts remain untracked and untouched. No backup archives or database dumps were created.
 
 **Next implementation:** stock adjustments and physical count/reconciliation, followed by container reclassification and in-transit loss/discrepancy closure. Complete the wider inventory read-scope audit and delegated-authority rules before operational role templates. Supplier/PO integration and reusable-tool accountability remain outstanding. External review remains gated by Database_Completion_Audit.md.
+
+
+## 31. Local controlled-transfer milestone commit — 30 November 2026
+
+Controlled inter-location transfer schema/API and validation are committed locally as ca9416b (Implement controlled inventory transfers). Twelve explicitly selected files were committed. Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched. Branch main is six commits ahead of origin/main. Nothing has been pushed.
+
+Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted transfer end-to-end test 1 passed in 6.57 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision 3faf7fbb8546; 124 public tables, 21 inventory tables, 26 granular inventory permissions; transfer tables empty after test cleanup and no disabled inventory triggers.
+
+**Next:** stock adjustments and physical count/reconciliation, then container reclassification and in-transit discrepancy/loss closure. Complete inventory read-scope and delegated-authority work before operational role templates. External database review remains gated by the completion audit.

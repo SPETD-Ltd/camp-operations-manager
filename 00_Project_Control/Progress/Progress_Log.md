@@ -2197,3 +2197,10 @@ Validation at commit: full backend suite 230 passed in 124.17 seconds; Alembic d
 - The two external review-source text files remain untracked and untouched. No backup archives or database dumps were created.
 
 **Next action:** implement controlled stock adjustments and physical count/reconciliation, then container reclassification and the missing/lost-in-transit discrepancy workflow. Complete the wider inventory read-scope audit and delegated-authority rules before assigning operational role templates. Supplier/PO integration and reusable-tool accountability remain outstanding. External database review remains gated by the Database Completion Audit readiness criteria.
+
+
+## 30 November 2026 — Local controlled-transfer milestone commit
+
+Committed the controlled inter-location transfer schema, in-transit view, PostgreSQL lifecycle/quantity guards, partial receipt API, receipt-history endpoints, granular permissions, end-to-end tests and documentation as ca9416b (Implement controlled inventory transfers). Twelve explicitly selected files were committed. The two external review-source text artifacts remain untracked and untouched. Branch main is now six commits ahead of origin/main. Nothing was pushed.
+
+Validation at commit: full backend suite 230 passed in 127.50 seconds; targeted inventory end-to-end test 1 passed in 6.57 seconds after final migration re-upgrade; Alembic downgrade/re-upgrade passed; Alembic check reported no drift; current DB revision 3faf7fbb8546; 124 public tables, 21 inventory tables and 26 granular inventory permissions. Transfer test data was cleaned up; no inventory user triggers are disabled.
