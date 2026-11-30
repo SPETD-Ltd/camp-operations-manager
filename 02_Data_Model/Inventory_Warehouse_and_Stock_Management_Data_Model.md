@@ -1670,7 +1670,7 @@ No generic aggregate endpoint may bypass individual identities. Exact-asset issu
 Implementation order:
 1. Tool identity register and reconciliation against existing on-hand balances.
 2. Exact-asset issue/return integration and independent Team Clerk acknowledgements — implemented.
-3. Custody handover between Team Clerks.
+3. Custody handover between Team Clerks — implemented in migration 86cb1ee06190.
 4. Missing/damaged incident investigation and repair clearance.
 5. Tool-aware inter-location transfers, physical counts and adjustments.
 
@@ -1681,15 +1681,38 @@ This is the approved engineering direction for the tool-accountability implement
 
 The reusable-tool register and exact issue/return custody workflow are implemented and verified:
 
-- Migration `fd20fcefdc31` adds `inventory_tool_assets` and `inventory_tool_events`; migration `80d4917f3adc` links custody events to exact stock transaction lines and adds the controlled issue/return lifecycle.
+- Migration fd20fcefdc31 adds inventory_tool_assets and inventory_tool_events; migration 80d4917f3adc links custody events to exact stock transaction lines and adds the controlled issue/return lifecycle; migration 86cb1ee06190 adds project-level custody handovers and exact handover-line event linkage.
 - Company-unique asset tags and optional company-unique manufacturer serial numbers identify each registered tool.
 - Registration is limited to verified unregistered on-hand stock for the exact item, location, unit and condition. It creates no stock movement or quantity. A location advisory lock serialises registration against stock movements.
-- The database generates immutable registration, issue and return events. Tool identity cannot be directly edited or deleted; custody state changes only through the guarded event workflow.
+- The database generates immutable registration, issue, return and handover events. Tool identity cannot be directly edited or deleted; custody state changes only through the guarded event workflow.
 - Each individual tool issue/return is quantity one and links to the exact asset and original issue line. Anonymous aggregate outflows and unsupported transfer/count/adjustment movements are blocked.
 - Issue records the receiving employee and project as current custodian context. Return records the exact receiving location and condition; damaged/quarantined tools return as `under_repair`, not available stock.
 - Storekeeper posting and Team Clerk acknowledgement remain separate. A user who posted/received a return cannot acknowledge that same return.
-- Scoped APIs provide tool registration, listing and event history. Permissions `inventory.tools.read`, `inventory.tools.register` and `inventory.returns.acknowledge` are catalogued.
-- The integrated regression test verifies registration, anonymous-issue rejection, exact two-tool issue, custody state, issue acknowledgement, usable and damaged returns, independent return acknowledgement, duplicate-return rejection, event history and stock-condition balances.
-- Focused tool test passed; full backend suite: 232 passed in 159.47 seconds. Migration downgrade/re-upgrade passed; Alembic reports no schema drift.
+- Scoped APIs provide tool registration, listing, event history and project-level custody handover preparation, listing, line review, acknowledgement and cancellation. Permissions inventory.tools.read, inventory.tools.register, inventory.tools.handover and inventory.tools.handover.acknowledge are catalogued.
+- The integrated regression test verifies registration, anonymous-issue rejection, exact two-tool issue, custody state, issue acknowledgement, usable and damaged returns, independent return acknowledgement, duplicate-return rejection, two-tool project handover, independent incoming acceptance, self-acknowledgement rejection, pending handover cancellation, immutable event history and unchanged stock availability.
+- Project-level advisory locks serialize tool issue, return and handover. The database rechecks the full outstanding project tool set and outgoing custody when the incoming custodian accepts; changed tool lists require cancellation and a fresh handover.
+- Focused tool test passed; full backend suite: 232 passed in 168.47 seconds. Migration downgrade/re-upgrade passed; Alembic reports no schema drift.
 
-Still outstanding: custody handover between Team Clerks, missing-tool investigation and recovery, repair clearance/retirement workflow, and tool-aware inter-location transfers, physical counts and adjustments. The implemented issue/return workflow is not yet the complete reusable-tool lifecycle.
+Current revision 86cb1ee06190; database contains 134 public tables, 31 inventory tables and 46 granular inventory permissions. Tool test data is cleaned (zero tool assets, events, handovers or handover lines); all inventory user triggers are enabled. Implementation is committed locally as dc01aa7; nothing has been pushed.
+
+Still outstanding: missing-tool investigation and recovery, repair clearance/retirement workflow, and tool-aware inter-location transfers, physical counts and adjustments. The implemented register/issue/return/handover workflow is not yet the complete reusable-tool lifecycle.
+
+
+### 7. Implementation status — project-level Team Clerk custody handover (1 December 2026)
+
+The approved project-level handover workflow is implemented in migration 86cb1ee06190.
+
+- inventory_tool_custody_handovers records the project, handover code, outgoing/incoming employee custodians, preparer, lifecycle state, incoming acknowledgement actor/time/notes and cancellation evidence.
+- inventory_tool_custody_handover_lines stores an immutable snapshot of every outstanding individually tracked tool included in the handover. The snapshot records the exact asset tag and from/to employee identities.
+- Preparation is rejected unless every issued individual tool assigned to the project is currently recorded under the nominated outgoing custodian. Mixed custody must be reconciled first; tools are never silently omitted.
+- The incoming acceptance must be performed by a different authenticated user from the preparer. Acceptance rechecks the complete project tool set and confirms every asset remains issued to the outgoing custodian. If the set or custody changed, acknowledgement fails and a fresh handover is required.
+- PostgreSQL guards enforce pending/acknowledged/cancelled lifecycle evidence, immutable header identity and line snapshots, complete project tool-set coverage and exact event linkage. Each accepted line creates one append-only handed_over event; current custodian changes while project assignment and warehouse quantity remain unchanged.
+- Pending handovers can be cancelled only by their preparer, with a recorded reason. Acknowledged/cancelled records cannot be edited or deleted.
+- Project-level advisory locks serialize issue, return and handover operations to prevent the outstanding tool list changing concurrently with acceptance.
+- APIs: list handovers by project; list exact handover lines; create a handover; independently acknowledge acceptance; cancel a pending handover.
+- Permissions: inventory.tools.handover and inventory.tools.handover.acknowledge. The system company-admin template includes both. The development SPETD company administrator role was granted both with an audit event.
+- End-to-end regression verifies two tools are handed over, the preparer cannot acknowledge, incoming acceptance records two immutable events, a second pending handover can be cancelled, and stock availability remains identical before and after the custody change.
+- Full backend suite: 232 passed in 168.47 seconds. Migration downgrade/re-upgrade passed; Alembic check reports no schema drift; Python compile and git diff check passed.
+- Current revision 86cb1ee06190; 134 public tables, 31 inventory tables and 46 granular inventory permissions. Test data cleaned; all inventory user triggers enabled. Local implementation commit dc01aa7; nothing pushed.
+
+Remaining: missing-tool investigation/recovery, documented inspection and repair clearance/retirement, and exact-identity tool-aware transfers, physical counts and adjustments. Supplier/PO integration and Q-INV-003 delegated monetary approval remain separate outstanding work.

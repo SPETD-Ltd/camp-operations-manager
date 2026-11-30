@@ -2124,3 +2124,24 @@ The reusable-tool register now connects to the existing stock issue and return w
 - Committed locally as 742e7de Integrate reusable tools with stock custody workflows. Branch main is nineteen commits ahead of origin/main. Nothing pushed. External review files remain untracked and untouched.
 
 **Next:** Team Clerk custody handover, missing-tool investigation/recovery, repair clearance/retirement, then tool-aware transfers/counts/adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains blocked pending Q-INV-003.
+
+
+## 41. Reusable-tool Team Clerk custody handover — 1 December 2026
+
+The reusable-tool workflow now supports project-level custody handover between Team Clerks. Migration 86cb1ee06190 is the current Alembic head.
+
+- New tables: inventory_tool_custody_handovers and inventory_tool_custody_handover_lines. inventory_tool_events now links each handed_over event to its exact handover line.
+- A preparer names the outgoing and incoming employee custodians. The system snapshots every issued individual tool on the project. Preparation is rejected if any project tool is recorded under a different custodian; mixed custody must be reconciled first.
+- The incoming acceptance must be performed by a different authenticated user from the preparer. Acceptance rechecks the exact project tool set and confirms every asset remains issued to the outgoing custodian.
+- PostgreSQL triggers enforce pending/acknowledged/cancelled lifecycle evidence, immutable handover identity and line snapshots, complete project tool-set coverage and exact event linkage. Acknowledgement creates immutable handed_over events and updates current custodian without a stock movement or quantity change.
+- Pending handovers can be cancelled by the preparer with a reason. Terminal records cannot be edited or deleted.
+- Project-level advisory locks serialise issue, return and handover operations.
+- APIs: GET /inventory/tool-custody-handovers?project_id=...; GET /{handover_id}/lines; POST /inventory/tool-custody-handovers; POST /{handover_id}/acknowledge; POST /{handover_id}/cancel.
+- Permissions added: inventory.tools.handover, inventory.tools.handover.acknowledge. Both were added to the permission catalogue and the SPETD company administrator role with an audit event.
+- Focused reusable-tool test passed; adjacent goods-receipt/return tests 2 passed in 13.14 seconds; full backend suite 232 passed in 168.47 seconds.
+- Migration 86cb1ee06190 downgraded to 80d4917f3adc and re-upgraded successfully. Alembic check clean; Python compile and git diff check passed.
+- Current database: 134 public tables, 31 inventory tables, 46 granular inventory permissions. Zero tool assets, events, handovers or handover lines remain after test cleanup; all inventory user triggers enabled.
+- Committed locally as dc01aa7 Implement project tool custody handovers. Branch main is twenty commits ahead of origin/main; nothing has been pushed.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
+
+**Next:** missing-tool investigation/recovery, damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains disabled pending Q-INV-003. External database review remains gated by Database_Completion_Audit.md.
