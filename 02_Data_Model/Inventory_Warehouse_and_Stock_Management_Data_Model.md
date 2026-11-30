@@ -1276,9 +1276,9 @@ All endpoints are company-scoped under /api/v1/companies/{company_id}/inventory 
 
 - Complete project/warehouse-scoped inventory permissions and read filtering, explicit delegated approval limits, stock adjustment and emergency issue regularisation.
 - Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
-- Return, transfer, adjustment, container reclassification and physical count/reconciliation endpoints. Stock issue posting and acknowledgement are implemented.
+- Stock adjustment and physical count/reconciliation APIs; container reclassification and in-transit discrepancy/loss handling. Stock issue, return, transfer, reservation and acknowledgement workflows are implemented.
 - Stock-request detail/line fulfilment views. Reservation list/create/release and automatic fulfilment APIs are implemented.
-- Supplier/purchase-order integration, stock-in-transit, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
+- Supplier/purchase-order integration, in-transit discrepancy/loss closure, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
 
 API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`; router registered in `app/main.py`.
 
@@ -1311,14 +1311,18 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.reservations.release | Release unused stock reservations with a recorded reason |
 | inventory.returns.read | View stock returns and their condition/disposition |
 | inventory.returns.receive | Receive and post returned stock into an authorised location |
+| inventory.transfers.read | View transfers and outstanding in-transit quantities |
+| inventory.transfers.create | Prepare transfers between authorised locations |
+| inventory.transfers.dispatch | Dispatch stock from an authorised source location |
+| inventory.transfers.receive | Record physical arrivals at an authorised destination |
 
-The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 22 capabilities in audited role-permission changes.
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted the 26 current inventory capabilities in audited role-permission changes.
 
 **Important authority boundaries:**
 
 - Team Clerks may be assigned request read/create/submit capabilities for their authorised projects. Their documented delegated approval authority is not enabled by the approval permission alone.
 - Team Leaders provide technical requirements and recommendations; their appointment does not automatically grant request approval or warehouse transaction authority.
-- Storekeepers require separate receiving and stock-issue capabilities. Receiving stock does not grant request approval or purchasing authority. Return receiving is implemented; transfer dispatch/receipt remains outstanding.
+- Storekeepers require separate receiving and stock-issue capabilities. Receiving stock does not grant request approval or purchasing authority. Return receiving and controlled transfer dispatch/receipt are implemented.
 - inventory.requests.approve must only be granted where the company has explicitly authorised that decision-maker. The current request model does not yet calculate estimated request value or enforce a delegated monetary limit.
 - Selected write endpoints now support company-wide, exact-site or exact-project scope. Read-list filtering and complete scope coverage remain outstanding before operational role templates can be enabled.
 - No prebuilt Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet. The permission catalogue is ready for explicit role construction, but role templates must wait for the delegated-authority and scope rules.
@@ -1362,7 +1366,7 @@ The legacy inventory.read and inventory.manage permission records remain catalog
 
 - Project/site-scoped access is now supported for selected write operations. Read-list filtering and complete scope coverage across every inventory endpoint remain outstanding; no operational Storekeeper or Team Clerk role template has been assigned.
 - Monetary delegated approval limits remain blocked on the open business question Q-INV-003: initial SBD limit, included categories, escalation and anti-splitting rules. No amount has been invented.
-- Transfers, adjustments, physical count/reconciliation, container reclassification, reusable-tool accountability, stock-in-transit and supplier/PO integration remain outstanding.
+- Adjustments, physical count/reconciliation, container reclassification, in-transit discrepancy/loss closure, reusable-tool accountability and supplier/PO integration remain outstanding.
 - Notification delivery, offline sync integration, attachment handling and operational interfaces remain outstanding.
 
 Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
@@ -1426,3 +1430,47 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Return, return-line, issue and reservation tables are empty after test cleanup; no inventory user triggers are disabled.
 
 **Remaining:** Transfers, adjustments, physical count/reconciliation, container reclassification, complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+
+
+## Controlled inter-location stock transfers
+
+A stock transfer is a controlled movement between two active locations in the same company. It is not a single immediate source-to-destination movement.
+
+### Lifecycle and ledger treatment
+
+1. **Draft:** records source, destination, item buckets, planned quantities and notes. Draft quantities do not affect stock.
+2. **Dispatch:** creates a posted outbound stock issue movement from the source location, linked to each exact transfer line. Source on-hand falls immediately. The transfer becomes `in_transit`.
+3. **Receipt:** each physical arrival is recorded as a separate receipt event and posted inbound movement at the destination. This permits partial deliveries over multiple trips/dates.
+4. **Partially received:** the transfer remains open while any dispatched quantity has not been received.
+5. **Received:** the transfer closes only when all dispatched line quantities have been received.
+
+`inventory_stock_in_transit` derives the remaining quantity per transfer line as dispatched less all posted receipt quantities. In-transit quantities are deliberately not included in either source or destination stock-on-hand/availability. No synthetic warehouse or virtual stock location is created.
+
+### Condition and container handling
+
+- The dispatch line preserves item, base unit, stock condition and full/empty container state.
+- Each receipt event records the inspected condition at arrival (`available`, `quarantined` or `damaged`). A damaged arrival enters damaged stock; quarantined stock remains unavailable for issue.
+- Full/empty container state must be preserved during transit. A drum cannot silently change from full to empty during a location transfer; any real contents/state change needs a separate controlled reclassification or discrepancy process.
+- A transfer line can be received in several events. One transfer line may appear once per receipt event; separate receipt events can record different conditions.
+
+### Database controls
+
+- Four tables: `inventory_stock_transfers`, `inventory_stock_transfer_lines`, `inventory_stock_transfer_receipts`, `inventory_stock_transfer_receipt_lines`.
+- Ledger lines link to the exact transfer line for dispatch and exact receipt line for inbound posting. Composite company/item foreign keys prevent cross-company or cross-item links.
+- PostgreSQL triggers enforce draft-only editing, source/destination identity, transaction type, movement location, quantity, unit, condition and container-state matching, and immutable posted receipt events.
+- The dispatch header cannot be posted without a matching posted issue transaction and one dispatch movement per transfer line. Receipt headers cannot post without a matching posted receipt transaction and one movement per receipt line.
+- Receipt line row locks and cumulative database checks prevent receiving more than the dispatched quantity. Transfer status is checked against posted receipt totals.
+- The existing reserved-stock availability guard serializes stock buckets and prevents transfers from dispatching quantities already committed to active reservations.
+- Unique indexes prevent duplicate item/condition/container/unit buckets on one transfer and duplicate transfer-line entries in one receipt event.
+
+### API and permissions
+
+- `GET /transfers` and `GET /transfers/{id}/lines` list authorised transfer records.
+- `GET /transfers/{id}/receipts` and `GET /transfers/{id}/receipts/{receipt_id}/lines` expose each physical arrival event and its received quantities/conditions.
+- `GET /transfers/in-transit` reports outstanding dispatched quantities and source/destination context.
+- `POST /transfers` creates a draft; `POST /transfers/{id}/dispatch` posts the source movement; `POST /transfers/{id}/receive` records and posts one physical arrival event atomically.
+- Permissions: `inventory.transfers.read`, `inventory.transfers.create`, `inventory.transfers.dispatch`, `inventory.transfers.receive`. Create/read checks both location scopes; dispatch checks the source scope; receive checks the destination scope.
+
+### Known follow-up
+
+A dispatched quantity that is lost or formally written off in transit must not be silently treated as received. A separate discrepancy/loss workflow is still required to close that residual quantity with investigation, evidence and delegated approval. Until then, it remains visibly in transit. Transfer read endpoints are location-scoped; the wider inventory read API scope audit remains outstanding.

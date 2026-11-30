@@ -2150,3 +2150,50 @@ Committed the physical stock issue, independent receipt acknowledgement, separat
 **Validation:** Full backend suite 230 passed in 124.17 seconds. Alembic downgrade/re-upgrade passed; Alembic check found no schema drift. Current revision 8822144b8552. Public tables 120; inventory tables 17; granular inventory permissions 22. Return, issue and reservation tables empty after test cleanup; no inventory user triggers disabled. git diff --check passed.
 
 **Next action:** Implement transfers with a proper in-transit state, then stock adjustments and physical count/reconciliation. Complete read-scope filtering before enabling operational role templates. Keep monetary delegated approval disabled until Q-INV-003 is decided. No files staged, committed or pushed.
+## 30 November 2026 — Local controlled-return milestone commit
+
+Committed the controlled stock return schema, PostgreSQL guards, draft/post API, condition-based stock disposition, tests and documentation as adce669 (Implement controlled inventory returns). Eleven explicitly selected files were committed. The two external review-source files remain untracked and untouched. Branch main is now five commits ahead of origin/main. Nothing was pushed.
+
+Validation at commit: full backend suite 230 passed in 124.17 seconds; Alembic downgrade/re-upgrade passed; Alembic check no drift; current DB revision 8822144b8552; 120 public tables and 17 inventory tables. Return/issue/reservation tables empty after test cleanup; no inventory user triggers disabled.
+
+
+## 30 November 2026 — DM-005 controlled inter-location stock transfers
+
+**Status:** Implemented and validated — draft, dispatch, partial receipt and final receipt workflows.
+
+**Database and ledger**
+- Added four company-scoped tables: inventory_stock_transfers, inventory_stock_transfer_lines, inventory_stock_transfer_receipts and inventory_stock_transfer_receipt_lines.
+- Added transfer_line_id and transfer_receipt_line_id links to inventory_stock_transaction_lines.
+- Migrations: 636eead834b9 (controlled transfers and in-transit view) and 3faf7fbb8546 (unique stock-bucket and receipt-line constraints).
+- A draft transfer does not affect stock. Dispatch posts an outbound issue movement at the source and records the exact linked transfer lines. Stock is removed from source availability at dispatch.
+- Each physical arrival is a separate posted receipt event. Receipts can be partial and repeated. Destination stock increases only when the actual receipt is posted.
+- inventory_stock_in_transit derives dispatched quantity less all posted receipt quantities. It is excluded from both source and destination on-hand balances.
+- Receipt condition is recorded at arrival: available, quarantined or damaged. Full/empty container state must remain unchanged during transit.
+- Database triggers validate source/destination, transaction type, linked transfer line, quantity, unit, condition, container state, receipt totals and lifecycle evidence. Posted records are immutable.
+- Existing reserved-stock availability trigger serializes stock buckets and prevents dispatching quantities already committed to active reservations. Unique constraints prevent duplicate transfer buckets and duplicate line entries within one receipt event.
+- A formal missing/lost-in-transit discrepancy workflow is not implemented. Any unreceived quantity remains visible as in transit until received or a separately authorised discrepancy process is added.
+
+**API and permissions**
+- GET /transfers and GET /transfers/{id}/lines.
+- GET /transfers/{id}/receipts and GET /transfers/{id}/receipts/{receipt_id}/lines expose physical arrival history.
+- GET /transfers/in-transit.
+- POST /transfers creates a draft.
+- POST /transfers/{id}/dispatch posts the source movement.
+- POST /transfers/{id}/receive records and posts one physical arrival event.
+- Added inventory.transfers.read/create/dispatch/receive. Create/read require both location scopes; dispatch requires source scope; receipt requires destination scope. Read endpoints filter to transfers where the user is authorised at both locations.
+
+**Validation**
+- Full backend suite after final migration re-upgrade: 230 passed in 127.50 seconds.
+- Targeted end-to-end inventory workflow after final migration re-upgrade: 1 passed in 6.57 seconds.
+- Alembic downgrade/re-upgrade passed; Alembic check reports no new upgrade operations.
+- Python compile and git diff --check passed.
+- Current Alembic revision: 3faf7fbb8546.
+- Public tables: 124; inventory tables: 21; transfer tables: 4; granular inventory permissions: 26.
+- Transfer and transfer-receipt tables are empty after test cleanup. No inventory user triggers are disabled. Existing reserved-stock availability trigger is enabled.
+- Test coverage includes over-dispatch rejection, destination stock remaining zero before receipt, partial receipts, over-receipt rejection, damaged receipt disposition, in-transit quantity and final closure.
+
+**Git and handover**
+- Branch main remains five commits ahead of origin/main. Nothing has been staged, committed or pushed for this transfer slice.
+- The two external review-source text files remain untracked and untouched. No backup archives or database dumps were created.
+
+**Next action:** implement controlled stock adjustments and physical count/reconciliation, then container reclassification and the missing/lost-in-transit discrepancy workflow. Complete the wider inventory read-scope audit and delegated-authority rules before assigning operational role templates. Supplier/PO integration and reusable-tool accountability remain outstanding. External database review remains gated by the Database Completion Audit readiness criteria.

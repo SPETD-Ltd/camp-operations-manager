@@ -94,6 +94,8 @@ from app.models import (
     InventoryStockRequest, InventoryStockRequestLine, InventoryReorderThreshold,
     InventoryStockReservation, InventoryReorderAlert, InventoryReorderAlertEvent,
     InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
+    InventoryStockTransfer, InventoryStockTransferLine,
+    InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -143,6 +145,8 @@ def api_context():
         "inventory.issues.acknowledge", "inventory.reservations.read",
         "inventory.reservations.create", "inventory.reservations.release",
         "inventory.returns.read", "inventory.returns.receive",
+        "inventory.transfers.read", "inventory.transfers.create",
+        "inventory.transfers.dispatch", "inventory.transfers.receive",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -272,6 +276,8 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
+            "inventory_stock_transfers", "inventory_stock_transfer_lines",
+            "inventory_stock_transfer_receipts", "inventory_stock_transfer_receipt_lines",
             "inventory_stock_returns", "inventory_stock_return_lines", "inventory_stock_issues",
             "inventory_stock_transaction_lines", "inventory_stock_transactions",
             "inventory_goods_receipt_lines", "inventory_goods_receipts",
@@ -297,6 +303,10 @@ def api_context():
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
         db.execute(delete(InventoryStockReturnLine).where(InventoryStockReturnLine.company_id == company_id))
         db.execute(delete(InventoryStockReturn).where(InventoryStockReturn.company_id == company_id))
+        db.execute(delete(InventoryStockTransferReceiptLine).where(InventoryStockTransferReceiptLine.company_id == company_id))
+        db.execute(delete(InventoryStockTransferReceipt).where(InventoryStockTransferReceipt.company_id == company_id))
+        db.execute(delete(InventoryStockTransferLine).where(InventoryStockTransferLine.company_id == company_id))
+        db.execute(delete(InventoryStockTransfer).where(InventoryStockTransfer.company_id == company_id))
         db.execute(delete(InventoryStockIssue).where(InventoryStockIssue.company_id == company_id))
         db.execute(delete(InventoryReorderAlertEvent).where(InventoryReorderAlertEvent.company_id == company_id))
         db.execute(delete(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id))
@@ -10366,6 +10376,9 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.reservations.create",
                 "inventory.reservations.release",
                 "inventory.returns.receive",
+                "inventory.transfers.create",
+                "inventory.transfers.dispatch",
+                "inventory.transfers.receive",
             ]))
         ).all()
         db.add_all([
@@ -10843,6 +10856,242 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 {"code": "ISS-TAMPERED", "issue_id": issue_id},
             )
         db.rollback()
+
+    # Dispatch moves stock out of the source immediately, but it remains
+    # visible as in-transit until the destination records each physical arrival.
+    destination_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": "CAMP-2-STORE",
+            "name": "Camp 2 Store",
+            "location_type": "warehouse",
+        },
+    )
+    assert destination_response.status_code == 201, destination_response.text
+    destination_id = destination_response.json()["id"]
+
+    transfer_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+        json={
+            "transfer_code": "TRF-API-001",
+            "source_location_id": location_id,
+            "destination_location_id": destination_id,
+            "requested_at": now,
+            "notes": "Transfer between camp stores.",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_dispatched": "4",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert transfer_response.status_code == 201, transfer_response.text
+    transfer_id = transfer_response.json()["id"]
+    transfer_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/lines",
+        headers=headers,
+    )
+    assert transfer_lines.status_code == 200, transfer_lines.text
+    transfer_line_id = transfer_lines.json()[0]["id"]
+
+    excessive_transfer = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+        json={
+            "transfer_code": "TRF-API-OVER",
+            "source_location_id": location_id,
+            "destination_location_id": destination_id,
+            "requested_at": now,
+            "lines": [{
+                "item_id": item_id,
+                "quantity_dispatched": "100",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert excessive_transfer.status_code == 201, excessive_transfer.text
+    excessive_dispatch = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{excessive_transfer.json()['id']}/dispatch",
+        headers=storekeeper_headers,
+        json={
+            "dispatched_at": now,
+            "dispatched_by_employee_id": storekeeper_employee_id,
+        },
+    )
+    assert excessive_dispatch.status_code == 409
+
+    dispatched_transfer = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/dispatch",
+        headers=storekeeper_headers,
+        json={
+            "dispatched_at": now,
+            "dispatched_by_employee_id": storekeeper_employee_id,
+        },
+    )
+    assert dispatched_transfer.status_code == 200, dispatched_transfer.text
+    assert dispatched_transfer.json()["status"] == "in_transit"
+
+    source_after_dispatch = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    source_available = next(row for row in source_after_dispatch.json() if row["stock_condition"] == "available")
+    assert source_available["quantity_on_hand"] == "3.000"
+
+    in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={transfer_id}",
+        headers=headers,
+    )
+    assert in_transit.status_code == 200, in_transit.text
+    assert in_transit.json()[0]["quantity_in_transit"] == 4.0
+    destination_before_receipt = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={destination_id}",
+        headers=headers,
+    )
+    assert destination_before_receipt.status_code == 200, destination_before_receipt.text
+    assert destination_before_receipt.json() == []
+
+    first_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-API-001",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [
+                {
+                    "transfer_line_id": transfer_line_id,
+                    "quantity_received": "2",
+                    "stock_condition": "available",
+                },
+                {
+                    "transfer_line_id": transfer_line_id,
+                    "quantity_received": "1",
+                    "stock_condition": "damaged",
+                },
+            ],
+        },
+    )
+    # One transfer line may appear only once per receipt event. The duplicate
+    # above is deliberately rejected by request validation; receive the two
+    # condition buckets in separate receipt events below.
+    assert first_arrival.status_code == 422
+
+    first_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-API-001",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "transfer_line_id": transfer_line_id,
+                "quantity_received": "2",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert first_arrival.status_code == 201, first_arrival.text
+    assert first_arrival.json()["status"] == "posted"
+
+    excess_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-API-OVER",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "transfer_line_id": transfer_line_id,
+                "quantity_received": "2.1",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert excess_arrival.status_code == 409
+
+    second_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-API-002",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "transfer_line_id": transfer_line_id,
+                "quantity_received": "1",
+                "stock_condition": "damaged",
+            }],
+        },
+    )
+    assert second_arrival.status_code == 201, second_arrival.text
+    assert second_arrival.json()["status"] == "posted"
+
+    partial_transfer = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+    )
+    assert next(row for row in partial_transfer.json() if row["id"] == transfer_id)["status"] == "partially_received"
+    in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={transfer_id}",
+        headers=headers,
+    )
+    assert in_transit.status_code == 200, in_transit.text
+    assert in_transit.json()[0]["quantity_in_transit"] == 1.0
+
+    final_arrival = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+        headers=storekeeper_headers,
+        json={
+            "receipt_code": "TRR-API-003",
+            "received_at": now,
+            "received_by_employee_id": storekeeper_employee_id,
+            "lines": [{
+                "transfer_line_id": transfer_line_id,
+                "quantity_received": "1",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert final_arrival.status_code == 201, final_arrival.text
+    completed_transfer = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers",
+        headers=headers,
+    )
+    assert next(row for row in completed_transfer.json() if row["id"] == transfer_id)["status"] == "received"
+    transfer_receipts = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receipts",
+        headers=headers,
+    )
+    assert transfer_receipts.status_code == 200, transfer_receipts.text
+    assert len(transfer_receipts.json()) == 3
+    first_receipt_id = transfer_receipts.json()[0]["id"]
+    first_receipt_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receipts/{first_receipt_id}/lines",
+        headers=headers,
+    )
+    assert first_receipt_lines.status_code == 200, first_receipt_lines.text
+    assert first_receipt_lines.json()[0]["stock_condition"] == "available"
+    in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={transfer_id}",
+        headers=headers,
+    )
+    assert in_transit.status_code == 200, in_transit.text
+    assert in_transit.json() == []
+
+    destination_stock = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={destination_id}",
+        headers=headers,
+    )
+    assert destination_stock.status_code == 200, destination_stock.text
+    destination_available = next(row for row in destination_stock.json() if row["stock_condition"] == "available")
+    destination_damaged = next(row for row in destination_stock.json() if row["stock_condition"] == "damaged")
+    assert destination_available["quantity_on_hand"] == "3.000"
+    assert destination_damaged["quantity_on_hand"] == "1.000"
 
     # Company scope is checked independently of a valid bearer token.
     wrong_company = str(uuid.uuid4())

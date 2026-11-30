@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -18,6 +19,10 @@ from app.models import (
     InventoryStockIssue,
     InventoryStockReturn,
     InventoryStockReturnLine,
+    InventoryStockTransfer,
+    InventoryStockTransferLine,
+    InventoryStockTransferReceipt,
+    InventoryStockTransferReceiptLine,
     InventoryStockReservation,
     CompanyMembership, MembershipRole, Role, RolePermission, Permission,
     InventoryStockTransaction,
@@ -50,6 +55,13 @@ from app.schemas.inventory import (
     InventoryStockReservationRelease,
     InventoryStockReturnCreate,
     InventoryStockReturnRead,
+    InventoryStockTransferCreate,
+    InventoryStockTransferRead,
+    InventoryStockTransferLineRead,
+    InventoryStockTransferDispatch,
+    InventoryStockTransferReceiptCreate,
+    InventoryStockTransferReceiptRead,
+    InventoryStockTransferReceiptLineRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1460,6 +1472,556 @@ def post_inventory_stock_return(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Stock return cannot be posted because its issue quantity, condition or linked transaction is invalid.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers",
+    response_model=list[InventoryStockTransferRead],
+)
+def list_inventory_stock_transfers(
+    company_id: UUID,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|in_transit|partially_received|received|cancelled)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    statement = select(InventoryStockTransfer).where(
+        InventoryStockTransfer.company_id == company_id
+    )
+    if status_filter:
+        statement = statement.where(InventoryStockTransfer.status == status_filter)
+    transfers = db.scalars(
+        statement.order_by(InventoryStockTransfer.created_at.desc(), InventoryStockTransfer.id)
+    ).all()
+    visible = []
+    for transfer in transfers:
+        source = db.get(InventoryLocation, transfer.source_location_id)
+        destination = db.get(InventoryLocation, transfer.destination_location_id)
+        if source is None or destination is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.read")
+            _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.read")
+        except HTTPException:
+            continue
+        visible.append(transfer)
+    return visible
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/in-transit",
+)
+def list_inventory_stock_in_transit(
+    company_id: UUID,
+    transfer_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    rows = db.execute(text("""
+        SELECT t.id AS transfer_id, t.transfer_code, t.status,
+               t.source_location_id, src.location_code AS source_location_code,
+               src.name AS source_location_name,
+               t.destination_location_id, dst.location_code AS destination_location_code,
+               dst.name AS destination_location_name,
+               tl.id AS transfer_line_id, tl.item_id, i.item_code, i.name AS item_name,
+               tl.unit, tl.stock_condition, tl.container_state,
+               tl.quantity_dispatched,
+               coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) AS quantity_received,
+               tl.quantity_dispatched - coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) AS quantity_in_transit
+        FROM inventory_stock_transfers t
+        JOIN inventory_stock_transfer_lines tl
+          ON tl.transfer_id=t.id AND tl.company_id=t.company_id
+        JOIN inventory_items i ON i.id=tl.item_id AND i.company_id=tl.company_id
+        JOIN inventory_locations src ON src.id=t.source_location_id AND src.company_id=t.company_id
+        JOIN inventory_locations dst ON dst.id=t.destination_location_id AND dst.company_id=t.company_id
+        LEFT JOIN inventory_stock_transfer_receipt_lines rl
+          ON rl.transfer_line_id=tl.id AND rl.company_id=tl.company_id
+        LEFT JOIN inventory_stock_transfer_receipts r
+          ON r.id=rl.receipt_id AND r.company_id=rl.company_id
+        WHERE t.company_id=:company_id
+          AND t.status IN ('in_transit','partially_received')
+          AND (CAST(:transfer_id AS uuid) IS NULL OR t.id=CAST(:transfer_id AS uuid))
+        GROUP BY t.id, t.transfer_code, t.status, t.source_location_id,
+                 src.location_code, src.name, t.destination_location_id,
+                 dst.location_code, dst.name, tl.id, tl.item_id, i.item_code,
+                 i.name, tl.unit, tl.stock_condition, tl.container_state,
+                 tl.quantity_dispatched
+        HAVING tl.quantity_dispatched - coalesce(sum(rl.quantity_received) FILTER (WHERE r.status='posted'),0) > 0
+        ORDER BY t.transfer_code, tl.line_number
+    """), {"company_id": company_id, "transfer_id": transfer_id}).mappings().all()
+    visible = []
+    for row in rows:
+        source = db.get(InventoryLocation, row["source_location_id"])
+        destination = db.get(InventoryLocation, row["destination_location_id"])
+        if source is None or destination is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.read")
+            _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.read")
+        except HTTPException:
+            continue
+        visible.append(dict(row))
+    return visible
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/lines",
+    response_model=list[InventoryStockTransferLineRead],
+)
+def list_inventory_stock_transfer_lines(
+    company_id: UUID,
+    transfer_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    source = db.get(InventoryLocation, transfer.source_location_id)
+    destination = db.get(InventoryLocation, transfer.destination_location_id)
+    if source is None or destination is None:
+        raise HTTPException(status_code=404, detail="Stock transfer locations not found.")
+    _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.read")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.read")
+    return db.scalars(select(InventoryStockTransferLine).where(
+        InventoryStockTransferLine.company_id == company_id,
+        InventoryStockTransferLine.transfer_id == transfer_id,
+    ).order_by(InventoryStockTransferLine.line_number)).all()
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/receipts",
+    response_model=list[InventoryStockTransferReceiptRead],
+)
+def list_inventory_stock_transfer_receipts(
+    company_id: UUID,
+    transfer_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    source = db.get(InventoryLocation, transfer.source_location_id)
+    destination = db.get(InventoryLocation, transfer.destination_location_id)
+    if source is None or destination is None:
+        raise HTTPException(status_code=404, detail="Stock transfer locations not found.")
+    _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.read")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.read")
+    return db.scalars(select(InventoryStockTransferReceipt).where(
+        InventoryStockTransferReceipt.company_id == company_id,
+        InventoryStockTransferReceipt.transfer_id == transfer_id,
+    ).order_by(InventoryStockTransferReceipt.received_at, InventoryStockTransferReceipt.receipt_code)).all()
+
+
+@router.get(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/receipts/{receipt_id}/lines",
+    response_model=list[InventoryStockTransferReceiptLineRead],
+)
+def list_inventory_stock_transfer_receipt_lines(
+    company_id: UUID,
+    transfer_id: UUID,
+    receipt_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    membership_id = db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == auth.user.id,
+        CompanyMembership.company_id == company_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if membership_id is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ))
+    receipt = db.scalar(select(InventoryStockTransferReceipt).where(
+        InventoryStockTransferReceipt.id == receipt_id,
+        InventoryStockTransferReceipt.company_id == company_id,
+        InventoryStockTransferReceipt.transfer_id == transfer_id,
+    ))
+    if transfer is None or receipt is None:
+        raise HTTPException(status_code=404, detail="Stock transfer or receipt not found.")
+    source = db.get(InventoryLocation, transfer.source_location_id)
+    destination = db.get(InventoryLocation, transfer.destination_location_id)
+    if source is None or destination is None:
+        raise HTTPException(status_code=404, detail="Stock transfer locations not found.")
+    _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.read")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.read")
+    return db.scalars(select(InventoryStockTransferReceiptLine).where(
+        InventoryStockTransferReceiptLine.company_id == company_id,
+        InventoryStockTransferReceiptLine.receipt_id == receipt_id,
+    ).order_by(InventoryStockTransferReceiptLine.transfer_line_id)).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers",
+    response_model=InventoryStockTransferRead,
+    status_code=201,
+)
+def create_inventory_stock_transfer(
+    company_id: UUID,
+    payload: InventoryStockTransferCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    source = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.source_location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    destination = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.destination_location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if source is None or destination is None:
+        raise HTTPException(status_code=404, detail="Both source and destination must be active locations in this company.")
+    _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.create")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.create")
+
+    transfer = InventoryStockTransfer(
+        company_id=company_id,
+        transfer_code=payload.transfer_code,
+        source_location_id=source.id,
+        destination_location_id=destination.id,
+        requested_at=payload.requested_at,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+        status="draft",
+    )
+    db.add(transfer)
+    try:
+        db.flush()
+        for index, line in enumerate(payload.lines, start=1):
+            item = db.scalar(select(InventoryItem).where(
+                InventoryItem.id == line.item_id,
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            ))
+            if item is None:
+                raise HTTPException(status_code=404, detail="An active transfer item was not found.")
+            if line.unit.lower() != item.base_unit:
+                raise HTTPException(status_code=422, detail="Transfer line unit must match the item's base unit.")
+            if item.stock_method == "full_empty_containers":
+                if line.container_state is None or line.quantity_dispatched != line.quantity_dispatched.to_integral_value():
+                    raise HTTPException(status_code=422, detail="Drum transfers require a full/empty state and whole drum quantities.")
+            elif line.container_state is not None:
+                raise HTTPException(status_code=422, detail="Container state is only valid for full/empty container items.")
+            db.add(InventoryStockTransferLine(
+                company_id=company_id,
+                transfer_id=transfer.id,
+                line_number=index,
+                item_id=item.id,
+                quantity_dispatched=line.quantity_dispatched,
+                unit=item.base_unit,
+                stock_condition=line.stock_condition,
+                container_state=line.container_state,
+                notes=line.notes,
+            ))
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_transfer_created",
+               "inventory_stock_transfer", transfer.id,
+               {"transfer_code": transfer.transfer_code,
+                "source_location_id": str(source.id),
+                "destination_location_id": str(destination.id),
+                "line_count": len(payload.lines)})
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Transfer code, item, unit, container state or location conflicts with inventory rules.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/dispatch",
+    response_model=InventoryStockTransferRead,
+)
+def dispatch_inventory_stock_transfer(
+    company_id: UUID,
+    transfer_id: UUID,
+    payload: InventoryStockTransferDispatch,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ).with_for_update())
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    if transfer.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft transfer can be dispatched.")
+    source = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == transfer.source_location_id,
+        InventoryLocation.company_id == company_id,
+    ))
+    if source is None:
+        raise HTTPException(status_code=409, detail="Transfer source location no longer exists.")
+    _require_inventory_location_permission(db, auth, company_id, source, "inventory.transfers.dispatch")
+    employee_count = db.execute(text("""
+        SELECT count(*) FROM employees
+        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
+    """), {"company_id": company_id, "employee_id": payload.dispatched_by_employee_id}).scalar_one()
+    if employee_count != 1:
+        raise HTTPException(status_code=422, detail="Dispatching employee must be active in this company.")
+
+    lines = db.scalars(select(InventoryStockTransferLine).where(
+        InventoryStockTransferLine.company_id == company_id,
+        InventoryStockTransferLine.transfer_id == transfer.id,
+    ).order_by(InventoryStockTransferLine.line_number).with_for_update()).all()
+    if not lines:
+        raise HTTPException(status_code=409, detail="A transfer without lines cannot be dispatched.")
+
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"TRD-{transfer.id.hex[:24].upper()}",
+        transaction_type="issue",
+        status="draft",
+        occurred_at=payload.dispatched_at,
+        source_reference=transfer.transfer_code,
+        notes=transfer.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        for index, line in enumerate(lines, start=1):
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=line.item_id,
+                movement_type="issue",
+                from_location_id=transfer.source_location_id,
+                quantity=line.quantity_dispatched,
+                unit=line.unit,
+                stock_condition=line.stock_condition,
+                from_container_state=line.container_state,
+                transfer_line_id=line.id,
+            ))
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = datetime.now(timezone.utc)
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+        transfer.status = "in_transit"
+        transfer.dispatched_at = payload.dispatched_at
+        transfer.dispatched_by_employee_id = payload.dispatched_by_employee_id
+        transfer.dispatched_by_user_id = auth.user.id
+        transfer.dispatch_transaction_id = transaction.id
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.stock_transfer_dispatched",
+               "inventory_stock_transfer", transfer.id,
+               {"transfer_code": transfer.transfer_code,
+                "dispatch_transaction_id": str(transaction.id),
+                "line_count": len(lines)})
+        db.commit()
+        db.refresh(transfer)
+        return transfer
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Transfer dispatch failed because source stock is insufficient or the transfer ledger does not match its draft lines.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
+    response_model=InventoryStockTransferReceiptRead,
+    status_code=201,
+)
+def receive_inventory_stock_transfer(
+    company_id: UUID,
+    transfer_id: UUID,
+    payload: InventoryStockTransferReceiptCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    transfer = db.scalar(select(InventoryStockTransfer).where(
+        InventoryStockTransfer.id == transfer_id,
+        InventoryStockTransfer.company_id == company_id,
+    ).with_for_update())
+    if transfer is None:
+        raise HTTPException(status_code=404, detail="Stock transfer not found.")
+    if transfer.status not in ("in_transit", "partially_received"):
+        raise HTTPException(status_code=409, detail="Only dispatched stock that remains in transit can be received.")
+    destination = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == transfer.destination_location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if destination is None:
+        raise HTTPException(status_code=409, detail="Transfer destination is not active.")
+    _require_inventory_location_permission(db, auth, company_id, destination, "inventory.transfers.receive")
+    employee_count = db.execute(text("""
+        SELECT count(*) FROM employees
+        WHERE company_id=:company_id AND id=:employee_id AND is_active IS TRUE
+    """), {"company_id": company_id, "employee_id": payload.received_by_employee_id}).scalar_one()
+    if employee_count != 1:
+        raise HTTPException(status_code=422, detail="Receiving employee must be active in this company.")
+
+    receipt_id = uuid4()
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"TRR-{receipt_id.hex[:24].upper()}",
+        transaction_type="receipt",
+        status="draft",
+        occurred_at=payload.received_at,
+        source_reference=payload.receipt_code,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    receipt = InventoryStockTransferReceipt(
+        id=receipt_id,
+        company_id=company_id,
+        transfer_id=transfer.id,
+        receipt_code=payload.receipt_code,
+        received_at=payload.received_at,
+        received_by_employee_id=payload.received_by_employee_id,
+        stock_transaction_id=transaction.id if transaction.id else receipt_id,
+        status="draft",
+        created_by_user_id=auth.user.id,
+        received_by_user_id=auth.user.id,
+        notes=payload.notes,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        receipt.stock_transaction_id = transaction.id
+        db.add(receipt)
+        db.flush()
+        for index, line_payload in enumerate(payload.lines, start=1):
+            transfer_line = db.scalar(select(InventoryStockTransferLine).where(
+                InventoryStockTransferLine.id == line_payload.transfer_line_id,
+                InventoryStockTransferLine.company_id == company_id,
+                InventoryStockTransferLine.transfer_id == transfer.id,
+            ).with_for_update())
+            if transfer_line is None:
+                raise HTTPException(status_code=422, detail="Receipt line must refer to a line on this transfer.")
+            already_received = db.execute(text("""
+                SELECT coalesce(sum(rl.quantity_received),0)
+                FROM inventory_stock_transfer_receipt_lines rl
+                JOIN inventory_stock_transfer_receipts r
+                  ON r.id=rl.receipt_id AND r.company_id=rl.company_id
+                WHERE rl.transfer_line_id=:line_id AND rl.company_id=:company_id
+                  AND r.status='posted'
+            """), {"line_id": transfer_line.id, "company_id": company_id}).scalar_one()
+            if already_received + line_payload.quantity_received > transfer_line.quantity_dispatched:
+                raise HTTPException(status_code=409, detail="Received quantity exceeds the quantity dispatched on this transfer line.")
+            if line_payload.container_state != transfer_line.container_state:
+                raise HTTPException(status_code=422, detail="A transferred full/empty container must retain its recorded state during transit.")
+            receipt_line = InventoryStockTransferReceiptLine(
+                company_id=company_id,
+                receipt_id=receipt.id,
+                transfer_line_id=transfer_line.id,
+                item_id=transfer_line.item_id,
+                quantity_received=line_payload.quantity_received,
+                stock_condition=line_payload.stock_condition,
+                container_state=line_payload.container_state,
+                notes=line_payload.notes,
+            )
+            db.add(receipt_line)
+            db.flush()
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=transfer_line.item_id,
+                movement_type="receipt",
+                to_location_id=transfer.destination_location_id,
+                quantity=line_payload.quantity_received,
+                unit=transfer_line.unit,
+                stock_condition=line_payload.stock_condition,
+                to_container_state=line_payload.container_state,
+                transfer_receipt_line_id=receipt_line.id,
+            ))
+
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = datetime.now(timezone.utc)
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+        receipt.status = "posted"
+        receipt.posted_at = datetime.now(timezone.utc)
+        receipt.posted_by_user_id = auth.user.id
+        db.flush()
+        received_total = db.execute(text("""
+            SELECT coalesce(sum(rl.quantity_received),0)
+            FROM inventory_stock_transfer_receipt_lines rl
+            JOIN inventory_stock_transfer_receipts r
+              ON r.id=rl.receipt_id AND r.company_id=rl.company_id
+            WHERE r.transfer_id=:transfer_id AND r.company_id=:company_id
+              AND r.status='posted'
+        """), {"transfer_id": transfer.id, "company_id": company_id}).scalar_one()
+        dispatched_total = db.scalar(select(func.sum(InventoryStockTransferLine.quantity_dispatched)).where(
+            InventoryStockTransferLine.company_id == company_id,
+            InventoryStockTransferLine.transfer_id == transfer.id,
+        ))
+        transfer.status = "received" if received_total == dispatched_total else "partially_received"
+        _audit(db, auth, request, company_id, "inventory.stock_transfer_received",
+               "inventory_stock_transfer_receipt", receipt.id,
+               {"transfer_id": str(transfer.id), "receipt_code": receipt.receipt_code,
+                "stock_transaction_id": str(transaction.id),
+                "line_count": len(payload.lines),
+                "quantity_received_total": str(sum((line.quantity_received for line in payload.lines), Decimal("0")))})
+        db.commit()
+        db.refresh(receipt)
+        return receipt
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Transfer receipt conflicts with the dispatched quantities, item, condition, container state or ledger rules.") from exc
     except Exception:
         db.rollback()
         raise

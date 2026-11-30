@@ -582,3 +582,148 @@ class InventoryStockReturnRead(BaseModel):
     received_by_user_id: UUID
     posted_at: datetime | None
     posted_by_user_id: UUID | None
+
+
+class InventoryStockTransferLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    quantity_dispatched: Decimal = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available", "quarantined", "damaged"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+    notes: str | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockTransferCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    transfer_code: str = Field(min_length=1, max_length=60)
+    source_location_id: UUID
+    destination_location_id: UUID
+    requested_at: datetime
+    notes: str | None = None
+    lines: list[InventoryStockTransferLineCreate] = Field(min_length=1)
+
+    @field_validator("transfer_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Transfer code cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_lines(self):
+        keys = [(line.item_id, line.stock_condition, line.container_state, line.unit) for line in self.lines]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Each item/condition/container/unit bucket may appear only once per transfer")
+        if self.source_location_id == self.destination_location_id:
+            raise ValueError("Source and destination locations must differ")
+        return self
+
+
+class InventoryStockTransferLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    transfer_id: UUID
+    line_number: int
+    item_id: UUID
+    quantity_dispatched: Decimal
+    unit: str
+    stock_condition: str
+    container_state: str | None
+    notes: str | None
+
+
+class InventoryStockTransferRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    transfer_code: str
+    source_location_id: UUID
+    destination_location_id: UUID
+    status: str
+    requested_at: datetime
+    dispatched_at: datetime | None
+    dispatched_by_employee_id: UUID | None
+    dispatched_by_user_id: UUID | None
+    dispatch_transaction_id: UUID | None
+    created_by_user_id: UUID
+    notes: str | None
+
+
+class InventoryStockTransferDispatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dispatched_at: datetime
+    dispatched_by_employee_id: UUID
+
+
+class InventoryStockTransferReceiptLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    transfer_line_id: UUID
+    quantity_received: Decimal = Field(gt=0)
+    stock_condition: Literal["available", "quarantined", "damaged"]
+    container_state: Literal["full", "empty"] | None = None
+    notes: str | None = None
+
+
+class InventoryStockTransferReceiptCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    receipt_code: str = Field(min_length=1, max_length=60)
+    received_at: datetime
+    received_by_employee_id: UUID
+    notes: str | None = None
+    lines: list[InventoryStockTransferReceiptLineCreate] = Field(min_length=1)
+
+    @field_validator("receipt_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Receipt code cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_lines(self):
+        ids = [line.transfer_line_id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("A transfer line may appear only once in one receipt event")
+        return self
+
+
+class InventoryStockTransferReceiptRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    transfer_id: UUID
+    receipt_code: str
+    received_at: datetime
+    received_by_employee_id: UUID
+    stock_transaction_id: UUID
+    status: str
+    created_by_user_id: UUID
+    received_by_user_id: UUID
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+    notes: str | None
+
+
+class InventoryStockTransferReceiptLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    receipt_id: UUID
+    transfer_line_id: UUID
+    item_id: UUID
+    quantity_received: Decimal
+    stock_condition: str
+    container_state: str | None
+    notes: str | None

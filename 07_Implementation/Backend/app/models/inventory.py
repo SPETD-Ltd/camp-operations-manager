@@ -142,6 +142,8 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["stock_request_line_id", "company_id", "item_id"], ["inventory_stock_request_lines.id", "inventory_stock_request_lines.company_id", "inventory_stock_request_lines.item_id"], name="fk_inventory_stock_line_request_line"),
         ForeignKeyConstraint(["reservation_id", "company_id", "item_id"], ["inventory_stock_reservations.id", "inventory_stock_reservations.company_id", "inventory_stock_reservations.item_id"], name="fk_inventory_stock_line_reservation"),
         ForeignKeyConstraint(["return_line_id", "company_id", "item_id"], ["inventory_stock_return_lines.id", "inventory_stock_return_lines.company_id", "inventory_stock_return_lines.item_id"], name="fk_inventory_stock_line_return_line"),
+        ForeignKeyConstraint(["transfer_line_id", "company_id", "item_id"], ["inventory_stock_transfer_lines.id", "inventory_stock_transfer_lines.company_id", "inventory_stock_transfer_lines.item_id"], name="fk_inventory_stock_line_transfer_line"),
+        ForeignKeyConstraint(["transfer_receipt_line_id", "company_id", "item_id"], ["inventory_stock_transfer_receipt_lines.id", "inventory_stock_transfer_receipt_lines.company_id", "inventory_stock_transfer_receipt_lines.item_id"], name="fk_inventory_stock_line_transfer_receipt_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
@@ -152,6 +154,7 @@ class InventoryStockTransactionLine(Base):
         CheckConstraint("(from_container_state IS NULL OR from_container_state IN ('full', 'empty')) AND (to_container_state IS NULL OR to_container_state IN ('full', 'empty'))", name="ck_inventory_stock_line_container_state"),
         CheckConstraint("movement_type <> 'container_reclassify' OR (from_container_state IS NOT NULL AND to_container_state IS NOT NULL AND from_container_state <> to_container_state)", name="ck_inventory_stock_line_container_reclassify_states"),
         CheckConstraint("(movement_type = 'return' AND return_line_id IS NOT NULL) OR (movement_type <> 'return' AND return_line_id IS NULL)", name="ck_inventory_stock_line_return_link"),
+        CheckConstraint("(transfer_line_id IS NULL OR (movement_type = 'issue' AND transfer_receipt_line_id IS NULL)) AND (transfer_receipt_line_id IS NULL OR (movement_type = 'receipt' AND transfer_line_id IS NULL))", name="ck_inventory_stock_line_transfer_link"),
         Index("ix_inventory_stock_line_item_locations", "company_id", "item_id", "from_location_id", "to_location_id"),
     )
 
@@ -172,6 +175,8 @@ class InventoryStockTransactionLine(Base):
     stock_request_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     return_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    transfer_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    transfer_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -643,6 +648,133 @@ class InventoryStockReturnLine(Base):
     quantity_returned: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     unit: Mapped[str] = mapped_column(String(30), nullable=False)
     return_condition: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False)
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransfer(TimestampMixin, Base):
+    """A controlled movement between two company locations, with a derived in-transit balance."""
+
+    __tablename__ = "inventory_stock_transfers"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_transfer_id_company"),
+        UniqueConstraint("company_id", "transfer_code", name="uq_inventory_stock_transfer_company_code"),
+        UniqueConstraint("dispatch_transaction_id", name="uq_inventory_stock_transfer_dispatch_transaction"),
+        ForeignKeyConstraint(["source_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_transfer_source_company"),
+        ForeignKeyConstraint(["destination_location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_stock_transfer_destination_company"),
+        ForeignKeyConstraint(["dispatched_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_dispatcher_membership"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_creator_membership"),
+        ForeignKeyConstraint(["dispatched_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_transfer_dispatch_employee_company"),
+        CheckConstraint("transfer_code = upper(transfer_code)", name="ck_inventory_stock_transfer_code_upper"),
+        CheckConstraint("source_location_id <> destination_location_id", name="ck_inventory_stock_transfer_different_locations"),
+        CheckConstraint("status IN ('draft', 'in_transit', 'partially_received', 'received', 'cancelled')", name="ck_inventory_stock_transfer_status"),
+        CheckConstraint("(status IN ('draft', 'cancelled') AND dispatched_at IS NULL AND dispatched_by_employee_id IS NULL AND dispatched_by_user_id IS NULL AND dispatch_transaction_id IS NULL) OR (status IN ('in_transit', 'partially_received', 'received') AND dispatched_at IS NOT NULL AND dispatched_by_employee_id IS NOT NULL AND dispatched_by_user_id IS NOT NULL AND dispatch_transaction_id IS NOT NULL)", name="ck_inventory_stock_transfer_dispatch_evidence"),
+        ForeignKeyConstraint(["dispatch_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_transfer_dispatch_transaction_company"),
+        Index("ix_inventory_stock_transfer_company_status_date", "company_id", "status", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transfer_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    source_location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    destination_location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default="draft")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispatched_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    dispatched_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    dispatch_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransferLine(Base):
+    """Quantity dispatched for one item/bucket; outstanding quantity is in transit."""
+
+    __tablename__ = "inventory_stock_transfer_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_transfer_line_identity"),
+        UniqueConstraint("company_id", "transfer_id", "line_number", name="uq_inventory_stock_transfer_line_number"),
+        ForeignKeyConstraint(["transfer_id", "company_id"], ["inventory_stock_transfers.id", "inventory_stock_transfers.company_id"], name="fk_inventory_stock_transfer_line_transfer_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_stock_transfer_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_stock_transfer_line_number_positive"),
+        CheckConstraint("quantity_dispatched > 0", name="ck_inventory_stock_transfer_line_quantity_positive"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_transfer_line_unit_nonempty"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_transfer_line_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_transfer_line_container_state"),
+        Index("ix_inventory_stock_transfer_line_transfer", "company_id", "transfer_id", "line_number"),
+        Index("uq_inventory_stock_transfer_line_bucket", "company_id", "transfer_id", "item_id", "stock_condition", text("coalesce(container_state, '')"), "unit", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transfer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_dispatched: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
+    container_state: Mapped[str | None] = mapped_column(String(10))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransferReceipt(TimestampMixin, Base):
+    """One physical arrival event; multiple receipts permit partial deliveries."""
+
+    __tablename__ = "inventory_stock_transfer_receipts"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_transfer_receipt_id_company"),
+        UniqueConstraint("company_id", "receipt_code", name="uq_inventory_stock_transfer_receipt_company_code"),
+        UniqueConstraint("stock_transaction_id", name="uq_inventory_stock_transfer_receipt_transaction"),
+        ForeignKeyConstraint(["transfer_id", "company_id"], ["inventory_stock_transfers.id", "inventory_stock_transfers.company_id"], name="fk_inventory_stock_transfer_receipt_transfer_company"),
+        ForeignKeyConstraint(["stock_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_stock_transfer_receipt_transaction_company"),
+        ForeignKeyConstraint(["received_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_inventory_stock_transfer_receipt_employee_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_receipt_creator_membership"),
+        ForeignKeyConstraint(["received_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_receipt_receiver_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_stock_transfer_receipt_poster_membership"),
+        CheckConstraint("receipt_code = upper(receipt_code)", name="ck_inventory_stock_transfer_receipt_code_upper"),
+        CheckConstraint("status IN ('draft', 'posted')", name="ck_inventory_stock_transfer_receipt_status"),
+        CheckConstraint("(status = 'posted' AND posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL) OR (status = 'draft' AND posted_at IS NULL AND posted_by_user_id IS NULL)", name="ck_inventory_stock_transfer_receipt_posted_evidence"),
+        Index("ix_inventory_stock_transfer_receipt_transfer_date", "company_id", "transfer_id", "received_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    transfer_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    receipt_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_transaction_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    received_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockTransferReceiptLine(Base):
+    """Quantity actually received, with its inspected condition and container state."""
+
+    __tablename__ = "inventory_stock_transfer_receipt_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_stock_transfer_receipt_line_identity"),
+        ForeignKeyConstraint(["receipt_id", "company_id"], ["inventory_stock_transfer_receipts.id", "inventory_stock_transfer_receipts.company_id"], name="fk_inventory_stock_transfer_receipt_line_receipt_company"),
+        ForeignKeyConstraint(["transfer_line_id", "company_id", "item_id"], ["inventory_stock_transfer_lines.id", "inventory_stock_transfer_lines.company_id", "inventory_stock_transfer_lines.item_id"], name="fk_inventory_stock_transfer_receipt_line_transfer_line"),
+        UniqueConstraint("company_id", "receipt_id", "transfer_line_id", name="uq_inventory_stock_transfer_receipt_line_transfer_line"),
+        CheckConstraint("quantity_received > 0", name="ck_inventory_stock_transfer_receipt_line_quantity_positive"),
+        CheckConstraint("stock_condition IN ('available', 'quarantined', 'damaged')", name="ck_inventory_stock_transfer_receipt_line_condition"),
+        CheckConstraint("container_state IS NULL OR container_state IN ('full', 'empty')", name="ck_inventory_stock_transfer_receipt_line_container_state"),
+        Index("ix_inventory_stock_transfer_receipt_line_transfer_line", "company_id", "transfer_line_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    receipt_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    transfer_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity_received: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     stock_condition: Mapped[str] = mapped_column(String(20), nullable=False)
     container_state: Mapped[str | None] = mapped_column(String(10))
     notes: Mapped[str | None] = mapped_column(Text)
