@@ -31,6 +31,8 @@ from app.models import (
     InventoryStockCountLine,
     InventoryStockAdjustment,
     InventoryStockAdjustmentLine,
+    InventoryContainerReclassification,
+    InventoryContainerReclassificationLine,
     InventoryReorderAlert,
     InventoryReorderAlertEvent,
     InventoryReorderThreshold,
@@ -75,6 +77,10 @@ from app.schemas.inventory import (
     InventoryStockAdjustmentRead,
     InventoryStockAdjustmentLineRead,
     InventoryStockAdjustmentCancel,
+    InventoryContainerReclassificationCreate,
+    InventoryContainerReclassificationRead,
+    InventoryContainerReclassificationLineRead,
+    InventoryContainerReclassificationCancel,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2787,3 +2793,299 @@ def cancel_inventory_stock_adjustment(
     db.commit()
     db.refresh(adjustment)
     return adjustment
+
+
+@router.get(
+    "/companies/{company_id}/inventory/container-reclassifications",
+    response_model=list[InventoryContainerReclassificationRead],
+)
+def list_inventory_container_reclassifications(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    records = db.scalars(select(InventoryContainerReclassification).where(
+        InventoryContainerReclassification.company_id == company_id,
+    ).order_by(InventoryContainerReclassification.reclassified_at.desc())).all()
+    visible = []
+    for record in records:
+        location = db.get(InventoryLocation, record.location_id)
+        if location is None:
+            continue
+        try:
+            _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.read")
+        except HTTPException:
+            continue
+        visible.append(record)
+    return visible
+
+
+@router.get(
+    "/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/lines",
+    response_model=list[InventoryContainerReclassificationLineRead],
+)
+def list_inventory_container_reclassification_lines(
+    company_id: UUID,
+    reclassification_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    record = db.scalar(select(InventoryContainerReclassification).where(
+        InventoryContainerReclassification.id == reclassification_id,
+        InventoryContainerReclassification.company_id == company_id,
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Container reclassification not found.")
+    location = db.get(InventoryLocation, record.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Container reclassification location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.read")
+    return db.scalars(select(InventoryContainerReclassificationLine).where(
+        InventoryContainerReclassificationLine.company_id == company_id,
+        InventoryContainerReclassificationLine.reclassification_id == record.id,
+    ).order_by(InventoryContainerReclassificationLine.line_number)).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/container-reclassifications",
+    response_model=InventoryContainerReclassificationRead,
+    status_code=201,
+)
+def create_inventory_container_reclassification(
+    company_id: UUID,
+    payload: InventoryContainerReclassificationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active container reclassification location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.reclassify")
+
+    record = InventoryContainerReclassification(
+        company_id=company_id,
+        reclassification_code=payload.reclassification_code,
+        location_id=location.id,
+        reclassified_at=payload.reclassified_at,
+        reason_details=payload.reason_details,
+        status="draft",
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    try:
+        db.flush()
+        for index, line in enumerate(payload.lines, start=1):
+            item = db.scalar(select(InventoryItem).where(
+                InventoryItem.id == line.item_id,
+                InventoryItem.company_id == company_id,
+                InventoryItem.is_active.is_(True),
+            ))
+            if item is None:
+                raise HTTPException(status_code=404, detail="An active drum inventory item was not found.")
+            if item.stock_method != "full_empty_containers" or item.base_unit != "drum":
+                raise HTTPException(status_code=422, detail="Only full/empty container items measured in drums can be reclassified.")
+            if line.quantity != line.quantity.to_integral_value():
+                raise HTTPException(status_code=422, detail="Drum reclassification quantities must be whole containers.")
+            db.add(InventoryContainerReclassificationLine(
+                company_id=company_id,
+                reclassification_id=record.id,
+                line_number=index,
+                item_id=item.id,
+                quantity=line.quantity,
+                unit="drum",
+                from_container_state="full",
+                to_container_state="empty",
+                notes=line.notes,
+            ))
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.container_reclassification_created",
+               "inventory_container_reclassification", record.id,
+               {"reclassification_code": record.reclassification_code,
+                "location_id": str(location.id),
+                "line_count": len(payload.lines),
+                "reason_details": record.reason_details})
+        db.commit()
+        db.refresh(record)
+        return record
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Container reclassification conflicts with an existing code, item or database workflow rule.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/review",
+    response_model=InventoryContainerReclassificationRead,
+)
+def review_inventory_container_reclassification(
+    company_id: UUID,
+    reclassification_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    record = db.scalar(select(InventoryContainerReclassification).where(
+        InventoryContainerReclassification.id == reclassification_id,
+        InventoryContainerReclassification.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Container reclassification not found.")
+    if record.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft container reclassification can be reviewed.")
+    location = db.get(InventoryLocation, record.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Container reclassification location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.review")
+    if record.created_by_user_id == auth.user.id:
+        raise HTTPException(status_code=409, detail="The person who prepared the reclassification cannot review their own request.")
+    lines = db.scalars(select(InventoryContainerReclassificationLine).where(
+        InventoryContainerReclassificationLine.company_id == company_id,
+        InventoryContainerReclassificationLine.reclassification_id == record.id,
+    )).all()
+    if not lines:
+        raise HTTPException(status_code=409, detail="A container reclassification must contain at least one drum line.")
+    record.status = "reviewed"
+    record.reviewed_at = datetime.now(timezone.utc)
+    record.reviewed_by_user_id = auth.user.id
+    _audit(db, auth, request, company_id, "inventory.container_reclassification_reviewed",
+           "inventory_container_reclassification", record.id,
+           {"reclassification_code": record.reclassification_code, "line_count": len(lines)})
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+@router.post(
+    "/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/post",
+    response_model=InventoryContainerReclassificationRead,
+)
+def post_inventory_container_reclassification(
+    company_id: UUID,
+    reclassification_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    record = db.scalar(select(InventoryContainerReclassification).where(
+        InventoryContainerReclassification.id == reclassification_id,
+        InventoryContainerReclassification.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Container reclassification not found.")
+    if record.status != "reviewed":
+        raise HTTPException(status_code=409, detail="Only an independently reviewed container reclassification can be posted.")
+    location = db.get(InventoryLocation, record.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Container reclassification location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.containers.post")
+    if record.reviewed_by_user_id != auth.user.id:
+        raise HTTPException(status_code=409, detail="The reviewer must post the reclassification they approved.")
+
+    lines = db.scalars(select(InventoryContainerReclassificationLine).where(
+        InventoryContainerReclassificationLine.company_id == company_id,
+        InventoryContainerReclassificationLine.reclassification_id == record.id,
+    ).order_by(InventoryContainerReclassificationLine.line_number)).all()
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"CRF-{record.id.hex[:24].upper()}",
+        transaction_type="container_reclassification",
+        status="draft",
+        occurred_at=record.reclassified_at,
+        source_reference=record.reclassification_code,
+        notes=f"{record.reason_details}\\n{record.notes or ''}".strip(),
+        created_by_user_id=auth.user.id,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        for index, line in enumerate(lines, start=1):
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=line.item_id,
+                movement_type="container_reclassify",
+                from_location_id=location.id,
+                to_location_id=location.id,
+                quantity=line.quantity,
+                unit=line.unit,
+                stock_condition="available",
+                from_container_state="full",
+                to_container_state="empty",
+                container_reclassification_line_id=line.id,
+            ))
+        db.flush()
+        # Link the reviewed source document before the database permits the
+        # container_reclassification transaction itself to become posted.
+        record.posted_transaction_id = transaction.id
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = datetime.now(timezone.utc)
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+        record.status = "posted"
+        record.posted_at = datetime.now(timezone.utc)
+        record.posted_by_user_id = auth.user.id
+        db.flush()
+        _audit(db, auth, request, company_id, "inventory.container_reclassification_posted",
+               "inventory_container_reclassification", record.id,
+               {"reclassification_code": record.reclassification_code,
+                "posted_transaction_id": str(transaction.id),
+                "drums_reclassified": str(sum((line.quantity for line in lines), Decimal("0")))})
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Container reclassification could not be posted. Confirm sufficient unreserved full drums remain at this location.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/cancel",
+    response_model=InventoryContainerReclassificationRead,
+)
+def cancel_inventory_container_reclassification(
+    company_id: UUID,
+    reclassification_id: UUID,
+    payload: InventoryContainerReclassificationCancel,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    record = db.scalar(select(InventoryContainerReclassification).where(
+        InventoryContainerReclassification.id == reclassification_id,
+        InventoryContainerReclassification.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Container reclassification not found.")
+    if record.status not in ("draft", "reviewed"):
+        raise HTTPException(status_code=409, detail="Only a draft or reviewed container reclassification can be cancelled.")
+    location = db.get(InventoryLocation, record.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Container reclassification location not found.")
+    permission = "inventory.containers.reclassify" if record.status == "draft" else "inventory.containers.review"
+    _require_inventory_location_permission(db, auth, company_id, location, permission)
+    record.status = "cancelled"
+    record.cancelled_at = datetime.now(timezone.utc)
+    record.cancelled_by_user_id = auth.user.id
+    record.cancellation_reason = payload.reason
+    _audit(db, auth, request, company_id, "inventory.container_reclassification_cancelled",
+           "inventory_container_reclassification", record.id,
+           {"reclassification_code": record.reclassification_code, "reason": payload.reason})
+    db.commit()
+    db.refresh(record)
+    return record

@@ -926,3 +926,93 @@ class InventoryStockAdjustmentCancel(BaseModel):
         if len(value) < 5:
             raise ValueError("Cancellation reason must contain at least five characters")
         return value
+
+
+class InventoryContainerReclassificationLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    quantity: Decimal = Field(gt=0)
+    unit: Literal["drum"] = "drum"
+    notes: str | None = None
+
+
+class InventoryContainerReclassificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reclassification_code: str = Field(min_length=1, max_length=60)
+    location_id: UUID
+    reclassified_at: datetime
+    reason_details: str = Field(min_length=10, max_length=2000)
+    notes: str | None = None
+    lines: list[InventoryContainerReclassificationLineCreate] = Field(min_length=1)
+
+    @field_validator("reclassification_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Reclassification code cannot be blank")
+        return value
+
+    @field_validator("reason_details")
+    @classmethod
+    def clean_reason_details(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Reason details must contain at least ten characters")
+        return value
+
+    @model_validator(mode="after")
+    def validate_lines(self):
+        if any(line.quantity != line.quantity.to_integral_value() for line in self.lines):
+            raise ValueError("Drum reclassification quantities must be whole containers")
+        if len({line.item_id for line in self.lines}) != len(self.lines):
+            raise ValueError("Each drum item may appear only once in a reclassification")
+        return self
+
+
+class InventoryContainerReclassificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    reclassification_code: str
+    location_id: UUID
+    reclassified_at: datetime
+    reason_details: str
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    reviewed_at: datetime | None
+    reviewed_by_user_id: UUID | None
+    posted_transaction_id: UUID | None
+    posted_at: datetime | None
+    posted_by_user_id: UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_user_id: UUID | None
+    cancellation_reason: str | None
+
+
+class InventoryContainerReclassificationLineRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    reclassification_id: UUID
+    line_number: int
+    item_id: UUID
+    quantity: Decimal
+    unit: str
+    from_container_state: str
+    to_container_state: str
+    notes: str | None
+
+
+class InventoryContainerReclassificationCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Cancellation reason must contain at least five characters")
+        return value

@@ -2278,3 +2278,37 @@ Validation at commit: full backend suite 230 passed in 139.00 seconds; targeted 
 - Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched. No backup archives or database dumps were created.
 
 **Next:** controlled full/empty container reclassification, then in-transit discrepancy/loss closure. After those, complete inventory read-scope coverage and delegated-authority rules, then supplier/PO and reusable-tool accountability. External review remains gated by the full database completion audit.
+
+
+## 1 December 2026 — DM-005 controlled full/empty drum reclassification
+
+**Status:** Implemented — independently reviewed full-to-opened/part-used reclassification, immutable stock ledger posting and location-scoped permissions.
+
+**Operational meaning**
+- The one-way workflow moves whole drums from full to operationally empty at the same location.
+- Operationally empty means opened/part-used or empty, not necessarily zero litres. The system does not estimate residual fuel or invent a precise volume.
+- The same physical drum remains in stock; only its full/empty balance bucket changes. Refilling must be recorded as a physical goods receipt, not by reversing reclassification.
+- Only full_empty_containers items with base unit drum are accepted; fractional drum quantities and reverse transitions are rejected.
+
+**Database and API**
+- Migration f3f8c1da070d adds inventory_container_reclassifications and inventory_container_reclassification_lines, plus exact source-line linkage on stock transaction lines.
+- APIs: GET /container-reclassifications; GET /container-reclassifications/{id}/lines; POST /container-reclassifications; POST /container-reclassifications/{id}/review; POST /container-reclassifications/{id}/post; POST /container-reclassifications/{id}/cancel.
+- Draft creation captures code, location, timestamp, mandatory reason details and whole-drum lines. A different user must review; the same reviewer posts.
+- Posting creates a container_reclassification transaction with container_reclassify movements. Each movement links to its exact source line and matches item, quantity, unit, location, condition and full/empty states.
+- PostgreSQL guards enforce draft-only line editing, serialized line edits vs review, one-way full-to-empty direction, full/empty item type, exact source-ledger linkage, independent reviewer and reviewer posting. No standalone or unlinked container_reclassification transaction can be posted.
+- Existing balance and reservation guards prevent converting more full drums than are physically on hand or consuming reserved drums.
+- Added inventory.containers.read/reclassify/review/post. The existing development company_admin role was granted all four in audited role-permission changes.
+
+**Validation**
+- Full backend suite: 230 passed in 122.24 seconds.
+- After final trigger-condition hardening and migration re-upgrade, both focused inventory ledger/API tests passed (2 passed in 7.53 seconds).
+- Alembic downgrade to 5eb5ea995948 and re-upgrade to f3f8c1da070d passed; Alembic check reports no schema drift; Python compile and git diff --check passed.
+- Current revision f3f8c1da070d; 128 public tables, 25 inventory tables, 38 granular inventory permissions.
+- Container reclassification test data empty after cleanup; no inventory user triggers are disabled.
+
+**Git and handover**
+- Latest commit remains 4c4954e (Implement reviewed stock adjustments). Branch main remains ten commits ahead of origin/main.
+- Container reclassification implementation and docs remain local/uncommitted. Nothing is staged or pushed.
+- Audit_System_Source_Review.txt and Backend_Review_Source_20261126.txt remain untracked and untouched.
+
+**Next:** in-transit discrepancy/loss closure, then full inventory read-scope coverage and delegated-authority rules. Supplier/PO integration and reusable-tool accountability remain outstanding. External database review remains gated by the wider completion audit.

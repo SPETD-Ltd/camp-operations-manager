@@ -97,6 +97,7 @@ from app.models import (
     InventoryStockTransfer, InventoryStockTransferLine,
     InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
     InventoryStockAdjustment, InventoryStockAdjustmentLine,
+    InventoryContainerReclassification, InventoryContainerReclassificationLine,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -152,6 +153,8 @@ def api_context():
         "inventory.counts.review", "inventory.counts.post",
         "inventory.adjustments.read", "inventory.adjustments.create",
         "inventory.adjustments.review", "inventory.adjustments.post",
+        "inventory.containers.read", "inventory.containers.reclassify",
+        "inventory.containers.review", "inventory.containers.post",
         "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
@@ -281,6 +284,7 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
+            "inventory_container_reclassifications", "inventory_container_reclassification_lines",
             "inventory_stock_adjustments", "inventory_stock_adjustment_lines",
             "inventory_stock_counts", "inventory_stock_count_lines",
             "inventory_stock_transfers", "inventory_stock_transfer_lines",
@@ -307,6 +311,8 @@ def api_context():
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
+        db.execute(delete(InventoryContainerReclassificationLine).where(InventoryContainerReclassificationLine.company_id == company_id))
+        db.execute(delete(InventoryContainerReclassification).where(InventoryContainerReclassification.company_id == company_id))
         db.execute(delete(InventoryStockAdjustmentLine).where(InventoryStockAdjustmentLine.company_id == company_id))
         db.execute(delete(InventoryStockAdjustment).where(InventoryStockAdjustment.company_id == company_id))
         db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
@@ -9823,14 +9829,17 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
                               goods_receipt_line_id=diesel_receipt_line.id)),
             ],
         )
-        post_transaction(
-            "DSL-RECLASS-001", "container_reclassification", [
-                (diesel, dict(movement_type="container_reclassify",
-                              from_location_id=warehouse.id, to_location_id=warehouse.id,
-                              quantity=Decimal("1"), unit="drum",
-                              from_container_state="full", to_container_state="empty")),
-            ],
-        )
+        # A raw ledger transaction must not bypass the reviewed source document.
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                post_transaction(
+                    "DSL-RECLASS-001", "container_reclassification", [
+                        (diesel, dict(movement_type="container_reclassify",
+                                      from_location_id=warehouse.id, to_location_id=warehouse.id,
+                                      quantity=Decimal("1"), unit="drum",
+                                      from_container_state="full", to_container_state="empty")),
+                    ],
+                )
         diesel_balances = db.execute(text("""
             SELECT container_state, quantity_on_hand, full_container_litres
             FROM inventory_stock_balances
@@ -9840,9 +9849,9 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
         """), {"company_id": company_id, "item_id": diesel.id,
                "location_id": warehouse.id}).all()
         assert [(row.container_state, row.quantity_on_hand) for row in diesel_balances] == [
-            ("empty", Decimal("1.000")), ("full", Decimal("2.000")),
+            ("full", Decimal("3.000")),
         ]
-        assert next(row.full_container_litres for row in diesel_balances if row.container_state == "full") == Decimal("400.000")
+        assert diesel_balances[0].full_container_litres == Decimal("600.000")
 
         # Measurement identity cannot be changed after posted stock exists.
         with pytest.raises(IntegrityError):
@@ -10390,6 +10399,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 "inventory.transfers.receive",
                 "inventory.counts.create",
                 "inventory.adjustments.create",
+                "inventory.containers.reclassify",
             ]))
         ).all()
         db.add_all([
@@ -11367,6 +11377,149 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     final_source_available = next(row for row in final_source_stock.json() if row["stock_condition"] == "available")
     assert final_source_available["quantity_on_hand"] == "3.000"
+
+    # Full/empty drum reclassification records an opened/part-used drum as
+    # operationally "empty". It never invents a measured residual fuel volume.
+    drum_item = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={
+            "item_code": "DIESEL-DRUM-API",
+            "name": "Diesel Drum 200L",
+            "category": "fuel",
+            "stock_method": "full_empty_containers",
+            "base_unit": "drum",
+            "container_capacity_litres": "200",
+        },
+    )
+    assert drum_item.status_code == 201, drum_item.text
+    drum_item_id = drum_item.json()["id"]
+
+    drum_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": "GRN-DRUM-API",
+            "location_id": location_id,
+            "received_at": now,
+            "received_by_employee_id": receiver_id,
+            "supplier_name": "Fuel Supplier",
+            "supplier_delivery_reference": "DIESEL-DELIVERY-API",
+            "lines": [{
+                "item_id": drum_item_id,
+                "quantity_expected": "3",
+                "quantity_received": "3",
+                "quantity_accepted": "3",
+                "quantity_rejected": "0",
+                "unit": "drum",
+                "stock_condition": "available",
+                "container_state": "full",
+            }],
+        },
+    )
+    assert drum_receipt.status_code == 201, drum_receipt.text
+    drum_receipt_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts/{drum_receipt.json()['id']}/post",
+        headers=headers,
+    )
+    assert drum_receipt_post.status_code == 200, drum_receipt_post.text
+
+    fractional_reclassification = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications",
+        headers=storekeeper_headers,
+        json={
+            "reclassification_code": "DRUM-FRACTION-API",
+            "location_id": location_id,
+            "reclassified_at": now,
+            "reason_details": "This invalid request attempts to split a whole drum quantity.",
+            "lines": [{"item_id": drum_item_id, "quantity": "0.5", "unit": "drum"}],
+        },
+    )
+    assert fractional_reclassification.status_code == 422
+
+    reclassification = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications",
+        headers=storekeeper_headers,
+        json={
+            "reclassification_code": "DRUM-OPEN-API",
+            "location_id": location_id,
+            "reclassified_at": now,
+            "reason_details": "One drum was opened and partially used by the generator team.",
+            "lines": [{"item_id": drum_item_id, "quantity": "1", "unit": "drum"}],
+        },
+    )
+    assert reclassification.status_code == 201, reclassification.text
+    reclassification_id = reclassification.json()["id"]
+    assert reclassification.json()["status"] == "draft"
+
+    creator_cannot_review_container = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/review",
+        headers=storekeeper_headers,
+    )
+    assert creator_cannot_review_container.status_code == 403
+
+    reclassification_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/review",
+        headers=headers,
+    )
+    assert reclassification_review.status_code == 200, reclassification_review.text
+    assert reclassification_review.json()["status"] == "reviewed"
+
+    reclassification_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/post",
+        headers=headers,
+    )
+    assert reclassification_post.status_code == 200, reclassification_post.text
+    assert reclassification_post.json()["status"] == "posted"
+    assert reclassification_post.json()["posted_transaction_id"] is not None
+
+    drum_lines = client.get(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{reclassification_id}/lines",
+        headers=headers,
+    )
+    assert drum_lines.status_code == 200, drum_lines.text
+    assert drum_lines.json()[0]["from_container_state"] == "full"
+    assert drum_lines.json()[0]["to_container_state"] == "empty"
+
+    drum_availability = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={drum_item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert drum_availability.status_code == 200, drum_availability.text
+    drum_buckets = {row["container_state"]: row["quantity_on_hand"] for row in drum_availability.json()}
+    assert drum_buckets == {"full": "2.000", "empty": "1.000"}
+
+    # A reviewed request cannot convert more full drums than the location has.
+    excessive_reclassification = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications",
+        headers=storekeeper_headers,
+        json={
+            "reclassification_code": "DRUM-OVER-API",
+            "location_id": location_id,
+            "reclassified_at": now,
+            "reason_details": "Attempt to reclassify more full drums than remain in stock.",
+            "lines": [{"item_id": drum_item_id, "quantity": "3", "unit": "drum"}],
+        },
+    )
+    assert excessive_reclassification.status_code == 201, excessive_reclassification.text
+    excessive_id = excessive_reclassification.json()["id"]
+    excessive_review = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{excessive_id}/review",
+        headers=headers,
+    )
+    assert excessive_review.status_code == 200, excessive_review.text
+    excessive_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{excessive_id}/post",
+        headers=headers,
+    )
+    assert excessive_post.status_code == 409
+    excessive_cancel = client.post(
+        f"/api/v1/companies/{company_id}/inventory/container-reclassifications/{excessive_id}/cancel",
+        headers=headers,
+        json={"reason": "Rejected because only two full drums remain."},
+    )
+    assert excessive_cancel.status_code == 200, excessive_cancel.text
+    assert excessive_cancel.json()["status"] == "cancelled"
 
     # Company scope is checked independently of a valid bearer token.
     wrong_company = str(uuid.uuid4())

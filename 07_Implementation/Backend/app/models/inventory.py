@@ -146,6 +146,7 @@ class InventoryStockTransactionLine(Base):
         ForeignKeyConstraint(["transfer_receipt_line_id", "company_id", "item_id"], ["inventory_stock_transfer_receipt_lines.id", "inventory_stock_transfer_receipt_lines.company_id", "inventory_stock_transfer_receipt_lines.item_id"], name="fk_inventory_stock_line_transfer_receipt_line"),
         ForeignKeyConstraint(["stock_count_line_id", "company_id", "item_id"], ["inventory_stock_count_lines.id", "inventory_stock_count_lines.company_id", "inventory_stock_count_lines.item_id"], name="fk_inventory_stock_line_count_line"),
         ForeignKeyConstraint(["stock_adjustment_line_id", "company_id", "item_id"], ["inventory_stock_adjustment_lines.id", "inventory_stock_adjustment_lines.company_id", "inventory_stock_adjustment_lines.item_id"], name="fk_inventory_stock_line_adjustment_line"),
+        ForeignKeyConstraint(["container_reclassification_line_id", "company_id", "item_id"], ["inventory_container_reclassification_lines.id", "inventory_container_reclassification_lines.company_id", "inventory_container_reclassification_lines.item_id"], name="fk_inventory_stock_line_container_reclassification_line"),
         CheckConstraint("line_number > 0", name="ck_inventory_stock_line_number_positive"),
         CheckConstraint("quantity > 0", name="ck_inventory_stock_line_quantity_positive"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_inventory_stock_line_unit_nonempty"),
@@ -159,6 +160,8 @@ class InventoryStockTransactionLine(Base):
         CheckConstraint("(transfer_line_id IS NULL OR (movement_type = 'issue' AND transfer_receipt_line_id IS NULL)) AND (transfer_receipt_line_id IS NULL OR (movement_type = 'receipt' AND transfer_line_id IS NULL))", name="ck_inventory_stock_line_transfer_link"),
         CheckConstraint("stock_count_line_id IS NULL OR movement_type IN ('adjustment_in', 'adjustment_out')", name="ck_inventory_stock_line_count_link"),
         CheckConstraint("stock_adjustment_line_id IS NULL OR movement_type IN ('adjustment_in', 'adjustment_out')", name="ck_inventory_stock_line_adjustment_link"),
+        CheckConstraint("container_reclassification_line_id IS NULL OR movement_type = 'container_reclassify'", name="ck_inventory_stock_line_container_reclassification_link"),
+        Index("uq_inventory_stock_line_container_reclassification_line", "container_reclassification_line_id", unique=True, postgresql_where=text("container_reclassification_line_id IS NOT NULL")),
         CheckConstraint("stock_count_line_id IS NULL OR stock_adjustment_line_id IS NULL", name="ck_inventory_stock_line_single_adjustment_source"),
         Index("uq_inventory_stock_line_adjustment_line", "stock_adjustment_line_id", unique=True, postgresql_where=text("stock_adjustment_line_id IS NOT NULL")),
         Index("uq_inventory_stock_line_count_line", "stock_count_line_id", unique=True, postgresql_where=text("stock_count_line_id IS NOT NULL")),
@@ -186,6 +189,7 @@ class InventoryStockTransactionLine(Base):
     transfer_receipt_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_count_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_adjustment_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    container_reclassification_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 class InventoryStockCount(TimestampMixin, Base):
@@ -862,4 +866,74 @@ class InventoryStockAdjustmentLine(Base):
     unit: Mapped[str] = mapped_column(String(30), nullable=False)
     stock_condition: Mapped[str] = mapped_column(String(20), nullable=False, server_default="available")
     container_state: Mapped[str | None] = mapped_column(String(10))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryContainerReclassification(TimestampMixin, Base):
+    """Independently reviewed classification of opened/part-used full drums."""
+
+    __tablename__ = "inventory_container_reclassifications"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_container_reclassification_id_company"),
+        UniqueConstraint("company_id", "reclassification_code", name="uq_inventory_container_reclassification_company_code"),
+        UniqueConstraint("company_id", "posted_transaction_id", name="uq_inventory_container_reclassification_transaction"),
+        ForeignKeyConstraint(["location_id", "company_id"], ["inventory_locations.id", "inventory_locations.company_id"], name="fk_inventory_container_reclassification_location_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_container_reclassification_creator_membership"),
+        ForeignKeyConstraint(["reviewed_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_container_reclassification_reviewer_membership"),
+        ForeignKeyConstraint(["posted_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_container_reclassification_poster_membership"),
+        ForeignKeyConstraint(["cancelled_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_inventory_container_reclassification_canceller_membership"),
+        ForeignKeyConstraint(["posted_transaction_id", "company_id"], ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"], name="fk_inventory_container_reclassification_transaction_company"),
+        CheckConstraint("reclassification_code = upper(reclassification_code)", name="ck_inventory_container_reclassification_code_upper"),
+        CheckConstraint("status IN ('draft', 'reviewed', 'posted', 'cancelled')", name="ck_inventory_container_reclassification_status"),
+        CheckConstraint("(status NOT IN ('reviewed', 'posted') OR (reviewed_at IS NOT NULL AND reviewed_by_user_id IS NOT NULL))", name="ck_inventory_container_reclassification_review_evidence"),
+        CheckConstraint("(status <> 'posted' OR (posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL AND posted_transaction_id IS NOT NULL))", name="ck_inventory_container_reclassification_post_evidence"),
+        CheckConstraint("(status <> 'cancelled' OR (cancelled_at IS NOT NULL AND cancelled_by_user_id IS NOT NULL AND cancellation_reason IS NOT NULL))", name="ck_inventory_container_reclassification_cancel_evidence"),
+        Index("ix_inventory_container_reclassification_location_status", "company_id", "location_id", "status", "reclassified_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    reclassification_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reclassified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason_details: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryContainerReclassificationLine(Base):
+    """Whole drums changing from full to opened/part-used (operational empty)."""
+
+    __tablename__ = "inventory_container_reclassification_lines"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "item_id", name="uq_inventory_container_reclassification_line_identity"),
+        UniqueConstraint("company_id", "reclassification_id", "item_id", name="uq_inventory_container_reclassification_line_item"),
+        UniqueConstraint("company_id", "reclassification_id", "line_number", name="uq_inventory_container_reclassification_line_number"),
+        ForeignKeyConstraint(["reclassification_id", "company_id"], ["inventory_container_reclassifications.id", "inventory_container_reclassifications.company_id"], name="fk_inventory_container_reclassification_line_header_company"),
+        ForeignKeyConstraint(["item_id", "company_id"], ["inventory_items.id", "inventory_items.company_id"], name="fk_inventory_container_reclassification_line_item_company"),
+        CheckConstraint("line_number > 0", name="ck_inventory_container_reclassification_line_number_positive"),
+        CheckConstraint("quantity > 0 AND quantity = trunc(quantity)", name="ck_inventory_container_reclassification_line_whole_quantity"),
+        CheckConstraint("unit = 'drum'", name="ck_inventory_container_reclassification_line_unit"),
+        CheckConstraint("from_container_state = 'full' AND to_container_state = 'empty'", name="ck_inventory_container_reclassification_line_direction"),
+        Index("ix_inventory_container_reclassification_line_item", "company_id", "item_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    reclassification_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False, server_default="drum")
+    from_container_state: Mapped[str] = mapped_column(String(10), nullable=False, server_default="full")
+    to_container_state: Mapped[str] = mapped_column(String(10), nullable=False, server_default="empty")
     notes: Mapped[str | None] = mapped_column(Text)

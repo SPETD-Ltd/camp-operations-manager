@@ -2020,3 +2020,21 @@ Standalone quantity adjustments are implemented with reason codes, independent r
 - Current revision 5eb5ea995948; 126 public tables, 23 inventory tables, 34 granular inventory permissions. Adjustment test data empty after cleanup; no inventory user triggers disabled.
 
 **Next:** full/empty container reclassification, in-transit discrepancy/loss closure, full inventory read-scope coverage and delegated-authority rules, then supplier/PO and reusable-tool accountability. External review remains gated by the wider database completion audit.
+
+
+## 35. DM-005 controlled full/empty drum reclassification — 1 December 2026
+
+Controlled whole-drum full-to-opened/part-used reclassification is implemented.
+
+- Migration: f3f8c1da070d. Current Alembic head: f3f8c1da070d.
+- Tables: inventory_container_reclassifications and inventory_container_reclassification_lines; stock transaction lines now link to the exact source reclassification line.
+- Operational empty means opened/part-used or empty, not necessarily zero litres. Residual fuel is deliberately not estimated. This is a whole-container classification, not a volume measurement.
+- Workflow is one-way full -> operational empty. Refilling must be a goods receipt. Only full_empty_containers items with base unit drum and whole quantities are accepted.
+- Draft, independent review, reviewer-only posting and reasoned cancellation. Creator cannot review; the reviewer must post.
+- APIs: GET /container-reclassifications; GET /container-reclassifications/{id}/lines; POST /container-reclassifications; POST /container-reclassifications/{id}/review; POST /container-reclassifications/{id}/post; POST /container-reclassifications/{id}/cancel.
+- Database triggers require the exact source document and matching linked ledger movement, block standalone/unlinked reclassification transactions, enforce full-to-empty direction and immutable posted records. Existing stock and reservation guards prevent overdraw.
+- Permissions: inventory.containers.read/reclassify/review/post, location-scoped. Existing development company_admin role was granted the four permissions with audited changes.
+- Full backend suite 230 passed in 122.24 seconds. After final trigger-condition hardening and migration re-upgrade, both focused inventory ledger/API tests passed (2 passed in 7.53 seconds). Alembic downgrade/re-upgrade passed; Alembic check no drift; Python compile and git diff --check passed.
+- Current revision f3f8c1da070d; 128 public tables, 25 inventory tables, 38 granular inventory permissions. Reclassification test data cleaned; no inventory user triggers disabled.
+
+**Next:** in-transit discrepancy/loss closure, full inventory read-scope coverage, delegated-authority rules, supplier/PO integration and reusable-tool accountability. External review remains gated by the wider database completion audit.

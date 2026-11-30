@@ -16,6 +16,7 @@ from app.models.inventory import (
     InventoryStockTransfer, InventoryStockTransferLine,
     InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
     InventoryStockAdjustment, InventoryStockAdjustmentLine,
+    InventoryContainerReclassification, InventoryContainerReclassificationLine,
 )
 from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,

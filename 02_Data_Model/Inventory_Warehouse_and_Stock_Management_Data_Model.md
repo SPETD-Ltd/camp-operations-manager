@@ -1202,7 +1202,7 @@ Formal approval will follow detailed design and review.
 
 ## Diesel control
 
-The initial 200-litre drum implementation records whole full and empty drums. Once controlled container reclassification is implemented, reclassifying one partly used drum from a group of three full drums will produce two full drums (400 litres of full-drum capacity) and one empty drum. The remaining fuel in a partly used drum is deliberately not represented as a precise volume under the current operating rule.
+The 200-litre drum implementation records whole full and operationally empty drums. Reclassifying one opened/part-used drum from a group of three full drums produces two full drums (400 litres of full-drum capacity) and one operationally empty drum. The remaining fuel in an opened/part-used drum is deliberately not represented as a precise volume under the current operating rule.
 
 ## Deliberate boundaries
 
@@ -1276,7 +1276,7 @@ All endpoints are company-scoped under /api/v1/companies/{company_id}/inventory 
 
 - Complete project/warehouse-scoped inventory permissions and read filtering, explicit delegated approval limits and emergency issue regularisation.
 - Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
-- Container reclassification and in-transit discrepancy/loss handling. Physical count/reconciliation, standalone stock adjustments, stock issue, return, transfer, reservation and acknowledgement workflows are implemented.
+- In-transit discrepancy/loss handling. Physical count/reconciliation, standalone stock adjustments, controlled full-to-opened/part-used drum reclassification, stock issue, return, transfer, reservation and acknowledgement workflows are implemented.
 - Stock-request detail/line fulfilment views. Reservation list/create/release and automatic fulfilment APIs are implemented.
 - Supplier/purchase-order integration, in-transit discrepancy/loss closure, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
 
@@ -1323,14 +1323,18 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.adjustments.create | Prepare stock adjustment requests with documented reasons |
 | inventory.adjustments.review | Review adjustments independently of the requester |
 | inventory.adjustments.post | Post approved stock adjustments to the immutable ledger |
+| inventory.containers.read | View full/empty container reclassification records |
+| inventory.containers.reclassify | Prepare full-to-opened/part-used drum reclassification requests |
+| inventory.containers.review | Review container reclassification requests independently |
+| inventory.containers.post | Post approved container reclassifications to the immutable stock ledger |
 
-The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted the 34 current inventory capabilities in audited role-permission changes.
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted the 38 current inventory capabilities in audited role-permission changes.
 
 **Important authority boundaries:**
 
 - Team Clerks may be assigned request read/create/submit capabilities for their authorised projects. Their documented delegated approval authority is not enabled by the approval permission alone.
 - Team Leaders provide technical requirements and recommendations; their appointment does not automatically grant request approval or warehouse transaction authority.
-- Storekeepers require separate receiving, stock-issue, count-creation and adjustment-request capabilities. Receiving stock does not grant request approval, adjustment approval or purchasing authority. Return receiving and controlled transfer dispatch/receipt are implemented. Count review and reconciliation posting are separate permissions.
+- Storekeepers require separate receiving, stock-issue, count-creation, adjustment-request and container-reclassification capabilities. Receiving stock does not grant request approval, adjustment approval or purchasing authority. Return receiving, controlled transfer dispatch/receipt and independently reviewed drum reclassification are implemented. Count review and reconciliation posting are separate permissions.
 - inventory.requests.approve must only be granted where the company has explicitly authorised that decision-maker. The current request model does not yet calculate estimated request value or enforce a delegated monetary limit.
 - Selected write endpoints now support company-wide, exact-site or exact-project scope. Read-list filtering and complete scope coverage remain outstanding before operational role templates can be enabled.
 - No prebuilt Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet. The permission catalogue is ready for explicit role construction, but role templates must wait for the delegated-authority and scope rules.
@@ -1374,7 +1378,7 @@ The legacy inventory.read and inventory.manage permission records remain catalog
 
 - Project/site-scoped access is now supported for selected write operations. Read-list filtering and complete scope coverage across every inventory endpoint remain outstanding; no operational Storekeeper or Team Clerk role template has been assigned.
 - Monetary delegated approval limits remain blocked on the open business question Q-INV-003: initial SBD limit, included categories, escalation and anti-splitting rules. No amount has been invented.
-- Container reclassification, in-transit discrepancy/loss closure, reusable-tool accountability and supplier/PO integration remain outstanding.
+- At the time of this earlier milestone, container reclassification, in-transit discrepancy/loss closure, reusable-tool accountability and supplier/PO integration remained outstanding. Later addenda record the subsequent reclassification implementation.
 - Notification delivery, offline sync integration, attachment handling and operational interfaces remain outstanding.
 
 Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
@@ -1407,7 +1411,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Python compile passed; git diff --check passed.
 - Reservation and issue tables are empty after test cleanup; all inventory user triggers remain enabled.
 
-**Remaining:** Complete inventory read-scope coverage, container reclassification, in-transit discrepancy/loss closure, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** Complete inventory read-scope coverage, in-transit discrepancy/loss closure, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Implementation Addendum — Controlled Stock Returns (30 November 2026)
@@ -1437,7 +1441,7 @@ Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
 - Current revision: 8822144b8552. Public tables: 120; inventory tables: 17; granular inventory permissions: 22.
 - Return, return-line, issue and reservation tables are empty after test cleanup; no inventory user triggers are disabled.
 
-**Remaining:** Container reclassification, in-transit discrepancy/loss closure, complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
+**Remaining:** In-transit discrepancy/loss closure, complete read-scope filtering, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
 
 
 ## Controlled inter-location stock transfers
@@ -1509,7 +1513,7 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Count creation and line correction require location-scoped create authority. Review and post require separate location-scoped capabilities. The counter/preparer cannot review their own count.
 
 ### Remaining
-- Container reclassification and the in-transit discrepancy/loss workflow remain outstanding. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
+- In-transit discrepancy/loss closure remains outstanding. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
 
 
 ## Implementation Addendum — Reviewed Standalone Stock Adjustments (30 November 2026)
@@ -1536,4 +1540,32 @@ A dispatched quantity that is lost or formally written off in transit must not b
 - Permissions: inventory.adjustments.read/create/review/post, each scoped to the adjustment location.
 
 ### Remaining
-- Container reclassification and in-transit discrepancy/loss closure remain separate workflows. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
+- In-transit discrepancy/loss closure remains a separate workflow. A stock adjustment is not a substitute for changing a full/empty drum state or closing a dispatched transfer as lost.
+
+
+## Implementation Addendum — Controlled Full/Empty Drum Reclassification (1 December 2026)
+
+**Status:** Implemented — draft request, independent review, immutable ledger posting and location-scoped granular permissions.
+
+### Operational meaning
+- The workflow is deliberately one-way: full to operational empty.
+- Operational empty means the drum has been opened or part-used and is no longer counted as a full 200-litre drum. It does not assert that the drum contains zero litres.
+- Remaining fuel in a part-used drum is not estimated or fabricated. The stock system records whole drums only under this operating rule.
+- Reclassification does not create or destroy a drum. It moves the same whole-container quantity between the full and operationally-empty balance buckets at one location.
+- Refilling an empty drum must be recorded as a physical goods receipt, not by reversing this reclassification.
+
+### Workflow and ledger
+- POST /container-reclassifications creates a draft document with a code, location, timestamp, mandatory reason details and one or more whole-drum item lines.
+- Only items configured as full_empty_containers with base unit drum are accepted. Every line is fixed to full -> empty; partial drum quantities are rejected.
+- A reviewer different from the creator must review the document. The same reviewer posts it.
+- Posting creates a container_reclassification stock transaction with container_reclassify movements. Each movement is linked to the exact source line and matches its item, whole quantity, unit, location and full/empty states.
+- Existing ledger balance guards prevent converting more full drums than are physically on hand or reducing stock below reserved quantities.
+- Draft/reviewed documents can be cancelled with a mandatory reason. Posted records and ledger movements are immutable.
+
+### Database controls and permissions
+- Migration f3f8c1da070d adds inventory_container_reclassifications and inventory_container_reclassification_lines, plus exact source-line linkage on stock transaction lines.
+- PostgreSQL guards enforce draft-only line edits, full-to-empty direction, full/empty item type, exact ledger linkage, independent reviewer, reviewer posting, and that no standalone container-reclassification transaction can be posted without its reviewed source document.
+- Permissions: inventory.containers.read/reclassify/review/post, each scoped to the affected location.
+
+### Remaining
+- In-transit discrepancy/loss closure remains separate. Reclassification cannot be used to hide a missing drum or transfer discrepancy.
