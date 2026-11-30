@@ -7,12 +7,12 @@
 ## 1. Verified baseline
 
 - Git branch: `main`
-- Last committed revision: `cd8419c`
+- Last committed revision: `190142b`
 - Git baseline at audit capture: substantial implementation changes were still local and uncommitted. The accumulated work was subsequently consolidated in commit `6336745`.
 - PostgreSQL database: `camp_operations`
-- Current Alembic revision: `7ef238a53297`
-- Public database tables: 117
-- Full backend regression suite: **229 passed in 107.11 seconds**
+- Current Alembic revision: `40f632389ee5`
+- Public database tables: 118
+- Full backend regression suite: **230 passed in 123.74 seconds**
 - Alembic model/schema check: **No new upgrade operations detected**
 - Python compile check: passed
 - Tracked-file `git diff --check`: passed
@@ -30,7 +30,7 @@ The current implementation is a substantial foundation, not a completed operatio
 | DM-002 | Employees and employment | Partial | Employment-period lifecycle, emergency contacts, complete effective-dated assignments, leave/absence foundations, sensitive-data separation and remaining employee requirements |
 | DM-003 | Projects and work assignments | Substantial partial | Complete project closeout/acceptance, remaining governance relationships and evidence links |
 | DM-004 | Machinery, equipment and maintenance | Partial: machinery identity/history, assignments, meter readings, maintenance plans/events, inspections, defects, breakdown reports, repair work packages, mechanic assignments and progress history | Due calculation/automation, inspection templates, workflow APIs, post-clearance readiness workflow, parts/fuel integration, contractor master, telematics and synchronisation integration |
-| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, physical count foundation, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts/acknowledgement and full/empty diesel drum control | Supplier/PO integration, granular storekeeper/Team Clerk permissions, issue/transfer/adjustment/count/reservation APIs, tool accountability, stock-in-transit, notification delivery/escalation, offline sync and operational UI |
+| DM-005 | Inventory and warehouse | Partial: central item catalogue and location APIs, immutable ledger and derived balances, physical count foundation, goods receipt create/post API, stock request create/submit/decision API, per-location thresholds, request-linked reservations, reserved-vs-available balances, persistent reorder alerts, physical issue posting and separate receipt acknowledgement, granular permissions and initial site/project-scoped write checks, full/empty diesel drum control | Supplier/PO integration, complete read/write scope coverage, delegated monetary approval limits, returns, transfers, adjustments, count/reconciliation and tool accountability, stock-in-transit, notification delivery/escalation, offline sync and operational UI |
 | DM-006 | Purchasing and suppliers | Not yet implemented | Supplier register, requests, quotations/proformas, approvals, purchase orders, deliveries, discrepancies and supplier history |
 | DM-007 | Kitchen, food and camp rations | Not yet implemented | Kitchen operations, food requests, meal/consumption records, ration planning, delivery/quality checks and links to inventory/purchasing |
 | DM-008 | Health, safety and incidents | Partial: hazard reporting, stop-work actions, typed target scopes, operational restrictions and machinery safety interlocks | Incident/injury records, investigations, corrective actions, emergency/evacuation records, clinical privacy domain, safety APIs, notifications and role-authorised clearance workflows |
@@ -71,7 +71,7 @@ The current schema and backend include:
 - Durable synchronisation foundation: company/entity revisions, ordered outbox events, conflict records, GM device delivery/acknowledgement cursors and bounded GM desktop pull endpoint. Business-write integration and client replicas remain outstanding.
 - Machinery foundation: company-scoped categories/types/assets, type authorisation requirements, lifecycle/ownership/location/status histories, project/operator assignments, meter readings, maintenance plans/events, inspections, defects, breakdowns, repair work packages, mechanic assignments and append-only progress records. Operational APIs, due automation, inventory/fuel workflows and telematics remain outstanding.
 - DM-008 safety foundation: company-scoped hazard reports, immediate stop-work actions, typed targets and operational restrictions. Database triggers block restricted machine project/operator assignment, return-to-service and available/assigned status; machine restrictions automatically append a restricted readiness event. Incident/investigation/corrective-action/emergency workflows remain outstanding.
-- DM-005 inventory foundation: central item identity, storage hierarchy, immutable posted movement ledger, derived balance view, physical count snapshots, goods receipts, approved stock requests, issue limits, per-location reorder thresholds, request-linked reservations, reserved/available balances, full/empty 200 L drum tracking and persistent reorder alerts with append-only event history. Initial company-scoped APIs now use granular item, location, stock, threshold, alert, receipt and request permissions. Negative stock, reservation overcommit and post-posting edits are blocked at the database boundary. Delegated approval limits, project/warehouse scope, stock issue/return/transfer/count APIs, tool accountability and supplier/PO integration remain outstanding.
+- DM-005 inventory foundation: central item identity, storage hierarchy, immutable posted movement ledger, derived balance view, physical count snapshots, goods receipts, approved stock requests, per-location reorder thresholds, request-linked reservations, reserved/available balances, full/empty 200 L drum tracking, persistent reorder alerts with append-only event history, physical issue headers and separate receipt acknowledgement, plus reservation list/create/release and automatic fulfilment APIs. Initial APIs use granular capabilities; selected write actions enforce company, exact-site or exact-project scope. Negative stock, reservation overcommit, request issue limits and post-posting edits are guarded at the database boundary. Delegated monetary approval limits, complete scope coverage, returns/transfers/adjustments/count APIs, tool accountability and supplier/PO integration remain outstanding.
 
 ## 4. Engineering principles for completing the schema
 

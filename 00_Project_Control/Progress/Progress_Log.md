@@ -2097,3 +2097,34 @@ The existing development company_admin role was explicitly granted all 14 granul
 - Current Alembic head remains 7ef238a53297; no schema migration was required.
 
 **Next action:** Implement delegated approval limits and project/warehouse scope, then stock issue, reservation, return and Team Clerk acknowledgement workflows. No files staged, committed or pushed for this slice.
+## 30 November 2026 — DM-005 physical issue and receipt acknowledgement
+
+**Status:** Added the physical stock issue record and first authenticated issue/acknowledgement workflows.
+
+- Added inventory_stock_issues, linked by company-safe foreign keys to the approved request, source location, receiving employee, posted stock transaction and responsible users.
+- Added a PostgreSQL guard requiring a posted issue transaction and verifying that every issue movement belongs to the same request and source location. Issue identity and posting details are immutable; a posted issue may transition only once to acknowledged with actor and timestamp evidence. Issue records cannot be deleted.
+- Issue transaction lines support reservation references. API and database controls enforce reservation/request/item/location/unit/container matching and prevent issuing beyond reserved or approved quantities.
+- Added GET /stock-issues, POST /stock-issues and POST /stock-issues/{issue_id}/acknowledge. Receipt acknowledgement is separate from physical issue and creates no stock movement.
+- Request create/submit/approve and acknowledgement checks support company-wide or exact-project permission scope where project-linked. Goods receipt and stock issue write actions support company-wide, exact-site or exact-project scope derived from the inventory location.
+- Added inventory.stock.issue, inventory.issues.read and inventory.issues.acknowledge. The company administrator template includes these capabilities; the existing development company administrator role received them in an audited transaction. No operational role template has been assigned.
+- Q-INV-003 remains open. Monetary delegated approval remains disabled until management decides the SBD limit, categories, escalation and anti-splitting rules. Read-list filtering and full scope coverage remain outstanding.
+
+**Validation:** Full backend suite 230 passed in 115.31 seconds; Python compile passed; Alembic check found no model/schema drift. Current revision 40f632389ee5. Public PostgreSQL base tables 118; inventory tables 15. Issue table empty after test cleanup; issue immutability trigger enabled; no inventory user triggers disabled. git diff --check passed.
+
+**Next action:** Complete reservation lifecycle APIs, returns and transfers, then stock adjustment and physical count/reconciliation. Continue scope enforcement before assigning operational roles. No files staged, committed or pushed.
+
+
+## 30 November 2026 — DM-005 reservation lifecycle API
+
+**Status:** Added authenticated reservation create/list/release endpoints and automatic reservation fulfilment during stock issue posting. The existing reservation schema and PostgreSQL controls were reused; no new migration was required.
+
+- GET /stock-reservations supports request-line, location and status filters.
+- POST /stock-reservations reserves available stock only for an approved request line. Item, project, unit and container state are derived from the request line/header.
+- POST /stock-reservations/{reservation_id}/release requires a reason and records release actor/time.
+- When a posted issue fully consumes a reservation, the API closes that reservation as fulfilled in the same transaction. Partial issues leave it active with a derived outstanding quantity.
+- Added inventory.reservations.read, inventory.reservations.create and inventory.reservations.release. The company administrator template and development company administrator role receive the permissions; the latter was updated in an audited role-permission transaction. The test Storekeeper role receives only issue/reservation capabilities and cannot approve or acknowledge.
+- End-to-end tests cover reservation creation, reserved issue, automatic fulfilment, release, unreserved issue, approval/issue/acknowledgement separation of duties and database immutability.
+
+**Validation:** Full backend suite 230 passed in 123.74 seconds. Alembic check found no schema drift; current revision remains 40f632389ee5. Python compile passed. Reservation and issue tables are empty after test cleanup; no inventory user triggers are disabled. git diff --check passed.
+
+**Next action:** Continue DM-005 with return and transfer workflows, then adjustments and physical count/reconciliation. Complete read-scope filtering before enabling operational role templates. Keep delegated monetary approval disabled until Q-INV-003 is decided. No files staged, committed or pushed.

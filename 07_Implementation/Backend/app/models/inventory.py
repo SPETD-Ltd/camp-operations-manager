@@ -504,3 +504,73 @@ class InventoryReorderAlertEvent(Base):
     minimum_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class InventoryStockIssue(TimestampMixin, Base):
+    """Immutable record of a physical issue and its receiving-party acknowledgement."""
+
+    __tablename__ = "inventory_stock_issues"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_inventory_stock_issue_id_company"),
+        UniqueConstraint("company_id", "issue_code", name="uq_inventory_stock_issue_company_code"),
+        UniqueConstraint("stock_transaction_id", name="uq_inventory_stock_issue_transaction"),
+        ForeignKeyConstraint(
+            ["request_id", "company_id"],
+            ["inventory_stock_requests.id", "inventory_stock_requests.company_id"],
+            name="fk_inventory_stock_issue_request_company",
+        ),
+        ForeignKeyConstraint(
+            ["location_id", "company_id"],
+            ["inventory_locations.id", "inventory_locations.company_id"],
+            name="fk_inventory_stock_issue_location_company",
+        ),
+        ForeignKeyConstraint(
+            ["issued_to_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_inventory_stock_issue_recipient_company",
+        ),
+        ForeignKeyConstraint(
+            ["stock_transaction_id", "company_id"],
+            ["inventory_stock_transactions.id", "inventory_stock_transactions.company_id"],
+            name="fk_inventory_stock_issue_transaction_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_inventory_stock_issue_creator_membership",
+        ),
+        ForeignKeyConstraint(
+            ["issued_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_inventory_stock_issue_issuer_membership",
+        ),
+        ForeignKeyConstraint(
+            ["acknowledged_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_inventory_stock_issue_acknowledger_membership",
+        ),
+        CheckConstraint("issue_code = upper(issue_code)", name="ck_inventory_stock_issue_code_upper"),
+        CheckConstraint("status IN ('posted', 'acknowledged')", name="ck_inventory_stock_issue_status"),
+        CheckConstraint(
+            "(status = 'acknowledged' AND acknowledged_at IS NOT NULL AND acknowledged_by_user_id IS NOT NULL) "
+            "OR (status = 'posted' AND acknowledged_at IS NULL AND acknowledged_by_user_id IS NULL)",
+            name="ck_inventory_stock_issue_ack_evidence",
+        ),
+        Index("ix_inventory_stock_issue_company_request", "company_id", "request_id", "issued_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    issue_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    request_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    issued_to_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_transaction_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="posted")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    acknowledgement_notes: Mapped[str | None] = mapped_column(Text)

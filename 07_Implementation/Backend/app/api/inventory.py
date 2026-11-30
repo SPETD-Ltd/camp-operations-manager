@@ -1,12 +1,12 @@
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.authorization import require_company_permission
+from app.authorization import require_company_permission, require_project_permission
 from app.database import get_db
 from app.models import (
     InventoryItem,
@@ -15,6 +15,9 @@ from app.models import (
     InventoryGoodsReceiptLine,
     InventoryStockRequest,
     InventoryStockRequestLine,
+    InventoryStockIssue,
+    InventoryStockReservation,
+    CompanyMembership, MembershipRole, Role, RolePermission, Permission,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
     InventoryReorderAlert,
@@ -37,6 +40,12 @@ from app.schemas.inventory import (
     InventoryStockRequestCreate,
     InventoryStockRequestDecision,
     InventoryStockRequestRead,
+    InventoryStockIssueCreate,
+    InventoryStockIssueRead,
+    InventoryStockIssueAcknowledge,
+    InventoryStockReservationCreate,
+    InventoryStockReservationRead,
+    InventoryStockReservationRelease,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -58,6 +67,66 @@ def _audit(db, auth, request, company_id, action, entity_type, entity_id, detail
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
 
+
+
+def _require_inventory_location_permission(db, auth, company_id, location, permission_code):
+    """Allow company-wide, exact-site or exact-project inventory authority."""
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+
+    scope_conditions = [MembershipRole.scope_type == "company"]
+    if location.site_id is not None:
+        scope_conditions.append(
+            and_(
+                MembershipRole.scope_type == "site",
+                MembershipRole.site_id == location.site_id,
+            )
+        )
+    if location.project_id is not None:
+        scope_conditions.append(
+            and_(
+                MembershipRole.scope_type == "project",
+                MembershipRole.project_id == location.project_id,
+            )
+        )
+
+    allowed = db.scalar(
+        select(Permission.id)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(Role, Role.id == RolePermission.role_id)
+        .join(MembershipRole, MembershipRole.role_id == Role.id)
+        .where(
+            MembershipRole.membership_id == membership.id,
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(*scope_conditions),
+        )
+        .limit(1)
+    )
+    if allowed is None:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to perform this inventory action at this location.",
+        )
+    return membership
+
+
+def _require_inventory_request_permission(db, auth, company_id, stock_request, permission_code):
+    if stock_request.project_id is not None:
+        return require_project_permission(
+            db, auth, company_id, stock_request.project_id, permission_code
+        )
+    return require_company_permission(db, auth, company_id, permission_code)
 
 
 @router.get("/companies/{company_id}/inventory/items", response_model=list[InventoryItemRead])
@@ -306,7 +375,14 @@ def create_inventory_goods_receipt(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.receipts.receive")
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == payload.location_id,
+        InventoryLocation.company_id == company_id,
+        InventoryLocation.is_active.is_(True),
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active stock location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.receipts.receive")
     receipt = InventoryGoodsReceipt(
         company_id=company_id,
         receipt_code=payload.receipt_code,
@@ -353,13 +429,19 @@ def post_inventory_goods_receipt(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.receipts.receive")
     receipt = db.scalar(select(InventoryGoodsReceipt).where(
         InventoryGoodsReceipt.id == receipt_id,
         InventoryGoodsReceipt.company_id == company_id,
     ).with_for_update())
     if receipt is None:
         raise HTTPException(status_code=404, detail="Goods receipt not found.")
+    location = db.scalar(select(InventoryLocation).where(
+        InventoryLocation.id == receipt.location_id,
+        InventoryLocation.company_id == company_id,
+    ))
+    if location is None:
+        raise HTTPException(status_code=404, detail="Goods receipt location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.receipts.receive")
     if receipt.status != "draft":
         raise HTTPException(status_code=409, detail="Only a draft goods receipt can be posted.")
     lines = db.scalars(select(InventoryGoodsReceiptLine).where(
@@ -458,7 +540,10 @@ def create_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.requests.create")
+    if payload.project_id is not None:
+        require_project_permission(db, auth, company_id, payload.project_id, "inventory.requests.create")
+    else:
+        require_company_permission(db, auth, company_id, "inventory.requests.create")
     stock_request = InventoryStockRequest(
         company_id=company_id,
         request_code=payload.request_code,
@@ -504,13 +589,13 @@ def submit_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.requests.submit")
     stock_request = db.scalar(select(InventoryStockRequest).where(
         InventoryStockRequest.id == request_id,
         InventoryStockRequest.company_id == company_id,
     ).with_for_update())
     if stock_request is None:
         raise HTTPException(status_code=404, detail="Stock request not found.")
+    _require_inventory_request_permission(db, auth, company_id, stock_request, "inventory.requests.submit")
     if stock_request.status != "draft":
         raise HTTPException(status_code=409, detail="Only a draft stock request can be submitted.")
     stock_request.status = "submitted"
@@ -538,13 +623,13 @@ def decide_inventory_stock_request(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    require_company_permission(db, auth, company_id, "inventory.requests.approve")
     stock_request = db.scalar(select(InventoryStockRequest).where(
         InventoryStockRequest.id == request_id,
         InventoryStockRequest.company_id == company_id,
     ).with_for_update())
     if stock_request is None:
         raise HTTPException(status_code=404, detail="Stock request not found.")
+    _require_inventory_request_permission(db, auth, company_id, stock_request, "inventory.requests.approve")
     if stock_request.status != "submitted":
         raise HTTPException(status_code=409, detail="Only a submitted stock request can receive a decision.")
     lines = db.scalars(select(InventoryStockRequestLine).where(
@@ -584,6 +669,496 @@ def decide_inventory_stock_request(
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Stock request decision conflicts with the request lifecycle or approved quantities.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-issues",
+    response_model=list[InventoryStockIssueRead],
+)
+def list_inventory_stock_issues(
+    company_id: UUID,
+    request_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(posted|acknowledged)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    statement = select(InventoryStockIssue).where(
+        InventoryStockIssue.company_id == company_id
+    )
+    if request_id is not None:
+        statement = statement.where(InventoryStockIssue.request_id == request_id)
+    if status_filter:
+        statement = statement.where(InventoryStockIssue.status == status_filter)
+    return db.scalars(
+        statement.order_by(InventoryStockIssue.issued_at.desc(), InventoryStockIssue.id)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-issues",
+    response_model=InventoryStockIssueRead,
+    status_code=201,
+)
+def create_inventory_stock_issue(
+    company_id: UUID,
+    payload: InventoryStockIssueCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    stock_request = db.scalar(
+        select(InventoryStockRequest)
+        .where(
+            InventoryStockRequest.id == payload.request_id,
+            InventoryStockRequest.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if stock_request is None:
+        raise HTTPException(status_code=404, detail="Stock request not found.")
+    if stock_request.status not in ("approved", "partially_approved"):
+        raise HTTPException(status_code=409, detail="Only an approved stock request can be issued.")
+    if stock_request.approved_by_user_id == auth.user.id:
+        raise HTTPException(status_code=403, detail="The user who approved a stock request cannot physically issue that request.")
+
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == payload.location_id,
+            InventoryLocation.company_id == company_id,
+            InventoryLocation.is_active.is_(True),
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active stock location not found.")
+    _require_inventory_location_permission(db, auth, company_id, location, "inventory.stock.issue")
+
+    request_lines = db.scalars(
+        select(InventoryStockRequestLine)
+        .where(
+            InventoryStockRequestLine.company_id == company_id,
+            InventoryStockRequestLine.request_id == stock_request.id,
+            InventoryStockRequestLine.id.in_([line.request_line_id for line in payload.lines]),
+        )
+        .with_for_update()
+    ).all()
+    request_lines_by_id = {line.id: line for line in request_lines}
+    if len(request_lines_by_id) != len(payload.lines):
+        raise HTTPException(status_code=422, detail="Every issue line must refer to a line on this approved request.")
+
+    employee = db.execute(
+        text("SELECT id FROM employees WHERE id=:employee_id AND company_id=:company_id AND is_active IS TRUE"),
+        {"employee_id": payload.issued_to_employee_id, "company_id": company_id},
+    ).first()
+    if employee is None:
+        raise HTTPException(status_code=422, detail="The receiving employee is not active in this company.")
+
+    now = datetime.now(timezone.utc)
+    issue_id = uuid4()
+    transaction = InventoryStockTransaction(
+        company_id=company_id,
+        transaction_code=f"ISS-{issue_id.hex[:24].upper()}",
+        transaction_type="issue",
+        status="draft",
+        occurred_at=payload.issued_at,
+        source_reference=payload.issue_code,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(transaction)
+    try:
+        db.flush()
+        issued_reservation_ids = []
+        for index, issue_line in enumerate(payload.lines, start=1):
+            request_line = request_lines_by_id[issue_line.request_line_id]
+            if request_line.quantity_approved is None or request_line.quantity_approved <= 0:
+                raise HTTPException(status_code=409, detail="A stock request line without an approved quantity cannot be issued.")
+            if issue_line.unit.lower() != request_line.unit.lower():
+                raise HTTPException(status_code=422, detail="Issue unit must match the approved request line unit.")
+            if issue_line.container_state != request_line.container_state:
+                raise HTTPException(status_code=422, detail="Issue container state must match the approved request line.")
+            reservation = None
+            if issue_line.reservation_id is not None:
+                reservation = db.scalar(
+                    select(InventoryStockReservation)
+                    .where(
+                        InventoryStockReservation.id == issue_line.reservation_id,
+                        InventoryStockReservation.company_id == company_id,
+                        InventoryStockReservation.request_line_id == request_line.id,
+                        InventoryStockReservation.item_id == request_line.item_id,
+                        InventoryStockReservation.location_id == payload.location_id,
+                        InventoryStockReservation.status == "active",
+                    )
+                    .with_for_update()
+                )
+                if reservation is None:
+                    raise HTTPException(status_code=409, detail="Reservation is not active or does not match this request line and issue location.")
+                if (
+                    reservation.unit.lower() != request_line.unit.lower()
+                    or reservation.container_state != request_line.container_state
+                ):
+                    raise HTTPException(status_code=409, detail="Reservation unit or container state does not match the approved request line.")
+                reservation_outstanding = db.execute(
+                    text("""
+                        SELECT quantity_outstanding
+                        FROM inventory_stock_reservation_fulfilment
+                        WHERE company_id=:company_id AND reservation_id=:reservation_id
+                    """),
+                    {"company_id": company_id, "reservation_id": reservation.id},
+                ).scalar_one_or_none()
+                if reservation_outstanding is None or issue_line.quantity > reservation_outstanding:
+                    raise HTTPException(status_code=409, detail="Issue quantity exceeds the reserved quantity still outstanding.")
+            outstanding = db.execute(
+                text("""
+                    SELECT quantity_outstanding
+                    FROM inventory_stock_request_fulfilment
+                    WHERE company_id=:company_id AND request_line_id=:line_id
+                """),
+                {"company_id": company_id, "line_id": request_line.id},
+            ).scalar_one_or_none()
+            if outstanding is None or issue_line.quantity > outstanding:
+                raise HTTPException(status_code=409, detail="Issue quantity exceeds the approved quantity still outstanding.")
+
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=index,
+                item_id=request_line.item_id,
+                movement_type="issue",
+                from_location_id=payload.location_id,
+                quantity=issue_line.quantity,
+                unit=request_line.unit,
+                stock_condition="available",
+                from_container_state=request_line.container_state,
+                stock_request_line_id=request_line.id,
+                reservation_id=reservation.id if reservation is not None else None,
+            ))
+            if reservation is not None:
+                issued_reservation_ids.append(reservation.id)
+
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = now
+        transaction.posted_by_user_id = auth.user.id
+        db.flush()
+
+        for reservation_id in issued_reservation_ids:
+            reservation = db.scalar(
+                select(InventoryStockReservation)
+                .where(
+                    InventoryStockReservation.id == reservation_id,
+                    InventoryStockReservation.company_id == company_id,
+                )
+                .with_for_update()
+            )
+            reservation_outstanding = db.execute(
+                text("""
+                    SELECT quantity_outstanding
+                    FROM inventory_stock_reservation_fulfilment
+                    WHERE company_id=:company_id AND reservation_id=:reservation_id
+                """),
+                {"company_id": company_id, "reservation_id": reservation_id},
+            ).scalar_one()
+            if reservation_outstanding == 0 and reservation.status == "active":
+                reservation.status = "fulfilled"
+                db.flush()
+
+        remaining_request_quantity = db.execute(
+            text("""
+                SELECT coalesce(sum(quantity_outstanding), 0)
+                FROM inventory_stock_request_fulfilment
+                WHERE company_id=:company_id AND request_id=:request_id
+            """),
+            {"company_id": company_id, "request_id": stock_request.id},
+        ).scalar_one()
+        if remaining_request_quantity == 0:
+            stock_request.status = "fulfilled"
+            db.flush()
+
+        issue = InventoryStockIssue(
+            id=issue_id,
+            company_id=company_id,
+            issue_code=payload.issue_code,
+            request_id=stock_request.id,
+            location_id=payload.location_id,
+            issued_at=payload.issued_at,
+            issued_to_employee_id=payload.issued_to_employee_id,
+            stock_transaction_id=transaction.id,
+            status="posted",
+            notes=payload.notes,
+            created_by_user_id=auth.user.id,
+            issued_by_user_id=auth.user.id,
+        )
+        db.add(issue)
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_issued",
+            "inventory_stock_issue", issue.id,
+            {
+                "issue_code": issue.issue_code,
+                "request_id": str(stock_request.id),
+                "location_id": str(location.id),
+                "issued_to_employee_id": str(issue.issued_to_employee_id),
+                "stock_transaction_id": str(transaction.id),
+                "line_count": len(payload.lines),
+            },
+        )
+        db.commit()
+        db.refresh(issue)
+        return issue
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock issue conflicts with the request, available stock or an existing issue code.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
+    response_model=InventoryStockIssueRead,
+)
+def acknowledge_inventory_stock_issue(
+    company_id: UUID,
+    issue_id: UUID,
+    payload: InventoryStockIssueAcknowledge,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    issue = db.scalar(
+        select(InventoryStockIssue)
+        .where(
+            InventoryStockIssue.id == issue_id,
+            InventoryStockIssue.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if issue is None:
+        raise HTTPException(status_code=404, detail="Stock issue not found.")
+    stock_request = db.scalar(select(InventoryStockRequest).where(
+        InventoryStockRequest.id == issue.request_id,
+        InventoryStockRequest.company_id == company_id,
+    ))
+    if stock_request is None:
+        raise HTTPException(status_code=404, detail="Stock request not found.")
+    _require_inventory_request_permission(
+        db, auth, company_id, stock_request, "inventory.issues.acknowledge"
+    )
+    if issue.issued_by_user_id == auth.user.id:
+        raise HTTPException(status_code=403, detail="The user who physically issued stock cannot acknowledge receipt of that same issue.")
+    if issue.status != "posted":
+        raise HTTPException(status_code=409, detail="Only an unacknowledged posted issue can be acknowledged.")
+    issue.status = "acknowledged"
+    issue.acknowledged_at = datetime.now(timezone.utc)
+    issue.acknowledged_by_user_id = auth.user.id
+    issue.acknowledgement_notes = (
+        payload.acknowledgement_notes.strip()
+        if payload.acknowledgement_notes else None
+    )
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_issue_acknowledged",
+            "inventory_stock_issue", issue.id,
+            {"issue_code": issue.issue_code, "stock_transaction_id": str(issue.stock_transaction_id)},
+        )
+        db.commit()
+        db.refresh(issue)
+        return issue
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Stock issue acknowledgement conflicts with its current state.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/companies/{company_id}/inventory/stock-reservations",
+    response_model=list[InventoryStockReservationRead],
+)
+def list_inventory_stock_reservations(
+    company_id: UUID,
+    request_line_id: UUID | None = None,
+    location_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(active|fulfilled|released|cancelled)$"),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "inventory.reservations.read")
+    statement = select(InventoryStockReservation).where(
+        InventoryStockReservation.company_id == company_id
+    )
+    if request_line_id is not None:
+        statement = statement.where(InventoryStockReservation.request_line_id == request_line_id)
+    if location_id is not None:
+        statement = statement.where(InventoryStockReservation.location_id == location_id)
+    if status_filter:
+        statement = statement.where(InventoryStockReservation.status == status_filter)
+    return db.scalars(
+        statement.order_by(InventoryStockReservation.reserved_at.desc(), InventoryStockReservation.id)
+    ).all()
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-reservations",
+    response_model=InventoryStockReservationRead,
+    status_code=201,
+)
+def create_inventory_stock_reservation(
+    company_id: UUID,
+    payload: InventoryStockReservationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    request_line = db.scalar(
+        select(InventoryStockRequestLine)
+        .where(
+            InventoryStockRequestLine.id == payload.request_line_id,
+            InventoryStockRequestLine.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if request_line is None:
+        raise HTTPException(status_code=404, detail="Stock request line not found.")
+    stock_request = db.scalar(
+        select(InventoryStockRequest)
+        .where(
+            InventoryStockRequest.id == request_line.request_id,
+            InventoryStockRequest.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if stock_request is None:
+        raise HTTPException(status_code=404, detail="Stock request not found.")
+    if stock_request.status not in ("approved", "partially_approved"):
+        raise HTTPException(status_code=409, detail="Only an approved stock request can have stock reserved.")
+    if request_line.quantity_approved is None or request_line.quantity_approved <= 0:
+        raise HTTPException(status_code=409, detail="The request line has no approved quantity.")
+    if payload.unit.lower() != request_line.unit.lower():
+        raise HTTPException(status_code=422, detail="Reservation unit must match the approved request line.")
+    if payload.container_state != request_line.container_state:
+        raise HTTPException(status_code=422, detail="Reservation container state must match the approved request line.")
+
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == payload.location_id,
+            InventoryLocation.company_id == company_id,
+            InventoryLocation.is_active.is_(True),
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Active stock location not found.")
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.reservations.create"
+    )
+
+    reservation = InventoryStockReservation(
+        company_id=company_id,
+        reservation_code=payload.reservation_code,
+        request_line_id=request_line.id,
+        item_id=request_line.item_id,
+        location_id=location.id,
+        project_id=stock_request.project_id,
+        quantity_reserved=payload.quantity_reserved,
+        unit=request_line.unit,
+        stock_condition="available",
+        container_state=request_line.container_state,
+        status="active",
+        reserved_at=payload.reserved_at,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(reservation)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_reserved",
+            "inventory_stock_reservation", reservation.id,
+            {
+                "reservation_code": reservation.reservation_code,
+                "request_id": str(stock_request.id),
+                "request_line_id": str(request_line.id),
+                "item_id": str(request_line.item_id),
+                "location_id": str(location.id),
+                "quantity_reserved": str(reservation.quantity_reserved),
+            },
+        )
+        db.commit()
+        db.refresh(reservation)
+        return reservation
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Reservation exceeds available stock or approved request quantity, duplicates an active reservation, or conflicts with its request/location.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/companies/{company_id}/inventory/stock-reservations/{reservation_id}/release",
+    response_model=InventoryStockReservationRead,
+)
+def release_inventory_stock_reservation(
+    company_id: UUID,
+    reservation_id: UUID,
+    payload: InventoryStockReservationRelease,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    reservation = db.scalar(
+        select(InventoryStockReservation)
+        .where(
+            InventoryStockReservation.id == reservation_id,
+            InventoryStockReservation.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Stock reservation not found.")
+    location = db.scalar(
+        select(InventoryLocation).where(
+            InventoryLocation.id == reservation.location_id,
+            InventoryLocation.company_id == company_id,
+        )
+    )
+    if location is None:
+        raise HTTPException(status_code=404, detail="Reservation location not found.")
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.reservations.release"
+    )
+    if reservation.status != "active":
+        raise HTTPException(status_code=409, detail="Only an active stock reservation can be released.")
+    reservation.status = "released"
+    reservation.released_at = datetime.now(timezone.utc)
+    reservation.released_by_user_id = auth.user.id
+    reservation.release_reason = payload.release_reason
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "inventory.stock_reservation_released",
+            "inventory_stock_reservation", reservation.id,
+            {
+                "reservation_code": reservation.reservation_code,
+                "request_line_id": str(reservation.request_line_id),
+                "location_id": str(reservation.location_id),
+                "release_reason": reservation.release_reason,
+            },
+        )
+        db.commit()
+        db.refresh(reservation)
+        return reservation
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Reservation release conflicts with its current fulfilment state.") from exc
     except Exception:
         db.rollback()
         raise

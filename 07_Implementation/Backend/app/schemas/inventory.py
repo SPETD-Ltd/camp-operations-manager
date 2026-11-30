@@ -379,3 +379,139 @@ class InventoryStockRequestRead(BaseModel):
     approved_by_user_id: UUID | None
     approved_at: datetime | None
     approval_notes: str | None
+
+
+class InventoryStockIssueLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_line_id: UUID
+    reservation_id: UUID | None = None
+    quantity: Decimal = Field(gt=0)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_condition: Literal["available"] = "available"
+    container_state: Literal["full", "empty"] | None = None
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockIssueCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issue_code: str = Field(min_length=1, max_length=60)
+    request_id: UUID
+    location_id: UUID
+    issued_at: datetime
+    issued_to_employee_id: UUID
+    notes: str | None = None
+    lines: list[InventoryStockIssueLineCreate] = Field(min_length=1)
+
+    @field_validator("issue_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Issue code cannot be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_lines(self):
+        ids = [line.request_line_id for line in self.lines]
+        if len(ids) != len(set(ids)):
+            raise ValueError("A request line may appear only once on an issue")
+        return self
+
+
+class InventoryStockIssueRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    issue_code: str
+    request_id: UUID
+    location_id: UUID
+    issued_at: datetime
+    issued_to_employee_id: UUID
+    stock_transaction_id: UUID
+    status: str
+    notes: str | None
+    created_by_user_id: UUID
+    issued_by_user_id: UUID
+    acknowledged_at: datetime | None
+    acknowledged_by_user_id: UUID | None
+    acknowledgement_notes: str | None
+
+
+class InventoryStockIssueAcknowledge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledgement_notes: str | None = Field(default=None, max_length=2000)
+
+
+class InventoryStockReservationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reservation_code: str = Field(min_length=1, max_length=60)
+    request_line_id: UUID
+    location_id: UUID
+    quantity_reserved: Decimal = Field(gt=0)
+    reserved_at: datetime
+    unit: str = Field(min_length=1, max_length=30)
+    container_state: Literal["full", "empty"] | None = None
+
+    @field_validator("reservation_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Reservation code cannot be blank")
+        return value
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("Unit cannot be blank")
+        return value
+
+
+class InventoryStockReservationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    reservation_code: str
+    request_line_id: UUID
+    item_id: UUID
+    location_id: UUID
+    project_id: UUID | None
+    quantity_reserved: Decimal
+    unit: str
+    stock_condition: str
+    container_state: str | None
+    status: str
+    reserved_at: datetime
+    created_by_user_id: UUID
+    released_at: datetime | None
+    released_by_user_id: UUID | None
+    release_reason: str | None
+
+
+class InventoryStockReservationRelease(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    release_reason: str = Field(min_length=3, max_length=2000)
+
+    @field_validator("release_reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("A meaningful release reason is required")
+        return value

@@ -93,6 +93,7 @@ from app.models import (
     InventoryGoodsReceipt, InventoryGoodsReceiptLine,
     InventoryStockRequest, InventoryStockRequestLine, InventoryReorderThreshold,
     InventoryStockReservation, InventoryReorderAlert, InventoryReorderAlertEvent,
+    InventoryStockIssue,
     ProjectLocation,
 )
 from app.security import hash_password
@@ -138,7 +139,10 @@ def api_context():
         "inventory.read", "inventory.manage",
         "inventory.items.read", "inventory.items.manage",
         "inventory.locations.read", "inventory.locations.manage",
-        "inventory.stock.read", "inventory.thresholds.manage",
+        "inventory.stock.read", "inventory.stock.issue", "inventory.issues.read",
+        "inventory.issues.acknowledge", "inventory.reservations.read",
+        "inventory.reservations.create", "inventory.reservations.release",
+        "inventory.thresholds.manage",
         "inventory.alerts.read", "inventory.alerts.acknowledge",
         "inventory.receipts.read", "inventory.receipts.receive",
         "inventory.requests.read", "inventory.requests.create",
@@ -267,7 +271,7 @@ def api_context():
     with SessionLocal() as db:
         # Test teardown may bypass historical immutability; application code may not.
         inventory_guarded_tables = (
-            "inventory_stock_transaction_lines", "inventory_stock_transactions",
+            "inventory_stock_issues", "inventory_stock_transaction_lines", "inventory_stock_transactions",
             "inventory_goods_receipt_lines", "inventory_goods_receipts",
             "inventory_stock_request_lines", "inventory_stock_requests",
             "inventory_reorder_alert_events", "inventory_reorder_alerts",
@@ -287,6 +291,7 @@ def api_context():
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
         db.execute(delete(MachineryProjectAssignment).where(MachineryProjectAssignment.company_id == company_id))
         db.execute(delete(MachineryLocationEvent).where(MachineryLocationEvent.company_id == company_id))
+        db.execute(delete(InventoryStockIssue).where(InventoryStockIssue.company_id == company_id))
         db.execute(delete(InventoryStockCountLine).where(InventoryStockCountLine.company_id == company_id))
         db.execute(delete(InventoryStockTransactionLine).where(InventoryStockTransactionLine.company_id == company_id))
         db.execute(delete(InventoryReorderAlertEvent).where(InventoryReorderAlertEvent.company_id == company_id))
@@ -10328,6 +10333,57 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     headers = api_context["headers"]
     user_id = uuid.UUID(api_context["user_id"])
 
+    # Physical issue authority belongs to a separate storekeeper identity.
+    storekeeper_username = f"storekeeper_{uuid.uuid4().hex[:10]}"
+    storekeeper_password = "Storekeeper-Test-2026!"
+    with SessionLocal() as db:
+        storekeeper = User(
+            username=storekeeper_username,
+            email=f"{storekeeper_username}@example.invalid",
+            password_hash=hash_password(storekeeper_password),
+            is_active=True,
+        )
+        storekeeper_role = Role(
+            company_id=uuid.UUID(company_id),
+            code=f"storekeeper_{uuid.uuid4().hex[:10]}",
+            name="Test Storekeeper",
+            description="Temporary stock issue test role.",
+        )
+        db.add_all([storekeeper, storekeeper_role])
+        db.flush()
+        storekeeper_membership = CompanyMembership(
+            user_id=storekeeper.id, company_id=uuid.UUID(company_id), is_active=True
+        )
+        db.add(storekeeper_membership)
+        db.flush()
+        issue_permission_ids = db.scalars(
+            select(Permission.id).where(Permission.code.in_([
+                "inventory.stock.issue",
+                "inventory.reservations.create",
+                "inventory.reservations.release",
+            ]))
+        ).all()
+        db.add_all([
+            *[RolePermission(role_id=storekeeper_role.id, permission_id=permission_id) for permission_id in issue_permission_ids],
+            MembershipRole(
+                membership_id=storekeeper_membership.id,
+                company_id=uuid.UUID(company_id),
+                role_id=storekeeper_role.id,
+                scope_type="company",
+            ),
+        ])
+        storekeeper_user_id = str(storekeeper.id)
+        db.commit()
+
+    storekeeper_login = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": storekeeper_username, "password": storekeeper_password},
+    )
+    assert storekeeper_login.status_code == 200, storekeeper_login.text
+    storekeeper_headers = {
+        "Authorization": f"Bearer {storekeeper_login.json()['access_token']}"
+    }
+
     with SessionLocal() as db:
         receiver = Employee(
             company_id=uuid.UUID(company_id),
@@ -10459,6 +10515,218 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert decision_response.json()["status"] == "approved"
     assert uuid.UUID(decision_response.json()["approved_by_user_id"]) == user_id
 
+    reservation_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-reservations",
+        headers=storekeeper_headers,
+        json={
+            "reservation_code": "RSV-API-001",
+            "request_line_id": request_line_id,
+            "location_id": location_id,
+            "quantity_reserved": "1",
+            "unit": "pcs",
+            "reserved_at": now,
+        },
+    )
+    assert reservation_response.status_code == 201, reservation_response.text
+    reservation_id = reservation_response.json()["id"]
+    assert reservation_response.json()["status"] == "active"
+
+    approver_cannot_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=headers,
+        json={
+            "issue_code": "ISS-API-000",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "1",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert approver_cannot_issue.status_code == 403
+
+    reserved_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=storekeeper_headers,
+        json={
+            "issue_code": "ISS-API-001",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "notes": "One reserved filter issued to the workshop.",
+            "lines": [{
+                "request_line_id": request_line_id,
+                "reservation_id": reservation_id,
+                "quantity": "1",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert reserved_issue.status_code == 201, reserved_issue.text
+    issue_id = reserved_issue.json()["id"]
+    assert reserved_issue.json()["status"] == "posted"
+    assert reserved_issue.json()["issued_by_user_id"] == storekeeper_user_id
+    assert reserved_issue.json()["issued_by_user_id"] != str(user_id)
+
+    reservation_list = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-reservations?request_line_id={request_line_id}",
+        headers=headers,
+    )
+    assert reservation_list.status_code == 200, reservation_list.text
+    assert next(row for row in reservation_list.json() if row["id"] == reservation_id)["status"] == "fulfilled"
+
+    second_reservation = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-reservations",
+        headers=storekeeper_headers,
+        json={
+            "reservation_code": "RSV-API-002",
+            "request_line_id": request_line_id,
+            "location_id": location_id,
+            "quantity_reserved": "1",
+            "unit": "pcs",
+            "reserved_at": now,
+        },
+    )
+    assert second_reservation.status_code == 201, second_reservation.text
+    second_reservation_id = second_reservation.json()["id"]
+
+    release_response = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-reservations/{second_reservation_id}/release",
+        headers=storekeeper_headers,
+        json={"release_reason": "Project no longer needs this quantity."},
+    )
+    assert release_response.status_code == 200, release_response.text
+    assert release_response.json()["status"] == "released"
+    assert release_response.json()["released_by_user_id"] == storekeeper_user_id
+
+    ordinary_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=storekeeper_headers,
+        json={
+            "issue_code": "ISS-API-002",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "notes": "Two additional filters issued.",
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "2",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert ordinary_issue.status_code == 201, ordinary_issue.text
+    second_issue_id = ordinary_issue.json()["id"]
+
+    issue_list = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues?request_id={request_id}",
+        headers=headers,
+    )
+    assert issue_list.status_code == 200, issue_list.text
+    assert {row["id"] for row in issue_list.json()} == {issue_id, second_issue_id}
+
+    issuer_cannot_acknowledge = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
+        headers=storekeeper_headers,
+        json={},
+    )
+    assert issuer_cannot_acknowledge.status_code == 403
+
+    # The database independently rejects acknowledgement by the physical issuer.
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text("""
+                    UPDATE inventory_stock_issues
+                    SET status='acknowledged', acknowledged_at=now(),
+                        acknowledged_by_user_id=:issuer_id
+                    WHERE id=:issue_id
+                """),
+                {"issuer_id": uuid.UUID(storekeeper_user_id), "issue_id": uuid.UUID(issue_id)},
+            )
+        db.rollback()
+
+    acknowledgement = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
+        headers=headers,
+        json={"acknowledgement_notes": "Received the reserved filter."},
+    )
+    assert acknowledgement.status_code == 200, acknowledgement.text
+    assert acknowledgement.json()["status"] == "acknowledged"
+    assert acknowledgement.json()["acknowledged_by_user_id"] == str(user_id)
+
+    duplicate_acknowledgement = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
+        headers=headers,
+        json={},
+    )
+    assert duplicate_acknowledgement.status_code == 409
+
+    excess_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=storekeeper_headers,
+        json={
+            "issue_code": "ISS-API-003",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "2",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert excess_issue.status_code == 409
+
+    after_issue = client.get(
+        f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
+        headers=headers,
+    )
+    assert after_issue.status_code == 200, after_issue.text
+    assert after_issue.json()[0]["quantity_on_hand"] == "7.000"
+
+    final_issue = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-issues",
+        headers=storekeeper_headers,
+        json={
+            "issue_code": "ISS-API-004",
+            "request_id": request_id,
+            "location_id": location_id,
+            "issued_at": now,
+            "issued_to_employee_id": receiver_id,
+            "lines": [{
+                "request_line_id": request_line_id,
+                "quantity": "1",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert final_issue.status_code == 201, final_issue.text
+    assert final_issue.json()["status"] == "posted"
+    fulfilled_request = client.get(
+        f"/api/v1/companies/{company_id}/inventory/stock-requests",
+        headers=headers,
+    )
+    assert fulfilled_request.status_code == 200, fulfilled_request.text
+    assert next(row for row in fulfilled_request.json() if row["id"] == request_id)["status"] == "fulfilled"
+
+    # Posted issue identity cannot be altered directly in the database.
+    with SessionLocal() as db:
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text("UPDATE inventory_stock_issues SET issue_code=:code WHERE id=:issue_id"),
+                {"code": "ISS-TAMPERED", "issue_id": issue_id},
+            )
+        db.rollback()
+
     # Company scope is checked independently of a valid bearer token.
     wrong_company = str(uuid.uuid4())
     cross_company = client.get(
@@ -10513,10 +10781,54 @@ def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api
     assert denied_read.status_code == 403
 
     # Approval is independent from physical receipt authority and from the
-    # legacy broad inventory.manage permission.
+    # legacy broad inventory.manage permission. Use a real submitted request so
+    # the test exercises the permission boundary after object-scope resolution.
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PERM-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Permission",
+            last_name="Requester",
+        )
+        item = InventoryItem(
+            company_id=uuid.UUID(company_id),
+            item_code=f"PERM-{uuid.uuid4().hex[:10].upper()}",
+            name="Permission Test Stock Item",
+            category="test",
+            stock_method="quantity",
+            base_unit="pcs",
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add_all([employee, item])
+        db.flush()
+        stock_request = InventoryStockRequest(
+            company_id=uuid.UUID(company_id),
+            request_code=f"PERM-{uuid.uuid4().hex[:10].upper()}",
+            requested_by_employee_id=employee.id,
+            requested_at=datetime.now(timezone.utc),
+            purpose="Permission boundary regression test.",
+            status="draft",
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(stock_request)
+        db.flush()
+        db.add(InventoryStockRequestLine(
+            company_id=uuid.UUID(company_id),
+            request_id=stock_request.id,
+            line_number=1,
+            item_id=item.id,
+            quantity_requested=Decimal("1"),
+            unit="pcs",
+        ))
+        db.flush()
+        stock_request.status = "submitted"
+        db.flush()
+        db.commit()
+        submitted_request_id = str(stock_request.id)
+
     revoke("inventory.requests.approve")
     denied_decision = client.post(
-        f"/api/v1/companies/{company_id}/inventory/stock-requests/{uuid.uuid4()}/decision",
+        f"/api/v1/companies/{company_id}/inventory/stock-requests/{submitted_request_id}/decision",
         headers=headers,
         json={"decision": "rejected", "approval_notes": "Not authorised."},
     )

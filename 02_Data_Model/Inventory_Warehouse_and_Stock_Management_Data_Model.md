@@ -1274,10 +1274,10 @@ All endpoints are company-scoped under /api/v1/companies/{company_id}/inventory 
 
 ### Remaining API work
 
-- Project/warehouse-scoped inventory permissions, explicit delegated approval limits, Team Clerk issue acknowledgement, storekeeper issue authority, stock adjustment and emergency issue regularisation.
+- Complete project/warehouse-scoped inventory permissions and read filtering, explicit delegated approval limits, stock adjustment and emergency issue regularisation.
 - Item/location update and deactivation endpoints; threshold list/update/deactivation endpoints.
-- Stock issue, return, transfer, adjustment, container reclassification and physical count/reconciliation endpoints.
-- Reservation create/release/fulfilment endpoints and stock-request detail/line fulfilment views.
+- Return, transfer, adjustment, container reclassification and physical count/reconciliation endpoints. Stock issue posting and acknowledgement are implemented.
+- Stock-request detail/line fulfilment views. Reservation list/create/release and automatic fulfilment APIs are implemented.
 - Supplier/purchase-order integration, stock-in-transit, reusable tool accountability, notification delivery/escalation, attachments, offline sync and operational UI.
 
 API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`; router registered in `app/main.py`.
@@ -1303,16 +1303,94 @@ API implementation files: `app/api/inventory.py` and `app/schemas/inventory.py`;
 | inventory.requests.create | Prepare stock requests |
 | inventory.requests.submit | Submit prepared requests |
 | inventory.requests.approve | Approve, partially approve or reject requests |
+| inventory.stock.issue | Record actual physical issues against approved requests |
+| inventory.issues.read | View physical stock issues and acknowledgement status |
+| inventory.issues.acknowledge | Acknowledge receipt of issued materials and tools |
+| inventory.reservations.read | View stock reservations and fulfilment status |
+| inventory.reservations.create | Reserve available stock for approved project requests |
+| inventory.reservations.release | Release unused stock reservations with a recorded reason |
 
-The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 14 capabilities in an audited role-permission change.
+The legacy inventory.read and inventory.manage permission records remain catalogued for historical role records, but current inventory endpoints do not accept them as substitutes for granular grants. The company administrator template receives all granular capabilities. The existing development company_admin role was explicitly granted these 20 capabilities in audited role-permission changes.
 
 **Important authority boundaries:**
 
 - Team Clerks may be assigned request read/create/submit capabilities for their authorised projects. Their documented delegated approval authority is not enabled by the approval permission alone.
 - Team Leaders provide technical requirements and recommendations; their appointment does not automatically grant request approval or warehouse transaction authority.
-- Storekeepers require separate receiving and future stock-issue/return/transfer capabilities. Receiving stock does not grant request approval or purchasing authority.
+- Storekeepers require separate receiving and stock-issue capabilities. Receiving stock does not grant request approval or purchasing authority. Return/transfer capabilities remain outstanding.
 - inventory.requests.approve must only be granted where the company has explicitly authorised that decision-maker. The current request model does not yet calculate estimated request value or enforce a delegated monetary limit.
-- The current permission helper enforces company scope. Project and warehouse scope must be implemented before project-scoped Team Clerk or Team Leader access is enabled.
+- Selected write endpoints now support company-wide, exact-site or exact-project scope. Read-list filtering and complete scope coverage remain outstanding before operational role templates can be enabled.
 - No prebuilt Storekeeper, Team Clerk or Team Leader inventory role template is assigned yet. The permission catalogue is ready for explicit role construction, but role templates must wait for the delegated-authority and scope rules.
 
 **Validation:** Full backend suite 230 passed; focused catalogue/inventory tests 8 passed; Python compile passed; git diff --check passed; Alembic reported no new upgrade operations. No database schema migration was required.
+
+
+## Implementation Addendum — Physical Stock Issues and Receipt Acknowledgement (30 November 2026)
+
+**Status:** Physical issue posting and separate receiving-party acknowledgement are implemented in the database and initial authenticated API.
+
+### Database
+
+- inventory_stock_issues records the issue code, approved stock request, source location, issue timestamp, receiving employee, posted stock transaction, issuing user and optional later acknowledgement evidence.
+- The issue header is company-safe and linked to the immutable stock transaction.
+- A PostgreSQL trigger requires the linked transaction to be posted and of type issue; every movement must draw from the recorded issue location and link to a line belonging to the same approved request.
+- Issue records cannot be deleted. Posting identity and movement details cannot be altered. The only permitted later transition is posted to acknowledged, with a named member and timestamp. The request approver cannot be the physical issuer, and the issuer cannot acknowledge their own issue.
+- Issue movement lines may reference an active reservation. The reservation must match the request line, item, source location, unit, condition and container state. Database reservation controls prevent issue quantities exceeding the reserved remainder.
+- The existing stock-request fulfilment view derives issued and outstanding quantities from posted ledger movements. Reservation fulfilment derives consumption from the same movements.
+
+### API
+
+- GET /stock-issues: list issue records, optionally filtered by request and status.
+- POST /stock-issues: post actual quantities from an approved request at an active source location, recording the receiving employee and issuing user.
+- POST /stock-issues/{issue_id}/acknowledge: separately record acknowledgement by the project receiving party. Acknowledgement does not create another stock movement.
+- Stock request creation, submission, approval and receipt acknowledgement now evaluate company-wide or exact-project permission scope where the request has a project.
+- Physical goods receipt and stock issue actions evaluate company-wide, exact-site or exact-project permission scope derived from the inventory location.
+- The issue capabilities are inventory.stock.issue, inventory.issues.read and inventory.issues.acknowledge. Reservation capabilities are inventory.reservations.read, inventory.reservations.create and inventory.reservations.release. The company administrator template includes them; the existing development company administrator role received them in audited permission changes.
+
+### Validation
+
+- End-to-end tests cover reservation create/release/automatic fulfilment, reserved and unreserved issues, approved-quantity limits, approval/issue/acknowledgement separation of duties, duplicate acknowledgement, database immutability and stock balance changes.
+- Full backend regression suite: 230 passed in 123.74 seconds.
+- Python compile check passed.
+- Alembic check: no model/schema drift.
+- Current Alembic revision: 40f632389ee5.
+- Public PostgreSQL base tables: 118; inventory tables: 15.
+- Issue table contains zero rows after test cleanup; its immutability trigger is enabled; no inventory user triggers are disabled.
+
+### Remaining boundaries
+
+- Project/site-scoped access is now supported for selected write operations. Read-list filtering and complete scope coverage across every inventory endpoint remain outstanding; no operational Storekeeper or Team Clerk role template has been assigned.
+- Monetary delegated approval limits remain blocked on the open business question Q-INV-003: initial SBD limit, included categories, escalation and anti-splitting rules. No amount has been invented.
+- Reservation creation/release/closure APIs, returns, transfers, adjustments, physical count/reconciliation, container reclassification, reusable-tool accountability, stock-in-transit and supplier/PO integration remain outstanding.
+- Notification delivery, offline sync integration, attachment handling and operational interfaces remain outstanding.
+
+Migration: 40f632389ee5_add_physical_stock_issue_and_.py.
+
+
+## Implementation Addendum — Reservation Lifecycle API (30 November 2026)
+
+**Status:** Reservation creation, listing, release and automatic fulfilment are implemented using the existing reservation table and database guards. No additional schema migration was required.
+
+### API
+
+- GET /stock-reservations: list reservations with request-line, location and status filters.
+- POST /stock-reservations: reserve available stock for a request line only after approval. Item, project, unit and container state are derived from the approved request rather than trusted from the caller.
+- POST /stock-reservations/{reservation_id}/release: release unused reserved stock with a mandatory reason and named actor.
+- Posting a stock issue linked to a reservation automatically changes the reservation to fulfilled when its full reserved quantity has been issued. Partial issues leave the remaining quantity reserved.
+- Added inventory.reservations.read, inventory.reservations.create and inventory.reservations.release. The company administrator template and existing development company administrator role receive these permissions. Storekeeper test role demonstrates separate stock-issue/reservation capabilities without request-approval or acknowledgement permissions.
+
+### Database controls retained
+
+- Reservations remain allocations, not stock movements. On-hand quantity changes only when a posted ledger transaction is recorded.
+- Database triggers reject reservations beyond approved request remainder or available uncommitted stock, and prevent duplicate active reservations for the same request line/location/container state.
+- Reservation identity and quantity remain immutable after closure. Fulfilment requires the full reserved quantity to have been issued; release requires timestamp, actor and reason evidence.
+- Stock availability and reorder alerts derive reserved quantities from the reservation fulfilment view, not from a manually maintained counter.
+
+### Validation
+
+- End-to-end API tests cover reservation creation, reserved issue, automatic fulfilment, release with reason, unreserved issue and approval/issue/acknowledgement separation of duties.
+- Full backend suite: 230 passed in 123.74 seconds.
+- Alembic check: no new upgrade operations detected. Current revision remains 40f632389ee5.
+- Python compile passed; git diff --check passed.
+- Reservation and issue tables are empty after test cleanup; all inventory user triggers remain enabled.
+
+**Remaining:** Complete scope-filtered read endpoints, return/transfer/adjustment/count/reconciliation APIs, container reclassification, tool accountability and supplier/PO integration. Monetary delegated approval remains disabled pending Q-INV-003.
