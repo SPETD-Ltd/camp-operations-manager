@@ -8,7 +8,7 @@ import hashlib
 import json
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -29,6 +29,37 @@ from app.security import CurrentAuth
 from app.services.sync_delivery import resolve_android_sync_entity, serialize_sync_entity
 from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
+
+
+def begin_consistent_sync_snapshot_transaction(db: Session) -> None:
+    """Restart a read-only preflight session as a PostgreSQL repeatable-read transaction.
+
+    FastAPI authentication dependencies may already have queried through this
+    Session, so a snapshot endpoint cannot safely change isolation in-place.
+    Call this after preflight authentication and after the caller has explicitly
+    rolled back the read-only preflight transaction, but before reading the
+    snapshot revision or any entity rows. It starts REPEATABLE READ and makes
+    the first subsequent data query establish the MVCC snapshot used for both
+    the company revision and all snapshot data.
+
+    The caller must revalidate the auth session, user, device, membership and
+    sync.connect permission inside the new transaction. This function refuses
+    pending ORM writes and refuses to run inside any active transaction, so it
+    cannot silently roll back flushed writes. The transaction remains read/write
+    because snapshot metadata and cache-manifest rows may be persisted in it.
+    """
+    if db.new or db.dirty or db.deleted:
+        raise RuntimeError(
+            "Cannot restart a sync snapshot transaction with pending ORM writes."
+        )
+
+    if db.in_transaction():
+        raise RuntimeError(
+            "The read-only preflight transaction must be ended before starting "
+            "a consistent sync snapshot transaction."
+        )
+
+    db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
 
 
 def build_device_policy_fingerprint(

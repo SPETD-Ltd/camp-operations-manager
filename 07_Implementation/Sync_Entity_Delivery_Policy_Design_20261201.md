@@ -222,3 +222,65 @@ The current fingerprint does not independently detect arbitrary domain-row chang
 A separate `sync_device_delivered_entities` register now records the entity identities present in a device's cache. This is distinct from the delta ledger because a snapshot can populate the device before any outbox event has been issued. Snapshot completion must register every entity included in the snapshot; subsequent delta delivery updates the same register. Scope-loss or policy invalidation clears both the delta ledger and this cache manifest, then requires a complete replacement snapshot. This is necessary to detect stale records that originally arrived in a snapshot rather than through a delta.
 
 Snapshot completion is not a blind acknowledgement: it rechecks the registered device, active membership, sync.connect, the current policy fingerprint and each supplied record through its Android-enabled scope resolver. If grants or record scope changed while the snapshot was being prepared, completion returns a restart-required result and invalidates the attempted snapshot. The eventual HTTP snapshot implementation must also use a consistent database snapshot/transaction isolation level while selecting the records and capturing the company revision; the service's before/after checks are an additional guard, not a replacement for that transaction boundary.
+
+## 15. Snapshot consistency and client acknowledgement contract
+
+The snapshot HTTP API must not be implemented as a simple query followed by an update to `scanned_through_revision`. Snapshot generation, delivery to the client, and client installation are separate events and must have separate durable states.
+
+### 15.1 One PostgreSQL MVCC view for data and revision
+
+A snapshot's company revision and every entity projection included in that snapshot must come from the same PostgreSQL `REPEATABLE READ` transaction.
+
+The route's bearer-authentication dependency may already have queried through the request's SQLAlchemy session. PostgreSQL isolation therefore cannot safely be changed after that query. The required sequence is:
+
+1. Perform ordinary preflight authentication and device-credential verification.
+2. End the read-only preflight transaction. Refuse to do this if the session has pending ORM writes.
+3. Start a new transaction with `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` before its first data query.
+4. Revalidate the bearer auth session, active user, device credential and revocation state, device-to-membership binding, active membership, `sync.connect`, and current policy fingerprint inside this new transaction.
+5. Read the company sequence revision and all authorised entity rows/projections from this same MVCC view.
+6. Persist the immutable snapshot material and its manifest in that transaction, then commit. Do not hold a database transaction open while the client downloads pages.
+
+The first data query establishes the MVCC snapshot. A business transaction that commits before that point must be visible in both the entity rows and its outbox revision. A business transaction that commits after that point must be visible in neither; its outbox revision will be greater than the captured snapshot revision and will be eligible for later delta scanning.
+
+This guarantee depends on every supported business mutation and its `record_sync_outbox_event` call committing atomically in the same transaction. No operational event producers currently exist, so this remains a mandatory integration gate, not a guarantee already proven for all business tables. Do not use `READ COMMITTED`, fetch the revision in a separate transaction, or compute a cursor from a later `MAX(company_revision)` query.
+
+An internal `begin_consistent_sync_snapshot_transaction` primitive has been added to `sync_delivery_ledger.py`. The route must explicitly end its read-only preflight transaction before calling it; the helper refuses both pending ORM writes and any still-active transaction, so it cannot silently discard flushed writes. It then sets `REPEATABLE READ`. PostgreSQL MVCC regression tests prove that a business-row-plus-outbox commit made after snapshot start is absent from both the snapshot's row view and revision view, while a commit made before snapshot start appears in both. Snapshot routes must still perform all required authentication and authorisation rechecks after invoking the helper.
+
+### 15.2 Snapshot staging and explicit client acknowledgement
+
+Generating a snapshot must not itself clear `snapshot_required` or activate its cache manifest. A network interruption can occur after the server generates the data but before the device receives or installs it.
+
+The planned protocol therefore requires a durable, immutable, device-bound snapshot run with:
+
+- A random snapshot ID, device/company identity, policy epoch and policy fingerprint.
+- The company revision captured by the repeatable-read transaction.
+- A stable ordered collection of the exact serialised entity projections and entity identities included in the snapshot.
+- An item count and deterministic manifest digest, plus creation and expiry times and a lifecycle status.
+- Stable page retrieval by snapshot ID and ordinal cursor. Retrying a page returns the same stored projection, not a newly queried live record.
+
+The Android client must install the complete snapshot as an atomic local cache replacement before acknowledging it. The acknowledgement must identify the snapshot and confirm its expected item count and manifest digest. The server then rechecks the current device/authentication state, active membership, `sync.connect`, policy epoch and current policy fingerprint. If any entitlement changed during download, the snapshot is invalidated and the device must start again.
+
+Only after a valid acknowledgement may the server copy the staged snapshot identities into `sync_device_delivered_entities`, set `scanned_through_revision` to the snapshot revision, reset the delta acknowledgement baseline, clear obsolete delivery entries, and set `snapshot_required = false`. Repeating the same acknowledgement must be idempotent. Expired, superseded, invalidated, wrong-device, wrong-epoch or digest-mismatched snapshots must never activate a device cursor.
+
+The existing `complete_device_snapshot` service is an internal validation primitive only. It is not yet a complete snapshot acknowledgement protocol: it has no persisted snapshot ID, immutable page store, expiry, or client acknowledgement binding. It must not be wired directly to a snapshot-generation response or treated as proof that the client installed the snapshot. It will need to be refactored behind the staged acknowledgement flow before Android routes are enabled.
+
+### 15.3 Handoff from snapshot to deltas
+
+Once a snapshot is acknowledged at revision `R`, the device's filtered outbox scanner starts strictly after `R`. Events committed after the snapshot MVCC point are therefore not lost, even if they committed while the client was downloading snapshot pages.
+
+While a snapshot is pending, delta scanning and acknowledgement remain blocked. A policy change during transfer invalidates the pending snapshot. A scope change or deletion after acknowledgement must be detected by the delivery scanner or an explicit domain-scope invalidation hook; if an already cached entity is no longer authorised, the conservative recovery path is a new cache-replacing snapshot until individual purge/tombstone delivery is implemented.
+
+### 15.4 Required regression and failure tests
+
+Before exposing the Android snapshot API, tests must cover:
+
+1. A business mutation and outbox event committed before snapshot start appear together at or below the captured revision.
+2. A business mutation and outbox event committed after snapshot start appear in neither snapshot rows nor its captured revision, and are available to the later delta scan.
+3. A commit occurring during multi-page download is delivered after the acknowledged snapshot revision.
+4. Partial page download never activates the device cursor.
+5. A lost response can safely retry the same snapshot/page; a lost acknowledgement response can retry the same acknowledgement.
+6. Permission or scope changes during download invalidate the snapshot before acknowledgement.
+7. Expired, revoked-device, stale-epoch, wrong-device and digest-mismatched acknowledgements fail closed.
+8. Snapshot acknowledgement and first delta scan cannot create a gap or allow an acknowledgement of a sequence the device did not receive.
+
+Android remains disabled until the staged snapshot, acknowledgement, scope invalidation and end-to-end retry protocol are implemented and tested.

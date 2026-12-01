@@ -490,3 +490,150 @@ def test_android_outbox_scanner_skips_filtered_events_and_forces_snapshot_on_sco
             )
         ) is None
         db.commit()
+
+
+def test_sync_snapshot_transaction_keeps_revision_and_records_on_one_mvcc_view(api_context):
+    """A commit after snapshot start must be absent from both data and cursor."""
+    from sqlalchemy import select, text
+
+    from app.database import SessionLocal
+    from app.models import Project, SyncCompanySequence, SyncOutboxEvent
+    from app.services.sync_delivery_ledger import (
+        begin_consistent_sync_snapshot_transaction,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+    project_id = uuid.uuid4()
+
+    with SessionLocal() as snapshot_db, SessionLocal() as writer_db:
+        # The helper must reset the preflight transaction and set isolation
+        # before the first data query establishes the snapshot.
+        snapshot_db.scalar(select(SyncCompanySequence.last_revision).where(
+            SyncCompanySequence.company_id == company_id
+        ))
+        with pytest.raises(RuntimeError, match="preflight transaction must be ended"):
+            begin_consistent_sync_snapshot_transaction(snapshot_db)
+        snapshot_db.rollback()
+        begin_consistent_sync_snapshot_transaction(snapshot_db)
+        isolation = snapshot_db.scalar(
+            select(text("current_setting('transaction_isolation')"))
+        )
+        assert isolation == "repeatable read"
+
+        revision_at_snapshot = snapshot_db.scalar(
+            select(SyncCompanySequence.last_revision).where(
+                SyncCompanySequence.company_id == company_id
+            )
+        ) or 0
+
+        project = Project(
+            id=project_id,
+            company_id=company_id,
+            code=f"SNAP-{uuid.uuid4().hex[:8].upper()}",
+            name="Committed after snapshot began",
+        )
+        writer_db.add(project)
+        writer_db.flush()
+        event = record_sync_outbox_event(
+            writer_db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=project_id,
+            operation_type="create",
+            payload={"name": project.name},
+            actor_user_id=actor_id,
+        )
+        writer_revision = event.company_revision
+        writer_db.commit()
+
+        # The repeatable-read view cannot see either half of the later commit.
+        assert snapshot_db.get(Project, project_id) is None
+        assert (snapshot_db.scalar(
+            select(SyncCompanySequence.last_revision).where(
+                SyncCompanySequence.company_id == company_id
+            )
+        ) or 0) == revision_at_snapshot
+        assert snapshot_db.scalar(
+            select(SyncOutboxEvent.id).where(
+                SyncOutboxEvent.company_id == company_id,
+                SyncOutboxEvent.entity_id == project_id,
+            )
+        ) is None
+        snapshot_db.commit()
+
+    with SessionLocal() as verify_db:
+        assert verify_db.get(Project, project_id) is not None
+        committed_revision = verify_db.scalar(
+            select(SyncCompanySequence.last_revision).where(
+                SyncCompanySequence.company_id == company_id
+            )
+        )
+        assert committed_revision == writer_revision
+        assert verify_db.scalar(
+            select(SyncOutboxEvent.id).where(
+                SyncOutboxEvent.company_id == company_id,
+                SyncOutboxEvent.entity_id == project_id,
+            )
+        ) is not None
+
+    # A transaction that committed before snapshot start must appear in both
+    # the entity view and the captured company revision.
+    prior_project_id = uuid.uuid4()
+    with SessionLocal() as writer_db, SessionLocal() as snapshot_db:
+        prior_project = Project(
+            id=prior_project_id,
+            company_id=company_id,
+            code=f"SNAP-{uuid.uuid4().hex[:8].upper()}",
+            name="Committed before snapshot began",
+        )
+        writer_db.add(prior_project)
+        writer_db.flush()
+        prior_event = record_sync_outbox_event(
+            writer_db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=prior_project_id,
+            operation_type="create",
+            payload={"name": prior_project.name},
+            actor_user_id=actor_id,
+        )
+        prior_revision = prior_event.company_revision
+        writer_db.commit()
+
+        begin_consistent_sync_snapshot_transaction(snapshot_db)
+        visible_revision = snapshot_db.scalar(
+            select(SyncCompanySequence.last_revision).where(
+                SyncCompanySequence.company_id == company_id
+            )
+        )
+        assert visible_revision == prior_revision
+        assert snapshot_db.get(Project, prior_project_id) is not None
+        snapshot_db.commit()
+
+
+def test_sync_snapshot_transaction_refuses_pending_orm_writes(api_context):
+    from app.database import SessionLocal
+    from app.models import Project
+    from app.services.sync_delivery_ledger import (
+        begin_consistent_sync_snapshot_transaction,
+    )
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        pending = Project(
+            company_id=company_id,
+            code=f"PENDING-{uuid.uuid4().hex[:8].upper()}",
+            name="Must not be silently discarded",
+        )
+        db.add(pending)
+        with pytest.raises(RuntimeError, match="pending ORM writes"):
+            begin_consistent_sync_snapshot_transaction(db)
+        assert pending in db.new
+
+        db.flush()
+        with pytest.raises(RuntimeError, match="preflight transaction must be ended"):
+            begin_consistent_sync_snapshot_transaction(db)
+        assert db.get(Project, pending.id) is pending
+        db.rollback()
