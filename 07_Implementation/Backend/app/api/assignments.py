@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.authorization import require_company_permission
+from app.authorization import require_employee_company_permission, require_scoped_permission
 from app.database import get_db
 from app.models import (
     Employee,
@@ -42,9 +42,21 @@ def _get_employee(db: Session, employee_id: UUID) -> Employee:
     return employee
 
 
-def _require_permission(db, auth, employee, permission):
-    require_company_permission(
-        db, auth, employee.company_id, permission
+def _require_assignment_permission(db, auth, assignment, permission):
+    require_scoped_permission(
+        db, auth, assignment.company_id, permission,
+        site_id=assignment.site_id,
+        department_id=assignment.department_id,
+        project_id=assignment.project_id,
+    )
+
+
+def _require_proposed_assignment_permission(db, auth, employee, values, permission):
+    require_scoped_permission(
+        db, auth, employee.company_id, permission,
+        site_id=values.get("site_id"),
+        department_id=values.get("department_id"),
+        project_id=values.get("project_id"),
     )
 
 
@@ -148,7 +160,10 @@ def create_assignment(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "assignments.manage")
+    values = payload.model_dump()
+    _require_proposed_assignment_permission(
+        db, auth, employee, values, "assignments.manage"
+    )
 
     if not employee.is_active:
         raise HTTPException(
@@ -156,7 +171,6 @@ def create_assignment(
             detail="An inactive employee cannot receive a new assignment.",
         )
 
-    values = payload.model_dump()
     _validate_references(db, employee.company_id, values)
 
     assignment = EmploymentAssignment(
@@ -212,8 +226,9 @@ def list_assignments(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "assignments.read")
-
+    require_employee_company_permission(
+        db, auth, employee.company_id, "assignments.read"
+    )
     statement = select(EmploymentAssignment).where(
         EmploymentAssignment.employee_id == employee.id,
         EmploymentAssignment.company_id == employee.company_id,
@@ -229,14 +244,24 @@ def list_assignments(
             ),
         )
 
-    return db.scalars(
+    candidates = db.scalars(
         statement.order_by(
             EmploymentAssignment.start_date.desc(),
             EmploymentAssignment.id,
         )
-        .offset(offset)
-        .limit(limit)
     ).all()
+    authorised = []
+    for assignment in candidates:
+        try:
+            _require_assignment_permission(
+                db, auth, assignment, "assignments.read"
+            )
+        except HTTPException as exc:
+            if exc.status_code != 403:
+                raise
+            continue
+        authorised.append(assignment)
+    return authorised[offset:offset + limit]
 
 
 @router.get("/{assignment_id}", response_model=AssignmentRead)
@@ -247,8 +272,9 @@ def get_assignment(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "assignments.read")
-    return _get_assignment(db, employee_id, assignment_id)
+    assignment = _get_assignment(db, employee_id, assignment_id)
+    _require_assignment_permission(db, auth, assignment, "assignments.read")
+    return assignment
 
 
 @router.patch("/{assignment_id}", response_model=AssignmentRead)
@@ -261,8 +287,8 @@ def update_assignment(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "assignments.manage")
     assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
+    _require_assignment_permission(db, auth, assignment, "assignments.manage")
 
     if assignment.end_date is not None:
         raise HTTPException(
@@ -284,6 +310,14 @@ def update_assignment(
         if key in reference_fields
     }
     _validate_references(db, employee.company_id, proposed_references)
+    proposed_scope = {
+        "site_id": changes.get("site_id", assignment.site_id),
+        "department_id": changes.get("department_id", assignment.department_id),
+        "project_id": changes.get("project_id", assignment.project_id),
+    }
+    _require_proposed_assignment_permission(
+        db, auth, employee, proposed_scope, "assignments.manage"
+    )
 
     changed = {
         key: value for key, value in changes.items()
@@ -340,8 +374,8 @@ def end_assignment(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "assignments.manage")
     assignment = _get_assignment(db, employee_id, assignment_id, lock=True)
+    _require_assignment_permission(db, auth, assignment, "assignments.manage")
 
     if assignment.end_date is not None:
         raise HTTPException(

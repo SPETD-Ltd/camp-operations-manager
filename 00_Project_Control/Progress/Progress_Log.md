@@ -2524,3 +2524,28 @@ A final authorization hardening pass was added after the initial handover comple
 - `Ai audit.txt`, reviewer source snapshots and the consolidated audit report are untracked review artifacts; they are not application source and must not be swept into a backend code commit unintentionally.
 
 **Next:** design and implement record-level scope for attendance, assignments and overtime (M3), then a safe company-role template reconciliation process (M8), attendance correction workflow completion (M10), and an inventory authorization coverage matrix.
+
+
+## 1 December 2026 — M3 record-level operational authorization
+
+**Status:** Implemented and verified in the working tree. No schema migration required.
+
+**Work performed:**
+- Added shared company/site/department/project permission predicates for saved and proposed operational work scopes.
+- Employment assignment list/detail/update/end operations now check assignment scope. Create checks proposed scope; update requires authority over both old and new scope.
+- Attendance record reads and workflow actions now check every saved work entry. Mixed-scope records are all-or-nothing. Present attendance create/correction checks every proposed entry. Absence/leave with no work entries requires company-wide authority so empty entries cannot bypass the permission check.
+- Overtime create/read/list/history/actual-hours update/review/reconciliation now checks the saved or proposed overtime allocation.
+- Added integration regressions for mixed-scope attendance, site-scoped assignment filtering and cross-site transfer denial, scoped overtime actual-hours updates, and absent-record permission enforcement.
+
+**Result:**
+- Full backend suite: **237 passed in 190.14 seconds** after the final code changes.
+- Python compileall passed; `alembic check` reports no new upgrade operations; `git diff --check` clean.
+- Migration head remains `d7c3a91e5b42`; no schema change was needed.
+- M3 is implemented. Attendance access to mixed-scope records is intentionally all-or-nothing; no per-entry redaction is provided.
+
+**Outstanding matters:**
+- Review actual camp/site role bundles before granting these permissions to operational clerks.
+- Next priorities: M8 safe company-role template reconciliation, M10 attendance draft editing/return-for-correction, and M7 explicit company-setup currency/rain-rate defaults.
+- M3 changes are not yet committed. Branch `main` remains two commits ahead of `origin/main`; no push has been issued. Untracked reviewer/source artifacts remain untouched.
+
+**Related references:** `07_Implementation/Backend_Audit_Consolidated_20261201.md`; Claude finding M3; `app/authorization.py`; attendance, assignments and overtime APIs.

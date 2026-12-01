@@ -379,3 +379,84 @@ def require_employee_permission(
         )
 
     return employee
+
+
+def has_scoped_permission(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    permission_code: str,
+    *,
+    site_id: UUID | None = None,
+    department_id: UUID | None = None,
+    project_id: UUID | None = None,
+) -> bool:
+    """Return whether a grant covers this saved operational work scope.
+
+    Company grants cover every scope. Otherwise a grant must match one of the
+    non-null scope dimensions on the target record.
+    """
+    membership_id = db.scalar(
+        select(CompanyMembership.id).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership_id is None:
+        return False
+
+    scope_conditions = [MembershipRole.scope_type == "company"]
+    if site_id is not None:
+        scope_conditions.append(and_(
+            MembershipRole.scope_type == "site",
+            MembershipRole.site_id == site_id,
+        ))
+    if department_id is not None:
+        scope_conditions.append(and_(
+            MembershipRole.scope_type == "department",
+            MembershipRole.department_id == department_id,
+        ))
+    if project_id is not None:
+        scope_conditions.append(and_(
+            MembershipRole.scope_type == "project",
+            MembershipRole.project_id == project_id,
+        ))
+
+    return db.scalar(
+        select(MembershipRole.id)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            MembershipRole.membership_id == membership_id,
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(*scope_conditions),
+        )
+        .limit(1)
+    ) is not None
+
+
+def require_scoped_permission(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    permission_code: str,
+    *,
+    site_id: UUID | None = None,
+    department_id: UUID | None = None,
+    project_id: UUID | None = None,
+) -> None:
+    """Require permission for a specific saved or proposed work scope."""
+    if not has_scoped_permission(
+        db, auth, company_id, permission_code,
+        site_id=site_id, department_id=department_id, project_id=project_id,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to perform this action in this work scope.",
+        )

@@ -3,27 +3,21 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.authorization import require_company_permission
+from app.authorization import require_employee_company_permission, require_scoped_permission
 from app.database import get_db
 from app.models import (
     AttendanceRecord,
     AttendanceWorkEntry,
-    CompanyMembership,
-    Department,
     Employee,
     EmploymentAssignment,
-    MembershipRole,
     OvertimeRecord,
     OvertimeReviewEvent,
-    Permission,
     Position,
     Project,
-    Role,
-    RolePermission,
     Site,
 )
 from app.schemas.overtime import (
@@ -89,8 +83,13 @@ def _overtime(db, employee, attendance, overtime_id, lock=False):
     return record
 
 
-def _permission(db, auth, employee, code):
-    require_company_permission(db, auth, employee.company_id, code)
+def _require_overtime_permission(db, auth, record, code):
+    require_scoped_permission(
+        db, auth, record.company_id, code,
+        site_id=record.site_id,
+        department_id=record.department_id,
+        project_id=record.project_id,
+    )
 
 
 def _event(db, auth, record, action, notes=None, details=None):
@@ -135,54 +134,8 @@ def _validate_reference(
 
 
 def _require_review_scope(db, auth, record):
-    """Require overtime.review at company level or matching saved work scope."""
-
-    scope_conditions = [MembershipRole.scope_type == "company"]
-
-    if record.site_id is not None:
-        scope_conditions.append(and_(
-            MembershipRole.scope_type == "site",
-            MembershipRole.site_id == record.site_id,
-        ))
-    if record.department_id is not None:
-        scope_conditions.append(and_(
-            MembershipRole.scope_type == "department",
-            MembershipRole.department_id == record.department_id,
-        ))
-    if record.project_id is not None:
-        scope_conditions.append(and_(
-            MembershipRole.scope_type == "project",
-            MembershipRole.project_id == record.project_id,
-        ))
-
-    allowed = db.scalar(
-        select(MembershipRole.id)
-        .join(
-            CompanyMembership,
-            CompanyMembership.id == MembershipRole.membership_id,
-        )
-        .join(Role, Role.id == MembershipRole.role_id)
-        .join(RolePermission, RolePermission.role_id == Role.id)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .where(
-            CompanyMembership.user_id == auth.user.id,
-            CompanyMembership.company_id == record.company_id,
-            CompanyMembership.is_active.is_(True),
-            MembershipRole.company_id == record.company_id,
-            MembershipRole.is_active.is_(True),
-            Role.company_id == record.company_id,
-            Role.is_system_role.is_(False),
-            Permission.code == "overtime.review",
-            or_(*scope_conditions),
-        )
-        .limit(1)
-    )
-
-    if allowed is None:
-        raise HTTPException(
-            403,
-            "You are not authorised to review overtime in this work scope.",
-        )
+    """Require overtime.review for the record's saved work allocation."""
+    _require_overtime_permission(db, auth, record, "overtime.review")
 
 
 def _apply_review_state(record, reason):
@@ -223,7 +176,6 @@ def create_overtime(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _employee(db, employee_id)
-    _permission(db, auth, employee, "overtime.manage")
     attendance = _attendance(db, employee, attendance_id, lock=True)
 
     if attendance.status != "present":
@@ -238,6 +190,12 @@ def create_overtime(
     )
     if assignment is None:
         raise HTTPException(404, "Employment assignment not found for this employee.")
+    require_scoped_permission(
+        db, auth, employee.company_id, "overtime.manage",
+        site_id=payload.site_id,
+        department_id=assignment.department_id,
+        project_id=payload.project_id,
+    )
 
     if attendance.work_date < assignment.start_date or (
         assignment.end_date is not None
@@ -389,10 +347,11 @@ def list_overtime(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _employee(db, employee_id)
-    _permission(db, auth, employee, "overtime.read")
+    require_employee_company_permission(
+        db, auth, employee.company_id, "overtime.read"
+    )
     attendance = _attendance(db, employee, attendance_id)
-
-    return db.scalars(
+    candidates = db.scalars(
         select(OvertimeRecord)
         .where(
             OvertimeRecord.company_id == employee.company_id,
@@ -400,9 +359,17 @@ def list_overtime(
             OvertimeRecord.attendance_id == attendance.id,
         )
         .order_by(OvertimeRecord.created_at, OvertimeRecord.id)
-        .offset(offset)
-        .limit(limit)
     ).all()
+    authorised = []
+    for record in candidates:
+        try:
+            _require_overtime_permission(db, auth, record, "overtime.read")
+        except HTTPException as exc:
+            if exc.status_code != 403:
+                raise
+            continue
+        authorised.append(record)
+    return authorised[offset:offset + limit]
 
 
 @router.get("/{overtime_id}", response_model=OvertimeRead)
@@ -414,9 +381,10 @@ def get_overtime(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _employee(db, employee_id)
-    _permission(db, auth, employee, "overtime.read")
     attendance = _attendance(db, employee, attendance_id)
-    return _overtime(db, employee, attendance, overtime_id)
+    record = _overtime(db, employee, attendance, overtime_id)
+    _require_overtime_permission(db, auth, record, "overtime.read")
+    return record
 
 
 @router.patch("/{overtime_id}/actual", response_model=OvertimeRead)
@@ -430,9 +398,9 @@ def update_actual_overtime(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _employee(db, employee_id)
-    _permission(db, auth, employee, "overtime.manage")
     attendance = _attendance(db, employee, attendance_id)
     record = _overtime(db, employee, attendance, overtime_id, lock=True)
+    _require_overtime_permission(db, auth, record, "overtime.manage")
 
     before = record.actual_hours
     record.actual_hours = payload.actual_hours
@@ -648,9 +616,9 @@ def overtime_review_history(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _employee(db, employee_id)
-    _permission(db, auth, employee, "overtime.read")
     attendance = _attendance(db, employee, attendance_id)
     record = _overtime(db, employee, attendance, overtime_id)
+    _require_overtime_permission(db, auth, record, "overtime.read")
 
     return db.scalars(
         select(OvertimeReviewEvent)

@@ -2202,3 +2202,20 @@ The Grok, Gemini and Claude reviews in `07_Implementation/Ai audit.txt` were che
 **Git:** Missing-tool feature commit `5b188a8` and audit hardening commit `Harden inventory and synchronization audit controls` are committed locally. Branch `main` is two commits ahead of `origin/main`. No push issued. Review files and source snapshots remain untracked and must not be included in application commits.
 
 **Next:** design and implement record-level scope for attendance, assignments and overtime before camp/site clerks are granted these operational permissions.
+
+
+## 44. M3 record-level operational authorization — 1 December 2026
+
+M3 is implemented in the backend working tree. No database migration was required; current Alembic head remains `d7c3a91e5b42`.
+
+- Shared `has_scoped_permission` and `require_scoped_permission` helpers evaluate company/site/department/project grants against a saved or proposed work allocation.
+- Employment assignments: create checks proposed scope; list/detail use each assignment's own scope; update requires permission over both old and proposed scopes; end requires permission over the existing scope. A scoped manager cannot transfer an assignment outside their authority.
+- Attendance: read, history, submit, approve and correct check all saved work entries. Every entry must be within the user's scope. Mixed-scope records are all-or-nothing, with no partial redaction. Department scope is derived from the linked employment assignment; assignment defining scope is protected once attendance/overtime history exists. Missing assignment references fail closed.
+- Present attendance create/correction checks every proposed entry. Absence/leave has no work allocation, so create/correction requires company-wide authority. Empty entries cannot bypass permission checks.
+- Overtime: create checks proposed allocation; list/detail/history, actual-hours management, approve/reject and reconciliation check the record's saved site/department/project.
+- Regression tests cover mixed-scope attendance exclusion, assignment site-scope filtering and cross-site transfer denial, permitted/denied site-scoped overtime approval and actual-hours updates, and missing permission on absence creation. Existing project-scoped overtime coverage remains passing.
+- Full backend suite after final code changes: **237 passed in 190.14 seconds**. Python compileall passed; Alembic check reports no new operations; git diff check clean.
+- M3 is no longer outstanding. Before granting operational roles to camp/site clerks, review the actual role bundles.
+- M3 code and test changes are still uncommitted. `main` remains two commits ahead of `origin/main`; nothing has been pushed. Untracked review files remain untouched.
+
+**Next:** M8 safe company-role template version/diff/reconciliation; M10 attendance draft editing and return-for-correction; M7 explicit company-setup currency/rain-rate defaults; then systematic inventory write authorization coverage. Continue to preserve sync entity-delivery restrictions until each entity's policy is defined.

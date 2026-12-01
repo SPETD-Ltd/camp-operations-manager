@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.authorization import require_company_permission
+from app.authorization import require_company_permission, require_employee_company_permission, require_scoped_permission
 from app.database import get_db
 from app.models import (
     AttendanceRecord,
@@ -48,8 +48,59 @@ def _get_employee(db: Session, employee_id: UUID) -> Employee:
     return employee
 
 
-def _require_permission(db, auth, employee, permission):
-    require_company_permission(db, auth, employee.company_id, permission)
+def _require_record_permission(db, auth, record, permission):
+    entries = db.scalars(
+        select(AttendanceWorkEntry).where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == record.id,
+        )
+    ).all()
+    if not entries:
+        require_company_permission(db, auth, record.company_id, permission)
+        return
+    for entry in entries:
+        assignment = db.scalar(
+            select(EmploymentAssignment).where(
+                EmploymentAssignment.id == entry.assignment_id,
+                EmploymentAssignment.company_id == record.company_id,
+            )
+        )
+        if assignment is None:
+            raise HTTPException(
+                status_code=409,
+                detail="The attendance work allocation references an unavailable assignment.",
+            )
+        require_scoped_permission(
+            db, auth, record.company_id, permission,
+            site_id=entry.site_id,
+            project_id=entry.project_id,
+            department_id=assignment.department_id,
+        )
+
+
+def _require_entries_permission(db, auth, company_id, entries, permission):
+    # Absence/leave records have no work allocation to scope against, so only
+    # a company-wide grant can authorise them. Never let an empty list bypass
+    # the permission check.
+    if not entries:
+        require_company_permission(db, auth, company_id, permission)
+        return
+
+    for entry in entries:
+        assignment = db.scalar(
+            select(EmploymentAssignment).where(
+                EmploymentAssignment.id == entry.assignment_id,
+                EmploymentAssignment.company_id == company_id,
+            )
+        )
+        if assignment is None:
+            raise HTTPException(status_code=404, detail="Employment assignment not found.")
+        require_scoped_permission(
+            db, auth, company_id, permission,
+            site_id=entry.site_id,
+            department_id=assignment.department_id,
+            project_id=entry.project_id,
+        )
 
 
 def _record_for_employee(db, employee_id, company_id, record_id):
@@ -228,7 +279,9 @@ def create_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.manage")
+    _require_entries_permission(
+        db, auth, employee.company_id, payload.work_entries, "attendance.manage"
+    )
 
     rain_rates = []
     for entry in payload.work_entries:
@@ -303,8 +356,9 @@ def list_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.read")
-
+    require_employee_company_permission(
+        db, auth, employee.company_id, "attendance.read"
+    )
     if from_date and to_date and from_date > to_date:
         raise HTTPException(
             status_code=422,
@@ -320,17 +374,23 @@ def list_attendance(
     if to_date is not None:
         statement = statement.where(AttendanceRecord.work_date <= to_date)
 
-    records = db.scalars(
+    candidates = db.scalars(
         statement.order_by(
             AttendanceRecord.work_date.desc(),
             AttendanceRecord.shift_type,
             AttendanceRecord.id,
         )
-        .offset(offset)
-        .limit(limit)
     ).all()
-
-    return [_read_record(db, record) for record in records]
+    authorised = []
+    for record in candidates:
+        try:
+            _require_record_permission(db, auth, record, "attendance.read")
+        except HTTPException as exc:
+            if exc.status_code != 403:
+                raise
+            continue
+        authorised.append(record)
+    return [_read_record(db, record) for record in authorised[offset:offset + limit]]
 
 
 @router.get("/{record_id}", response_model=AttendanceRead)
@@ -341,11 +401,9 @@ def get_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.read")
-    return _read_record(
-        db,
-        _record_for_employee(db, employee_id, employee.company_id, record_id),
-    )
+    record = _record_for_employee(db, employee_id, employee.company_id, record_id)
+    _require_record_permission(db, auth, record, "attendance.read")
+    return _read_record(db, record)
 
 
 
@@ -421,8 +479,8 @@ def submit_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.manage")
     record = _locked_record(db, employee_id, employee.company_id, record_id)
+    _require_record_permission(db, auth, record, "attendance.manage")
 
     if record.workflow_status != "draft":
         raise HTTPException(
@@ -455,8 +513,8 @@ def approve_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.review")
     record = _locked_record(db, employee_id, employee.company_id, record_id)
+    _require_record_permission(db, auth, record, "attendance.review")
 
     if record.workflow_status != "submitted":
         raise HTTPException(
@@ -492,10 +550,10 @@ def get_attendance_review_history(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.read")
     record = _record_for_employee(
         db, employee_id, employee.company_id, record_id
     )
+    _require_record_permission(db, auth, record, "attendance.read")
 
     return db.scalars(
         select(AttendanceReviewEvent)
@@ -523,8 +581,8 @@ def correct_approved_attendance(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     employee = _get_employee(db, employee_id)
-    _require_permission(db, auth, employee, "attendance.review")
     record = _locked_record(db, employee_id, employee.company_id, record_id)
+    _require_record_permission(db, auth, record, "attendance.review")
 
     if record.workflow_status != "approved":
         raise HTTPException(
@@ -545,6 +603,9 @@ def correct_approved_attendance(
     ).all()
     unmatched_originals = list(original_entries)
 
+    _require_entries_permission(
+        db, auth, employee.company_id, payload.work_entries, "attendance.review"
+    )
     rain_rates = []
     for entry in payload.work_entries:
         allocation = (

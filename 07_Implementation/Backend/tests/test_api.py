@@ -3474,10 +3474,107 @@ def test_attendance_duplicate_employee_date_shift_returns_conflict(
     assert second.status_code == 409, second.text
 
 
+def test_mixed_scope_attendance_is_hidden_from_single_site_reader(
+    api_context, attendance_records
+):
+    records = dict(attendance_records)
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:10].upper()
+        other_site = Site(
+            company_id=company_id,
+            code=f"AT-{suffix}",
+            name="Other Attendance Scope Site",
+        )
+        db.add(other_site)
+        db.commit()
+        other_site_id = str(other_site.id)
+
+    other_assignment = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": other_site_id,
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert other_assignment.status_code == 201, other_assignment.text
+
+    payload = _attendance_payload(records)
+    payload["work_entries"][1]["assignment_id"] = other_assignment.json()["id"]
+    payload["work_entries"][1]["site_id"] = other_site_id
+    created = client.post(
+        f"/api/v1/employees/{records['employee_id']}/attendance",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert created.status_code == 201, created.text
+
+    suffix = uuid.uuid4().hex[:12]
+    scoped_user = User(
+        username=f"attendance_scope_{suffix}",
+        email=f"attendance_scope_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    scoped_role = Role(
+        company_id=company_id,
+        code=f"attendance_scope_{suffix}",
+        name="Site Attendance Reader",
+        description="Test-only site-scoped attendance access",
+    )
+    with SessionLocal() as db:
+        db.add_all([scoped_user, scoped_role])
+        db.flush()
+        membership = CompanyMembership(
+            user_id=scoped_user.id, company_id=company_id, is_active=True
+        )
+        db.add(membership)
+        db.flush()
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=company_id,
+            role_id=scoped_role.id,
+            scope_type="site",
+            site_id=uuid.UUID(records["site_id"]),
+        ))
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "attendance.read")
+        )
+        db.add(RolePermission(role_id=scoped_role.id, permission_id=permission.id))
+        scoped_username = scoped_user.username
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": scoped_username, "password": "Test-Password-2026!"},
+    )
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == []
+
+    denied = client.get(f"{base}/{created.json()['id']}", headers=headers)
+    assert denied.status_code == 403, denied.text
+
+    denied_history = client.get(
+        f"{base}/{created.json()['id']}/review-history", headers=headers
+    )
+    assert denied_history.status_code == 403, denied_history.text
+
+
 @pytest.mark.parametrize(
     "permission_code,operation",
     [
         ("attendance.manage", "create"),
+        ("attendance.manage", "create_absence"),
         ("attendance.read", "read"),
     ],
 )
@@ -3503,11 +3600,14 @@ def test_attendance_permissions_are_required(
 
     base = f"/api/v1/employees/{records['employee_id']}/attendance"
 
-    if operation == "create":
+    if operation in {"create", "create_absence"}:
+        payload = _attendance_payload(records)
+        if operation == "create_absence":
+            payload.update({"status": "absent", "work_entries": []})
         response = client.post(
             base,
             headers=api_context["headers"],
-            json=_attendance_payload(records),
+            json=payload,
         )
     else:
         response = client.get(base, headers=api_context["headers"])
@@ -4484,6 +4584,13 @@ def test_site_scoped_reviewer_can_approve_overtime_for_their_site(
             role_id=reviewer_role.id,
             permission_id=permission.id,
         ))
+        manage_permission = db.scalar(
+            select(Permission).where(Permission.code == "overtime.manage")
+        )
+        db.add(RolePermission(
+            role_id=reviewer_role.id,
+            permission_id=manage_permission.id,
+        ))
         reviewer_username = reviewer.username
         db.commit()
 
@@ -4507,6 +4614,113 @@ def test_site_scoped_reviewer_can_approve_overtime_for_their_site(
     assert approved.status_code == 200, approved.text
     assert approved.json()["approval_status"] == "approved"
     assert approved.json()["approved_hours"] == "2.00"
+
+    actual = client.patch(
+        f"{overtime_url}/{overtime_id}/actual",
+        headers=reviewer_headers,
+        json={"actual_hours": "2.25"},
+    )
+    assert actual.status_code == 200, actual.text
+    assert actual.json()["actual_hours"] == "2.25"
+
+
+def test_site_scoped_assignment_access_filters_history_and_blocks_cross_site_changes(
+    api_context, attendance_records
+):
+    records = attendance_records
+    company_id = uuid.UUID(api_context["company"]["id"])
+
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:10].upper()
+        other_site = Site(
+            company_id=company_id,
+            code=f"AS-{suffix}",
+            name="Other Assignment Scope Site",
+        )
+        db.add(other_site)
+        db.commit()
+        other_site_id = str(other_site.id)
+
+    other_assignment = client.post(
+        f"/api/v1/employees/{records['employee_id']}/assignments",
+        headers=api_context["headers"],
+        json={
+            "site_id": other_site_id,
+            "department_id": records["department_id"],
+            "project_id": records["project_id"],
+            "position_id": records["position_id"],
+            "start_date": "2026-01-01",
+        },
+    )
+    assert other_assignment.status_code == 201, other_assignment.text
+
+    suffix = uuid.uuid4().hex[:12]
+    scoped_user = User(
+        username=f"assignment_scope_{suffix}",
+        email=f"assignment_scope_{suffix}@example.invalid",
+        password_hash=hash_password("Test-Password-2026!"),
+        is_active=True,
+    )
+    scoped_role = Role(
+        company_id=company_id,
+        code=f"assignment_scope_{suffix}",
+        name="Site Assignment Manager",
+        description="Test-only site-scoped assignment access",
+    )
+    with SessionLocal() as db:
+        db.add_all([scoped_user, scoped_role])
+        db.flush()
+        membership = CompanyMembership(
+            user_id=scoped_user.id, company_id=company_id, is_active=True
+        )
+        db.add(membership)
+        db.flush()
+        db.add(MembershipRole(
+            membership_id=membership.id,
+            company_id=company_id,
+            role_id=scoped_role.id,
+            scope_type="site",
+            site_id=uuid.UUID(records["site_id"]),
+        ))
+        permissions = db.scalars(
+            select(Permission).where(
+                Permission.code.in_(("assignments.read", "assignments.manage"))
+            )
+        ).all()
+        db.add_all([
+            RolePermission(role_id=scoped_role.id, permission_id=item.id)
+            for item in permissions
+        ])
+        scoped_username = scoped_user.username
+        db.commit()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": scoped_username, "password": "Test-Password-2026!"},
+    )
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    base = f"/api/v1/employees/{records['employee_id']}/assignments"
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [records["assignment_id"]]
+
+    outside_id = other_assignment.json()["id"]
+    denied_read = client.get(f"{base}/{outside_id}", headers=headers)
+    assert denied_read.status_code == 403, denied_read.text
+
+    denied_old_scope = client.patch(
+        f"{base}/{outside_id}", headers=headers, json={"notes": "Not authorised"}
+    )
+    assert denied_old_scope.status_code == 403, denied_old_scope.text
+
+    denied_transfer = client.patch(
+        f"{base}/{records['assignment_id']}",
+        headers=headers,
+        json={"site_id": other_site_id},
+    )
+    assert denied_transfer.status_code == 403, denied_transfer.text
 
 
 def test_assignment_history_protects_allocation_and_end_date(
@@ -4721,6 +4935,13 @@ def test_site_scoped_reviewer_cannot_approve_overtime_at_another_site(
             role_id=reviewer_role.id,
             permission_id=permission.id,
         ))
+        manage_permission = db.scalar(
+            select(Permission).where(Permission.code == "overtime.manage")
+        )
+        db.add(RolePermission(
+            role_id=reviewer_role.id,
+            permission_id=manage_permission.id,
+        ))
         reviewer_username = reviewer.username
         db.commit()
 
@@ -4742,6 +4963,13 @@ def test_site_scoped_reviewer_cannot_approve_overtime_at_another_site(
         json={"approved_hours": "2.00"},
     )
     assert denied.status_code == 403, denied.text
+
+    denied_actual = client.patch(
+        f"{overtime_url}/{overtime_id}/actual",
+        headers=reviewer_headers,
+        json={"actual_hours": "2.25"},
+    )
+    assert denied_actual.status_code == 403, denied_actual.text
 
 
 def test_project_scoped_reviewer_can_approve_same_project_across_sites(

@@ -73,3 +73,41 @@ Migration head is `d7c3a91e5b42`. The new missing-tool investigations work in co
 5. Expand inventory permission integration coverage to every high-impact mutation endpoint.
 6. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
 7. Measure company-sequence lock contention once event emitters are active (N6).
+
+
+## M3: Record-level operational scope implemented — 1 December 2026
+
+The previously confirmed company-only authorization gap for attendance, employment assignments and overtime has been addressed in the working tree. No schema migration was required.
+
+**Authorization policy**
+- `has_scoped_permission` / `require_scoped_permission` now provide a shared check against company, site, department and project grants. Company grants cover all work allocations; a scoped grant must match one of the saved non-null dimensions on the target allocation.
+- Employment assignment reads and mutations use the assignment's own saved scope. Creating an assignment checks the proposed scope. Updating an assignment requires authority over both its existing scope and its proposed new scope, preventing a site clerk from transferring an assignment out of their authority. Ending an assignment checks its existing scope. Assignment lists filter historical assignments individually rather than exposing the employee's entire assignment history.
+- Attendance reads, review history, submission, approval and correction use the saved work entries. A record is visible/actionable only when every work entry is within the user's permission scope. Mixed-site or mixed-project attendance is all-or-nothing; no partial entry redaction is attempted. The department dimension is resolved through the referenced employment assignment, whose defining scope cannot be changed after attendance/overtime history exists. Missing assignment references fail closed.
+- Creating or correcting present attendance checks every proposed work entry. Absence/leave records have no work allocation to scope against, so those operations require company-wide permission; an empty work-entry list cannot bypass authorization. Empty attendance records likewise require company-wide authority for record-level actions.
+- Overtime create checks the proposed allocation. Read/list/history, actual-hours management, approval, rejection and attendance reconciliation use the overtime record's saved site, department and project.
+- Collection endpoints first verify that the user holds the relevant permission somewhere in the company, then filter returned records by their individual saved scope. This preserves a 403 when a user has no such permission at all while returning no out-of-scope records.
+
+**Regression coverage**
+- A site-scoped attendance reader cannot see a record containing one work entry at their site and another at a different site; direct record and review-history reads are denied.
+- A site-scoped assignment manager sees only assignments in their site, cannot read or edit another site's assignment, and cannot move an in-scope assignment to an out-of-scope site.
+- Site-scoped overtime tests cover both permitted and denied approval and actual-hours updates.
+- Attendance permission tests cover ordinary creation, absence creation with no work entries, and collection reads when the permission is absent.
+- Existing project-scoped overtime approval coverage continues to pass.
+
+**Validation after final code changes**
+- Full backend suite: **237 passed in 190.14 seconds**.
+- Python compileall passed for application and tests.
+- `alembic check`: no new upgrade operations detected; migration head remains `d7c3a91e5b42`.
+- `git diff --check` clean.
+- No database migration was required.
+
+M3 is no longer an implementation blocker for scoped attendance/assignment/overtime access. Before enabling camp/site roles operationally, review the actual role permission bundles and perform a role-by-role access review. Attendance intentionally remains all-or-nothing for mixed-scope records.
+
+## Updated remaining priority order
+
+1. Design a safe company-role template version/diff/reconciliation process (M8), preserving deliberate custom role changes.
+2. Complete attendance draft editing and return-for-correction workflow (M10).
+3. Make SBD currency and rain-rate defaults explicit company-setup values (M7).
+4. Expand inventory write-endpoint authorization integration coverage systematically.
+5. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
+6. Measure company-sequence lock contention once event emitters are active (N6).
