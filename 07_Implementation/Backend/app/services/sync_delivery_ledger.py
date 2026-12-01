@@ -1,14 +1,16 @@
-"""Durable per-device sequencing primitives for future filtered Android feeds.
+"""Durable per-device sequencing primitives for filtered Android feeds.
 
-No HTTP route calls these functions yet. Android remains disabled until the
-snapshot, invalidation, tombstone and end-to-end delivery protocol is complete.
+The snapshot API uses the transaction-boundary helper below. The filtered
+outbox scanner and delta acknowledgement ledger are not exposed through HTTP.
+Android entity delivery remains disabled until delta sequencing, domain
+invalidation, tombstones and end-to-end recovery are complete.
 """
 
 import hashlib
 import json
 import uuid
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -22,6 +24,7 @@ from app.models import (
     SyncDeviceDeliveryEntry,
     SyncDeviceDeliveryState,
     SyncDeviceDeliveredEntity,
+    SyncDeviceSnapshot,
     SyncOutboxEvent,
     SyncCompanySequence,
 )
@@ -205,6 +208,14 @@ def invalidate_device_delivery_state(
             SyncDeviceDeliveredEntity.device_id == state.device_id
         )
     )
+    db.execute(
+        update(SyncDeviceSnapshot)
+        .where(
+            SyncDeviceSnapshot.device_id == state.device_id,
+            SyncDeviceSnapshot.status == "ready",
+        )
+        .values(status="invalidated")
+    )
     state.policy_epoch += 1
     state.scanned_through_revision = 0
     state.last_acknowledged_sequence = state.next_delivery_sequence - 1
@@ -220,7 +231,11 @@ def complete_device_snapshot(
     snapshot_revision: int,
     snapshot_entities: list[tuple[str, object]],
 ) -> bool:
-    """Finish a snapshot only if every included record is still authorised.
+    """Legacy internal snapshot-manifest validator retained for ledger tests.
+
+    Do not expose this function through an HTTP route. The staged
+    sync_snapshot.acknowledge_device_snapshot flow is the only planned Android
+    cursor activation path.
 
     Returns False after invalidating the attempted snapshot if effective grants
     changed or any supplied record no longer resolves through its current

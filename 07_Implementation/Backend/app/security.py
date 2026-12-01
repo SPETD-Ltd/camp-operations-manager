@@ -331,3 +331,32 @@ def get_current_auth(
         raise unauthorized
 
     return CurrentAuth(user=user, session=auth_session)
+
+
+def revalidate_current_auth(
+    db: Session, *, user_id: uuid.UUID, auth_session_id: uuid.UUID
+) -> CurrentAuth:
+    """Recheck a previously verified bearer session inside a new transaction."""
+    now = datetime.now(timezone.utc)
+    auth_session = db.scalar(
+        select(AuthSession)
+        .where(
+            AuthSession.id == auth_session_id,
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > now,
+        )
+        .with_for_update(read=True)
+    )
+    user = db.scalar(
+        select(User)
+        .where(User.id == user_id, User.is_active.is_(True))
+        .with_for_update(read=True)
+    )
+    if auth_session is None or user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required or session is no longer valid.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return CurrentAuth(user=user, session=auth_session)

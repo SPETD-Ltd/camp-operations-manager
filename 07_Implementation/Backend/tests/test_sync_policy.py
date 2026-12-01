@@ -637,3 +637,688 @@ def test_sync_snapshot_transaction_refuses_pending_orm_writes(api_context):
             begin_consistent_sync_snapshot_transaction(db)
         assert db.get(Project, pending.id) is pending
         db.rollback()
+
+
+def _enable_project_android_snapshot(db, context, monkeypatch):
+    from dataclasses import replace
+
+    from sqlalchemy import select
+
+    from app.models import Permission, RolePermission
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    permission = db.scalar(
+        select(Permission).where(Permission.code == "sync.delivery.project")
+    )
+    assert permission is not None
+    db.add(
+        RolePermission(
+            role_id=uuid.UUID(context["role_id"]),
+            permission_id=permission.id,
+        )
+    )
+    db.flush()
+
+
+def test_staged_snapshot_is_paged_immutably_and_acknowledgement_activates_cursor(
+    api_context, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Project, SyncDeviceDeliveryState, SyncDeviceSnapshot
+    from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+    from app.services.sync_snapshot import (
+        acknowledge_device_snapshot,
+        list_device_snapshot_page,
+        stage_device_snapshot,
+    )
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        _enable_project_android_snapshot(db, api_context, monkeypatch)
+        device = _android_device_for_context(db, api_context)
+        project = Project(
+            company_id=company_id,
+            code="SNAPSHOT-01",
+            name="Snapshot-staged project",
+        )
+        db.add(project)
+        db.commit()
+        device_id = device.id
+
+        begin_consistent_sync_snapshot_transaction(db)
+        snapshot = stage_device_snapshot(
+            db, device_id=device_id, auth=auth
+        )
+        snapshot_id = snapshot.id
+        assert snapshot.status == "ready"
+        assert snapshot.item_count == 1
+        assert len(snapshot.manifest_sha256) == 64
+        db.commit()
+
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        page = list_device_snapshot_page(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            offset=0,
+            limit=500,
+        )
+        assert page["snapshot_id"] == snapshot_id
+        assert page["next_offset"] is None
+        assert page["items"][0]["payload"]["name"] == "Snapshot-staged project"
+        db.commit()
+
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        acknowledged = acknowledge_device_snapshot(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            acknowledged_item_count=1,
+            acknowledged_manifest_sha256=page["manifest_sha256"],
+        )
+        assert acknowledged is True
+        state = db.scalar(
+            select(SyncDeviceDeliveryState).where(
+                SyncDeviceDeliveryState.device_id == device_id
+            )
+        )
+        assert state.snapshot_required is False
+        assert state.scanned_through_revision == page["snapshot_revision"]
+        stored_snapshot = db.get(SyncDeviceSnapshot, snapshot_id)
+        assert stored_snapshot.status == "acknowledged"
+        db.commit()
+
+    # A repeated acknowledgement after a lost response is idempotent.
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        assert acknowledge_device_snapshot(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            acknowledged_item_count=1,
+            acknowledged_manifest_sha256=page["manifest_sha256"],
+        ) is True
+        db.commit()
+
+
+def test_staged_snapshot_manifest_and_items_are_database_immutable(api_context, monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from sqlalchemy import select
+    from sqlalchemy.exc import DBAPIError
+
+    from app.database import SessionLocal
+    from app.models import Project, SyncDeviceSnapshot, SyncDeviceSnapshotItem
+    from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+    from app.services.sync_snapshot import stage_device_snapshot
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        _enable_project_android_snapshot(db, api_context, monkeypatch)
+        device = _android_device_for_context(db, api_context)
+        db.add(Project(company_id=company_id, code="SNAPSHOT-IMMUTABLE", name="Immutable"))
+        db.commit()
+        device_id = device.id
+        begin_consistent_sync_snapshot_transaction(db)
+        snapshot = stage_device_snapshot(db, device_id=device_id, auth=auth)
+        snapshot_id = snapshot.id
+        db.commit()
+
+    with SessionLocal() as db:
+        item = db.scalar(
+            select(SyncDeviceSnapshotItem).where(
+                SyncDeviceSnapshotItem.snapshot_id == snapshot_id
+            )
+        )
+        item.payload = {"id": "tampered"}
+        with pytest.raises(DBAPIError, match="Staged sync snapshot items are immutable"):
+            db.flush()
+        db.rollback()
+
+    with SessionLocal() as db:
+        snapshot = db.get(SyncDeviceSnapshot, snapshot_id)
+        snapshot.snapshot_revision += 1
+        with pytest.raises(DBAPIError, match="Staged sync snapshot manifest fields are immutable"):
+            db.flush()
+        db.rollback()
+
+    # Once the manifest becomes ready, no additional item can be inserted.
+    with SessionLocal() as db:
+        snapshot = db.get(SyncDeviceSnapshot, snapshot_id)
+        late_item = SyncDeviceSnapshotItem(
+            snapshot_id=snapshot.id,
+            ordinal=snapshot.item_count,
+            device_id=snapshot.device_id,
+            company_id=snapshot.company_id,
+            entity_type="project",
+            entity_id=uuid.uuid4(),
+            payload={"id": "late-insert"},
+        )
+        db.add(late_item)
+        with pytest.raises(
+            DBAPIError,
+            match="Snapshot items can only be inserted while the manifest is building",
+        ):
+            db.flush()
+        db.rollback()
+
+
+def test_staged_snapshot_acknowledgement_invalidates_when_scope_data_changes(
+    api_context, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Project, SyncDeviceDeliveryState, SyncDeviceSnapshot
+    from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+    from app.services.sync_snapshot import (
+        acknowledge_device_snapshot,
+        list_device_snapshot_page,
+        stage_device_snapshot,
+    )
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        _enable_project_android_snapshot(db, api_context, monkeypatch)
+        device = _android_device_for_context(db, api_context)
+        project = Project(
+            company_id=company_id,
+            code="SNAPSHOT-02",
+            name="Will leave delivery scope",
+        )
+        db.add(project)
+        db.commit()
+        device_id = device.id
+        project_id = project.id
+
+        begin_consistent_sync_snapshot_transaction(db)
+        snapshot = stage_device_snapshot(db, device_id=device_id, auth=auth)
+        snapshot_id = snapshot.id
+        manifest_digest = snapshot.manifest_sha256
+        db.commit()
+
+    # Confirm the complete snapshot page was requested before changing scope.
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        page = list_device_snapshot_page(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            offset=0,
+            limit=500,
+        )
+        assert page["item_count"] == 1
+        db.commit()
+
+    # Simulate an underlying visibility change that does not alter role grants.
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        project.is_active = False
+        db.commit()
+
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        acknowledged = acknowledge_device_snapshot(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            acknowledged_item_count=1,
+            acknowledged_manifest_sha256=manifest_digest,
+        )
+        assert acknowledged is False
+        state = db.scalar(
+            select(SyncDeviceDeliveryState).where(
+                SyncDeviceDeliveryState.device_id == device_id
+            )
+        )
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        stored_snapshot = db.get(SyncDeviceSnapshot, snapshot_id)
+        assert stored_snapshot.status == "invalidated"
+        db.commit()
+
+
+def test_snapshot_acknowledgement_requires_every_fixed_page_to_be_requested(
+    api_context, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.database import SessionLocal
+    from app.models import Project
+    from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+    import app.services.sync_snapshot as snapshot_service
+
+    monkeypatch.setattr(snapshot_service, "SNAPSHOT_PAGE_MAX_ITEMS", 1)
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        _enable_project_android_snapshot(db, api_context, monkeypatch)
+        device = _android_device_for_context(db, api_context)
+        db.add_all([
+            Project(company_id=company_id, code="SNAPSHOT-PAGE-01", name="Page one"),
+            Project(company_id=company_id, code="SNAPSHOT-PAGE-02", name="Page two"),
+        ])
+        db.commit()
+        device_id = device.id
+        begin_consistent_sync_snapshot_transaction(db)
+        snapshot = snapshot_service.stage_device_snapshot(
+            db, device_id=device_id, auth=auth
+        )
+        snapshot_id = snapshot.id
+        manifest_digest = snapshot.manifest_sha256
+        db.commit()
+
+    with SessionLocal() as db:
+        begin_consistent_sync_snapshot_transaction(db)
+        first_page = snapshot_service.list_device_snapshot_page(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            offset=0,
+            limit=1,
+        )
+        first_name = first_page["items"][0]["payload"]["name"]
+        assert first_name in {"Page one", "Page two"}
+        with pytest.raises(HTTPException) as exc:
+            snapshot_service.acknowledge_device_snapshot(
+                db,
+                device_id=device_id,
+                snapshot_id=snapshot_id,
+                auth=auth,
+                acknowledged_item_count=2,
+                acknowledged_manifest_sha256=manifest_digest,
+            )
+        assert exc.value.status_code == 409
+
+        second_page = snapshot_service.list_device_snapshot_page(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            offset=1,
+            limit=1,
+        )
+        second_name = second_page["items"][0]["payload"]["name"]
+        assert second_name in {"Page one", "Page two"}
+        assert second_name != first_name
+        assert snapshot_service.acknowledge_device_snapshot(
+            db,
+            device_id=device_id,
+            snapshot_id=snapshot_id,
+            auth=auth,
+            acknowledged_item_count=2,
+            acknowledged_manifest_sha256=manifest_digest,
+        ) is True
+        db.commit()
+
+
+def test_entitlement_change_invalidates_pending_staged_snapshot(api_context, monkeypatch):
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Permission,
+        Project,
+        RolePermission,
+        SyncDevice,
+        SyncDeviceSnapshot,
+    )
+    from app.services.sync_delivery_ledger import (
+        begin_consistent_sync_snapshot_transaction,
+        get_or_refresh_device_delivery_state,
+    )
+    from app.services.sync_snapshot import stage_device_snapshot
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        _enable_project_android_snapshot(db, api_context, monkeypatch)
+        device = _android_device_for_context(db, api_context)
+        db.add(Project(company_id=company_id, code="SNAPSHOT-REVOKE", name="Revoke pending"))
+        db.commit()
+        device_id = device.id
+        begin_consistent_sync_snapshot_transaction(db)
+        snapshot = stage_device_snapshot(db, device_id=device_id, auth=auth)
+        snapshot_id = snapshot.id
+        db.commit()
+
+    with SessionLocal() as db:
+        projects_read = db.scalar(
+            select(Permission).where(Permission.code == "projects.read")
+        )
+        grant = db.scalar(
+            select(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == projects_read.id,
+            )
+        )
+        db.delete(grant)
+        db.flush()
+        device = db.get(SyncDevice, device_id)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        stored_snapshot = db.get(SyncDeviceSnapshot, snapshot_id)
+        assert state.policy_epoch == 2
+        assert state.snapshot_required is True
+        assert stored_snapshot.status == "invalidated"
+        db.commit()
+
+
+def test_android_snapshot_http_workflow_revalidates_and_commits_each_stage(
+    api_context, monkeypatch
+):
+    from dataclasses import replace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Permission, Project, RolePermission, SyncDevice
+    from app.security import hash_sync_device_credential
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+    from tests.test_api import client
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    device_credential = "snapshot-http-test-credential-0123456789"
+    with SessionLocal() as db:
+        delivery_permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=delivery_permission.id,
+            )
+        )
+        device = SyncDevice(
+            company_id=company_id,
+            membership_id=uuid.UUID(api_context["membership_id"]),
+            installation_id=uuid.uuid4(),
+            device_name="Snapshot HTTP test",
+            device_type="android",
+            device_token_hash=hash_sync_device_credential(device_credential),
+        )
+        project = Project(
+            company_id=company_id,
+            code="SNAPSHOT-HTTP-01",
+            name="HTTP snapshot project",
+        )
+        db.add_all([device, project])
+        db.commit()
+        device_id = device.id
+
+    headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": device_credential,
+    }
+    created = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots",
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    snapshot = created.json()
+    assert snapshot["item_count"] == 1
+    assert snapshot["page_size"] == 500
+
+    page = client.get(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot['snapshot_id']}/pages",
+        params={"offset": 0},
+        headers=headers,
+    )
+    assert page.status_code == 200, page.text
+    assert page.json()["items"][0]["payload"]["name"] == "HTTP snapshot project"
+
+    acknowledgement_body = {
+        "item_count": snapshot["item_count"],
+        "manifest_sha256": snapshot["manifest_sha256"],
+    }
+    acknowledged = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot['snapshot_id']}/acknowledge",
+        json=acknowledgement_body,
+        headers=headers,
+    )
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["acknowledged"] is True
+    assert acknowledged.json()["snapshot_required"] is False
+
+    retry = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot['snapshot_id']}/acknowledge",
+        json=acknowledgement_body,
+        headers=headers,
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["acknowledged"] is True
+
+
+def test_snapshot_page_endpoint_invalidates_before_sending_records_that_left_scope(
+    api_context, monkeypatch
+):
+    from dataclasses import replace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Permission,
+        Project,
+        RolePermission,
+        SyncDevice,
+        SyncDeviceDeliveryState,
+        SyncDeviceSnapshot,
+    )
+    from app.security import hash_sync_device_credential
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+    from tests.test_api import client
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    credential = "snapshot-page-scope-test-credential-12345"
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=permission.id,
+            )
+        )
+        device = SyncDevice(
+            company_id=company_id,
+            membership_id=uuid.UUID(api_context["membership_id"]),
+            installation_id=uuid.uuid4(),
+            device_name="Snapshot scope revocation test",
+            device_type="android",
+            device_token_hash=hash_sync_device_credential(credential),
+        )
+        project = Project(
+            company_id=company_id,
+            code="SNAPSHOT-SCOPE-HTTP",
+            name="Must not be sent after scope loss",
+        )
+        db.add_all([device, project])
+        db.commit()
+        device_id = device.id
+        project_id = project.id
+
+    headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": credential,
+    }
+    created = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots",
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    snapshot_id = created.json()["snapshot_id"]
+
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        project.is_active = False
+        db.commit()
+
+    page = client.get(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot_id}/pages",
+        params={"offset": 0},
+        headers=headers,
+    )
+    assert page.status_code == 409, page.text
+    with SessionLocal() as db:
+        state = db.get(SyncDeviceDeliveryState, device_id)
+        snapshot = db.get(SyncDeviceSnapshot, uuid.UUID(snapshot_id))
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        assert snapshot.status == "invalidated"
+
+
+def test_snapshot_cleanup_expires_and_purges_terminal_payloads_in_bounded_batches(api_context):
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import (
+        SyncDevice,
+        SyncDeviceSnapshot,
+        SyncDeviceSnapshotItem,
+        SyncDeviceSnapshotPageRead,
+    )
+    from app.services.sync_snapshot import cleanup_device_snapshots
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    now = datetime.now(timezone.utc)
+    digest = __import__("hashlib").sha256(b"[]").hexdigest()
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        old_snapshot = SyncDeviceSnapshot(
+            device_id=device.id,
+            company_id=company_id,
+            policy_epoch=1,
+            policy_fingerprint="a" * 64,
+            snapshot_revision=0,
+            status="building",
+            item_count=0,
+            manifest_sha256=digest,
+            created_at=now - timedelta(days=8),
+            expires_at=now - timedelta(days=8) + timedelta(minutes=1),
+        )
+        recent_snapshot = SyncDeviceSnapshot(
+            device_id=device.id,
+            company_id=company_id,
+            policy_epoch=1,
+            policy_fingerprint="b" * 64,
+            snapshot_revision=0,
+            status="building",
+            item_count=0,
+            manifest_sha256=digest,
+            created_at=now - timedelta(days=1),
+            expires_at=now - timedelta(days=1) + timedelta(minutes=1),
+        )
+        db.add_all([old_snapshot, recent_snapshot])
+        db.flush()
+        old_snapshot.status = "ready"
+        recent_snapshot.status = "ready"
+        db.flush()
+        old_id = old_snapshot.id
+        recent_id = recent_snapshot.id
+        db.add(
+            SyncDeviceSnapshotPageRead(
+                snapshot_id=old_id,
+                page_number=0,
+                device_id=device.id,
+                company_id=company_id,
+            )
+        )
+        db.commit()
+
+    with SessionLocal() as db:
+        result = cleanup_device_snapshots(
+            db, now=now, terminal_retention_days=7, batch_size=1
+        )
+        assert result == {"expired_count": 2, "purged_count": 1}
+        assert db.get(SyncDeviceSnapshot, old_id) is None
+        recent = db.get(SyncDeviceSnapshot, recent_id)
+        assert recent.status == "expired"
+        assert db.scalar(
+            select(SyncDeviceSnapshotPageRead.snapshot_id).where(
+                SyncDeviceSnapshotPageRead.snapshot_id == old_id
+            )
+        ) is None
+        db.commit()
+
+
+def test_android_snapshot_creation_stays_closed_while_all_entities_are_disabled(
+    api_context,
+):
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import SyncDevice, SyncDeviceDeliveryState
+    from app.security import hash_sync_device_credential
+    from tests.test_api import client
+
+    credential = "snapshot-disabled-policy-test-credential-12345"
+    with SessionLocal() as db:
+        device = SyncDevice(
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            membership_id=uuid.UUID(api_context["membership_id"]),
+            installation_id=uuid.uuid4(),
+            device_name="Snapshot disabled-policy test",
+            device_type="android",
+            device_token_hash=hash_sync_device_credential(credential),
+        )
+        db.add(device)
+        db.commit()
+        device_id = device.id
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots",
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": credential,
+        },
+    )
+    assert response.status_code == 409
+    assert "No Android synchronisation entity types are enabled" in response.text
+
+    # The failed request must not leave behind a half-created delivery state.
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(SyncDeviceDeliveryState.device_id).where(
+                SyncDeviceDeliveryState.device_id == device_id
+            )
+        ) is None

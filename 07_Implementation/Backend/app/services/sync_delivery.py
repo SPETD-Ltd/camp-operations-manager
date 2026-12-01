@@ -1,8 +1,9 @@
 """Authorised record selection and explicit projections for sync delivery.
 
-This module deliberately does not expose an HTTP pull endpoint. Android remains
-feature-disabled in the entity registry until per-device delivery sequencing,
-policy epochs, invalidation and snapshot recovery are implemented.
+The Android snapshot API uses these selectors, but no Android delta pull
+endpoint is exposed. Entity delivery remains disabled until delta sequencing,
+acknowledgement, domain invalidation, tombstones and end-to-end recovery are
+complete.
 """
 from uuid import UUID
 

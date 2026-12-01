@@ -205,3 +205,47 @@ class SyncChangeAcknowledgeRead(BaseModel):
     device_id: uuid.UUID
     last_delivered_revision: int
     last_acknowledged_revision: int
+
+
+class SyncDeviceSnapshotRead(BaseModel):
+    snapshot_id: uuid.UUID
+    device_id: uuid.UUID
+    snapshot_revision: int
+    policy_epoch: int
+    item_count: int
+    manifest_sha256: str
+    page_size: int
+    created_at: datetime
+    expires_at: datetime
+
+
+class SyncDeviceSnapshotItemRead(BaseModel):
+    ordinal: int
+    entity_type: str
+    entity_id: uuid.UUID
+    payload: dict[str, Any]
+
+
+class SyncDeviceSnapshotPageRead(BaseModel):
+    snapshot_id: uuid.UUID
+    snapshot_revision: int
+    item_count: int
+    manifest_sha256: str
+    offset: int
+    next_offset: int | None
+    page_size: int
+    items: list[SyncDeviceSnapshotItemRead]
+
+
+class SyncDeviceSnapshotAcknowledgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_count: int = Field(ge=0, le=100_000)
+    manifest_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class SyncDeviceSnapshotAcknowledgeRead(BaseModel):
+    snapshot_id: uuid.UUID
+    snapshot_revision: int
+    acknowledged: bool
+    snapshot_required: bool

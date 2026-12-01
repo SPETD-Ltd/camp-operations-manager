@@ -553,3 +553,99 @@ class SyncDeviceDeliveredEntity(Base):
     last_delivered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class SyncDeviceSnapshot(Base):
+    """Immutable staged snapshot awaiting explicit device installation acknowledgement."""
+
+    __tablename__ = "sync_device_snapshots"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["device_id", "company_id"],
+            ["sync_devices.id", "sync_devices.company_id"],
+            name="fk_sync_device_snapshot_device_company",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "id", "device_id", "company_id",
+            name="uq_sync_device_snapshot_identity_device_company",
+        ),
+        CheckConstraint("policy_epoch >= 1", name="ck_sync_device_snapshot_epoch"),
+        CheckConstraint("snapshot_revision >= 0", name="ck_sync_device_snapshot_revision"),
+        CheckConstraint("item_count >= 0", name="ck_sync_device_snapshot_item_count"),
+        CheckConstraint(
+            "status IN ('building', 'ready', 'acknowledged', 'invalidated', 'expired')",
+            name="ck_sync_device_snapshot_status",
+        ),
+        CheckConstraint("length(manifest_sha256) = 64", name="ck_sync_device_snapshot_digest"),
+        CheckConstraint("expires_at > created_at", name="ck_sync_device_snapshot_expiry"),
+        CheckConstraint(
+            "(status = 'acknowledged') = (acknowledged_at IS NOT NULL)",
+            name="ck_sync_device_snapshot_acknowledged_at",
+        ),
+        Index("ix_sync_device_snapshot_device_status", "device_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    policy_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    policy_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    snapshot_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="building", server_default="building"
+    )
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SyncDeviceSnapshotItem(Base):
+    """One immutable, ordered JSON projection in a staged device snapshot."""
+
+    __tablename__ = "sync_device_snapshot_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["snapshot_id", "device_id", "company_id"],
+            ["sync_device_snapshots.id", "sync_device_snapshots.device_id", "sync_device_snapshots.company_id"],
+            name="fk_sync_device_snapshot_item_snapshot_device_company",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("ordinal >= 0", name="ck_sync_device_snapshot_item_ordinal"),
+        CheckConstraint("entity_type = lower(entity_type)", name="ck_sync_device_snapshot_item_entity_type"),
+        CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_sync_device_snapshot_item_payload_object"),
+        UniqueConstraint("snapshot_id", "entity_type", "entity_id", name="uq_sync_device_snapshot_item_entity"),
+    )
+
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    ordinal: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+
+class SyncDeviceSnapshotPageRead(Base):
+    """Records that a fixed snapshot page was requested for delivery."""
+
+    __tablename__ = "sync_device_snapshot_page_reads"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["snapshot_id", "device_id", "company_id"],
+            ["sync_device_snapshots.id", "sync_device_snapshots.device_id", "sync_device_snapshots.company_id"],
+            name="fk_sync_device_snapshot_page_read_snapshot_device_company",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("page_number >= 0", name="ck_sync_device_snapshot_page_read_number"),
+    )
+
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    page_number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    first_served_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

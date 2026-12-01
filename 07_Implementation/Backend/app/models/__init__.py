@@ -98,6 +98,9 @@ from app.models.sync import (
     SyncDeviceDeliveryState,
     SyncDeviceDeliveryEntry,
     SyncDeviceDeliveredEntity,
+    SyncDeviceSnapshot,
+    SyncDeviceSnapshotItem,
+    SyncDeviceSnapshotPageRead,
     SyncConflict,
 )
 
@@ -227,5 +230,8 @@ __all__ = [
     "SyncDeviceDeliveryState",
     "SyncDeviceDeliveryEntry",
     "SyncDeviceDeliveredEntity",
+    "SyncDeviceSnapshot",
+    "SyncDeviceSnapshotItem",
+    "SyncDeviceSnapshotPageRead",
     "SyncConflict",
 ]

@@ -1,8 +1,8 @@
 """Fail-closed policy registry for synchronisation entity types.
 
 A registry entry is required before an entity can enter the inbound ledger or
-outbox. Android delivery remains disabled until record-level scope filtering,
-visibility revocation and initial snapshot delivery are implemented.
+outbox. Android delivery remains disabled until snapshot and delta delivery,
+record-level scope invalidation, tombstones and end-to-end recovery are complete.
 """
 from dataclasses import dataclass
 

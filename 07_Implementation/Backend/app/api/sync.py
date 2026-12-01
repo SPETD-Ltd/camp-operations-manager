@@ -2,14 +2,21 @@ import uuid
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models import CompanyMembership, SyncChange, SyncDevice, SyncOutboxEvent
+from app.models import (
+    CompanyMembership,
+    SyncChange,
+    SyncDevice,
+    SyncDeviceDeliveryState,
+    SyncDeviceSnapshot,
+    SyncOutboxEvent,
+)
 from app.schemas.sync import (
     SyncChangeBatch,
     SyncChangeBatchReceipt,
@@ -20,19 +27,59 @@ from app.schemas.sync import (
     SyncChangePullRead,
     SyncChangeAcknowledgeRequest,
     SyncChangeAcknowledgeRead,
+    SyncDeviceSnapshotRead,
+    SyncDeviceSnapshotPageRead,
+    SyncDeviceSnapshotAcknowledgeRequest,
+    SyncDeviceSnapshotAcknowledgeRead,
 )
 from app.security import (
     CurrentAuth,
     get_current_auth,
     hash_sync_device_credential,
     verify_sync_device_credential,
+    revalidate_current_auth,
 )
 from app.services.audit import record_audit_event
 from app.services.sync_auth import authenticate_sync_device
+from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+from app.services.sync_snapshot import (
+    SNAPSHOT_PAGE_MAX_ITEMS,
+    acknowledge_device_snapshot,
+    list_device_snapshot_page,
+    stage_device_snapshot,
+)
 from app.request_context import get_client_ip
 
 
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
+
+
+def _begin_android_snapshot_transaction(
+    *,
+    db: Session,
+    auth: CurrentAuth,
+    device_id: uuid.UUID,
+    device_credential: str | None,
+    request: Request,
+) -> tuple[CurrentAuth, SyncDevice]:
+    """Revalidate bearer and device credentials inside a fresh MVCC snapshot."""
+    if db.new or db.dirty or db.deleted:
+        raise RuntimeError("Cannot restart a sync snapshot transaction with pending ORM writes.")
+    user_id = auth.user.id
+    auth_session_id = auth.session.id
+    db.rollback()
+    begin_consistent_sync_snapshot_transaction(db)
+    current_auth = revalidate_current_auth(
+        db, user_id=user_id, auth_session_id=auth_session_id
+    )
+    device = authenticate_sync_device(
+        db=db,
+        auth=current_auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    return current_auth, device
 
 
 @router.post(
@@ -614,3 +661,195 @@ def acknowledge_changes(
         last_delivered_revision=device.last_delivered_revision,
         last_acknowledged_revision=device.last_acknowledged_revision,
     )
+
+
+@router.post(
+    "/devices/{device_id}/snapshots",
+    response_model=SyncDeviceSnapshotRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_android_snapshot(
+    device_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    current_auth, device = _begin_android_snapshot_transaction(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    snapshot = stage_device_snapshot(
+        db, device_id=device.id, auth=current_auth
+    )
+    record_audit_event(
+        db,
+        actor_user_id=current_auth.user.id,
+        company_id=device.company_id,
+        action="sync.snapshot_staged",
+        entity_type="sync_device_snapshot",
+        entity_id=snapshot.id,
+        details={
+            "device_id": str(device.id),
+            "snapshot_revision": snapshot.snapshot_revision,
+            "policy_epoch": snapshot.policy_epoch,
+            "item_count": snapshot.item_count,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    device.last_seen_at = datetime.now(timezone.utc)
+    result = SyncDeviceSnapshotRead(
+        snapshot_id=snapshot.id,
+        device_id=device.id,
+        snapshot_revision=snapshot.snapshot_revision,
+        policy_epoch=snapshot.policy_epoch,
+        item_count=snapshot.item_count,
+        manifest_sha256=snapshot.manifest_sha256,
+        page_size=SNAPSHOT_PAGE_MAX_ITEMS,
+        created_at=snapshot.created_at,
+        expires_at=snapshot.expires_at,
+    )
+    db.commit()
+    return result
+
+
+@router.get(
+    "/devices/{device_id}/snapshots/{snapshot_id}/pages",
+    response_model=SyncDeviceSnapshotPageRead,
+)
+def get_android_snapshot_page(
+    device_id: uuid.UUID,
+    snapshot_id: uuid.UUID,
+    request: Request,
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    current_auth, device = _begin_android_snapshot_transaction(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    page = list_device_snapshot_page(
+        db,
+        device_id=device.id,
+        snapshot_id=snapshot_id,
+        auth=current_auth,
+        offset=offset,
+        limit=SNAPSHOT_PAGE_MAX_ITEMS,
+    )
+    if page.get("invalidated"):
+        record_audit_event(
+            db,
+            actor_user_id=current_auth.user.id,
+            company_id=device.company_id,
+            action="sync.snapshot_invalidated",
+            entity_type="sync_device_snapshot",
+            entity_id=snapshot_id,
+            details={
+                "device_id": str(device.id),
+                "reason": page.get("reason", "unknown"),
+            },
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="Snapshot contents or permissions changed. Restart synchronisation.",
+        )
+    device.last_seen_at = datetime.now(timezone.utc)
+    db.commit()  # Persist the page receipt before the response is sent.
+    return SyncDeviceSnapshotPageRead(
+        **page, page_size=SNAPSHOT_PAGE_MAX_ITEMS
+    )
+
+
+@router.post(
+    "/devices/{device_id}/snapshots/{snapshot_id}/acknowledge",
+    response_model=SyncDeviceSnapshotAcknowledgeRead,
+)
+def acknowledge_android_snapshot(
+    device_id: uuid.UUID,
+    snapshot_id: uuid.UUID,
+    data: SyncDeviceSnapshotAcknowledgeRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    current_auth, device = _begin_android_snapshot_transaction(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    acknowledged = acknowledge_device_snapshot(
+        db,
+        device_id=device.id,
+        snapshot_id=snapshot_id,
+        auth=current_auth,
+        acknowledged_item_count=data.item_count,
+        acknowledged_manifest_sha256=data.manifest_sha256,
+    )
+    state = db.get(SyncDeviceDeliveryState, device.id)
+    snapshot = db.scalar(
+        select(SyncDeviceSnapshot).where(
+            SyncDeviceSnapshot.id == snapshot_id,
+            SyncDeviceSnapshot.device_id == device.id,
+        )
+    )
+    if state is None or snapshot is None:
+        raise HTTPException(status_code=404, detail="Snapshot not found.")
+    record_audit_event(
+        db,
+        actor_user_id=current_auth.user.id,
+        company_id=device.company_id,
+        action=(
+            "sync.snapshot_acknowledged"
+            if acknowledged
+            else "sync.snapshot_acknowledgement_rejected"
+        ),
+        entity_type="sync_device_snapshot",
+        entity_id=snapshot.id,
+        details={
+            "device_id": str(device.id),
+            "snapshot_revision": snapshot.snapshot_revision,
+            "item_count": snapshot.item_count,
+            "snapshot_status": snapshot.status,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    device.last_seen_at = datetime.now(timezone.utc)
+    result = SyncDeviceSnapshotAcknowledgeRead(
+        snapshot_id=snapshot.id,
+        snapshot_revision=snapshot.snapshot_revision,
+        acknowledged=acknowledged,
+        snapshot_required=state.snapshot_required,
+    )
+    db.commit()
+    return result
