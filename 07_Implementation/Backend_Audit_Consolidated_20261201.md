@@ -145,3 +145,35 @@ M8 now has an explicit template-baseline and reconciliation workflow. The design
 - No production role was adopted or reconciled. M8 was committed locally. No push was issued.
 
 M8 is implemented as a controlled administrative workflow. A future management UI may call the same service, but must preserve the explicit preview/apply/adopt boundary.
+
+## M10: Attendance draft editing and return-for-correction implemented — 1 December 2026
+
+M10 completes the ordinary attendance review loop without allowing submitted or approved records to be silently edited.
+
+**Workflow states**
+- draft: editable by an authorised attendance manager.
+- submitted: locked for editing and awaiting review.
+- returned: a reviewer has sent the submission back with a mandatory reason. The original submission metadata is retained for traceability.
+- approved: final approved revision. Existing approved-record correction remains a separate reasoned correction path and requires reapproval.
+
+**Operations**
+- PUT /api/v1/employees/{employee_id}/attendance/{record_id}/draft updates a draft or returned record. It requires attendance.manage over the saved record scope and every proposed work allocation. A mandatory reason is recorded with a before/after snapshot in the append-only review history and audit log. A no-op does not increment the revision.
+- POST /api/v1/employees/{employee_id}/attendance/{record_id}/return-for-correction returns a submitted record to returned. It requires attendance.review over the saved record scope and a mandatory reason. The reviewer action is recorded in review history and audit log.
+- Returned records can be edited by an authorised attendance manager and remain returned until explicitly resubmitted through the existing submit endpoint. Only then can a reviewer approve them.
+- Draft edits preserve unchanged historical rain-rate snapshots, validate proposed assignments and scope, and flag related overtime for reconciliation whenever the attendance revision changes.
+- Submitted records cannot be draft-edited; approved records cannot be draft-edited or returned. The existing approved correction endpoint remains distinct and still requires a reason and fresh approval.
+
+**Database and audit**
+- Migration a7b3c9d2e4f6 expands the attendance workflow check constraint with returned and the immutable review-event action constraint with draft_updated.
+- The existing append-only database trigger continues to protect attendance review history from UPDATE/DELETE.
+- Revision numbers advance only when draft content actually changes. Return-for-correction does not alter the underlying attendance revision.
+
+**Validation**
+- Regression coverage exercises no-op draft save, changed draft save, submitted-record edit denial, reviewer permission enforcement, return reason, returned-record edit, resubmission, reapproval, review-history sequence and audit events.
+- Attendance-focused API tests: **35 passed** before final hardening.
+- Full backend suite after final changes: **242 passed in 227.29 seconds**.
+- Python compileall passed; alembic check reports no new upgrade operations; git diff check clean.
+- Migration head: a7b3c9d2e4f6. Migration applied to the development database.
+- No push issued.
+
+M10 is implemented. The remaining next priority is M7: explicit company-setup currency and rain-rate defaults.

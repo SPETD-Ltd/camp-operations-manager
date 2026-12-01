@@ -2241,3 +2241,22 @@ Migration e3a7b9c21d45 adds template_code, template_version and template_baselin
 - M8 was committed locally as Add safe company role template reconciliation. Branch main is four commits ahead of origin/main. No production role was adopted or reconciled. No Git push issued.
 
 **Next:** M10 attendance draft editing and return-for-correction, followed by M7 explicit company-setup currency/rain-rate defaults, then systematic inventory write authorization coverage. Continue to hold Android/sensitive sync delivery until per-entity policies are defined.
+
+
+## 46. M10 attendance draft editing and return-for-correction — 1 December 2026
+
+Migration a7b3c9d2e4f6 is the current Alembic head and has been applied to the development database.
+
+Attendance workflow states are now draft, submitted, returned and approved.
+
+- PUT /api/v1/employees/{employee_id}/attendance/{record_id}/draft allows changes only while draft or returned. It requires attendance.manage over the existing record scope and every proposed allocation, plus a mandatory reason.
+- Draft updates append a before/after snapshot to immutable attendance review history and the audit log. No-op updates do not increment revision.
+- POST /api/v1/employees/{employee_id}/attendance/{record_id}/return-for-correction requires attendance.review over the record scope and a mandatory reason. It moves a submitted record to returned; original submission metadata remains available for traceability.
+- Returned records can be edited, but remain returned until explicitly resubmitted. They must pass through the ordinary submission and approval steps again.
+- Submitted and approved records cannot be edited through the draft endpoint. The separate approved-record correction path remains reasoned and requires reapproval.
+- Draft edits preserve unchanged historical rain-rate snapshots, validate proposed allocation scope and mark linked overtime for reconciliation when attendance revision changes.
+- Migration adds returned to the attendance workflow constraint and draft_updated to the review-event action constraint. The existing append-only review-history trigger remains active.
+- Full backend suite after final changes: **242 passed in 227.29 seconds**. Attendance-focused tests: 35 passed before final hardening. Python compileall and alembic check passed; no schema drift.
+- M10 is implemented locally. No Git push issued.
+
+**Next:** M7 explicit company-setup currency and rain-rate defaults, then systematic inventory write-endpoint authorization coverage. After that, define per-entity sync delivery policy before adding more operational event emitters or enabling Android pull, and measure company-sequence lock contention.

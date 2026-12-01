@@ -2564,3 +2564,19 @@ A final authorization hardening pass was added after the initial handover comple
 - Migration head: e3a7b9c21d45. Committed locally as Add safe company role template reconciliation. Main is four commits ahead of origin/main. No push issued.
 
 **Next:** M10 attendance draft editing and return-for-correction; then M7 explicit company-setup currency/rain-rate defaults; then systematic inventory write authorization coverage. Preserve sync entity-delivery restrictions until each entity has a defined policy.
+
+## 1 December 2026 — M10 attendance draft editing and return-for-correction
+
+**Status:** Implemented and verified locally. Migration a7b3c9d2e4f6 is applied; current Alembic head is a7b3c9d2e4f6.
+
+- Attendance workflow now distinguishes draft, submitted, returned and approved.
+- PUT /api/v1/employees/{employee_id}/attendance/{record_id}/draft permits edits only while draft or returned. It requires attendance.manage over both the saved record and every proposed work allocation, and a mandatory reason.
+- Draft changes append a before/after review event and audit event. A no-op save does not increment revision. Returned records remain returned until explicit resubmission.
+- POST /api/v1/employees/{employee_id}/attendance/{record_id}/return-for-correction permits a reviewer with attendance.review over the record scope to return a submitted record with a mandatory reason. The action is recorded in immutable review history and audit log.
+- A returned record can be edited, resubmitted and then approved. Submitted and approved records cannot use the draft-edit endpoint. The separate approved-correction workflow remains in place.
+- Draft editing validates work allocations, preserves unchanged historical rain-rate snapshots, and flags linked overtime records for reconciliation whenever attendance changes.
+- Review-event database constraint now includes draft_updated; workflow constraint includes returned. Existing append-only trigger remains active.
+- Attendance-focused API tests: **35 passed** before final hardening. Full backend suite after final changes: **242 passed in 227.29 seconds**. Python compileall passed; Alembic check clean; git diff check clean.
+- No push issued.
+
+**Next:** M7 explicit company-setup currency and rain-rate defaults; then inventory write-endpoint authorization coverage; then sync per-entity delivery policy and company sequence lock contention measurement.

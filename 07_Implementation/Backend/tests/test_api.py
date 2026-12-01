@@ -3701,6 +3701,220 @@ def test_attendance_submission_approval_and_review_history(
     assert "attendance.approved" in actions
 
 
+def test_attendance_draft_edit_and_return_for_correction_workflow(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+
+    created = client.post(
+        base, headers=api_context["headers"], json=_attendance_payload(records)
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    no_change_payload = _attendance_payload(records)
+    no_change_payload["reason"] = "Checked draft without changing values"
+    no_change = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=no_change_payload,
+    )
+    assert no_change.status_code == 200, no_change.text
+    assert no_change.json()["revision"] == 1
+
+    edited_payload = _attendance_payload(records)
+    edited_payload["reason"] = "Corrected the morning hours before submission"
+    edited_payload["work_entries"][0]["ordinary_hours"] = "4.25"
+    edited_payload["work_entries"][0]["notes"] = "Edited morning"
+    edited = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=edited_payload,
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["revision"] == 2
+    assert edited.json()["workflow_status"] == "draft"
+    assert next(
+        entry for entry in edited.json()["work_entries"]
+        if entry["notes"] == "Edited morning"
+    )["ordinary_hours"] == "4.25"
+
+    submitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Please review"},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["workflow_status"] == "submitted"
+
+    # Submitted records cannot be edited directly.
+    blocked_edit = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=edited_payload,
+    )
+    assert blocked_edit.status_code == 409, blocked_edit.text
+
+    returned = client.post(
+        f"{record_url}/return-for-correction",
+        headers=api_context["headers"],
+        json={"reason": "Please correct the morning hours against the timesheet."},
+    )
+    assert returned.status_code == 200, returned.text
+    assert returned.json()["workflow_status"] == "returned"
+    assert returned.json()["revision"] == 2
+    assert returned.json()["submitted_by"] == api_context["user_id"]
+    assert returned.json()["submitted_at"] == submitted.json()["submitted_at"]
+
+    premature_approval = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Returned records cannot be approved"},
+    )
+    assert premature_approval.status_code == 409, premature_approval.text
+
+    # The submitter can edit a returned record, but it remains returned
+    # until the corrected revision is explicitly resubmitted.
+    corrected_payload = _attendance_payload(records)
+    corrected_payload["reason"] = "Applied the reviewer's requested correction"
+    corrected_payload["work_entries"][0]["ordinary_hours"] = "5.00"
+    corrected_payload["work_entries"][0]["notes"] = "Corrected morning"
+    corrected = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=corrected_payload,
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["workflow_status"] == "returned"
+    assert corrected.json()["revision"] == 3
+
+    resubmitted = client.post(
+        f"{record_url}/submit",
+        headers=api_context["headers"],
+        json={"notes": "Corrected and resubmitted"},
+    )
+    assert resubmitted.status_code == 200, resubmitted.text
+    assert resubmitted.json()["workflow_status"] == "submitted"
+    assert resubmitted.json()["revision"] == 3
+
+    approved = client.post(
+        f"{record_url}/approve",
+        headers=api_context["headers"],
+        json={"notes": "Corrected record approved"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["workflow_status"] == "approved"
+
+    history = client.get(
+        f"{record_url}/review-history", headers=api_context["headers"]
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert [event["action"] for event in events] == [
+        "draft_updated", "submitted", "correction_requested",
+        "draft_updated", "submitted", "approved",
+    ]
+    assert [event["revision"] for event in events] == [2, 2, 2, 3, 3, 3]
+    assert events[0]["notes"] == "Corrected the morning hours before submission"
+    assert events[2]["notes"] == (
+        "Please correct the morning hours against the timesheet."
+    )
+    assert events[2]["details"]["new_status"] == "returned"
+    assert events[2]["details"]["previous_status"] == "submitted"
+
+    with SessionLocal() as db:
+        actions = set(db.scalars(
+            select(AuditLog.action).where(
+                AuditLog.entity_type == "attendance_record",
+                AuditLog.entity_id == created.json()["id"],
+            )
+        ).all())
+    assert "attendance.draft_updated" in actions
+    assert "attendance.correction_requested" in actions
+
+
+def test_attendance_draft_edit_requires_manage_permission(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    created = client.post(
+        base, headers=api_context["headers"], json=_attendance_payload(records)
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "attendance.manage")
+        )
+        assert permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    payload = _attendance_payload(records)
+    payload["reason"] = "Attempted without attendance management permission"
+    denied = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=payload,
+    )
+    assert denied.status_code == 403, denied.text
+
+    unchanged = client.get(record_url, headers=api_context["headers"])
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["revision"] == 1
+    assert unchanged.json()["workflow_status"] == "draft"
+
+
+def test_attendance_return_for_correction_requires_review_permission(
+    api_context, attendance_records
+):
+    records = attendance_records
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    created = client.post(
+        base, headers=api_context["headers"], json=_attendance_payload(records)
+    )
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    submitted = client.post(
+        f"{record_url}/submit", headers=api_context["headers"], json={}
+    )
+    assert submitted.status_code == 200, submitted.text
+
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(Permission.code == "attendance.review")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    denied = client.post(
+        f"{record_url}/return-for-correction",
+        headers=api_context["headers"],
+        json={"reason": "Must not be allowed"},
+    )
+    assert denied.status_code == 403, denied.text
+
+    detail = client.get(record_url, headers=api_context["headers"])
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["workflow_status"] == "submitted"
+
+
 def test_attendance_approval_requires_review_permission(
     api_context, attendance_records
 ):
@@ -3963,6 +4177,46 @@ def _configure_rain_test_rate(records, amount="10.00", pay_type="hourly"):
             )
         )
         db.commit()
+
+
+def test_attendance_draft_edit_preserves_historical_rain_rate_snapshot(
+    api_context, attendance_records
+):
+    records = attendance_records
+    _configure_rain_test_rate(records)
+
+    base = f"/api/v1/employees/{records['employee_id']}/attendance"
+    payload = _attendance_payload(records)
+    payload["work_entries"][0]["rain_hours"] = "1.00"
+    created = client.post(base, headers=api_context["headers"], json=payload)
+    assert created.status_code == 201, created.text
+    record_url = f"{base}/{created.json()['id']}"
+
+    with SessionLocal() as db:
+        company_id = db.get(
+            Employee, uuid.UUID(records["employee_id"])
+        ).company_id
+        settings = db.get(CompanyPayrollSettings, company_id)
+        settings.rain_day_hourly_rate = Decimal("12.00")
+        db.commit()
+
+    revised = _attendance_payload(records)
+    revised["work_entries"][0]["ordinary_hours"] = "5.00"
+    revised["work_entries"][0]["rain_hours"] = "1.00"
+    revised["reason"] = "Adjust ordinary hours without changing the recorded rain rate"
+    updated = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=revised,
+    )
+    assert updated.status_code == 200, updated.text
+    morning = next(
+        entry for entry in updated.json()["work_entries"]
+        if entry["notes"] == "Morning"
+    )
+    assert morning["ordinary_hours"] == "5.00"
+    assert morning["rain_hours"] == "1.00"
+    assert morning["rain_rate_snapshot"] == "8.25"
 
 
 def test_attendance_rain_hours_capture_configured_rate_snapshot(
@@ -4474,6 +4728,32 @@ def test_attendance_correction_keeps_overtime_reconciliation_flag(
     ]
     assert len(reconciliation_events) == 1
 
+    draft_edit = _attendance_payload(records)
+    draft_edit["work_entries"][0]["ordinary_hours"] = "5.00"
+    draft_edit["work_entries"][0]["notes"] = "Adjusted after review"
+    draft_edit["reason"] = "Apply the additional correction before resubmission"
+    edited = client.put(
+        f"{record_url}/draft",
+        headers=api_context["headers"],
+        json=draft_edit,
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["workflow_status"] == "draft"
+    assert edited.json()["revision"] == 3
+
+    history = client.get(
+        f"{overtime_url}/{overtime_id}/review-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    reconciliation_events = [
+        event for event in history.json()
+        if event["action"] == "reconciliation_required"
+    ]
+    assert len(reconciliation_events) == 2
+    assert reconciliation_events[1]["details"]["attendance_revision_before"] == 2
+    assert reconciliation_events[1]["details"]["attendance_revision_after"] == 3
+
     # A later actual-hours edit must not clear the correction flag.
     updated = client.patch(
         f"{overtime_url}/{overtime_id}/actual",
@@ -4508,16 +4788,16 @@ def test_attendance_correction_keeps_overtime_reconciliation_flag(
         json={"notes": "Approve corrected attendance"},
     )
     assert reapproved.status_code == 200, reapproved.text
-    assert reapproved.json()["revision"] == 2
+    assert reapproved.json()["revision"] == 3
 
     reconciled = client.post(
         reconcile_url,
         headers=api_context["headers"],
-        json={"reason": "Verified allocation against approved attendance revision 2"},
+        json={"reason": "Verified allocation against approved attendance revision 3"},
     )
     assert reconciled.status_code == 200, reconciled.text
     assert reconciled.json()["attendance_reconciliation_required"] is False
-    assert reconciled.json()["attendance_revision"] == 2
+    assert reconciled.json()["attendance_revision"] == 3
     # The actual hours were entered without an approved overtime amount.
     # Resolving attendance reconciliation must not clear that separate review.
     assert reconciled.json()["review_required"] is True

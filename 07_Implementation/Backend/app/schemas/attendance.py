@@ -68,6 +68,17 @@ class AttendanceCorrection(AttendanceCreate):
         return self
 
 
+class AttendanceDraftUpdate(AttendanceCreate):
+    reason: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def clean_reason(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("A draft update reason is required.")
+        return self
+
+
 class AttendanceWorkEntryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -109,6 +120,17 @@ class AttendanceReviewAction(BaseModel):
     def clean_notes(self):
         if self.notes is not None:
             self.notes = self.notes.strip() or None
+        return self
+
+
+class AttendanceReturnForCorrection(BaseModel):
+    reason: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def clean_reason(self):
+        self.reason = self.reason.strip()
+        if not self.reason:
+            raise ValueError("A reason is required when returning attendance for correction.")
         return self
 
 

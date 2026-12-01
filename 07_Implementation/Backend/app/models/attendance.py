@@ -37,7 +37,7 @@ class AttendanceRecord(TimestampMixin, Base):
         ),
         CheckConstraint("revision >= 1", name="ck_attendance_record_revision"),
         CheckConstraint(
-            "workflow_status IN ('draft', 'submitted', 'approved')",
+            "workflow_status IN ('draft', 'returned', 'submitted', 'approved')",
             name="ck_attendance_record_workflow_status",
         ),
         Index("ix_attendance_company_date", "company_id", "work_date"),
@@ -86,7 +86,7 @@ class AttendanceReviewEvent(Base):
             "company_id", "attendance_id", "created_at",
         ),
         CheckConstraint(
-            "action IN ('submitted', 'approved', 'correction_requested', 'corrected')",
+            "action IN ('submitted', 'approved', 'correction_requested', 'corrected', 'draft_updated')",
             name="ck_attendance_review_event_action",
         ),
     )

@@ -25,8 +25,10 @@ from app.models import (
 from app.schemas.attendance import (
     AttendanceCreate,
     AttendanceCorrection,
+    AttendanceDraftUpdate,
     AttendanceRead,
     AttendanceReviewAction,
+    AttendanceReturnForCorrection,
     AttendanceReviewEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -345,6 +347,113 @@ def create_attendance(
         raise
 
 
+
+
+@router.put("/{record_id}/draft", response_model=AttendanceRead)
+def update_attendance_draft(
+    employee_id: UUID,
+    record_id: UUID,
+    payload: AttendanceDraftUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    record = _locked_record(db, employee_id, employee.company_id, record_id)
+
+    _require_record_permission(db, auth, record, "attendance.manage")
+
+    if record.workflow_status not in ("draft", "returned"):
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft or returned attendance records can be edited.",
+        )
+    rain_rates = _prepare_work_entry_rain_rates(
+        db, auth, employee, record, payload, "attendance.manage"
+    )
+
+    before = _attendance_snapshot(db, record)
+    after = {
+        "work_date": payload.work_date.isoformat(),
+        "shift_type": payload.shift_type,
+        "status": payload.status,
+        "notes": payload.notes,
+        "work_entries": [
+            {
+                "assignment_id": str(entry.assignment_id),
+                "site_id": str(entry.site_id),
+                "position_id": str(entry.position_id),
+                "project_id": str(entry.project_id) if entry.project_id else None,
+                "ordinary_hours": str(entry.ordinary_hours),
+                "rain_hours": str(entry.rain_hours),
+                "rain_rate_snapshot": str(rate) if rate is not None else None,
+                "notes": entry.notes,
+            }
+            for entry, rate in zip(payload.work_entries, rain_rates)
+        ],
+    }
+
+    if _attendance_snapshots_equal(before, after):
+        return _read_record(db, record)
+
+    previous_revision = record.revision
+    try:
+        db.execute(
+            delete(AttendanceWorkEntry).where(
+                AttendanceWorkEntry.company_id == record.company_id,
+                AttendanceWorkEntry.attendance_id == record.id,
+            )
+        )
+        record.work_date = payload.work_date
+        record.shift_type = payload.shift_type
+        record.status = payload.status
+        record.notes = payload.notes
+        record.revision += 1
+
+        for entry, rain_rate in zip(payload.work_entries, rain_rates):
+            db.add(AttendanceWorkEntry(
+                company_id=employee.company_id,
+                attendance_id=record.id,
+                employee_id=employee.id,
+                assignment_id=entry.assignment_id,
+                site_id=entry.site_id,
+                position_id=entry.position_id,
+                project_id=entry.project_id,
+                ordinary_hours=entry.ordinary_hours,
+                rain_hours=entry.rain_hours,
+                rain_rate_snapshot=rain_rate,
+                notes=entry.notes,
+            ))
+
+        overtime_count = _flag_related_overtime_for_attendance_revision(
+            db, auth, request, record, previous_revision, payload.reason
+        )
+        details = {
+            "reason": payload.reason,
+            "revision_before": previous_revision,
+            "revision_after": record.revision,
+            "workflow_status": record.workflow_status,
+            "before": before,
+            "after": after,
+            "overtime_records_flagged_for_reconciliation": overtime_count,
+        }
+        _record_review_event(
+            db, auth, record, "draft_updated", payload.reason, details
+        )
+        _audit(db, auth, request, record, "attendance.draft_updated", details)
+        db.commit()
+        db.refresh(record)
+        return _read_record(db, record)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="The draft update conflicts with an existing attendance record or an invalid reference.",
+        )
+    except Exception:
+        db.rollback()
+        raise
+
 @router.get("", response_model=list[AttendanceRead])
 def list_attendance(
     employee_id: UUID,
@@ -469,6 +578,178 @@ def _attendance_snapshot(db, record):
     }
 
 
+def _attendance_snapshots_equal(before, after):
+    scalar_fields = ("work_date", "shift_type", "status", "notes")
+    if any(before[field] != after[field] for field in scalar_fields):
+        return False
+
+    def entry_key(entry):
+        return (
+            entry["assignment_id"],
+            entry["site_id"],
+            entry["position_id"],
+            entry["project_id"] or "",
+            Decimal(entry["ordinary_hours"]),
+            Decimal(entry["rain_hours"]),
+            Decimal(entry["rain_rate_snapshot"] or "0"),
+            entry["notes"] or "",
+        )
+
+    return sorted(map(entry_key, before["work_entries"])) == sorted(
+        map(entry_key, after["work_entries"])
+    )
+
+
+def _prepare_work_entry_rain_rates(db, auth, employee, record, payload, permission):
+    """Validate proposed allocations and preserve unchanged historical rain rates."""
+    original_entries = db.scalars(
+        select(AttendanceWorkEntry)
+        .where(
+            AttendanceWorkEntry.company_id == record.company_id,
+            AttendanceWorkEntry.attendance_id == record.id,
+        )
+        .order_by(AttendanceWorkEntry.created_at, AttendanceWorkEntry.id)
+        .with_for_update()
+    ).all()
+    unmatched_originals = list(original_entries)
+
+    _require_entries_permission(
+        db, auth, employee.company_id, payload.work_entries, permission
+    )
+    rain_rates = []
+    for entry in payload.work_entries:
+        allocation = (
+            entry.assignment_id,
+            entry.site_id,
+            entry.position_id,
+            entry.project_id,
+        )
+        candidates = [
+            original for original in unmatched_originals
+            if (
+                original.assignment_id,
+                original.site_id,
+                original.position_id,
+                original.project_id,
+            ) == allocation
+        ]
+        _validate_work_entry(
+            db, employee, payload.work_date, entry,
+            allow_inactive=bool(candidates),
+        )
+
+        exact_match = next(
+            (item for item in candidates if item.notes == entry.notes),
+            None,
+        )
+        rain_matches = [item for item in candidates if item.rain_hours > 0]
+        exact_rain_match = next(
+            (item for item in rain_matches if item.notes == entry.notes),
+            None,
+        )
+        same_historical_period = (
+            record.work_date == payload.work_date
+            and record.shift_type == payload.shift_type
+        )
+
+        if entry.rain_hours > 0 and same_historical_period:
+            if exact_rain_match is not None:
+                original = exact_rain_match
+            elif len(rain_matches) == 1:
+                original = rain_matches[0]
+            elif len(rain_matches) > 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Historical rain-rate snapshots cannot be matched "
+                        "unambiguously. This attendance correction needs "
+                        "administrative review."
+                    ),
+                )
+            else:
+                original = exact_match or (candidates[0] if candidates else None)
+        else:
+            original = exact_match or (candidates[0] if candidates else None)
+
+        if original is not None:
+            unmatched_originals.remove(original)
+
+        preserve_snapshot = (
+            original is not None
+            and same_historical_period
+            and original.rain_hours > 0
+            and entry.rain_hours > 0
+        )
+        if entry.rain_hours <= 0:
+            rain_rate = None
+        elif preserve_snapshot:
+            if original.rain_rate_snapshot is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "The original rain-rate snapshot is missing. "
+                        "This attendance record needs administrative review."
+                    ),
+                )
+            rain_rate = original.rain_rate_snapshot
+        else:
+            rain_rate = _rain_rate_snapshot(
+                db, employee, payload.work_date, payload.shift_type, entry
+            )
+        rain_rates.append(rain_rate)
+
+    return rain_rates
+
+
+def _flag_related_overtime_for_attendance_revision(
+    db, auth, request, record, previous_revision, reason
+):
+    related_overtime = db.scalars(
+        select(OvertimeRecord)
+        .where(
+            OvertimeRecord.company_id == record.company_id,
+            OvertimeRecord.attendance_id == record.id,
+        )
+        .with_for_update()
+    ).all()
+
+    for overtime in related_overtime:
+        overtime.attendance_reconciliation_required = True
+        overtime.review_required = True
+        overtime.review_reason = (
+            "Attendance was corrected after overtime was recorded; "
+            "reconcile overtime against the revised attendance."
+        )
+        db.add(OvertimeReviewEvent(
+            company_id=overtime.company_id,
+            overtime_id=overtime.id,
+            actor_user_id=auth.user.id,
+            action="reconciliation_required",
+            notes=reason,
+            details={
+                "attendance_revision_before": previous_revision,
+                "attendance_revision_after": record.revision,
+            },
+            created_at=datetime.now(timezone.utc),
+        ))
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=overtime.company_id,
+            action="overtime.reconciliation_required",
+            entity_type="overtime_record",
+            entity_id=overtime.id,
+            details={
+                "attendance_revision_before": previous_revision,
+                "attendance_revision_after": record.revision,
+                "reason": reason,
+            },
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+    return len(related_overtime)
+
+
 @router.post("/{record_id}/submit", response_model=AttendanceRead)
 def submit_attendance(
     employee_id: UUID,
@@ -482,10 +763,10 @@ def submit_attendance(
     record = _locked_record(db, employee_id, employee.company_id, record_id)
     _require_record_permission(db, auth, record, "attendance.manage")
 
-    if record.workflow_status != "draft":
+    if record.workflow_status not in ("draft", "returned"):
         raise HTTPException(
             status_code=409,
-            detail="Only draft attendance records can be submitted.",
+            detail="Only draft or returned attendance records can be submitted.",
         )
 
     now = datetime.now(timezone.utc)
@@ -496,6 +777,51 @@ def submit_attendance(
     _audit(
         db, auth, request, record, "attendance.submitted",
         {"revision": record.revision, "notes": payload.notes},
+    )
+
+    db.commit()
+    db.refresh(record)
+    return _read_record(db, record)
+
+
+
+
+@router.post(
+    "/{record_id}/return-for-correction",
+    response_model=AttendanceRead,
+)
+def return_attendance_for_correction(
+    employee_id: UUID,
+    record_id: UUID,
+    payload: AttendanceReturnForCorrection,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = _get_employee(db, employee_id)
+    record = _locked_record(db, employee_id, employee.company_id, record_id)
+    _require_record_permission(db, auth, record, "attendance.review")
+
+    if record.workflow_status != "submitted":
+        raise HTTPException(
+            status_code=409,
+            detail="Only submitted attendance records can be returned for correction.",
+        )
+
+    record.workflow_status = "returned"
+    record.approved_by = None
+    record.approved_at = None
+    details = {
+        "reason": payload.reason,
+        "revision": record.revision,
+        "previous_status": "submitted",
+        "new_status": "returned",
+    }
+    _record_review_event(
+        db, auth, record, "correction_requested", payload.reason, details
+    )
+    _audit(
+        db, auth, request, record, "attendance.correction_requested", details
     )
 
     db.commit()
@@ -590,112 +916,9 @@ def correct_approved_attendance(
             detail="Only approved attendance records can be corrected.",
         )
 
-    # Load the original entries before replacing them. Historical rain rates
-    # are immutable when a correction retains the same work date and shift.
-    original_entries = db.scalars(
-        select(AttendanceWorkEntry)
-        .where(
-            AttendanceWorkEntry.company_id == record.company_id,
-            AttendanceWorkEntry.attendance_id == record.id,
-        )
-        .order_by(AttendanceWorkEntry.created_at, AttendanceWorkEntry.id)
-        .with_for_update()
-    ).all()
-    unmatched_originals = list(original_entries)
-
-    _require_entries_permission(
-        db, auth, employee.company_id, payload.work_entries, "attendance.review"
+    rain_rates = _prepare_work_entry_rain_rates(
+        db, auth, employee, record, payload, "attendance.review"
     )
-    rain_rates = []
-    for entry in payload.work_entries:
-        allocation = (
-            entry.assignment_id,
-            entry.site_id,
-            entry.position_id,
-            entry.project_id,
-        )
-        candidates = [
-            original for original in unmatched_originals
-            if (
-                original.assignment_id,
-                original.site_id,
-                original.position_id,
-                original.project_id,
-            ) == allocation
-        ]
-
-        # An inactive register item is permitted only when retaining an
-        # allocation already present in this approved attendance record.
-        _validate_work_entry(
-            db, employee, payload.work_date, entry,
-            allow_inactive=bool(candidates),
-        )
-
-        # Match identical notes first; this disambiguates multiple entries
-        # against the same allocation (for example, morning and afternoon).
-        exact_match = next(
-            (item for item in candidates if item.notes == entry.notes),
-            None,
-        )
-        rain_matches = [
-            item for item in candidates if item.rain_hours > 0
-        ]
-        exact_rain_match = next(
-            (item for item in rain_matches if item.notes == entry.notes),
-            None,
-        )
-        same_historical_period = (
-            record.work_date == payload.work_date
-            and record.shift_type == payload.shift_type
-        )
-
-        if entry.rain_hours > 0 and same_historical_period:
-            if exact_rain_match is not None:
-                original = exact_rain_match
-            elif len(rain_matches) == 1:
-                original = rain_matches[0]
-            elif len(rain_matches) > 1:
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "Historical rain-rate snapshots cannot be matched "
-                        "unambiguously. This attendance correction needs "
-                        "administrative review."
-                    ),
-                )
-            else:
-                original = exact_match or (candidates[0] if candidates else None)
-        else:
-            original = exact_match or (candidates[0] if candidates else None)
-        if original is not None:
-            unmatched_originals.remove(original)
-
-        preserve_snapshot = (
-            original is not None
-            and record.work_date == payload.work_date
-            and record.shift_type == payload.shift_type
-            and original.rain_hours > 0
-            and entry.rain_hours > 0
-        )
-
-        if entry.rain_hours <= 0:
-            rain_rate = None
-        elif preserve_snapshot:
-            if original.rain_rate_snapshot is None:
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "The original rain-rate snapshot is missing. "
-                        "This attendance record needs administrative review."
-                    ),
-                )
-            rain_rate = original.rain_rate_snapshot
-        else:
-            rain_rate = _rain_rate_snapshot(
-                db, employee, payload.work_date, payload.shift_type, entry
-            )
-
-        rain_rates.append(rain_rate)
 
     before = _attendance_snapshot(db, record)
     after = {
@@ -755,57 +978,15 @@ def correct_approved_attendance(
                 notes=entry.notes,
             ))
 
-        # Attendance corrections must never silently leave related overtime
-        # records looking reconciled against an older attendance revision.
-        related_overtime = db.scalars(
-            select(OvertimeRecord)
-            .where(
-                OvertimeRecord.company_id == record.company_id,
-                OvertimeRecord.attendance_id == record.id,
-            )
-            .with_for_update()
-        ).all()
-
-        for overtime in related_overtime:
-            overtime.attendance_reconciliation_required = True
-            overtime.review_required = True
-            overtime.review_reason = (
-                "Attendance was corrected after overtime was recorded; "
-                "reconcile overtime against the revised attendance."
-            )
-            db.add(OvertimeReviewEvent(
-                company_id=overtime.company_id,
-                overtime_id=overtime.id,
-                actor_user_id=auth.user.id,
-                action="reconciliation_required",
-                notes=payload.reason,
-                details={
-                    "attendance_revision_before": previous_revision,
-                    "attendance_revision_after": record.revision,
-                },
-                created_at=datetime.now(timezone.utc),
-            ))
-            record_audit_event(
-                db,
-                actor_user_id=auth.user.id,
-                company_id=overtime.company_id,
-                action="overtime.reconciliation_required",
-                entity_type="overtime_record",
-                entity_id=overtime.id,
-                details={
-                    "attendance_revision_before": previous_revision,
-                    "attendance_revision_after": record.revision,
-                    "reason": payload.reason,
-                },
-                ip_address=get_client_ip(request),
-                user_agent=request.headers.get("user-agent", "")[:500] or None,
-            )
+        overtime_count = _flag_related_overtime_for_attendance_revision(
+            db, auth, request, record, previous_revision, payload.reason
+        )
 
         details = {
             "reason": payload.reason,
             "before": before,
             "after": after,
-            "overtime_records_flagged_for_reconciliation": len(related_overtime),
+            "overtime_records_flagged_for_reconciliation": overtime_count,
         }
         _record_review_event(
             db, auth, record, "corrected", payload.reason, details
