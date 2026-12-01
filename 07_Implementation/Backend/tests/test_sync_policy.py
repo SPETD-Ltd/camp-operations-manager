@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.access_control_catalogue import PERMISSIONS
 from app.schemas.sync import SyncChangeSubmission
 from app.models import Employee, Project
+from tests.test_api import api_context
 from app.services.sync_delivery import (
     build_android_delivery_statement,
     serialize_sync_entity,
@@ -182,3 +183,133 @@ def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
         build_android_delivery_statement(
             None, None, uuid.uuid4(), entity_type
         )
+
+
+def _android_device_for_context(db, context):
+    from app.models import SyncDevice
+
+    device = SyncDevice(
+        company_id=uuid.UUID(context["company"]["id"]),
+        membership_id=uuid.UUID(context["membership_id"]),
+        installation_id=uuid.uuid4(),
+        device_name="Android ledger test",
+        device_type="android",
+        device_token_hash="test-hash",
+    )
+    db.add(device)
+    db.flush()
+    return device
+
+
+def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_context):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import SyncDeviceDeliveryEntry
+    from app.services.sync_delivery_ledger import (
+        acknowledge_device_delivery,
+        advance_device_scan_watermark,
+        complete_device_snapshot,
+        get_or_refresh_device_delivery_state,
+        list_pending_device_deliveries,
+        record_device_delivery,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 1
+        complete_device_snapshot(db, state=state, snapshot_revision=0)
+
+        event = record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=uuid.uuid4(),
+            operation_type="create",
+            payload={"name": "Ledger test project"},
+            actor_user_id=auth.user.id,
+        )
+        first = record_device_delivery(db, state=state, event=event)
+        retry = record_device_delivery(db, state=state, event=event)
+        assert first.id == retry.id
+        assert first.delivery_sequence == 1
+        advance_device_scan_watermark(state, through_revision=event.company_revision)
+
+        pending = list_pending_device_deliveries(db, state=state)
+        assert len(pending) == 1
+        assert pending[0][0].delivery_sequence == 1
+        assert pending[0][1].id == event.id
+
+        acknowledge_device_delivery(db, state, through_sequence=1)
+        assert state.last_acknowledged_sequence == 1
+        with pytest.raises(HTTPException) as exc:
+            acknowledge_device_delivery(db, state, through_sequence=2)
+        assert exc.value.status_code == 422
+        db.commit()
+
+
+def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snapshot(api_context):
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Permission, RolePermission, SyncDeviceDeliveryEntry
+    from app.services.sync_delivery_ledger import (
+        complete_device_snapshot,
+        get_or_refresh_device_delivery_state,
+        record_device_delivery,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        complete_device_snapshot(db, state=state, snapshot_revision=0)
+        event = record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=uuid.uuid4(),
+            operation_type="create",
+            payload={"name": "Epoch test project"},
+            actor_user_id=auth.user.id,
+        )
+        record_device_delivery(db, state=state, event=event)
+        db.flush()
+
+        projects_read = db.scalar(
+            select(Permission).where(Permission.code == "projects.read")
+        )
+        assert projects_read is not None
+        grant = db.scalar(
+            select(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == projects_read.id,
+            )
+        )
+        assert grant is not None
+        db.delete(grant)
+        db.flush()
+
+        refreshed = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        assert refreshed.policy_epoch == 2
+        assert refreshed.snapshot_required is True
+        assert refreshed.scanned_through_revision == 0
+        assert refreshed.last_acknowledged_sequence == 1
+        assert db.scalar(
+            select(SyncDeviceDeliveryEntry.id).where(
+                SyncDeviceDeliveryEntry.device_id == device.id
+            )
+        ) is None
+        db.commit()

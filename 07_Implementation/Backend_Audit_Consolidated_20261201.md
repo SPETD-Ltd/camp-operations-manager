@@ -285,3 +285,34 @@ A second executable slice now exists in app/services/sync_delivery.py. It remain
 - Python compileall passed.
 - The full backend suite has not yet been rerun for this slice.
 - No schema migration, event producer or HTTP delivery endpoint was added. Android remains disabled; the device-specific delivery ledger, policy epochs, invalidation/purge, snapshot recovery, parent/child rules and tombstone delivery remain open.
+
+## Per-device filtered-delivery ledger foundation added — 1 December 2026
+
+A first database/service slice for Android's independent delivery sequence is now implemented. It is intentionally not wired to an HTTP pull or acknowledgement endpoint; Android remains disabled.
+
+**Database**
+- New `sync_device_delivery_states` stores a device-local scanned-through company revision, next delivery sequence, last acknowledged delivery sequence, policy epoch/fingerprint and snapshot-required flag.
+- New `sync_device_delivery_entries` maps an authorised outbox event to a monotonic per-device delivery sequence and policy epoch. Composite company-bound foreign keys prevent cross-company device/event references; uniqueness prevents duplicate event issuance or duplicate sequence numbers for a device.
+- Migration `fa82c777e08c` adds both tables. It has been applied to the development database.
+
+**Service primitives**
+- `app/services/sync_delivery_ledger.py` fingerprints the authenticated user's active membership-role permission/scope grants.
+- Device state creation starts in snapshot-required mode. A changed grant fingerprint retires the old ledger, increments the policy epoch, invalidates the previous acknowledgement range and requires a fresh snapshot before deltas resume.
+- Snapshot completion establishes the global revision from which subsequent delta scanning may begin.
+- Already-authorised events can be issued idempotently in a device-local sequence. A separate scanned-through watermark can advance across events withheld by the future scope evaluator.
+- Pending entries are returned in stable device-sequence order. Acknowledgement is restricted to a contiguous prefix of entries actually issued in the current epoch.
+- State access rechecks sync.connect and verifies the device is bound to the authenticated membership. This is a lower-level foundation, not a substitute for per-entity delivery permission and record-scope evaluation.
+
+**Important remaining limits**
+- No Android HTTP pull, acknowledgement or snapshot endpoint was added.
+- The fingerprint currently detects membership-role permission/scope grant changes. It does not yet detect every domain-data change that can alter record visibility, such as an employee's assignments changing. Those scope-change invalidations, tombstones, parent/child integrity and local-cache purge instructions remain mandatory before Android enablement.
+- Snapshot consistency, concurrent first-state creation, bounded outbox scanning and end-to-end retries still need route-level design and tests.
+- The existing GM desktop company-wide cursor is unchanged and remains separate from the new Android ledger.
+- No business event producers were enabled.
+
+**Validation so far**
+- Focused sync/policy suite: **45 passed** before the final permission-binding hardening; latest policy suite: **23 passed**.
+- Full backend suite: **283 passed in 212.87 seconds**.
+- Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.
+- Migration applied successfully to the development database.
+- No push issued. Android remains blocked.

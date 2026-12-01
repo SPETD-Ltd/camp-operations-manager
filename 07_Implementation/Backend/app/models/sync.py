@@ -411,3 +411,89 @@ class SyncAuthAuditThrottle(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+
+class SyncDeviceDeliveryState(Base):
+    """Independent filtered-feed cursor and entitlement epoch for one device."""
+
+    __tablename__ = "sync_device_delivery_states"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["device_id", "company_id"],
+            ["sync_devices.id", "sync_devices.company_id"],
+            name="fk_sync_delivery_state_device_company",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "scanned_through_revision >= 0 AND next_delivery_sequence >= 1 "
+            "AND last_acknowledged_sequence >= 0 "
+            "AND last_acknowledged_sequence < next_delivery_sequence",
+            name="ck_sync_delivery_state_cursors",
+        ),
+        CheckConstraint("policy_epoch >= 1", name="ck_sync_delivery_state_epoch"),
+    )
+
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    scanned_through_revision: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    next_delivery_sequence: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default="1"
+    )
+    last_acknowledged_sequence: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
+    policy_epoch: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    policy_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    snapshot_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SyncDeviceDeliveryEntry(Base):
+    """One authorised outbox event issued in a device-local sequence."""
+
+    __tablename__ = "sync_device_delivery_entries"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["device_id", "company_id"],
+            ["sync_devices.id", "sync_devices.company_id"],
+            name="fk_sync_delivery_entry_device_company",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["outbox_event_id", "company_id"],
+            ["sync_outbox_events.id", "sync_outbox_events.company_id"],
+            name="fk_sync_delivery_entry_outbox_company",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "device_id", "delivery_sequence",
+            name="uq_sync_delivery_entry_device_sequence",
+        ),
+        UniqueConstraint(
+            "device_id", "outbox_event_id",
+            name="uq_sync_delivery_entry_device_event",
+        ),
+        CheckConstraint("delivery_sequence >= 1", name="ck_sync_delivery_entry_sequence"),
+        Index(
+            "ix_sync_delivery_entry_pending",
+            "device_id", "delivery_sequence",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    delivery_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    outbox_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    policy_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
