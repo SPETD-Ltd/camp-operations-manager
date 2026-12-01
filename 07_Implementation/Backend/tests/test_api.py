@@ -13541,6 +13541,86 @@ def test_inventory_location_mutations_require_their_action_permissions(api_conte
     assert denied_receipt.status_code == 403, denied_receipt.text
 
 
+def test_project_scoped_inventory_request_creation_is_limited_to_assigned_project(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    headers = api_context["headers"]
+
+    with SessionLocal() as db:
+        project_a = Project(
+            company_id=company_id,
+            code=f"REQ-SCOPE-A-{uuid.uuid4().hex[:8].upper()}",
+            name="Authorised Stock Request Project",
+            status="in_progress",
+        )
+        project_b = Project(
+            company_id=company_id,
+            code=f"REQ-SCOPE-B-{uuid.uuid4().hex[:8].upper()}",
+            name="Unauthorised Stock Request Project",
+            status="in_progress",
+        )
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"REQ-SCOPE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Project",
+            last_name="Requester",
+        )
+        item = InventoryItem(
+            company_id=company_id,
+            item_code=f"REQ-SCOPE-{uuid.uuid4().hex[:8].upper()}",
+            name="Project Scope Request Item",
+            category="test",
+            stock_method="quantity",
+            base_unit="pcs",
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add_all([project_a, project_b, employee, item])
+        db.flush()
+        membership_role = db.scalar(
+            select(MembershipRole).where(
+                MembershipRole.membership_id == membership_id,
+                MembershipRole.role_id == role_id,
+            )
+        )
+        assert membership_role is not None
+        membership_role.scope_type = "project"
+        membership_role.site_id = None
+        membership_role.project_id = project_a.id
+        db.commit()
+        project_a_id = str(project_a.id)
+        project_b_id = str(project_b.id)
+        employee_id = str(employee.id)
+        item_id = str(item.id)
+
+    base = f"/api/v1/companies/{company_id}/inventory/stock-requests"
+
+    def create_request(project_id):
+        return client.post(
+            base,
+            headers=headers,
+            json={
+                "request_code": f"REQ-SCOPE-{uuid.uuid4().hex[:8].upper()}",
+                "requested_by_employee_id": employee_id,
+                "project_id": project_id,
+                "requested_at": datetime.now(timezone.utc).isoformat(),
+                "purpose": "Project-scoped inventory authorization test.",
+                "lines": [{
+                    "item_id": item_id,
+                    "quantity_requested": "1",
+                    "unit": "pcs",
+                }],
+            },
+        )
+
+    allowed = create_request(project_a_id)
+    assert allowed.status_code == 201, allowed.text
+    assert allowed.json()["project_id"] == project_a_id
+
+    denied = create_request(project_b_id)
+    assert denied.status_code == 403, denied.text
+
+
 def test_inventory_project_mutations_require_project_action_permission(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
