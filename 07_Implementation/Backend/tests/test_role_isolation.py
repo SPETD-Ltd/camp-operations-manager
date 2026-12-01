@@ -9,6 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.database import SessionLocal
+from app.services.sync_delivery import build_sync_entity_scope_statement
 from app.authorization import (
     get_authorized_company_ids,
     get_authorized_employee_statement,
@@ -865,3 +866,166 @@ def test_role_revocation_takes_effect_immediately(isolation_context):
             )
             db.delete(permission)
             db.commit()
+
+
+def _grant_sync_delivery_gate(db, ids, permission_code):
+    permission = db.scalar(
+        select(Permission).where(Permission.code == permission_code)
+    )
+    assert permission is not None, f"{permission_code} permission must be seeded"
+    gate_role = Role(
+        company_id=ids["company_a"],
+        code=f"sync_gate_{uuid.uuid4().hex[:10]}",
+        name="Sync Delivery Gate Test",
+    )
+    db.add(gate_role)
+    db.flush()
+    db.add(RolePermission(role_id=gate_role.id, permission_id=permission.id))
+    db.add(
+        MembershipRole(
+            membership_id=ids["membership_a"],
+            company_id=ids["company_a"],
+            role_id=gate_role.id,
+            scope_type="company",
+        )
+    )
+    db.flush()
+    return gate_role
+
+
+def test_sync_employee_scope_uses_current_employee_read_scope(
+    company_boundary_context,
+):
+    ids = company_boundary_context
+    with SessionLocal() as db:
+        _add_employee_read_scope(
+            db, ids, "site", ids["site_a"]
+        )
+        gate_role = _grant_sync_delivery_gate(
+            db, ids, "sync.delivery.employee"
+        )
+
+        other_site = Site(
+            company_id=ids["company_a"],
+            code=f"SYNC-OTHER-{uuid.uuid4().hex[:8]}",
+            name="Another active work site",
+        )
+        db.add(other_site)
+        db.flush()
+        matching_assignment = EmploymentAssignment(
+            company_id=ids["company_a"],
+            employee_id=ids["employee_a"],
+            site_id=ids["site_a"],
+            department_id=ids["department_a"],
+            project_id=ids["project_a"],
+            position_id=ids["position_a"],
+            start_date=date.today(),
+        )
+        uncovered_assignment = EmploymentAssignment(
+            company_id=ids["company_a"],
+            employee_id=ids["employee_a"],
+            site_id=other_site.id,
+            department_id=None,
+            project_id=None,
+            position_id=ids["position_a"],
+            start_date=date.today(),
+        )
+        db.add_all([matching_assignment, uncovered_assignment])
+        db.flush()
+        auth = SimpleNamespace(user=SimpleNamespace(id=ids["user"]))
+
+        # One covered assignment must not expose an employee whose other
+        # current allocation is outside the user's combined grants.
+        visible = db.scalars(
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "employee"
+            )
+        ).all()
+        assert visible == []
+
+        db.delete(uncovered_assignment)
+        db.flush()
+        visible = db.scalars(
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "employee"
+            )
+        ).all()
+        assert {item.id for item in visible} == {ids["employee_a"]}
+        db.delete(matching_assignment)
+        db.delete(other_site)
+        db.execute(
+            delete(MembershipRole).where(MembershipRole.role_id == gate_role.id)
+        )
+        db.delete(gate_role)
+        db.commit()
+
+
+def test_sync_project_scope_filters_in_database_and_requires_delivery_gate(
+    company_boundary_context,
+):
+    ids = company_boundary_context
+    suffix = uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        other_project = Project(
+            company_id=ids["company_a"],
+            code=f"OTHER-{suffix}",
+            name="Out of scope project",
+        )
+        db.add(other_project)
+        db.flush()
+
+        read_permission = db.scalar(
+            select(Permission).where(Permission.code == "projects.read")
+        )
+        assert read_permission is not None
+        db.add(
+            RolePermission(
+                role_id=ids["role_a"],
+                permission_id=read_permission.id,
+            )
+        )
+        gate_role = _grant_sync_delivery_gate(
+            db, ids, "sync.delivery.project"
+        )
+        db.add(
+            MembershipRole(
+                membership_id=ids["membership_a"],
+                company_id=ids["company_a"],
+                role_id=ids["role_a"],
+                scope_type="project",
+                project_id=ids["project_a"],
+            )
+        )
+        db.flush()
+        auth = SimpleNamespace(user=SimpleNamespace(id=ids["user"]))
+
+        visible = db.scalars(
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "project"
+            )
+        ).all()
+        assert {item.id for item in visible} == {ids["project_a"]}
+
+        # The scope builder must not work if its company-level sync gate is absent.
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == gate_role.id,
+                RolePermission.permission_id == db.scalar(
+                    select(Permission.id).where(
+                        Permission.code == "sync.delivery.project"
+                    )
+                ),
+            )
+        )
+        db.flush()
+        with pytest.raises(HTTPException) as exc:
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "project"
+            )
+        assert exc.value.status_code == 403
+        db.execute(
+            delete(MembershipRole).where(MembershipRole.role_id == gate_role.id)
+        )
+        db.delete(gate_role)
+        db.delete(other_project)
+        db.commit()

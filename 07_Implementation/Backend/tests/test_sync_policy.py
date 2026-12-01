@@ -1,11 +1,18 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.access_control_catalogue import PERMISSIONS
 from app.schemas.sync import SyncChangeSubmission
+from app.models import Employee, Project
+from app.services.sync_delivery import (
+    build_android_delivery_statement,
+    serialize_sync_entity,
+)
 from app.sync_policy import (
     SYNC_ENTITY_POLICIES,
     get_sync_entity_policy,
@@ -120,3 +127,58 @@ def test_sync_payload_rejects_empty_objects_non_string_keys_and_null_characters(
         validate_sync_payload("employee", "update", {1: "invalid"})
     with pytest.raises(ValueError, match="null characters"):
         validate_sync_payload("employee", "update", {"first_name": "Bad\x00Name"})
+
+
+def test_employee_delivery_serializer_is_an_explicit_safe_projection():
+    employee = Employee(
+        id=uuid.uuid4(),
+        company_id=uuid.uuid4(),
+        employee_number="LAB001",
+        first_name="Solomon",
+        middle_name="Sensitive Middle Name",
+        last_name="Worker",
+        preferred_name="Sol",
+        is_active=True,
+    )
+    payload = serialize_sync_entity("employee", employee)
+
+    assert set(payload) == SYNC_ENTITY_POLICIES["employee"].delivery_fields
+    assert payload["employee_number"] == "LAB001"
+    assert "middle_name" not in payload
+    assert "company_id" in payload
+
+
+def test_project_delivery_serializer_is_explicit_and_json_compatible():
+    project = Project(
+        id=uuid.uuid4(),
+        company_id=uuid.uuid4(),
+        code="ROAD-01",
+        name="Camp access road",
+        description="Road works",
+        start_date=date(2026, 12, 1),
+        end_date=None,
+        status="planned",
+        priority="high",
+        is_active=True,
+    )
+    payload = serialize_sync_entity("project", project)
+
+    assert set(payload) == SYNC_ENTITY_POLICIES["project"].delivery_fields
+    assert payload["start_date"] == "2026-12-01"
+    assert payload["end_date"] is None
+    assert isinstance(payload["id"], str)
+
+
+def test_delivery_serializer_rejects_model_entity_mismatch():
+    with pytest.raises(ValueError, match="No delivery serializer"):
+        serialize_sync_entity("employee", SimpleNamespace(id=uuid.uuid4()))
+
+
+@pytest.mark.parametrize("entity_type", ["employee", "project"])
+def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
+    entity_type,
+):
+    with pytest.raises(HTTPException, match="Android delivery is not enabled"):
+        build_android_delivery_statement(
+            None, None, uuid.uuid4(), entity_type
+        )

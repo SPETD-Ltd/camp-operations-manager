@@ -263,3 +263,25 @@ A first fail-closed entity/payload registry slice is now implemented in app/sync
 - sync.delivery.employee and sync.delivery.project were added to the access-control catalogue/global company_admin template, seeded into the development database and verified on the global template.
 
 This is deliberately not Android delivery. The registry still lacks executable scope resolvers, dedicated field serializers, parent/child visibility, tombstone delivery, policy epochs, cache invalidation and device-specific delivery cursors. No business event producers were enabled. No schema migration was required. Full backend suite: **274 passed in 280.15 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.
+
+
+## Sync delivery scope resolvers and serializers added — 1 December 2026
+
+A second executable slice now exists in app/services/sync_delivery.py. It remains an internal service module; no Android pull endpoint was exposed and both entity policies remain android_enabled=false.
+
+**Authorisation**
+- Every scope resolver first requires the entity's company-level sync.delivery permission. That permission is a feature gate, not a substitute for domain authority. The mandatory build_android_delivery_statement entry point also checks android_enabled and rejects disabled entities before any database query.
+- Project delivery applies projects.read through the existing authorised project-ID resolver and filters by company and active status in SQL before materialisation.
+- Employee delivery applies employees.read through a dedicated SQL scope predicate. Company-level read authority covers the company. Otherwise every current employment assignment must match at least one of the user's active site, department or project grants. A mixed-scope employee with one covered and one uncovered current assignment is withheld as a whole. A scoped user cannot receive an employee with no current assignment.
+- Direct entity resolution returns the same 404 for missing and out-of-scope records.
+
+**Serialisation**
+- Employee and project use separate explicit JSON-compatible projections.
+- Employee middle name and all other fields not in the delivery allowlist are excluded.
+- The serializer verifies that its actual output keys exactly match the policy registry's delivery_fields.
+
+**Validation**
+- Focused sync, policy and role-isolation suite: **64 passed**.
+- Python compileall passed.
+- The full backend suite has not yet been rerun for this slice.
+- No schema migration, event producer or HTTP delivery endpoint was added. Android remains disabled; the device-specific delivery ledger, policy epochs, invalidation/purge, snapshot recovery, parent/child rules and tombstone delivery remain open.
