@@ -2567,7 +2567,7 @@ A final authorization hardening pass was added after the initial handover comple
 
 ## 1 December 2026 — M10 attendance draft editing and return-for-correction
 
-**Status:** Implemented and verified locally. Migration a7b3c9d2e4f6 is applied; current Alembic head is a7b3c9d2e4f6.
+**Status:** Implemented and verified locally. Migration a7b3c9d2e4f6 is applied; subsequent M7 migration b4e1a7c9d203 is the current Alembic head.
 
 - Attendance workflow now distinguishes draft, submitted, returned and approved.
 - PUT /api/v1/employees/{employee_id}/attendance/{record_id}/draft permits edits only while draft or returned. It requires attendance.manage over both the saved record and every proposed work allocation, and a mandatory reason.
@@ -2576,7 +2576,24 @@ A final authorization hardening pass was added after the initial handover comple
 - A returned record can be edited, resubmitted and then approved. Submitted and approved records cannot use the draft-edit endpoint. The separate approved-correction workflow remains in place.
 - Draft editing validates work allocations, preserves unchanged historical rain-rate snapshots, and flags linked overtime records for reconciliation whenever attendance changes.
 - Review-event database constraint now includes draft_updated; workflow constraint includes returned. Existing append-only trigger remains active.
-- Attendance-focused API tests: **35 passed** before final hardening. Full backend suite after final changes: **242 passed in 227.29 seconds**. Python compileall passed; Alembic check clean; git diff check clean.
+- Attendance-focused API tests: **35 passed** before final hardening. Full backend suite after final M10 changes: **244 passed in 224.19 seconds**. Python compileall passed; Alembic check clean; git diff check clean.
 - No push issued.
 
-**Next:** M7 explicit company-setup currency and rain-rate defaults; then inventory write-endpoint authorization coverage; then sync per-entity delivery policy and company sequence lock contention measurement.
+**Next:** systematic inventory write-endpoint authorization coverage; then per-entity sync delivery policy before further operational event emitters or Android pull; then company-sequence lock contention measurement.
+
+## 1 December 2026 — M7 explicit company payroll currency and rain-rate configuration
+
+**Status:** Implemented and verified locally. Migration b4e1a7c9d203 is applied; current Alembic head is b4e1a7c9d203.
+
+- Removed SBD and 7.50 defaults from the CompanyPayrollSettings ORM model and database column defaults.
+- GET payroll settings now returns 409 when a company has not configured its own values. The API no longer reports fabricated defaults.
+- The settings PUT creates the row only when an administrator supplies both a three-letter currency code and explicit non-negative rain-day hourly rate. Creation/update remains audited.
+- All pay-rate list/create/end endpoints require explicit company payroll settings, so monetary amounts cannot be used without a known currency.
+- Currency changes are rejected after any position/employee pay-rate history or rain-hour attendance snapshot exists. No conversion workflow exists; historical monetary amounts must not be silently reinterpreted.
+- Rain-rate changes remain allowed; existing attendance work entries retain their historical rain-rate snapshots.
+- Migration removes server defaults while preserving saved settings rows. It does not backfill companies.
+- Development DB confirms both columns are NOT NULL with no column defaults and zero company settings rows. No values were silently seeded.
+- Focused payroll/settings/pay-rate tests: **14 passed**. Full backend suite: **246 passed in 270.93 seconds**. Python compileall and Alembic check passed; git diff check clean.
+- No push issued.
+
+**Next:** inventory write-endpoint authorization integration coverage; then define per-entity sync delivery policy before further event emitters or Android pull, and measure company-sequence lock contention.

@@ -35,12 +35,9 @@ class CompanyPayrollSettings(TimestampMixin, Base):
     company_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("companies.id"), primary_key=True
     )
-    currency_code: Mapped[str] = mapped_column(
-        String(3), nullable=False, default="SBD", server_default="SBD"
-    )
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
     rain_day_hourly_rate: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2), nullable=False,
-        default=Decimal("7.50"), server_default="7.50",
+        Numeric(12, 2), nullable=False
     )
 
 

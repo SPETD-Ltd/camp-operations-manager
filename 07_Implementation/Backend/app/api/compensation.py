@@ -93,6 +93,39 @@ def _rate_values(payload):
     return payload.model_dump()
 
 
+def _require_payroll_settings(db, company_id):
+    settings = db.get(CompanyPayrollSettings, company_id)
+    if settings is None:
+        raise HTTPException(
+            409,
+            "Company payroll settings must be configured before pay rates can be used.",
+        )
+    return settings
+
+
+def _company_has_monetary_history(db, company_id):
+    if db.scalar(
+        select(PositionPayRate.id)
+        .where(PositionPayRate.company_id == company_id)
+        .limit(1)
+    ) is not None:
+        return True
+    if db.scalar(
+        select(EmployeePayRate.id)
+        .where(EmployeePayRate.company_id == company_id)
+        .limit(1)
+    ) is not None:
+        return True
+    return db.scalar(
+        select(AttendanceWorkEntry.id)
+        .where(
+            AttendanceWorkEntry.company_id == company_id,
+            AttendanceWorkEntry.rain_hours > 0,
+        )
+        .limit(1)
+    ) is not None
+
+
 @router.get(
     "/companies/{company_id}/payroll-settings",
     response_model=PayrollSettingsRead,
@@ -105,10 +138,9 @@ def get_payroll_settings(
     require_company_permission(db, auth, company_id, "payroll.read")
     settings = db.get(CompanyPayrollSettings, company_id)
     if settings is None:
-        return PayrollSettingsRead(
-            company_id=company_id,
-            currency_code="SBD",
-            rain_day_hourly_rate="7.50",
+        raise HTTPException(
+            409,
+            "Payroll settings have not been configured for this company.",
         )
     return settings
 
@@ -137,8 +169,16 @@ def update_payroll_settings(
     if created:
         settings = CompanyPayrollSettings(company_id=company_id)
         db.add(settings)
+    elif (
+        settings.currency_code != payload.currency_code
+        and _company_has_monetary_history(db, company_id)
+    ):
+        raise HTTPException(
+            409,
+            "Company currency cannot be changed after pay rates or rain-hour records exist; a controlled conversion is required.",
+        )
 
-    before = {
+    before = None if created else {
         "currency_code": settings.currency_code,
         "rain_day_hourly_rate": str(settings.rain_day_hourly_rate),
     }
@@ -155,7 +195,7 @@ def update_payroll_settings(
             db, auth, request, company_id,
             "payroll_settings.created" if created else "payroll_settings.updated",
             "company_payroll_settings", company_id,
-            {"before": before if not created else None, "after": after},
+            {"before": before, "after": after},
         )
         db.commit()
         db.refresh(settings)
@@ -178,6 +218,7 @@ def list_position_pay_rates(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "payroll.read")
+    _require_payroll_settings(db, company_id)
     position = db.scalar(
         select(Position).where(
             Position.id == position_id,
@@ -212,6 +253,7 @@ def create_position_pay_rate(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "payroll.manage")
+    _require_payroll_settings(db, company_id)
     _get_position(db, company_id, position_id, lock=True)
 
     _check_overlap(
@@ -268,6 +310,7 @@ def end_position_pay_rate(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "payroll.manage")
+    _require_payroll_settings(db, company_id)
     _get_position(db, company_id, position_id, lock=True, require_active=False)
     rate = db.scalar(
         select(PositionPayRate)
@@ -316,6 +359,7 @@ def list_employee_pay_rates(
     if employee is None:
         raise HTTPException(404, "Employee not found.")
     require_company_permission(db, auth, employee.company_id, "payroll.read")
+    _require_payroll_settings(db, employee.company_id)
     return db.scalars(
         select(EmployeePayRate)
         .where(
@@ -347,6 +391,7 @@ def create_employee_pay_rate(
 ):
     employee = _get_employee(db, employee_id, lock=True)
     require_company_permission(db, auth, employee.company_id, "payroll.manage")
+    _require_payroll_settings(db, employee.company_id)
     _get_position(db, employee.company_id, position_id)
 
     _check_overlap(
@@ -407,6 +452,7 @@ def end_employee_pay_rate(
 ):
     employee = _get_employee(db, employee_id, lock=True, require_active=False)
     require_company_permission(db, auth, employee.company_id, "payroll.manage")
+    _require_payroll_settings(db, employee.company_id)
     rate = db.scalar(
         select(EmployeePayRate)
         .where(

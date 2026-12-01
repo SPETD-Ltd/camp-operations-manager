@@ -105,12 +105,9 @@ M3 is no longer an implementation blocker for scoped attendance/assignment/overt
 
 ## Updated remaining priority order
 
-1. Design a safe company-role template version/diff/reconciliation process (M8), preserving deliberate custom role changes.
-2. Complete attendance draft editing and return-for-correction workflow (M10).
-3. Make SBD currency and rain-rate defaults explicit company-setup values (M7).
-4. Expand inventory write-endpoint authorization integration coverage systematically.
-5. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
-6. Measure company-sequence lock contention once event emitters are active (N6).
+1. Expand inventory write-endpoint authorization integration coverage systematically.
+2. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
+3. Measure company-sequence lock contention once event emitters are active (N6).
 
 ## M8: Safe company-role template reconciliation implemented — 1 December 2026
 
@@ -171,9 +168,39 @@ M10 completes the ordinary attendance review loop without allowing submitted or 
 **Validation**
 - Regression coverage exercises no-op draft save, changed draft save, submitted-record edit denial, reviewer permission enforcement, return reason, returned-record edit, resubmission, reapproval, review-history sequence and audit events.
 - Attendance-focused API tests: **35 passed** before final hardening.
-- Full backend suite after final changes: **242 passed in 227.29 seconds**.
+- Full backend suite after final M10 changes: **244 passed in 224.19 seconds**.
 - Python compileall passed; alembic check reports no new upgrade operations; git diff check clean.
 - Migration head: a7b3c9d2e4f6. Migration applied to the development database.
 - No push issued.
 
-M10 is implemented. The remaining next priority is M7: explicit company-setup currency and rain-rate defaults.
+M10 is implemented. M7 explicit company payroll settings has since been implemented; the next priority is systematic inventory write-endpoint authorization coverage.
+
+## M7: Explicit company payroll currency and rain-rate configuration implemented — 1 December 2026
+
+M7 removes the hidden SBD and 7.50 assumptions from the active application and database schema. Payroll settings are now an explicit company setup requirement.
+
+**Configuration contract**
+- CompanyPayrollSettings has no ORM-side or database-side default for currency_code or rain_day_hourly_rate.
+- GET /api/v1/companies/{company_id}/payroll-settings returns HTTP 409 when the company has not configured these values. It no longer fabricates SBD and 7.50 as if they were saved settings.
+- PUT on the same endpoint creates or updates the company settings and records a before/after audit event. The first configuration requires both an explicit three-letter currency code and explicit non-negative rain-day hourly rate.
+- Position and employee pay-rate list/create/end operations require a saved company payroll settings record. This prevents monetary amounts being managed or returned without a known currency context.
+- Rain-hour attendance already requires the settings row and snapshots the configured rain rate onto each work entry. Existing snapshots remain historically stable when the configured rate changes.
+
+**Currency integrity**
+- Currency can be corrected before any monetary history exists.
+- Once position/employee pay rates or rain-hour attendance snapshots exist, changing the company currency is rejected with HTTP 409. No conversion workflow exists yet; silently reinterpreting historical amounts in another currency would be unsafe.
+- Rain-day hourly rate can still be updated. Existing attendance entries retain their original rain-rate snapshots.
+
+**Migration**
+- Migration b4e1a7c9d203 removes the SBD and 7.50 server defaults while preserving any existing saved company settings rows.
+- It does not backfill or create settings for existing companies. Each company must explicitly configure its own values.
+- Development database verification: both columns are NOT NULL and have NULL column_default; company_payroll_settings currently has zero rows. No company settings were silently seeded.
+
+**Validation**
+- Focused payroll/settings/pay-rate suite: **14 passed**.
+- Full backend suite after M7 and M10 changes: **246 passed in 270.93 seconds**.
+- Python compileall passed; alembic check reports no new upgrade operations; git diff check clean.
+- Current Alembic head: b4e1a7c9d203. Migration applied to development database. M10 and M7 migrations successfully downgraded to e3a7b9c21d45 and re-upgraded; no returned attendance records or draft-update review events existed during the round-trip.
+- No push issued.
+
+M7 is implemented. Before operational payroll or pay-rate setup, a company administrator must explicitly save the correct currency and rain-day rate. A future currency-conversion feature must be a controlled migration, not an ordinary settings edit.

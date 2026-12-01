@@ -2245,7 +2245,7 @@ Migration e3a7b9c21d45 adds template_code, template_version and template_baselin
 
 ## 46. M10 attendance draft editing and return-for-correction — 1 December 2026
 
-Migration a7b3c9d2e4f6 is the current Alembic head and has been applied to the development database.
+Migration a7b3c9d2e4f6 implemented M10. The subsequent M7 migration b4e1a7c9d203 is the current Alembic head; both are applied to the development database.
 
 Attendance workflow states are now draft, submitted, returned and approved.
 
@@ -2256,7 +2256,24 @@ Attendance workflow states are now draft, submitted, returned and approved.
 - Submitted and approved records cannot be edited through the draft endpoint. The separate approved-record correction path remains reasoned and requires reapproval.
 - Draft edits preserve unchanged historical rain-rate snapshots, validate proposed allocation scope and mark linked overtime for reconciliation when attendance revision changes.
 - Migration adds returned to the attendance workflow constraint and draft_updated to the review-event action constraint. The existing append-only review-history trigger remains active.
-- Full backend suite after final changes: **242 passed in 227.29 seconds**. Attendance-focused tests: 35 passed before final hardening. Python compileall and alembic check passed; no schema drift.
+- Full backend suite after final M10 changes: **244 passed in 224.19 seconds**. Attendance-focused tests: 35 passed before final hardening. Python compileall and alembic check passed; no schema drift.
 - M10 is implemented locally. No Git push issued.
 
-**Next:** M7 explicit company-setup currency and rain-rate defaults, then systematic inventory write-endpoint authorization coverage. After that, define per-entity sync delivery policy before adding more operational event emitters or enabling Android pull, and measure company-sequence lock contention.
+**Next:** systematic inventory write-endpoint authorization coverage. After that, define per-entity sync delivery policy before adding more operational event emitters or enabling Android pull, and measure company-sequence lock contention.
+
+
+## 47. M7 explicit company payroll currency and rain-rate configuration — 1 December 2026
+
+Migration b4e1a7c9d203 is the current Alembic head and has been applied to the development database.
+
+- CompanyPayrollSettings no longer has ORM or database defaults for currency_code or rain_day_hourly_rate.
+- GET /api/v1/companies/{company_id}/payroll-settings returns 409 when not configured. It no longer returns pretend SBD / 7.50 values.
+- The settings PUT requires an administrator to explicitly provide both a three-letter currency code and non-negative rain-day hourly rate. Create/update actions are audited.
+- Position and employee pay-rate list/create/end operations require a configured company payroll settings row.
+- Currency changes are rejected once position/employee pay-rate history or rain-hour attendance snapshots exist. There is no currency conversion workflow, so historical amounts must not be reinterpreted silently.
+- Rain-day rate can change; each attendance work entry retains its saved historical rain-rate snapshot.
+- Migration removes database server defaults and preserves any existing saved rows. It does not backfill companies. Development database has zero company payroll settings rows; both columns are NOT NULL with no column_default. No values were silently seeded.
+- Focused payroll/settings/pay-rate tests: 14 passed. Full backend suite after M7 and M10 changes: **246 passed in 270.93 seconds**. Python compileall and Alembic check passed; no schema drift.
+- M7 is implemented locally. No Git push issued.
+
+**Next:** systematic inventory write-endpoint authorization coverage, then per-entity sync delivery rules before adding operational event emitters or enabling Android pull. Measure company-sequence lock contention once sync event emitters are active.

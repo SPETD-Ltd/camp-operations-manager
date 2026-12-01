@@ -2732,19 +2732,30 @@ def payroll_api_context(api_context):
         ).all()
         for permission in permissions:
             db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        db.add(CompanyPayrollSettings(
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            currency_code="SBD",
+            rain_day_hourly_rate=Decimal("7.50"),
+        ))
         db.commit()
     return api_context
 
 
-def test_payroll_settings_defaults_update_and_audit(payroll_api_context):
+def test_payroll_settings_require_explicit_configuration_update_and_audit(payroll_api_context):
     company_id = payroll_api_context["company"]["id"]
     headers = payroll_api_context["headers"]
     base = f"/api/v1/companies/{company_id}/payroll-settings"
 
-    default = client.get(base, headers=headers)
-    assert default.status_code == 200, default.text
-    assert default.json()["currency_code"] == "SBD"
-    assert default.json()["rain_day_hourly_rate"] == "7.50"
+    with SessionLocal() as db:
+        db.execute(
+            delete(CompanyPayrollSettings).where(
+                CompanyPayrollSettings.company_id == uuid.UUID(company_id)
+            )
+        )
+        db.commit()
+
+    unconfigured = client.get(base, headers=headers)
+    assert unconfigured.status_code == 409, unconfigured.text
 
     updated = client.put(
         base,
@@ -2758,6 +2769,11 @@ def test_payroll_settings_defaults_update_and_audit(payroll_api_context):
     assert updated.json()["currency_code"] == "SBD"
     assert updated.json()["rain_day_hourly_rate"] == "8.25"
 
+    configured = client.get(base, headers=headers)
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["currency_code"] == "SBD"
+    assert configured.json()["rain_day_hourly_rate"] == "8.25"
+
     with SessionLocal() as db:
         events = db.scalars(
             select(AuditLog.action).where(
@@ -2767,6 +2783,75 @@ def test_payroll_settings_defaults_update_and_audit(payroll_api_context):
         ).all()
 
     assert "payroll_settings.created" in events
+
+
+def test_pay_rate_operations_require_explicit_company_currency(
+    payroll_api_context, assignment_records
+):
+    company_id = uuid.UUID(payroll_api_context["company"]["id"])
+    employee_id = assignment_records["employee_id"]
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+    with SessionLocal() as db:
+        db.execute(
+            delete(CompanyPayrollSettings).where(
+                CompanyPayrollSettings.company_id == company_id
+            )
+        )
+        db.commit()
+
+    position_rates = (
+        f"/api/v1/companies/{company_id}/pay-rates/positions/{position_id}"
+    )
+    employee_rates = f"/api/v1/employees/{employee_id}/pay-rates"
+    payload = {
+        "pay_type": "hourly",
+        "amount": "10.00",
+        "effective_from": "2026-01-01",
+    }
+
+    assert client.get(position_rates, headers=headers).status_code == 409
+    assert client.post(position_rates, headers=headers, json=payload).status_code == 409
+    assert client.get(employee_rates, headers=headers).status_code == 409
+    assert client.post(
+        f"{employee_rates}/{position_id}", headers=headers, json=payload
+    ).status_code == 409
+
+
+def test_company_currency_cannot_change_after_payroll_history_exists(
+    payroll_api_context, assignment_records
+):
+    company_id = payroll_api_context["company"]["id"]
+    position_id = assignment_records["position_id"]
+    headers = payroll_api_context["headers"]
+    rate_url = (
+        f"/api/v1/companies/{company_id}/pay-rates/positions/{position_id}"
+    )
+    created = client.post(
+        rate_url,
+        headers=headers,
+        json={
+            "pay_type": "hourly",
+            "amount": "10.00",
+            "effective_from": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    settings_url = f"/api/v1/companies/{company_id}/payroll-settings"
+    changed = client.put(
+        settings_url,
+        headers=headers,
+        json={
+            "currency_code": "USD",
+            "rain_day_hourly_rate": "7.50",
+        },
+    )
+    assert changed.status_code == 409, changed.text
+
+    current = client.get(settings_url, headers=headers)
+    assert current.status_code == 200, current.text
+    assert current.json()["currency_code"] == "SBD"
 
 
 def test_payroll_settings_reject_invalid_currency_and_rain_rate(payroll_api_context):
