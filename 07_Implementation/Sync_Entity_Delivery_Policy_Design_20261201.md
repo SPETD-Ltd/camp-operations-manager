@@ -202,3 +202,23 @@ A second executable slice now exists in app/services/sync_delivery.py, still wit
 Focused validation after this slice: **66 passed** across sync, policy and role-isolation tests. The full backend suite then passed: **281 passed in 238.23 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.
 
 This is still not a complete Android delivery implementation. Parent/child visibility rules, tombstone delivery, policy epochs, cache invalidation, device-specific delivery cursors, snapshot recovery and the inbound business-service processor remain outstanding. Android remains disabled for both registered types. No business API event producers were added.
+
+## 14. Initial device-ledger and bounded scanner implementation
+
+The backend now has an internal per-device delivery ledger foundation. It is not exposed as an Android API and does not enable Android delivery.
+
+- `sync_device_delivery_states` stores a separate scanned-through global revision, next device delivery sequence, last acknowledged device sequence, policy epoch/fingerprint and snapshot-required state.
+- `sync_device_delivery_entries` stores one device-local sequence per issued event, including a separately serialised projection and event metadata. The pending-delivery reader returns these entries only; it never joins or returns the raw outbox payload.
+- The effective policy fingerprint covers the active membership-role permission/scope grants and the registered entity policy definitions, including Android eligibility, projection fields and delivery schema version. Any detected change retires the prior ledger and requires a cache-replacing snapshot.
+- The bounded scanner evaluates global outbox events in company-revision order. Disabled entity types are scanned and withheld without blocking eligible later events. The scanned-through watermark advances only after every event in that batch has been evaluated in the same transaction as delivery-entry creation.
+- Enabled entities are resolved through the mandatory Android-enabled query gate and current database scope before serialisation. If a previously delivered entity becomes inaccessible or is deleted, the device is forced into a fresh snapshot rather than silently retaining stale cached data. An unregistered event type fails closed.
+- Delete/tombstone delivery is not yet represented as an individual purge entry. If a tombstone affects a previously delivered entity, the scanner invalidates the device feed and requires a complete replacement snapshot. This is intentionally conservative.
+- A delivery schema version must be incremented whenever a projection's semantics or field contract changes. This forces old device caches through snapshot recovery.
+
+The current fingerprint does not independently detect arbitrary domain-row changes unless those changes produce an outbox event. In particular, assignment lifecycle event producers must be integrated before Android is enabled so employee-scope changes trigger the scanner's stale-cache detection. Parent/child visibility, a consistent snapshot protocol, offline expiry and route-level retry/acknowledgement tests remain outstanding.
+
+### Snapshot cache manifest
+
+A separate `sync_device_delivered_entities` register now records the entity identities present in a device's cache. This is distinct from the delta ledger because a snapshot can populate the device before any outbox event has been issued. Snapshot completion must register every entity included in the snapshot; subsequent delta delivery updates the same register. Scope-loss or policy invalidation clears both the delta ledger and this cache manifest, then requires a complete replacement snapshot. This is necessary to detect stale records that originally arrived in a snapshot rather than through a delta.
+
+Snapshot completion is not a blind acknowledgement: it rechecks the registered device, active membership, sync.connect, the current policy fingerprint and each supplied record through its Android-enabled scope resolver. If grants or record scope changed while the snapshot was being prepared, completion returns a restart-required result and invalidates the attempted snapshot. The eventual HTTP snapshot implementation must also use a consistent database snapshot/transaction isolation level while selecting the records and capturing the company revision; the service's before/after checks are an additional guard, not a replacement for that transaction boundary.

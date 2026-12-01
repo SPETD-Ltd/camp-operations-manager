@@ -226,7 +226,9 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
         state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
         assert state.snapshot_required is True
         assert state.policy_epoch == 1
-        complete_device_snapshot(db, state=state, snapshot_revision=0)
+        assert complete_device_snapshot(
+            db, state=state, auth=auth, snapshot_revision=0, snapshot_entities=[]
+        ) is True
 
         project = Project(
             company_id=company_id,
@@ -255,6 +257,7 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
         assert pending[0].delivery_sequence == 1
         assert pending[0].outbox_event_id == event.id
         assert pending[0].payload["name"] == "Ledger test project"
+        assert pending[0].schema_version == SYNC_ENTITY_POLICIES["project"].delivery_schema_version
         assert "Raw outbox payload must not be delivered" not in str(pending[0].payload)
 
         acknowledge_device_delivery(db, state, through_sequence=1)
@@ -271,7 +274,12 @@ def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snap
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import Permission, RolePermission, SyncDeviceDeliveryEntry
+    from app.models import (
+        Permission,
+        RolePermission,
+        SyncDeviceDeliveryEntry,
+        SyncDeviceDeliveredEntity,
+    )
     from app.services.sync_delivery_ledger import (
         complete_device_snapshot,
         get_or_refresh_device_delivery_state,
@@ -284,7 +292,9 @@ def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snap
     with SessionLocal() as db:
         device = _android_device_for_context(db, api_context)
         state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
-        complete_device_snapshot(db, state=state, snapshot_revision=0)
+        assert complete_device_snapshot(
+            db, state=state, auth=auth, snapshot_revision=0, snapshot_entities=[]
+        ) is True
         project = Project(
             company_id=company_id,
             code="EPOCH-01",
@@ -326,6 +336,157 @@ def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snap
         assert db.scalar(
             select(SyncDeviceDeliveryEntry.id).where(
                 SyncDeviceDeliveryEntry.device_id == device.id
+            )
+        ) is None
+        assert db.scalar(
+            select(SyncDeviceDeliveredEntity.id).where(
+                SyncDeviceDeliveredEntity.device_id == device.id
+            )
+        ) is None
+        db.commit()
+
+
+def test_android_outbox_scanner_skips_filtered_events_and_forces_snapshot_on_scope_loss(api_context, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Permission,
+        Project,
+        RolePermission,
+        SyncDeviceDeliveryEntry,
+        SyncDeviceDeliveredEntity,
+    )
+    from app.services.sync_delivery_ledger import (
+        complete_device_snapshot,
+        list_pending_device_deliveries,
+        scan_android_device_outbox,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        delivery_permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        assert delivery_permission is not None
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=delivery_permission.id,
+            )
+        )
+        db.flush()
+
+        from app.services.sync_delivery_ledger import get_or_refresh_device_delivery_state
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        snapshot_project = Project(
+            company_id=company_id,
+            code="SCAN-00",
+            name="Present in initial snapshot",
+        )
+        db.add(snapshot_project)
+        db.flush()
+        assert complete_device_snapshot(
+            db,
+            state=state,
+            auth=auth,
+            snapshot_revision=0,
+            snapshot_entities=[("project", snapshot_project)],
+        ) is True
+        assert db.scalar(
+            select(SyncDeviceDeliveredEntity.id).where(
+                SyncDeviceDeliveredEntity.device_id == device.id,
+                SyncDeviceDeliveredEntity.entity_id == snapshot_project.id,
+            )
+        ) is not None
+
+        # Employee is registered but disabled, so its event must be scanned and
+        # withheld without blocking later eligible project events.
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="employee",
+            entity_id=uuid.uuid4(),
+            operation_type="create",
+            payload={"first_name": "Filtered employee"},
+            actor_user_id=auth.user.id,
+        )
+        project = Project(
+            company_id=company_id,
+            code="SCAN-01",
+            name="Scanner project",
+        )
+        db.add(project)
+        db.flush()
+        project_event = record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=project.id,
+            operation_type="create",
+            payload={"name": "Event payload is not the delivery projection"},
+            actor_user_id=auth.user.id,
+        )
+
+        first = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=1
+        )
+        assert first["scanned_count"] == 1
+        assert first["skipped_count"] == 1
+        assert first["delivered_count"] == 0
+        assert first["has_more"] is True
+        assert first["state"].scanned_through_revision == 1
+
+        second = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=1
+        )
+        assert second["delivered_count"] == 1
+        assert second["has_more"] is False
+        assert second["state"].scanned_through_revision == 2
+        pending = list_pending_device_deliveries(db, state=state)
+        assert len(pending) == 1
+        assert pending[0].outbox_event_id == project_event.id
+        assert pending[0].payload["name"] == "Scanner project"
+
+        # This record was delivered in the initial snapshot, not the delta
+        # ledger. The delivered-entity register must still detect its scope loss.
+        snapshot_project.is_active = False
+        db.flush()
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=snapshot_project.id,
+            operation_type="update",
+            payload={"name": "Now outside delivery scope"},
+            actor_user_id=auth.user.id,
+        )
+        invalidated = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=10
+        )
+        assert invalidated["snapshot_required"] is True
+        assert invalidated["state"].policy_epoch == 2
+        assert invalidated["state"].last_acknowledged_sequence == 1
+        assert db.scalar(
+            select(SyncDeviceDeliveryEntry.id).where(
+                SyncDeviceDeliveryEntry.device_id == device.id
+            )
+        ) is None
+        assert db.scalar(
+            select(SyncDeviceDeliveredEntity.id).where(
+                SyncDeviceDeliveredEntity.device_id == device.id
             )
         ) is None
         db.commit()

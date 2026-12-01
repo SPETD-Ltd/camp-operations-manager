@@ -328,3 +328,31 @@ The device delivery ledger now stores its own immutable, pre-serialised projecti
 - A test deliberately gives the outbox a different project name and verifies the device ledger contains the current serializer projection instead.
 
 Migration `bb5c4c9e11b4` adds the delivery projection fields and is applied to the development database. Focused sync/policy tests: **45 passed**. Full backend suite: **283 passed in 215.51 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean. Android remains disabled and no HTTP endpoint or operational event producer is enabled.
+
+## Bounded Android outbox scanner and scope-loss invalidation added — 1 December 2026
+
+An internal scanner now connects the per-device ledger to the existing entity scope resolvers, while keeping Android disabled in production policy.
+
+- The device policy fingerprint now includes the registered entity policy, Android eligibility, projection allowlist and explicit delivery schema version, in addition to current membership-role grants and scopes. A policy change forces a new snapshot.
+- The bounded scanner processes global outbox events in company-revision order. It advances the separate scan watermark across events withheld by policy, so filtered records do not cause endless rescanning or consume device delivery sequence numbers.
+- Entity types that are not enabled for Android are skipped. Eligible records are resolved through `resolve_android_sync_entity`, which uses the mandatory Android-enabled guard and database-side current scope query before the serializer is invoked.
+- The scanner stores only the safe per-device projection. It never returns raw outbox payloads.
+- If a previously delivered record is now inaccessible, missing, or deleted, the scanner retires the device's old delivery epoch and requires a cache-replacing snapshot. It does not silently skip the event and leave stale data on the device.
+- Unknown entity policies fail closed. A tombstone for a never-delivered entity can be skipped; one affecting a previously delivered entity triggers snapshot recovery because individual purge/tombstone delivery is not yet implemented.
+- The registry fingerprint includes delivery schema version. Increment this version whenever serializer semantics or fields change.
+
+Focused sync/policy tests: **46 passed** for the ledger and safe projection slice, then **24 passed** for the scanner/policy suite. After adding the snapshot cache manifest and snapshot revalidation, the focused sync/policy suite passed **46 tests** and the full backend suite passed **284 tests in 267.69 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean. No Android HTTP route, production enablement or operational event producer was added.
+
+## Snapshot cache manifest added — 1 December 2026
+
+A third per-device persistence layer now tracks the entity identities actually present in each Android cache, including records delivered in the initial snapshot.
+
+- New `sync_device_delivered_entities` records device/entity identity, current policy epoch and last delivered company revision.
+- Snapshot completion now requires an explicit list of included entity records, validates each against the Android-enabled policy and serializer, and registers every cached entity.
+- Delta delivery updates the same register. The scanner consults it, not just the delta ledger, when deciding whether an inaccessible/deleted entity requires cache invalidation.
+- Permission/policy or record-scope invalidation clears both delta entries and the snapshot cache manifest. The next connection must perform a full replacement snapshot.
+- Regression coverage specifically verifies that an entity present only in the initial snapshot is still detected and purged from the device's entitlement epoch after it leaves scope.
+
+Migration `fc13f8cdeb9b` adds the cache manifest table and is applied to the development database. Focused sync/policy suite: **24 passed** before snapshot-completion revalidation; the final focused suite passed **46 tests** and the full backend suite passed **284 tests in 267.69 seconds**. Android remains disabled; no HTTP route or operational event producer is enabled.
+
+Snapshot completion was further hardened after review: it now rechecks the device binding and active sync.connect membership, compares the policy fingerprint before and after resolving the supplied snapshot manifest, and resolves every entity again through the Android-enabled current-scope query. If any included entity is no longer authorised or grants change during generation, the snapshot is invalidated and the caller must restart rather than deliver stale contents. It also rejects a snapshot revision ahead of the current company outbox sequence. The eventual HTTP snapshot route must still use a consistent database snapshot/transaction isolation boundary; before/after checks alone do not make a multi-query snapshot serialisable.

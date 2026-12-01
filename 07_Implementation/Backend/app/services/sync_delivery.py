@@ -174,7 +174,14 @@ def resolve_sync_entity(
     statement = build_sync_entity_scope_statement(
         db, auth, company_id, entity_type
     )
-    model = Employee if policy.scope_kind == "employee" else Project
+    model = {
+        "employee": Employee,
+        "project": Project,
+    }.get(policy.scope_kind)
+    if model is None:
+        raise ValueError(
+            f"Sync scope resolver for '{policy.entity_type}' is not implemented."
+        )
     record = db.scalar(statement.where(model.id == entity_id))
     if record is None:
         # Do not reveal whether an inaccessible record exists.
@@ -227,3 +234,29 @@ def serialize_sync_entity(entity_type: str, record) -> dict:
             f"Delivery serializer for '{policy.entity_type}' does not match its field policy."
         )
     return projection
+
+
+def resolve_android_sync_entity(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    entity_type: str,
+    entity_id: UUID,
+):
+    """Resolve one entity through the mandatory Android-enabled query gate."""
+    policy = get_sync_entity_policy(entity_type)
+    statement = build_android_delivery_statement(
+        db, auth, company_id, policy.entity_type
+    )
+    model = {
+        "employee": Employee,
+        "project": Project,
+    }.get(policy.scope_kind)
+    if model is None:
+        raise ValueError(
+            f"Sync scope resolver for '{policy.entity_type}' is not implemented."
+        )
+    record = db.scalar(statement.where(model.id == entity_id))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Record not found.")
+    return record

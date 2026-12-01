@@ -21,10 +21,13 @@ from app.models import (
     SyncDevice,
     SyncDeviceDeliveryEntry,
     SyncDeviceDeliveryState,
+    SyncDeviceDeliveredEntity,
     SyncOutboxEvent,
+    SyncCompanySequence,
 )
 from app.security import CurrentAuth
-from app.services.sync_delivery import serialize_sync_entity
+from app.services.sync_delivery import resolve_android_sync_entity, serialize_sync_entity
+from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
 
 
@@ -80,8 +83,22 @@ def build_device_policy_fingerprint(
         }
         for row in rows
     ]
+    registry = [
+        {
+            "entity_type": policy.entity_type,
+            "delivery_permission": policy.delivery_permission,
+            "read_permission": policy.read_permission,
+            "scope_kind": policy.scope_kind,
+            "delivery_fields": sorted(policy.delivery_fields),
+            "schema_version": policy.delivery_schema_version,
+            "android_enabled": policy.android_enabled,
+        }
+        for policy in sorted(
+            SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
+        )
+    ]
     canonical = json.dumps(
-        {"membership_id": str(membership.id), "grants": grants},
+        {"membership_id": str(membership.id), "grants": grants, "registry": registry},
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
@@ -137,40 +154,153 @@ def get_or_refresh_device_delivery_state(
         return state
 
     if state.policy_fingerprint != fingerprint:
-        db.execute(
-            delete(SyncDeviceDeliveryEntry).where(
-                SyncDeviceDeliveryEntry.device_id == device.id
-            )
-        )
-        state.policy_epoch += 1
+        invalidate_device_delivery_state(db, state=state)
         state.policy_fingerprint = fingerprint
-        state.scanned_through_revision = 0
-        state.last_acknowledged_sequence = state.next_delivery_sequence - 1
-        state.snapshot_required = True
         db.flush()
     return state
+
+
+def invalidate_device_delivery_state(
+    db: Session, *, state: SyncDeviceDeliveryState
+) -> None:
+    """Retire all issued deltas and require a cache-replacing snapshot."""
+    db.execute(
+        delete(SyncDeviceDeliveryEntry).where(
+            SyncDeviceDeliveryEntry.device_id == state.device_id
+        )
+    )
+    db.execute(
+        delete(SyncDeviceDeliveredEntity).where(
+            SyncDeviceDeliveredEntity.device_id == state.device_id
+        )
+    )
+    state.policy_epoch += 1
+    state.scanned_through_revision = 0
+    state.last_acknowledged_sequence = state.next_delivery_sequence - 1
+    state.snapshot_required = True
+    db.flush()
 
 
 def complete_device_snapshot(
     db: Session,
     *,
     state: SyncDeviceDeliveryState,
+    auth: CurrentAuth,
     snapshot_revision: int,
-) -> None:
-    """Finish a separately-authorised snapshot at a captured company revision."""
+    snapshot_entities: list[tuple[str, object]],
+) -> bool:
+    """Finish a snapshot only if every included record is still authorised.
+
+    Returns False after invalidating the attempted snapshot if effective grants
+    changed or any supplied record no longer resolves through its current
+    Android scope query. The caller must commit that invalidation and restart
+    snapshot generation; it must not send the stale snapshot to the device.
+    """
     if snapshot_revision < 0:
         raise ValueError("Snapshot revision cannot be negative.")
     if not state.snapshot_required:
         raise ValueError("A device snapshot is not currently required.")
+
+    device = db.scalar(
+        select(SyncDevice)
+        .where(SyncDevice.id == state.device_id)
+        .with_for_update()
+    )
+    if device is None or device.revoked_at is not None:
+        raise HTTPException(status_code=401, detail="Device registration is unavailable.")
+    if device.device_type != "android":
+        raise HTTPException(status_code=403, detail="Snapshot delivery is only defined for Android devices.")
+    membership = require_company_permission(
+        db, auth, state.company_id, "sync.connect"
+    )
+    if membership.id != device.membership_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Device is not authorised for this account.",
+        )
+    latest_company_revision = db.scalar(
+        select(SyncCompanySequence.last_revision).where(
+            SyncCompanySequence.company_id == state.company_id
+        )
+    ) or 0
+    if snapshot_revision > latest_company_revision:
+        raise ValueError("Snapshot revision cannot be ahead of the company outbox.")
+
+    current_fingerprint = build_device_policy_fingerprint(
+        db, user_id=auth.user.id, company_id=state.company_id
+    )
+    if current_fingerprint != state.policy_fingerprint:
+        invalidate_device_delivery_state(db, state=state)
+        state.policy_fingerprint = current_fingerprint
+        db.flush()
+        return False
+
+    seen: set[tuple[str, uuid.UUID]] = set()
+    resolved_entities: list[tuple[str, object]] = []
+    for entity_type, submitted_record in snapshot_entities:
+        policy = get_sync_entity_policy(entity_type)
+        if not policy.android_enabled:
+            raise ValueError(
+                f"Snapshot includes Android-disabled entity '{policy.entity_type}'."
+            )
+        try:
+            record = resolve_android_sync_entity(
+                db,
+                auth,
+                state.company_id,
+                policy.entity_type,
+                submitted_record.id,
+            )
+        except HTTPException as exc:
+            if exc.status_code not in {403, 404}:
+                raise
+            invalidate_device_delivery_state(db, state=state)
+            db.flush()
+            return False
+        identity = (policy.entity_type, record.id)
+        if identity in seen:
+            raise ValueError("Snapshot contains a duplicate entity identity.")
+        seen.add(identity)
+        serialize_sync_entity(policy.entity_type, record)
+        resolved_entities.append((policy.entity_type, record))
+
+    # Recheck after resolving the complete snapshot manifest. A role or policy
+    # change during generation invalidates the snapshot rather than blessing it.
+    final_fingerprint = build_device_policy_fingerprint(
+        db, user_id=auth.user.id, company_id=state.company_id
+    )
+    if final_fingerprint != state.policy_fingerprint:
+        invalidate_device_delivery_state(db, state=state)
+        state.policy_fingerprint = final_fingerprint
+        db.flush()
+        return False
+
     db.execute(
         delete(SyncDeviceDeliveryEntry).where(
             SyncDeviceDeliveryEntry.device_id == state.device_id
         )
     )
+    db.execute(
+        delete(SyncDeviceDeliveredEntity).where(
+            SyncDeviceDeliveredEntity.device_id == state.device_id
+        )
+    )
+    for entity_type, record in resolved_entities:
+        db.add(
+            SyncDeviceDeliveredEntity(
+                device_id=state.device_id,
+                company_id=state.company_id,
+                entity_type=entity_type,
+                entity_id=record.id,
+                policy_epoch=state.policy_epoch,
+                last_delivered_company_revision=snapshot_revision,
+            )
+        )
     state.scanned_through_revision = snapshot_revision
     state.last_acknowledged_sequence = state.next_delivery_sequence - 1
     state.snapshot_required = False
     db.flush()
+    return True
 
 
 def record_device_delivery(
@@ -196,6 +326,7 @@ def record_device_delivery(
         raise ValueError("Tombstone delivery is not implemented; refusing to issue this event.")
     if getattr(record, "id", None) != event.entity_id or getattr(record, "company_id", None) != state.company_id:
         raise ValueError("Resolved record does not match the outbox event identity.")
+    policy = get_sync_entity_policy(event.entity_type)
     projection = serialize_sync_entity(event.entity_type, record)
     existing = db.scalar(
         select(SyncDeviceDeliveryEntry).where(
@@ -221,12 +352,34 @@ def record_device_delivery(
         entity_revision=event.entity_revision,
         operation_type=event.operation_type,
         is_tombstone=False,
-        schema_version=event.schema_version,
+        schema_version=policy.delivery_schema_version,
         payload=projection,
         policy_epoch=state.policy_epoch,
     )
     state.next_delivery_sequence += 1
     db.add(entry)
+    delivered_entity = db.scalar(
+        select(SyncDeviceDeliveredEntity)
+        .where(
+            SyncDeviceDeliveredEntity.device_id == state.device_id,
+            SyncDeviceDeliveredEntity.entity_type == event.entity_type,
+            SyncDeviceDeliveredEntity.entity_id == event.entity_id,
+        )
+        .with_for_update()
+    )
+    if delivered_entity is None:
+        delivered_entity = SyncDeviceDeliveredEntity(
+            device_id=state.device_id,
+            company_id=state.company_id,
+            entity_type=event.entity_type,
+            entity_id=event.entity_id,
+            policy_epoch=state.policy_epoch,
+            last_delivered_company_revision=event.company_revision,
+        )
+        db.add(delivered_entity)
+    else:
+        delivered_entity.policy_epoch = state.policy_epoch
+        delivered_entity.last_delivered_company_revision = event.company_revision
     db.flush()
     return entry
 
@@ -302,3 +455,129 @@ def list_pending_device_deliveries(
         .order_by(SyncDeviceDeliveryEntry.delivery_sequence)
         .limit(limit)
     ).all()
+
+
+def scan_android_device_outbox(
+    db: Session,
+    *,
+    device: SyncDevice,
+    auth: CurrentAuth,
+    limit: int = 100,
+) -> dict:
+    """Scan a bounded company outbox range into this device's filtered ledger.
+
+    Disabled entity types are deliberately skipped. Current record scope is
+    resolved in SQL before serialisation. If an entity that was previously
+    delivered becomes inaccessible or is deleted, the device is forced into
+    a full cache-replacing snapshot instead of silently retaining stale data.
+    All entries and the scanned-through watermark belong to the caller's
+    transaction, so a rollback cannot lose filtered or delivered events.
+    """
+    if not 1 <= limit <= 500:
+        raise ValueError("Outbox scan limit must be between 1 and 500.")
+    state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+    if state.snapshot_required:
+        return {
+            "state": state,
+            "scanned_count": 0,
+            "delivered_count": 0,
+            "skipped_count": 0,
+            "has_more": False,
+            "snapshot_required": True,
+        }
+
+    events = db.scalars(
+        select(SyncOutboxEvent)
+        .where(
+            SyncOutboxEvent.company_id == device.company_id,
+            SyncOutboxEvent.company_revision > state.scanned_through_revision,
+        )
+        .order_by(SyncOutboxEvent.company_revision)
+        .limit(limit)
+    ).all()
+
+    delivered_count = 0
+    skipped_count = 0
+    processed_count = 0
+    for event in events:
+        processed_count += 1
+        try:
+            policy = get_sync_entity_policy(event.entity_type)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="An outbox entity has no current delivery policy; device recovery is required.",
+            ) from exc
+
+        if not policy.android_enabled:
+            skipped_count += 1
+            continue
+
+        previously_delivered = db.scalar(
+            select(SyncDeviceDeliveredEntity.id).where(
+                SyncDeviceDeliveredEntity.device_id == device.id,
+                SyncDeviceDeliveredEntity.entity_type == event.entity_type,
+                SyncDeviceDeliveredEntity.entity_id == event.entity_id,
+                SyncDeviceDeliveredEntity.policy_epoch == state.policy_epoch,
+            ).limit(1)
+        ) is not None
+
+        if event.is_tombstone or event.operation_type == "delete":
+            if previously_delivered:
+                invalidate_device_delivery_state(db, state=state)
+                return {
+                    "state": state,
+                    "scanned_count": processed_count,
+                    "delivered_count": delivered_count,
+                    "skipped_count": skipped_count,
+                    "has_more": False,
+                    "snapshot_required": True,
+                }
+            skipped_count += 1
+            continue
+
+        try:
+            record = resolve_android_sync_entity(
+                db, auth, device.company_id, event.entity_type, event.entity_id
+            )
+        except HTTPException as exc:
+            if exc.status_code not in {403, 404}:
+                raise
+            if previously_delivered:
+                invalidate_device_delivery_state(db, state=state)
+                return {
+                    "state": state,
+                    "scanned_count": processed_count,
+                    "delivered_count": delivered_count,
+                    "skipped_count": skipped_count,
+                    "has_more": False,
+                    "snapshot_required": True,
+                }
+            skipped_count += 1
+            continue
+
+        record_device_delivery(
+            db, state=state, event=event, record=record
+        )
+        delivered_count += 1
+
+    if events:
+        advance_device_scan_watermark(
+            state, through_revision=events[-1].company_revision
+        )
+    has_more = db.scalar(
+        select(SyncOutboxEvent.id)
+        .where(
+            SyncOutboxEvent.company_id == device.company_id,
+            SyncOutboxEvent.company_revision > state.scanned_through_revision,
+        )
+        .limit(1)
+    ) is not None
+    return {
+        "state": state,
+        "scanned_count": len(events),
+        "delivered_count": delivered_count,
+        "skipped_count": skipped_count,
+        "has_more": has_more,
+        "snapshot_required": state.snapshot_required,
+    }

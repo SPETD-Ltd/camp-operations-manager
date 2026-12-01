@@ -19,6 +19,7 @@ class SyncEntityPolicy:
     create_fields: frozenset[str]
     update_fields: frozenset[str]
     delivery_fields: frozenset[str]
+    delivery_schema_version: int = 1
     android_enabled: bool = False
 
 

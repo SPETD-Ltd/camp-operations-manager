@@ -509,3 +509,47 @@ class SyncDeviceDeliveryEntry(Base):
     issued_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class SyncDeviceDeliveredEntity(Base):
+    """Tracks entity identities present in a device cache, including snapshots."""
+
+    __tablename__ = "sync_device_delivered_entities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["device_id", "company_id"],
+            ["sync_devices.id", "sync_devices.company_id"],
+            name="fk_sync_delivered_entity_device_company",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "device_id", "entity_type", "entity_id",
+            name="uq_sync_delivered_entity_device_identity",
+        ),
+        CheckConstraint("policy_epoch >= 1", name="ck_sync_delivered_entity_epoch"),
+        CheckConstraint(
+            "last_delivered_company_revision >= 0",
+            name="ck_sync_delivered_entity_revision",
+        ),
+        CheckConstraint(
+            "entity_type = lower(entity_type)",
+            name="ck_sync_delivered_entity_type_lower",
+        ),
+        Index(
+            "ix_sync_delivered_entity_device_epoch",
+            "device_id", "policy_epoch",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    policy_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
+    last_delivered_company_revision: Mapped[int] = mapped_column(
+        BigInteger, nullable=False
+    )
+    last_delivered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
