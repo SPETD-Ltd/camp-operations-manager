@@ -8,6 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.sync_policy import get_sync_entity_policy, validate_sync_payload
+
 from app.models import (
     SyncChange,
     SyncCompanySequence,
@@ -19,8 +21,7 @@ from app.models import (
 
 def _normalise_entity_type(value: str) -> str:
     value = value.strip().casefold()
-    if not value or not all(char.isalnum() or char in "_." for char in value):
-        raise ValueError("Invalid synchronisation entity type.")
+    get_sync_entity_policy(value)
     return value
 
 
@@ -48,6 +49,7 @@ def record_sync_outbox_event(
         raise ValueError("Unsupported synchronisation operation type.")
     if not isinstance(payload, dict):
         raise ValueError("Synchronisation payload must be a JSON object.")
+    validate_sync_payload(entity_type, operation_type, payload)
     try:
         payload_size = len(
             json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")

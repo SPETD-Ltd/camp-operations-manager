@@ -230,3 +230,36 @@ This pass adds a maintained authorization contract for all inventory write route
 - No migration or production data change. No push issued.
 
 Inventory mutation authorization coverage is now guarded against route drift. Next priority: define per-entity sync delivery permissions before adding more operational event emitters or enabling Android pull; then measure company-sequence lock contention under realistic event volume.
+
+## Synchronisation entity-delivery policy design — 1 December 2026
+
+A dedicated implementation-gate design is now recorded in 07_Implementation/Sync_Entity_Delivery_Policy_Design_20261201.md and SYNC-001.
+
+**Confirmed current boundary**
+- The GM desktop full-replica path remains a deliberate company-wide exception protected by sync.replica.full, authenticated membership and registered gm_desktop device type.
+- Android pull remains explicitly blocked. sync.connect is transport/device authority, not a domain data permission.
+- No business API currently calls record_sync_outbox_event. The durable outbox and cursor are foundations, not a complete change feed.
+- The company sequence row lock therefore has no representative business-event contention to measure yet.
+
+**Required before Android pull or new event producers**
+- A deny-by-default, versioned entity policy registry with device eligibility, exact domain read permission, authoritative record-scope resolver, explicit field serializer, parent/child relationship rules, tombstone policy, offline-write policy and tests.
+- Per-record authorisation against current company/site/department/project relationships. Multi-allocation records are all-or-nothing; query filtering must happen before pagination.
+- Explicit Android data classifications. Payroll/compensation, medical/private employee data, credentials and security administration are excluded by default. Binary media remains on a separate transfer path.
+- A device-specific delivery ledger or equivalently rigorous filtered cursor design. The current company-wide cursor must not be reused naively for a filtered feed; skipped revisions, acknowledgement, permission expansion/revocation, cache invalidation and snapshot recovery must be addressed.
+- Inbound writes must be revalidated against the authenticated actor's current permission/scope, lifecycle, base revision, separation of duties and domain service rules. A client-supplied origin identity is attribution, not authority.
+- Benchmark company-sequence lock wait and throughput only after representative event emitters exist.
+
+No sync code, migration or production data was changed in this design pass. Android remains blocked and no operational outbox producers were enabled.
+
+## Initial executable sync policy registry added — 1 December 2026
+
+A first fail-closed entity/payload registry slice is now implemented in app/sync_policy.py.
+
+- Only employee and project are registered initially.
+- Each has separate sync delivery and domain read permission codes, scope-kind metadata, create/update permission codes and explicit create/update field allowlists.
+- Android eligibility is explicitly false for both entity types.
+- Unknown entity types, unsupported operations, empty create/update payloads, non-string keys, null characters, nested values and unapproved fields are rejected.
+- Inbound SyncChangeSubmission and record_sync_outbox_event both validate against the registry.
+- sync.delivery.employee and sync.delivery.project were added to the access-control catalogue/global company_admin template, seeded into the development database and verified on the global template.
+
+This is deliberately not Android delivery. The registry still lacks executable scope resolvers, dedicated field serializers, parent/child visibility, tombstone delivery, policy epochs, cache invalidation and device-specific delivery cursors. No business event producers were enabled. No schema migration was required. Full backend suite: **274 passed in 280.15 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.

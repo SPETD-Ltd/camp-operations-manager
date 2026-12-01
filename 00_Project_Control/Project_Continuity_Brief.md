@@ -2292,3 +2292,32 @@ No database migration was required. Inventory write authorization is now protect
 - No migration, production data change or Git push.
 
 **Next:** define per-entity sync delivery permissions before adding further operational event emitters or enabling Android pull. Then measure company-sequence lock contention under realistic event volume.
+
+
+## 49. Synchronisation entity-delivery policy design — 1 December 2026
+
+Detailed design: 07_Implementation/Sync_Entity_Delivery_Policy_Design_20261201.md. SYNC-001 now has a matching implementation addendum.
+
+- GM desktop full company replica remains intentionally company-wide under sync.replica.full, authenticated membership and registered gm_desktop device type.
+- Android pull remains blocked. sync.connect is transport/device authority, not domain data permission.
+- No business API currently calls record_sync_outbox_event. Current sync code is an outbox/cursor foundation, not a complete change feed.
+- Before any event producer or Android pull, each entity type must have a versioned, deny-by-default registry entry with device eligibility, exact domain read permission, authoritative scope resolver, explicit field serializer, parent/child rules, tombstone policy, offline-write policy and tests.
+- Android delivery is per record, based on current server-side scope. Mixed-scope records are withheld as a whole; filtering occurs before pagination.
+- Payroll/compensation, medical/private employee data, credentials and security administration are excluded from Android by default. Media remains a separate transfer path.
+- The current company-wide revision cursor is not a safe filtered Android cursor by itself. Android needs a per-device delivery ledger or equivalent protocol covering filtered revisions, acknowledgements, retries, permission changes, cache invalidation and snapshot recovery.
+- Inbound writes require current authenticated actor permission/scope and domain validation. Client-supplied origin identity is attribution only.
+- The company sequence lock cannot be meaningfully benchmarked until real business event producers exist.
+- No sync code, migration or production data changed. Android remains blocked; no event producers enabled.
+
+**Next:** implement executable registry contracts and decide the first entity-by-entity delivery policies before integrating any business outbox producer. Benchmark sequence contention only after representative event traffic exists.
+
+
+## 50. Initial executable sync policy registry — 1 December 2026
+
+- app/sync_policy.py contains initial fail-closed entries for employee and project only.
+- Each declares separate sync delivery/domain read permissions, scope-kind metadata, create/update permissions and explicit payload field allowlists.
+- Android delivery is explicitly disabled for both.
+- Inbound schema and outbox event service reject unregistered entity types, unsupported operations, empty create/update payloads, non-string keys, null characters, nested payload values and unapproved fields.
+- sync.delivery.employee and sync.delivery.project were added to the catalogue and global company_admin template, seeded into the development database and verified.
+- This is only an initial entity/payload contract. Executable scope resolvers, serializers, parent/child visibility, tombstones, policy epochs, cache invalidation and per-device delivery cursors remain outstanding.
+- Full backend suite: **274 passed in 280.15 seconds**. Python compileall passed; Alembic check clean; git diff check clean. No schema migration and no business event producers. Android pull remains blocked.

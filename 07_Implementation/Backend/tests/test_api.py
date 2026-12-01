@@ -14013,3 +14013,32 @@ def test_inventory_high_impact_writes_enforce_site_scope(api_context):
         },
     )
     assert denied_adjustment.status_code == 403, denied_adjustment.text
+
+
+
+def test_sync_outbox_rejects_unregistered_entity_types_and_sensitive_fields(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+
+    with SessionLocal() as db:
+        with pytest.raises(ValueError, match="no registered delivery policy"):
+            record_sync_outbox_event(
+                db,
+                company_id=company_id,
+                entity_type="payroll_rate",
+                entity_id=uuid.uuid4(),
+                operation_type="create",
+                payload={"amount": "100.00"},
+                actor_user_id=actor_id,
+            )
+
+        with pytest.raises(ValueError, match="not approved"):
+            record_sync_outbox_event(
+                db,
+                company_id=company_id,
+                entity_type="employee",
+                entity_id=uuid.uuid4(),
+                operation_type="update",
+                payload={"first_name": "Test", "tin": "restricted"},
+                actor_user_id=actor_id,
+            )

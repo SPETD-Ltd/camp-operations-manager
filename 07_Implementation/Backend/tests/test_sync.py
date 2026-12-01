@@ -3,6 +3,8 @@ import uuid
 
 from datetime import datetime, timezone
 
+import pytest
+
 from sqlalchemy import delete, select
 
 from app.database import SessionLocal
@@ -10,6 +12,12 @@ from app.models import (
     CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User
 )
 from app.models.audit import AuditLog
+from app.sync_policy import (
+    SYNC_ENTITY_POLICIES,
+    get_sync_entity_policy,
+    get_sync_write_permission,
+    validate_sync_payload,
+)
 from tests.test_api import api_context, client
 
 
@@ -723,3 +731,80 @@ def test_invalid_sync_device_credential_is_audited(api_context):
             api_context["company"]["id"]
         )
         assert invalid_credential not in str(events[0].details)
+
+
+
+def test_sync_entity_policy_is_registered_and_android_remains_disabled():
+    employee = get_sync_entity_policy("EMPLOYEE")
+    project = get_sync_entity_policy("project")
+
+    assert employee.delivery_permission == "sync.delivery.employee"
+    assert employee.read_permission == "employees.read"
+    assert employee.scope_kind == "employee"
+    assert employee.android_enabled is False
+    assert project.delivery_permission == "sync.delivery.project"
+    assert project.read_permission == "projects.read"
+    assert project.scope_kind == "project"
+    assert project.android_enabled is False
+    assert get_sync_write_permission("employee", "create") == "employees.create"
+    assert get_sync_write_permission("project", "update") == "projects.manage"
+    assert get_sync_write_permission("project", "delete") == "projects.manage"
+
+    with pytest.raises(ValueError, match="no registered delivery policy"):
+        get_sync_entity_policy("payroll_rate")
+    with pytest.raises(ValueError, match="not supported"):
+        get_sync_write_permission("employee", "delete")
+
+    assert set(SYNC_ENTITY_POLICIES) == {"employee", "project"}
+
+
+def test_sync_employee_payload_rejects_sensitive_fields():
+    with pytest.raises(ValueError, match="not approved"):
+        validate_sync_payload(
+            "employee",
+            "update",
+            {"first_name": "Test", "tin": "restricted"},
+        )
+    with pytest.raises(ValueError, match="not approved"):
+        validate_sync_payload(
+            "employee",
+            "update",
+            {"last_name": "Test", "npf_number": "restricted"},
+        )
+    with pytest.raises(ValueError, match="not approved"):
+        validate_sync_payload(
+            "employee",
+            "update",
+            {"preferred_name": "Test", "medical_notes": "restricted"},
+        )
+
+
+def test_sync_change_rejects_unregistered_entity_type(api_context):
+    device = _register_device(api_context)
+    change = _change()
+    change["entity_type"] = "payroll_rate"
+    change["payload"] = {"amount": "100.00"}
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=_device_headers(api_context, device),
+        json={"changes": [change]},
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_sync_change_rejects_sensitive_employee_payload_fields(api_context):
+    device = _register_device(api_context)
+    change = _change()
+    change["payload"] = {
+        "first_name": "Test",
+        "tin": "restricted",
+        "npf_number": "restricted",
+    }
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=_device_headers(api_context, device),
+        json={"changes": [change]},
+    )
+    assert response.status_code == 422, response.text

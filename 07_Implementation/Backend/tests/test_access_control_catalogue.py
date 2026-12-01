@@ -120,3 +120,11 @@ def test_catalogue_seed_audits_real_permission_change():
                 )
         finally:
             db.rollback()
+
+
+
+def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
+    assert "sync.delivery.employee" in PERMISSIONS
+    assert "sync.delivery.project" in PERMISSIONS
+    assert "sync.delivery.employee" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.project" in ROLE_TEMPLATES["company_admin"]["permissions"]

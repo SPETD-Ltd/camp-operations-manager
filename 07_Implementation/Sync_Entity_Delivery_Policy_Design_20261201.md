@@ -1,0 +1,195 @@
+# Synchronisation Entity Delivery Policy Design
+
+**Date:** 1 December 2026
+**Status:** Technical design proposal and implementation gate. Not yet a formal approval of Android synchronisation or offline replicas.
+
+## 1. Purpose
+
+Define the security contract that must exist before operational business events are emitted to the synchronisation outbox or Android devices are allowed to pull changes.
+
+The current backend has a durable outbox, entity/company revisions, conflict records and a bounded General Manager desktop pull endpoint. It does not yet have business-write event producers, a complete inbound processor, local replicas or Android delivery filtering. This document deliberately defines the delivery boundary before those features are connected.
+
+## 2. Device classes and default policy
+
+| Device class | Delivery policy | Required authority |
+|---|---|---|
+| General Manager desktop | Complete company operational replica, as required by DEC-003. No role-based row filtering of the company change stream. | Registered gm_desktop, authenticated user, active company membership and company-level sync.replica.full. |
+| Android operational device | Explicitly scoped subset only. Deny by default until each entity has a complete policy and tested serializer/scope resolver. | Registered Android device, authenticated user, sync.connect, plus the entity's domain read permission and applicable record scope. |
+| Other device/client types | Deny until a separate policy is designed and approved. | No implicit inheritance from either class above. |
+
+sync.connect authenticates the synchronisation relationship. It is not a grant to read or mutate every entity.
+
+The GM desktop full-replica exception is intentional and follows the confirmed company requirement that both General Managers maintain complete local operational replicas. It does not authorise credentials, password hashes, device secrets, server secrets or unrelated infrastructure secrets to be placed in event payloads.
+
+## 3. Mandatory entity policy registry
+
+Every synchronisable entity type must have one explicit, version-controlled policy entry before its first event producer is merged.
+
+Each entry must declare:
+
+1. Canonical entity type: exact lower-case event name, stable across releases.
+2. Schema version: explicit payload contract and migration strategy.
+3. Data classification: company operational, scoped operational, restricted, or non-replicated.
+4. Eligible device classes: GM desktop and/or Android. Unknown device classes are denied.
+5. Android read permission: exact existing domain permission or a deliberately added permission. sync.connect alone is never sufficient.
+6. Scope resolver: obtains the saved record's company/site/department/project/employee scope from authoritative database relationships, not from client-supplied payload fields.
+7. Serializer: explicit field allowlist. Never serialise an ORM object or arbitrary request payload wholesale.
+8. Relationship policy: parent/child visibility and the handling of foreign-key dependencies.
+9. Tombstone policy: who may learn that a record was deleted or archived, and how the client removes cached copies.
+10. Offline-write policy: whether Android may create/update/delete this entity offline and which central business service validates the submission.
+11. Sensitive-field policy: fields excluded entirely or exposed only through a separately designed projection.
+12. Test contract: positive, negative, scope-change, revocation, payload-redaction, tombstone and schema-version tests.
+
+The registry must be deny-by-default. An unknown entity type, missing serializer, missing scope resolver, unknown permission or unsupported schema version must fail closed.
+
+## 4. Record-level authorisation
+
+Android delivery is authorised per record, not merely per table or entity type.
+
+- A domain read permission is necessary but not sufficient. The user's current membership-role scopes must cover the saved record.
+- Company, site, department and project scopes must use the same central authorisation semantics as the corresponding API.
+- A record with several operational allocations is delivered only when every allocation is within the user's combined authority. Do not send partial rows or silently omit out-of-scope child allocations.
+- Parent and child records must be checked independently. A visible project does not automatically authorise every employee, attendance, stock or safety record linked to it.
+- A child event must not be delivered if doing so would reveal an inaccessible parent, another employee's restricted information, or a foreign-key relationship the user is not authorised to see.
+- Filtering must happen in the database query before pagination and before constructing the response. Do not fetch a company-wide batch and filter it in Python.
+- Scope must be resolved from current server-side relationships. A device cannot widen its own scope by changing a project/site/department ID in an event payload.
+
+For example, an attendance record containing multiple work allocations is all-or-nothing for Android delivery. The record is not delivered if any allocation falls outside the user's current scope.
+
+## 5. Data classification and initial exclusions
+
+The following are initial design classifications. Final entity names and projections must be added to the registry as each producer is implemented.
+
+| Domain | Initial Android treatment | Notes |
+|---|---|---|
+| Company/site/department/project reference data | Scoped or company reference data only where required by the user's role | Avoid exposing unrelated projects and management-only fields. |
+| Project teams, tasks and operational instructions | Potentially eligible | Require project scope, responsibility checks and explicit serializers. |
+| Employee operational identity | Restricted projection only | Do not expose full employee master records by default. Define exact fields required for assigned work. |
+| Attendance and overtime | Scoped and purpose-limited | Require employee/work-allocation scope and careful historical/audit treatment. |
+| Payroll, pay rates, NPF/TIN and compensation | Excluded from Android by default | Requires a separate explicit security decision and field-level design. |
+| Medical and private employee records | Excluded from Android by default | No general operational sync permission may expose these records. |
+| Inventory catalogue and balances | Potentially eligible by assigned site/project | Stock movement documents, quantities and custody records require location/project scope. |
+| Machinery, maintenance and safety restrictions | Potentially eligible by assigned operational scope | Safety restrictions must not be weakened by stale or conflicting offline changes. |
+| Credentials, password hashes, device tokens, session secrets | Never synchronised | No exception. |
+| Audit/security administration and role-permission internals | Excluded from Android by default | GM replica treatment follows the separate complete-replica security design, but secrets remain excluded. |
+| Binary media and attachments | Separate transfer policy | Outbox payloads contain references and metadata only, never binary content. |
+
+A projection is a distinct versioned contract. It must not be implemented as ad hoc field deletion after a broad entity payload has already been constructed.
+
+## 6. Filtered-stream cursor correctness
+
+The current GM cursor is based on the company-wide ordered revision stream. That is suitable for the GM full-replica path because the authorised device receives the complete stream.
+
+Android must not simply reuse that cursor while silently skipping unauthorised events.
+
+If a client advances a global cursor past an event it was not allowed to receive, later permission expansion cannot safely recover the skipped record. Conversely, revoking access does not remove data already cached on the device. A global sequence can also reveal activity volume and timing through gaps.
+
+Before Android pull is implemented, select and test a device-specific delivery model. The preferred design is a durable per-device delivery ledger:
+
+- Scan the global outbox in bounded order.
+- Evaluate each event against the device's current policy and scope.
+- Record the event as delivered or intentionally withheld for that device.
+- Assign a monotonic device delivery sequence to delivered events.
+- Return only the device's delivery sequence and payload.
+- Acknowledge only a sequence actually issued to that device.
+- Preserve a separate scanned-through watermark so filtered events do not cause endless rescanning.
+- Make delivery creation idempotent across retries and interrupted responses.
+
+An alternative cursor/watermark design is acceptable only if it provides the same guarantees: no skipped authorised events, no acknowledgement of undelivered payloads, stable retry behaviour and safe handling of policy changes. The current last_delivered_revision and last_acknowledged_revision fields are not, by themselves, a complete filtered-feed design.
+
+## 7. Permission and scope changes after delivery
+
+Permissions and scope can change while a device is offline.
+
+The implementation must therefore define:
+
+- Re-evaluation of current user permissions and record scope on every pull.
+- A policy/scope epoch or equivalent mechanism that detects a changed delivery entitlement.
+- A server-issued invalidation or purge instruction for cached records that are no longer authorised.
+- A fresh authorised snapshot/bootstrap when access expands and previously withheld records are now eligible.
+- A maximum offline authorisation age and behaviour when cached permissions become too old. The duration remains an open security decision.
+- Immediate server-side denial after device revocation or membership deactivation when the device reconnects.
+
+The server cannot remotely erase a device that remains disconnected. This residual risk must be controlled through local encryption, device management, offline access expiry and lost-device procedures in SEC-001.
+
+## 8. Inbound changes are a separate authority decision
+
+A device being allowed to receive an entity does not automatically mean it may change that entity offline.
+
+Every inbound change must be revalidated centrally against:
+
+- The authenticated user and active membership.
+- Current permission and current record scope.
+- The entity's explicit offline-write policy.
+- Current business state and lifecycle.
+- Base entity revision and conflict policy.
+- Required approvals, separation-of-duty rules and technical authority.
+- Referential integrity and all related records.
+
+The server must apply accepted changes through the same domain service/business rules used by online APIs, in the same transaction as the outbox event. The sync transport must not write arbitrary client payloads directly into ORM models or tables.
+
+origin_user_id is attribution data, not proof of authority. A client-supplied identity must never impersonate another employee or manager. Any future delegated/offline identity mechanism requires its own signed credential and revocation design.
+
+## 9. Payload and relationship integrity
+
+- Every event producer must use a dedicated serializer with an explicit field allowlist.
+- No serialisation of arbitrary ORM objects or echo of inbound payloads.
+- Related entity references must be limited to records the receiving device is authorised to know about.
+- Large media uses the separate attachment transfer mechanism. The outbox remains bounded JSON.
+- Tombstones must be authorised using the same record policy as the corresponding entity and must trigger cache removal.
+- Schema changes require explicit versioning and a tested upgrade/compatibility path.
+- Event payloads must preserve actor, origin, event time and server-recorded time without treating a device clock as authoritative ordering.
+
+## 10. Required tests before Android enablement
+
+For every registered entity type:
+
+1. Correctly authorised user receives the record.
+2. User missing the domain read permission does not receive it.
+3. Site-, department- and project-scoped users receive only records within scope.
+4. Mixed-scope records are withheld as a whole.
+5. Child events cannot leak inaccessible parent data.
+6. Restricted fields are absent from the serialised payload.
+7. Unknown entity types and unknown schema versions fail closed.
+8. Permission revocation and scope changes invalidate previously delivered access.
+9. Tombstones remove authorised cached records without leaking inaccessible record existence.
+10. Retry, pagination, cursor advancement and acknowledgement do not lose or duplicate events.
+11. Inbound writes are denied after permission revocation or lifecycle changes.
+12. Two devices with different scopes receive independently correct feeds.
+
+A route-level test that merely proves sync.connect is required is not adequate evidence of entity-level authorisation.
+
+## 11. Company sequence lock and performance
+
+record_sync_outbox_event currently locks one SyncCompanySequence row per company to allocate commit-ordered revisions. This is a deliberate correctness trade-off.
+
+No business API currently calls this producer service, so there is no representative event-writer contention to measure yet. Do not optimise the lock before event emitters exist.
+
+Once representative producers are integrated, benchmark concurrent writers across one company and multiple companies. Record transaction duration, sequence-row lock wait, p50/p95/p99 latency, throughput, deadlocks, rollback behaviour and outbox backlog. Preserve commit ordering, gap-free committed revisions, idempotency and atomic business-change/outbox writes in any future optimisation.
+
+## 12. Implementation gates and decisions
+
+The following gates apply:
+
+1. Keep Android pull disabled.
+2. Keep outbox event producers disabled for operational entities until their registry entry, serializer, scope resolver, tests and transaction integration are reviewed.
+3. Preserve the current GM desktop full-replica path behind sync.replica.full.
+4. Do not interpret sync.connect as domain data permission.
+5. Do not enable broad employee, payroll, medical or security data delivery by convenience.
+6. Implement the device-specific delivery cursor/ledger before Android pagination and acknowledgement.
+7. Benchmark the company sequence lock only after representative event producers exist.
+
+**Open decisions:** offline permission-cache lifetime; device delivery-ledger retention; exact Android entity/projection list; attachment transfer policy; policy-epoch invalidation protocol; and conflict-resolution authority for two independently writable GM replicas.
+
+## 13. Initial executable policy-registry slice
+
+A first fail-closed registry slice now exists in Backend:
+
+- app/sync_policy.py registers only employee and project.
+- Each entry identifies separate delivery/read permissions, scope kind, create/update permissions, approved create/update fields and Android eligibility.
+- Both entries explicitly keep android_enabled false.
+- Unknown entity types, unsupported operations, empty create/update payloads, non-string field names, null characters, nested values and fields outside the allowlist are rejected.
+- Inbound SyncChangeSubmission validation and record_sync_outbox_event both use the registry. This prevents unregistered entity names or unapproved fields entering the inbound ledger/outbox through those paths.
+- sync.delivery.employee and sync.delivery.project are in the access-control catalogue and global company_admin template. The development catalogue was seeded and both permissions were verified in the database and system template.
+
+This is an initial entity/payload contract, not a complete Android delivery implementation. The registry does not yet contain executable record-scope resolver functions, field serializers, parent/child visibility rules, tombstone delivery rules, policy epochs or per-device delivery cursors. Android remains disabled for both registered types. No business API event producers were added.

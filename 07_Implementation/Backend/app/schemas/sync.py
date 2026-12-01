@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.sync_policy import get_sync_entity_policy, validate_sync_payload
+
 
 class SyncDeviceRegister(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -87,10 +89,10 @@ class SyncChangeSubmission(BaseModel):
     @classmethod
     def normalize_entity_type(cls, value: str) -> str:
         value = value.strip().casefold()
-        if not value or not all(
-            char.isalnum() or char in "_." for char in value
-        ):
-            raise ValueError("Invalid entity type.")
+        try:
+            get_sync_entity_policy(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
         return value
 
     @field_validator("occurred_at")
@@ -99,6 +101,16 @@ class SyncChangeSubmission(BaseModel):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("occurred_at must include a timezone.")
         return value
+
+    @model_validator(mode="after")
+    def validate_registered_payload(self):
+        try:
+            validate_sync_payload(
+                self.entity_type, self.operation_type, self.payload
+            )
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+        return self
 
     @field_validator("payload")
     @classmethod

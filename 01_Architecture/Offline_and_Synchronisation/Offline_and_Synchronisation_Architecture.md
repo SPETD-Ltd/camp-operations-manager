@@ -1102,3 +1102,24 @@ The detailed protocols, database replication mechanisms, conflict-resolution rul
 - Migrations: `c713de4478a8_add_durable_sync_outbox_revisions_and_.py`, `5fc228ac1ff8_expand_inbound_sync_base_revision_to_.py`
 
 The current result is a durable server-side outbox and cursor foundation only. It is not a working offline replica or complete synchronisation protocol.
+
+
+---
+
+# Implementation Addendum — Entity Delivery Policy Gate (1 December 2026)
+
+**Status:** Technical implementation gate, not approval to enable Android synchronisation.
+
+The backend now has a GM desktop full-replica permission, but Android remains blocked. Before any operational outbox event producer is connected or Android pull is enabled, each entity type must have a versioned delivery policy declaring its device eligibility, domain read permission, record-scope resolver, explicit field serializer, parent/child relationship rules, tombstone handling, offline-write policy and regression tests.
+
+Delivery must be authorised per record using current server-side relationships. Mixed-scope records are withheld as a whole. Unknown entity types and missing policy components fail closed. The sync transport must never treat sync.connect as permission to read or mutate all company data.
+
+The current company-wide revision cursor is appropriate for the GM full-replica stream, but must not be reused naively for a filtered Android feed. A device-specific delivery ledger or an equivalently rigorous cursor/watermark protocol is required to prevent skipped authorised events, invalid acknowledgements, repeated scans and stale data after permission changes. Scope/permission changes must trigger cache invalidation and, where necessary, a fresh authorised snapshot.
+
+Inbound change acceptance is a separate authority decision. Every change must be revalidated against the authenticated user, current permission/scope, entity offline-write policy, lifecycle, base revision, approvals and domain business rules. Client-supplied origin identity is attribution only and must not grant impersonation.
+
+The current outbox producer has no business API callers, so company-sequence lock contention is not yet representative. Measure it only after real event producers are integrated, preserving commit ordering and atomic business/outbox transactions.
+
+See 07_Implementation/Sync_Entity_Delivery_Policy_Design_20261201.md for the detailed registry contract, data classifications, cursor design, invalidation requirements, tests and implementation gates.
+
+A first fail-closed registry slice has subsequently been added for employee and project change types. It defines separate delivery/read permissions, scope-kind metadata, create/update permissions and payload field allowlists. Both entries explicitly keep Android delivery disabled. Unknown entity types and unapproved payload fields are rejected at inbound schema and outbox-service boundaries. This is not yet a complete delivery policy: executable record-scope resolvers, field serializers, relationship/tombstone handling, policy invalidation and device-specific cursors remain outstanding.

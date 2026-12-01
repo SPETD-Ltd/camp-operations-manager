@@ -137,6 +137,8 @@ PERMISSIONS = {
     "audit.read": "View audit records",
     "sessions.manage": "Manage user sessions",
     "sync.connect": "Connect registered devices and submit synchronisation changes",
+    "sync.delivery.employee": "Receive employee profile changes on a device with approved employee scope",
+    "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.replica.full": "Receive the complete company change stream on an authorised GM desktop replica",
     "sync.manage": "Register, inspect and revoke synchronisation devices",
 }
