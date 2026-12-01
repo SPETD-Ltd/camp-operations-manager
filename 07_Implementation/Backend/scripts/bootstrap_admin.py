@@ -4,11 +4,13 @@ import re
 from sqlalchemy import func, select, text
 
 from app.access_control_catalogue import seed_access_control
+from app.services.role_templates import template_version
 from app.database import SessionLocal
 from app.models import (
     Company,
     CompanyMembership,
     MembershipRole,
+    Permission,
     Role,
     RolePermission,
     User,
@@ -110,6 +112,15 @@ def bootstrap_admin(
                 name=admin_template.name,
                 description=admin_template.description,
                 is_system_role=False,
+                template_code=admin_template.code,
+                template_version=template_version(admin_template.code),
+                template_baseline_permissions=sorted(
+                    db.scalars(
+                        select(Permission.code)
+                        .join(RolePermission, RolePermission.permission_id == Permission.id)
+                        .where(RolePermission.role_id == admin_template.id)
+                    ).all()
+                ),
             )
             db.add(role)
             db.flush()

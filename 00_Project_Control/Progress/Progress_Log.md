@@ -2549,3 +2549,18 @@ A final authorization hardening pass was added after the initial handover comple
 - M3 changes are not yet committed. Branch `main` remains two commits ahead of `origin/main`; no push has been issued. Untracked reviewer/source artifacts remain untouched.
 
 **Related references:** `07_Implementation/Backend_Audit_Consolidated_20261201.md`; Claude finding M3; `app/authorization.py`; attendance, assignments and overtime APIs.
+
+## 1 December 2026 — M8 safe company-role template reconciliation
+
+**Status:** Implemented and verified locally. Migration e3a7b9c21d45 adds template linkage, version and permission-baseline fields to company-owned roles.
+
+- New company administrator roles created by bootstrap record the exact global template permission baseline and SHA-256 version.
+- Existing roles are not backfilled or guessed. Unlinked legacy roles remain untouched until an operator explicitly adopts them.
+- New app/services/role_templates.py provides preview, explicit adoption and reconciliation. Reconciliation adds new template grants but preserves local grants and local revocations. Permissions removed from the template are retained and reported, never silently revoked.
+- New scripts/reconcile_role_templates.py is dry-run by default. --apply applies tracked-role additions; --apply --adopt-legacy explicitly baselines matching unlinked roles after operator review.
+- Adoption and reconciliation write system audit events. Role API reads expose the template code/version without exposing the internal baseline snapshot.
+- Focused catalogue/template tests: **6 passed**. Full backend suite: **240 passed in 214.23 seconds**. Python compileall passed; Alembic check reports no drift.
+- Development dry run found the existing company-admin copy unlinked and left it untouched. No role adoption/reconciliation was applied to the development company.
+- Migration head: e3a7b9c21d45. Committed locally as Add safe company role template reconciliation. Main is four commits ahead of origin/main. No push issued.
+
+**Next:** M10 attendance draft editing and return-for-correction; then M7 explicit company-setup currency/rain-rate defaults; then systematic inventory write authorization coverage. Preserve sync entity-delivery restrictions until each entity has a defined policy.

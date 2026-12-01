@@ -93,6 +93,8 @@ class RoleRead(BaseModel):
     name: str
     description: str | None
     permission_codes: list[str]
+    template_code: str | None
+    template_version: str | None
     created_at: datetime
     updated_at: datetime
 

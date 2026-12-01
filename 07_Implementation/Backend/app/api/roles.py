@@ -110,6 +110,8 @@ def _role_read(db: Session, role: Role) -> RoleRead:
         name=role.name,
         description=role.description,
         permission_codes=list(codes),
+        template_code=role.template_code,
+        template_version=role.template_version,
         created_at=role.created_at,
         updated_at=role.updated_at,
     )

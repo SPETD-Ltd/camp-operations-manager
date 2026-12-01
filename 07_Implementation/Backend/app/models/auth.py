@@ -17,6 +17,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db_base import Base
 from app.models.core import TimestampMixin
@@ -125,6 +126,12 @@ class Role(TimestampMixin, Base):
     is_system_role: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+    # Company-owned roles may explicitly track a system template. The
+    # permission snapshot is the template baseline at the last reconciliation.
+    # NULL means legacy/unlinked and must never be reconciled automatically.
+    template_code: Mapped[str | None] = mapped_column(String(60))
+    template_version: Mapped[str | None] = mapped_column(String(64))
+    template_baseline_permissions: Mapped[list[str] | None] = mapped_column(JSONB)
 
 
 class Permission(TimestampMixin, Base):

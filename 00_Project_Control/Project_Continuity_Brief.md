@@ -2216,6 +2216,28 @@ M3 is implemented in the backend working tree. No database migration was require
 - Regression tests cover mixed-scope attendance exclusion, assignment site-scope filtering and cross-site transfer denial, permitted/denied site-scoped overtime approval and actual-hours updates, and missing permission on absence creation. Existing project-scoped overtime coverage remains passing.
 - Full backend suite after final code changes: **237 passed in 190.14 seconds**. Python compileall passed; Alembic check reports no new operations; git diff check clean.
 - M3 is no longer outstanding. Before granting operational roles to camp/site clerks, review the actual role bundles.
-- M3 code and test changes are still uncommitted. `main` remains two commits ahead of `origin/main`; nothing has been pushed. Untracked review files remain untouched.
+- M3 was committed locally as d98a3ed Implement record-level operational scope authorization. At that checkpoint main was three commits ahead of origin/main; nothing was pushed. Untracked review files remained untouched.
 
 **Next:** M8 safe company-role template version/diff/reconciliation; M10 attendance draft editing and return-for-correction; M7 explicit company-setup currency/rain-rate defaults; then systematic inventory write authorization coverage. Continue to preserve sync entity-delivery restrictions until each entity's policy is defined.
+
+
+## 45. M8 safe company-role template reconciliation — 1 December 2026
+
+Migration e3a7b9c21d45 adds template_code, template_version and template_baseline_permissions to company-owned roles. Current Alembic head is e3a7b9c21d45.
+
+- Global system roles remain templates; company-owned roles remain editable independent copies.
+- Newly bootstrapped company administrators record the template code, SHA-256 permission-set version and exact permission baseline at creation.
+- Existing company roles are not backfilled. The system does not guess whether their current permission set represents template inheritance or deliberate local edits.
+- app/services/role_templates.py provides preview, explicit adoption and reconciliation.
+- Reconciliation adds newly introduced template grants while preserving local grants and local revocations. It never silently removes permissions that the global template has dropped; those are retained and reported as local grants after the baseline advances.
+- Explicit legacy adoption snapshots the current global template as the baseline so existing role deviations are preserved and visible.
+- Both adoption and reconciliation write system audit events.
+- scripts/reconcile_role_templates.py is dry-run by default. Run from Backend:
+  - Preview: PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py
+  - Apply tracked changes: PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py --apply
+  - Explicitly adopt unlinked matching roles: PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py --apply --adopt-legacy
+- --adopt-legacy requires --apply. The existing development company-admin copy was found unlinked and left untouched by dry run.
+- Focused template/catalogue suite: 6 passed. Full backend suite: **240 passed in 214.23 seconds**. Python compileall passed; alembic check reports no drift.
+- M8 was committed locally as Add safe company role template reconciliation. Branch main is four commits ahead of origin/main. No production role was adopted or reconciled. No Git push issued.
+
+**Next:** M10 attendance draft editing and return-for-correction, followed by M7 explicit company-setup currency/rain-rate defaults, then systematic inventory write authorization coverage. Continue to hold Android/sensitive sync delivery until per-entity policies are defined.

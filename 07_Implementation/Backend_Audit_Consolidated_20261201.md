@@ -111,3 +111,37 @@ M3 is no longer an implementation blocker for scoped attendance/assignment/overt
 4. Expand inventory write-endpoint authorization integration coverage systematically.
 5. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
 6. Measure company-sequence lock contention once event emitters are active (N6).
+
+## M8: Safe company-role template reconciliation implemented — 1 December 2026
+
+M8 now has an explicit template-baseline and reconciliation workflow. The design does not infer the history of existing company-owned roles and does not replace their permission sets wholesale.
+
+**Tracking model**
+- Company-owned roles may record template_code, a SHA-256 template_version, and the exact permission-code baseline from that template version.
+- System template roles remain the source of truth. Company roles remain independently editable copies.
+- Newly bootstrapped company administrators record their template baseline at creation.
+- Existing roles are deliberately left unlinked by migration. Their historic permission intent cannot be reconstructed safely from their current permission set.
+
+**Reconciliation policy**
+- A preview compares the recorded template baseline, current company-role permissions and current global template.
+- Newly introduced template permissions are listed as additions. Applying reconciliation adds them while preserving local grants and local revocations.
+- Permissions removed from the global template are never silently revoked from company roles. Any such grants are retained and reported; after the baseline advances they remain visible as local grants.
+- Local grants and local revocations are preserved when the template baseline advances.
+- Baseline adoption is explicit and treats the current global template as the baseline, making all existing role deviations visible as local grants/revocations.
+- Adoption and reconciliation write system audit events.
+
+**Operational command**
+- Dry run (default): PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py
+- Apply tracked-role changes: PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py --apply
+- Adopt matching legacy roles after reviewing the dry-run output: PYTHONPATH=. .venv/bin/python scripts/reconcile_role_templates.py --apply --adopt-legacy
+- --adopt-legacy requires --apply. Unlinked roles are never changed by ordinary reconciliation.
+
+**Validation**
+- Three new regression tests cover preservation of local grants/revocations, retention of permissions removed from the template, explicit legacy adoption and refusal to auto-reconcile unlinked roles.
+- Focused catalogue/template suite: **6 passed**.
+- Full backend suite after final changes: **240 passed in 214.23 seconds**.
+- Python compileall passed. alembic check reports no new upgrade operations after applying migration e3a7b9c21d45.
+- Development dry run identified the existing company-admin copy as unlinked and left it untouched.
+- No production role was adopted or reconciled. M8 was committed locally. No push was issued.
+
+M8 is implemented as a controlled administrative workflow. A future management UI may call the same service, but must preserve the explicit preview/apply/adopt boundary.
