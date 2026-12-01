@@ -482,6 +482,10 @@ class SyncDeviceDeliveryEntry(Base):
             name="uq_sync_delivery_entry_device_event",
         ),
         CheckConstraint("delivery_sequence >= 1", name="ck_sync_delivery_entry_sequence"),
+        CheckConstraint("company_revision >= 1 AND entity_revision >= 1", name="ck_sync_delivery_entry_revisions"),
+        CheckConstraint("schema_version >= 1", name="ck_sync_delivery_entry_schema_version"),
+        CheckConstraint("operation_type IN ('create', 'update', 'delete')", name="ck_sync_delivery_entry_operation"),
+        CheckConstraint("is_tombstone = (operation_type = 'delete')", name="ck_sync_delivery_entry_tombstone"),
         Index(
             "ix_sync_delivery_entry_pending",
             "device_id", "delivery_sequence",
@@ -493,6 +497,14 @@ class SyncDeviceDeliveryEntry(Base):
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     delivery_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
     outbox_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    company_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    entity_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    operation_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_tombstone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     policy_epoch: Mapped[int] = mapped_column(Integer, nullable=False)
     issued_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

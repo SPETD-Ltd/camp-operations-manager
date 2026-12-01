@@ -24,6 +24,7 @@ from app.models import (
     SyncOutboxEvent,
 )
 from app.security import CurrentAuth
+from app.services.sync_delivery import serialize_sync_entity
 from app.authorization import require_company_permission
 
 
@@ -177,12 +178,25 @@ def record_device_delivery(
     *,
     state: SyncDeviceDeliveryState,
     event: SyncOutboxEvent,
+    record,
 ) -> SyncDeviceDeliveryEntry:
-    """Issue one already-authorised event in the device's local sequence."""
+    """Issue a currently-authorised record projection in the device sequence.
+
+    The outbox payload is never copied into the delivery ledger. The caller
+    must resolve the current record through the entity scope query; this
+    function verifies identity and invokes the registered field serializer.
+    Delete/tombstone delivery remains deliberately unsupported until its
+    prior-recipient and cache-removal policy is implemented.
+    """
     if state.snapshot_required:
         raise ValueError("A fresh device snapshot must complete before delta delivery.")
     if event.company_id != state.company_id:
         raise ValueError("Outbox event belongs to another company.")
+    if event.is_tombstone or event.operation_type == "delete":
+        raise ValueError("Tombstone delivery is not implemented; refusing to issue this event.")
+    if getattr(record, "id", None) != event.entity_id or getattr(record, "company_id", None) != state.company_id:
+        raise ValueError("Resolved record does not match the outbox event identity.")
+    projection = serialize_sync_entity(event.entity_type, record)
     existing = db.scalar(
         select(SyncDeviceDeliveryEntry).where(
             SyncDeviceDeliveryEntry.device_id == state.device_id,
@@ -201,6 +215,14 @@ def record_device_delivery(
         company_id=state.company_id,
         delivery_sequence=state.next_delivery_sequence,
         outbox_event_id=event.id,
+        company_revision=event.company_revision,
+        entity_type=event.entity_type,
+        entity_id=event.entity_id,
+        entity_revision=event.entity_revision,
+        operation_type=event.operation_type,
+        is_tombstone=False,
+        schema_version=event.schema_version,
+        payload=projection,
         policy_epoch=state.policy_epoch,
     )
     state.next_delivery_sequence += 1
@@ -260,19 +282,18 @@ def acknowledge_device_delivery(
 
 def list_pending_device_deliveries(
     db: Session, *, state: SyncDeviceDeliveryState, limit: int = 100
-) -> list[tuple[SyncDeviceDeliveryEntry, SyncOutboxEvent]]:
-    """Read stable, unacknowledged device-local deliveries in sequence order."""
+) -> list[SyncDeviceDeliveryEntry]:
+    """Read stable, unacknowledged, pre-serialised deliveries in sequence order.
+
+    This deliberately returns the delivery ledger projection, never the raw
+    outbox event or its payload.
+    """
     if not 1 <= limit <= 500:
         raise ValueError("Delivery page limit must be between 1 and 500.")
     if state.snapshot_required:
         return []
-    return db.execute(
-        select(SyncDeviceDeliveryEntry, SyncOutboxEvent)
-        .join(
-            SyncOutboxEvent,
-            (SyncOutboxEvent.id == SyncDeviceDeliveryEntry.outbox_event_id)
-            & (SyncOutboxEvent.company_id == SyncDeviceDeliveryEntry.company_id),
-        )
+    return db.scalars(
+        select(SyncDeviceDeliveryEntry)
         .where(
             SyncDeviceDeliveryEntry.device_id == state.device_id,
             SyncDeviceDeliveryEntry.policy_epoch == state.policy_epoch,

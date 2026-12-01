@@ -208,7 +208,7 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
     from sqlalchemy import select
 
     from app.database import SessionLocal
-    from app.models import SyncDeviceDeliveryEntry
+    from app.models import Project, SyncDeviceDeliveryEntry
     from app.services.sync_delivery_ledger import (
         acknowledge_device_delivery,
         advance_device_scan_watermark,
@@ -228,25 +228,34 @@ def test_android_delivery_ledger_uses_device_sequence_and_contiguous_ack(api_con
         assert state.policy_epoch == 1
         complete_device_snapshot(db, state=state, snapshot_revision=0)
 
+        project = Project(
+            company_id=company_id,
+            code="LEDGER-01",
+            name="Ledger test project",
+        )
+        db.add(project)
+        db.flush()
         event = record_sync_outbox_event(
             db,
             company_id=company_id,
             entity_type="project",
-            entity_id=uuid.uuid4(),
+            entity_id=project.id,
             operation_type="create",
-            payload={"name": "Ledger test project"},
+            payload={"name": "Raw outbox payload must not be delivered"},
             actor_user_id=auth.user.id,
         )
-        first = record_device_delivery(db, state=state, event=event)
-        retry = record_device_delivery(db, state=state, event=event)
+        first = record_device_delivery(db, state=state, event=event, record=project)
+        retry = record_device_delivery(db, state=state, event=event, record=project)
         assert first.id == retry.id
         assert first.delivery_sequence == 1
         advance_device_scan_watermark(state, through_revision=event.company_revision)
 
         pending = list_pending_device_deliveries(db, state=state)
         assert len(pending) == 1
-        assert pending[0][0].delivery_sequence == 1
-        assert pending[0][1].id == event.id
+        assert pending[0].delivery_sequence == 1
+        assert pending[0].outbox_event_id == event.id
+        assert pending[0].payload["name"] == "Ledger test project"
+        assert "Raw outbox payload must not be delivered" not in str(pending[0].payload)
 
         acknowledge_device_delivery(db, state, through_sequence=1)
         assert state.last_acknowledged_sequence == 1
@@ -276,16 +285,23 @@ def test_android_delivery_entitlement_change_retires_old_epoch_and_requires_snap
         device = _android_device_for_context(db, api_context)
         state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
         complete_device_snapshot(db, state=state, snapshot_revision=0)
+        project = Project(
+            company_id=company_id,
+            code="EPOCH-01",
+            name="Epoch test project",
+        )
+        db.add(project)
+        db.flush()
         event = record_sync_outbox_event(
             db,
             company_id=company_id,
             entity_type="project",
-            entity_id=uuid.uuid4(),
+            entity_id=project.id,
             operation_type="create",
             payload={"name": "Epoch test project"},
             actor_user_id=auth.user.id,
         )
-        record_device_delivery(db, state=state, event=event)
+        record_device_delivery(db, state=state, event=event, record=project)
         db.flush()
 
         projects_read = db.scalar(

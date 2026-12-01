@@ -316,3 +316,15 @@ A first database/service slice for Android's independent delivery sequence is no
 - Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.
 - Migration applied successfully to the development database.
 - No push issued. Android remains blocked.
+
+## Device delivery payload isolation strengthened — 1 December 2026
+
+The device delivery ledger now stores its own immutable, pre-serialised projection rather than exposing the raw outbox payload through its pending-delivery reader.
+
+- Each delivery entry stores the event identity/revisions, operation metadata, schema version, policy epoch and a JSONB projection.
+- `record_device_delivery` requires the caller's currently scope-resolved ORM record, verifies that its ID/company match the outbox event, and invokes the registered entity serializer. It does not copy the outbox payload.
+- `list_pending_device_deliveries` returns only device delivery entries, not joined raw outbox events.
+- Delete/tombstone delivery is explicitly rejected for now. This prevents a future endpoint from accidentally emitting delete events before the prior-recipient/cache-removal policy exists.
+- A test deliberately gives the outbox a different project name and verifies the device ledger contains the current serializer projection instead.
+
+Migration `bb5c4c9e11b4` adds the delivery projection fields and is applied to the development database. Focused sync/policy tests: **45 passed**. Full backend suite: **283 passed in 215.51 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean. Android remains disabled and no HTTP endpoint or operational event producer is enabled.
