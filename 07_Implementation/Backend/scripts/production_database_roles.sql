@@ -58,3 +58,29 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Operational review histories and the synchronisation outbox are append-only.
+-- Revoke mutation privileges as defence in depth; database triggers enforce the
+-- same rule even if a broader grant is accidentally reintroduced later.
+DO $$
+DECLARE
+    table_name text;
+BEGIN
+    FOREACH table_name IN ARRAY ARRAY[
+        'sync_outbox_events',
+        'attendance_review_events',
+        'overtime_review_events'
+    ] LOOP
+        IF to_regclass('public.' || table_name) IS NOT NULL THEN
+            EXECUTE format(
+                'REVOKE UPDATE, DELETE ON TABLE public.%I FROM PUBLIC, campops_app',
+                table_name
+            );
+            EXECUTE format(
+                'GRANT SELECT, INSERT ON TABLE public.%I TO campops_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+END
+$$;

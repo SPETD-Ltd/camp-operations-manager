@@ -504,6 +504,11 @@ def pull_changes(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Scoped Android change delivery is not enabled yet.",
         )
+    # A full replica is a deliberate company-wide data grant, separate from
+    # the permission to register a device or submit inbound changes.
+    require_company_permission(
+        db, auth, device.company_id, "sync.replica.full"
+    )
     if not 1 <= limit <= 500:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -585,6 +590,9 @@ def acknowledge_changes(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Scoped Android change acknowledgement is not enabled yet.",
         )
+    require_company_permission(
+        db, auth, device.company_id, "sync.replica.full"
+    )
 
     if data.through_revision < device.last_acknowledged_revision:
         raise HTTPException(

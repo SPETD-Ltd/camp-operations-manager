@@ -137,6 +137,7 @@ PERMISSIONS = {
     "audit.read": "View audit records",
     "sessions.manage": "Manage user sessions",
     "sync.connect": "Connect registered devices and submit synchronisation changes",
+    "sync.replica.full": "Receive the complete company change stream on an authorised GM desktop replica",
     "sync.manage": "Register, inspect and revoke synchronisation devices",
 }
 
@@ -170,6 +171,7 @@ def seed_access_control(db, *, audit_changes=False):
         "role_templates_updated": [],
         "role_permissions_added": 0,
         "role_permissions_removed": 0,
+        "company_admin_replica_grants_added": 0,
     }
 
     permission_records = {}
@@ -259,6 +261,35 @@ def seed_access_control(db, *, audit_changes=False):
 
         templates[code] = role
 
+    # Existing company administrators are company-owned copies of the global
+    # template. Add the explicit full-replica capability to those copies that
+    # still have the complete administrator boundary and existing sync access.
+    # Do not modify ordinary/custom roles or overwrite their permission choices.
+    replica_permission = permission_records.get("sync.replica.full")
+    if replica_permission is not None:
+        company_admin_roles = db.scalars(
+            select(Role).where(
+                Role.company_id.is_not(None),
+                Role.is_system_role.is_(False),
+                Role.code == "company_admin",
+            )
+        ).all()
+        for company_role in company_admin_roles:
+            existing_codes = set(db.scalars(
+                select(Permission.code)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .where(RolePermission.role_id == company_role.id)
+            ).all())
+            if not {"users.manage", "roles.manage", "sync.connect"}.issubset(existing_codes):
+                continue
+            if "sync.replica.full" in existing_codes:
+                continue
+            db.add(RolePermission(
+                role_id=company_role.id,
+                permission_id=replica_permission.id,
+            ))
+            changes["company_admin_replica_grants_added"] += 1
+
     db.flush()
 
     if audit_changes and (
@@ -268,6 +299,7 @@ def seed_access_control(db, *, audit_changes=False):
         or changes["role_templates_updated"]
         or changes["role_permissions_added"]
         or changes["role_permissions_removed"]
+        or changes["company_admin_replica_grants_added"]
     ):
         record_audit_event(
             db,

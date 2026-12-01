@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -185,8 +185,11 @@ def _require_inventory_location_permission(db, auth, company_id, location, permi
     return membership
 
 
-def _filter_inventory_records_by_location(db, auth, company_id, records, location_id_getter, permission_code):
-    """Filter physical inventory records using one membership/grant/location lookup."""
+def _filter_inventory_records_by_location(
+    db, auth, company_id, statement, location_id_column,
+    permission_code, limit, offset,
+):
+    """Apply physical-inventory grants in SQL before loading and paginating rows."""
     membership = db.scalar(
         select(CompanyMembership).where(
             CompanyMembership.user_id == auth.user.id,
@@ -213,30 +216,35 @@ def _filter_inventory_records_by_location(db, auth, company_id, records, locatio
     ).all()
 
     if any(scope_type == "company" for scope_type, _, _ in grants):
-        return records
+        return db.scalars(statement.offset(offset).limit(limit)).all()
 
     site_ids = {site_id for scope_type, site_id, _ in grants if scope_type == "site" and site_id is not None}
     project_ids = {project_id for scope_type, _, project_id in grants if scope_type == "project" and project_id is not None}
-    requested_location_ids = {
-        location_id for record in records
-        if (location_id := location_id_getter(record)) is not None
-    }
-    if not requested_location_ids or (not site_ids and not project_ids):
+    scope_conditions = []
+    if site_ids:
+        scope_conditions.append(InventoryLocation.site_id.in_(site_ids))
+    if project_ids:
+        scope_conditions.append(InventoryLocation.project_id.in_(project_ids))
+    if not scope_conditions:
         return []
 
-    locations = db.scalars(
-        select(InventoryLocation).where(
-            InventoryLocation.company_id == company_id,
-            InventoryLocation.id.in_(requested_location_ids),
+    if getattr(location_id_column, "table", None) is InventoryLocation.__table__:
+        # The locations endpoint is already querying InventoryLocation itself.
+        # Avoid a self-correlated EXISTS that would turn into an uncorrelated
+        # table scan and leak locations from other sites.
+        statement = statement.where(or_(*scope_conditions))
+    else:
+        location_is_in_scope = exists(
+            select(1)
+            .select_from(InventoryLocation)
+            .where(
+                InventoryLocation.id == location_id_column,
+                InventoryLocation.company_id == company_id,
+                or_(*scope_conditions),
+            )
         )
-    ).all()
-    location_by_id = {location.id: location for location in locations}
-
-    return [
-        record for record in records
-        if (location := location_by_id.get(location_id_getter(record))) is not None
-        and (location.site_id in site_ids or location.project_id in project_ids)
-    ]
+        statement = statement.where(location_is_in_scope)
+    return db.scalars(statement.offset(offset).limit(limit)).all()
 
 
 def _require_inventory_request_permission(db, auth, company_id, stock_request, permission_code):
@@ -1132,15 +1140,18 @@ def resolve_inventory_tool_missing_investigation(
 def list_inventory_locations(
     company_id: UUID,
     active_only: bool = Query(default=True),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     statement = select(InventoryLocation).where(InventoryLocation.company_id == company_id)
     if active_only:
         statement = statement.where(InventoryLocation.is_active.is_(True))
-    locations = db.scalars(statement.order_by(InventoryLocation.location_code)).all()
+    statement = statement.order_by(InventoryLocation.location_code)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, locations, lambda location: location.id, "inventory.locations.read"
+        db, auth, company_id, statement, InventoryLocation.id,
+        "inventory.locations.read", limit, offset,
     )
 
 
@@ -1272,15 +1283,18 @@ def create_inventory_reorder_threshold(
 def list_inventory_reorder_alerts(
     company_id: UUID,
     status_filter: str | None = Query(default=None, alias="status", pattern="^(open|acknowledged|resolved)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     statement = select(InventoryReorderAlert).where(InventoryReorderAlert.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryReorderAlert.status == status_filter)
-    alerts = db.scalars(statement.order_by(InventoryReorderAlert.last_detected_at.desc())).all()
+    statement = statement.order_by(InventoryReorderAlert.last_detected_at.desc(), InventoryReorderAlert.id)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, alerts, lambda alert: alert.location_id, "inventory.alerts.read"
+        db, auth, company_id, statement, InventoryReorderAlert.location_id,
+        "inventory.alerts.read", limit, offset,
     )
 
 
@@ -1351,15 +1365,18 @@ def acknowledge_inventory_reorder_alert(
 def list_inventory_goods_receipts(
     company_id: UUID,
     status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|posted|rejected|cancelled)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     statement = select(InventoryGoodsReceipt).where(InventoryGoodsReceipt.company_id == company_id)
     if status_filter:
         statement = statement.where(InventoryGoodsReceipt.status == status_filter)
-    receipts = db.scalars(statement.order_by(InventoryGoodsReceipt.received_at.desc())).all()
+    statement = statement.order_by(InventoryGoodsReceipt.received_at.desc(), InventoryGoodsReceipt.id)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, receipts, lambda receipt: receipt.location_id, "inventory.receipts.read"
+        db, auth, company_id, statement, InventoryGoodsReceipt.location_id,
+        "inventory.receipts.read", limit, offset,
     )
 
 
@@ -1687,6 +1704,8 @@ def list_inventory_stock_issues(
     company_id: UUID,
     request_id: UUID | None = None,
     status_filter: str | None = Query(default=None, alias="status", pattern="^(posted|acknowledged)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1697,11 +1716,10 @@ def list_inventory_stock_issues(
         statement = statement.where(InventoryStockIssue.request_id == request_id)
     if status_filter:
         statement = statement.where(InventoryStockIssue.status == status_filter)
-    issues = db.scalars(
-        statement.order_by(InventoryStockIssue.issued_at.desc(), InventoryStockIssue.id)
-    ).all()
+    statement = statement.order_by(InventoryStockIssue.issued_at.desc(), InventoryStockIssue.id)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, issues, lambda issue: issue.location_id, "inventory.issues.read"
+        db, auth, company_id, statement, InventoryStockIssue.location_id,
+        "inventory.issues.read", limit, offset,
     )
 
 
@@ -2057,6 +2075,8 @@ def list_inventory_stock_reservations(
     request_line_id: UUID | None = None,
     location_id: UUID | None = None,
     status_filter: str | None = Query(default=None, alias="status", pattern="^(active|fulfilled|released|cancelled)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -2077,11 +2097,10 @@ def list_inventory_stock_reservations(
         statement = statement.where(InventoryStockReservation.location_id == location_id)
     if status_filter:
         statement = statement.where(InventoryStockReservation.status == status_filter)
-    reservations = db.scalars(
-        statement.order_by(InventoryStockReservation.reserved_at.desc(), InventoryStockReservation.id)
-    ).all()
+    statement = statement.order_by(InventoryStockReservation.reserved_at.desc(), InventoryStockReservation.id)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, reservations, lambda reservation: reservation.location_id, "inventory.reservations.read"
+        db, auth, company_id, statement, InventoryStockReservation.location_id,
+        "inventory.reservations.read", limit, offset,
     )
 
 
@@ -2250,6 +2269,8 @@ def list_inventory_stock_returns(
     company_id: UUID,
     original_issue_id: UUID | None = None,
     status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|posted|acknowledged)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -2260,11 +2281,10 @@ def list_inventory_stock_returns(
         statement = statement.where(InventoryStockReturn.original_issue_id == original_issue_id)
     if status_filter:
         statement = statement.where(InventoryStockReturn.status == status_filter)
-    returns = db.scalars(
-        statement.order_by(InventoryStockReturn.returned_at.desc(), InventoryStockReturn.id)
-    ).all()
+    statement = statement.order_by(InventoryStockReturn.returned_at.desc(), InventoryStockReturn.id)
     return _filter_inventory_records_by_location(
-        db, auth, company_id, returns, lambda stock_return: stock_return.location_id, "inventory.returns.read"
+        db, auth, company_id, statement, InventoryStockReturn.location_id,
+        "inventory.returns.read", limit, offset,
     )
 
 
@@ -3428,36 +3448,65 @@ def update_inventory_stock_count_line(
     count_id: UUID,
     line_id: UUID,
     payload: InventoryStockCountLineUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
+    # Resolve the location and authorise before taking mutation locks.
     count = db.scalar(select(InventoryStockCount).where(
         InventoryStockCount.id == count_id,
         InventoryStockCount.company_id == company_id,
-    ).with_for_update())
+    ))
     if count is None:
         raise HTTPException(status_code=404, detail="Stock count not found.")
-    if count.status != "draft":
-        raise HTTPException(status_code=409, detail="Only draft count quantities can be corrected.")
     location = db.get(InventoryLocation, count.location_id)
     if location is None:
         raise HTTPException(status_code=404, detail="Stock count location not found.")
-    _require_inventory_location_permission(db, auth, company_id, location, "inventory.counts.create")
-    line = db.scalar(select(InventoryStockCountLine).where(
-        InventoryStockCountLine.id == line_id,
-        InventoryStockCountLine.company_id == company_id,
-        InventoryStockCountLine.count_id == count_id,
-    ).with_for_update())
-    if line is None:
-        raise HTTPException(status_code=404, detail="Stock count line not found.")
-    item = db.scalar(select(InventoryItem).where(
-        InventoryItem.id == line.item_id,
-        InventoryItem.company_id == company_id,
-    ))
-    if item and item.stock_method == "full_empty_containers" and payload.counted_quantity != payload.counted_quantity.to_integral_value():
-        raise HTTPException(status_code=422, detail="Full/empty container counts require whole container quantities.")
-    line.counted_quantity = payload.counted_quantity
+    _require_inventory_location_permission(
+        db, auth, company_id, location, "inventory.counts.create"
+    )
+
     try:
+        count = db.scalar(select(InventoryStockCount).where(
+            InventoryStockCount.id == count_id,
+            InventoryStockCount.company_id == company_id,
+        ).with_for_update())
+        if count is None:
+            raise HTTPException(status_code=404, detail="Stock count not found.")
+        if count.status != "draft":
+            raise HTTPException(status_code=409, detail="Only draft count quantities can be corrected.")
+        line = db.scalar(select(InventoryStockCountLine).where(
+            InventoryStockCountLine.id == line_id,
+            InventoryStockCountLine.company_id == company_id,
+            InventoryStockCountLine.count_id == count_id,
+        ).with_for_update())
+        if line is None:
+            raise HTTPException(status_code=404, detail="Stock count line not found.")
+        item = db.scalar(select(InventoryItem).where(
+            InventoryItem.id == line.item_id,
+            InventoryItem.company_id == company_id,
+        ))
+        if item and item.stock_method == "full_empty_containers" and payload.counted_quantity != payload.counted_quantity.to_integral_value():
+            raise HTTPException(status_code=422, detail="Full/empty container counts require whole container quantities.")
+
+        previous_quantity = line.counted_quantity
+        if previous_quantity != payload.counted_quantity:
+            line.counted_quantity = payload.counted_quantity
+            _audit(
+                db, auth, request, company_id,
+                "inventory.stock_count_line_corrected",
+                "inventory_stock_count_line", line.id,
+                {
+                    "count_id": str(count.id),
+                    "location_id": str(count.location_id),
+                    "item_id": str(line.item_id),
+                    "line_number": line.line_number,
+                    "counted_quantity_before": str(previous_quantity),
+                    "counted_quantity_after": str(payload.counted_quantity),
+                    "variance_before": str(previous_quantity - line.system_quantity),
+                    "variance_after": str(payload.counted_quantity - line.system_quantity),
+                },
+            )
         db.commit()
         db.refresh(line)
         return {
@@ -3473,9 +3522,15 @@ def update_inventory_stock_count_line(
             "stock_condition": line.stock_condition,
             "container_state": line.container_state,
         }
+    except HTTPException:
+        db.rollback()
+        raise
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Count line can only be changed while its count remains a draft.") from exc
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post(
@@ -3980,14 +4035,20 @@ def cancel_inventory_stock_adjustment(
 )
 def list_inventory_container_reclassifications(
     company_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    records = db.scalars(select(InventoryContainerReclassification).where(
+    statement = select(InventoryContainerReclassification).where(
         InventoryContainerReclassification.company_id == company_id,
-    ).order_by(InventoryContainerReclassification.reclassified_at.desc())).all()
+    ).order_by(
+        InventoryContainerReclassification.reclassified_at.desc(),
+        InventoryContainerReclassification.id,
+    )
     return _filter_inventory_records_by_location(
-        db, auth, company_id, records, lambda record: record.location_id, "inventory.containers.read"
+        db, auth, company_id, statement, InventoryContainerReclassification.location_id,
+        "inventory.containers.read", limit, offset,
     )
 
 

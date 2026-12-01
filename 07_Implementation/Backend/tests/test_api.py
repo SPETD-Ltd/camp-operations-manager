@@ -207,6 +207,7 @@ def api_context():
         "roles.manage",
         "audit.read",
         "sync.connect",
+        "sync.replica.full",
         "sync.manage",
     ]
     with SessionLocal() as db:
@@ -362,7 +363,7 @@ def api_context():
         db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
         db.execute(delete(MachineryCategory).where(MachineryCategory.company_id == company_id))
         db.execute(delete(SyncConflict).where(SyncConflict.company_id == company_id))
-        db.execute(delete(SyncOutboxEvent).where(SyncOutboxEvent.company_id == company_id))
+        delete_guarded(SyncOutboxEvent, "sync_outbox_events")
         db.execute(delete(SyncEntityRevision).where(SyncEntityRevision.company_id == company_id))
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
@@ -383,8 +384,8 @@ def api_context():
         db.execute(delete(PositionPayRate).where(PositionPayRate.company_id == company_id))
         db.execute(delete(CompanyPayrollSettings).where(CompanyPayrollSettings.company_id == company_id))
         db.execute(delete(AttendanceWorkEntry).where(AttendanceWorkEntry.company_id == company_id))
-        db.execute(delete(AttendanceReviewEvent).where(AttendanceReviewEvent.company_id == company_id))
-        db.execute(delete(OvertimeReviewEvent).where(OvertimeReviewEvent.company_id == company_id))
+        delete_guarded(AttendanceReviewEvent, "attendance_review_events")
+        delete_guarded(OvertimeReviewEvent, "overtime_review_events")
         db.execute(delete(OvertimeRecord).where(OvertimeRecord.company_id == company_id))
         db.execute(delete(AttendanceRecord).where(AttendanceRecord.company_id == company_id))
         db.execute(delete(ProjectTeamHandover).where(ProjectTeamHandover.company_id == company_id))
@@ -8583,6 +8584,51 @@ def test_document_attachment_cannot_reference_another_documents_version(api_cont
 
 # Synchronisation foundation: company and entity revisions, durable outbox,
 # conflict preservation, and GM desktop delivery/acknowledgement cursors.
+def test_sync_and_review_event_tables_are_protected_as_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+
+    with SessionLocal() as db:
+        event = record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=uuid.uuid4(),
+            operation_type="create",
+            payload={"name": "Append-only regression"},
+            actor_user_id=actor_id,
+        )
+        db.commit()
+        event_id = event.id
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(
+                    text("UPDATE sync_outbox_events SET payload = '{}'::jsonb WHERE id = :id"),
+                    {"id": event_id},
+                )
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.execute(
+                    text("DELETE FROM sync_outbox_events WHERE id = :id"),
+                    {"id": event_id},
+                )
+
+        protected_tables = set(db.execute(text(
+            "SELECT event_object_table FROM information_schema.triggers "
+            "WHERE trigger_schema = 'public' AND trigger_name IN ("
+            "'trg_sync_outbox_events_append_only', "
+            "'trg_attendance_review_events_append_only', "
+            "'trg_overtime_review_events_append_only')"
+        )).scalars())
+        assert protected_tables == {
+            "sync_outbox_events",
+            "attendance_review_events",
+            "overtime_review_events",
+        }
+
+
 def test_sync_outbox_assigns_monotonic_company_and_entity_revisions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     actor_id = uuid.UUID(api_context["user_id"])
@@ -8790,6 +8836,50 @@ def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_con
     assert empty.status_code == 200
     assert empty.json()["changes"] == []
 
+
+
+def test_device_connection_permission_alone_cannot_pull_full_company_replica(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    credential = "limited-sync-device-credential-2026-0001"
+
+    with SessionLocal() as db:
+        replica_permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "sync.replica.full"
+            )
+        )
+        assert replica_permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == replica_permission_id,
+            )
+        )
+        db.commit()
+
+    registration = client.post(
+        f"/api/v1/sync/companies/{company_id}/devices",
+        headers=api_context["headers"],
+        json={
+            "installation_id": str(uuid.uuid4()),
+            "device_name": "Limited sync test device",
+            "device_type": "gm_desktop",
+            "platform": "Linux",
+            "app_version": "test",
+            "device_credential": credential,
+        },
+    )
+    assert registration.status_code == 201, registration.text
+
+    pull = client.get(
+        f"/api/v1/sync/devices/{registration.json()['id']}/changes",
+        headers={
+            **api_context["headers"],
+            "X-Sync-Device-Token": credential,
+        },
+    )
+    assert pull.status_code == 403, pull.text
 
 
 def test_android_device_cannot_pull_unscoped_company_outbox(api_context):
@@ -11386,6 +11476,20 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert corrected_count_line.status_code == 200, corrected_count_line.text
     assert corrected_count_line.json()["variance"] == "-1.000"
+    with SessionLocal() as db:
+        correction_event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.action == "inventory.stock_count_line_corrected",
+                AuditLog.entity_id == available_count_line["id"],
+            )
+        )
+        assert correction_event is not None
+        assert correction_event.actor_user_id == uuid.UUID(storekeeper_user_id)
+        assert correction_event.details["counted_quantity_before"] == "4.000"
+        assert correction_event.details["counted_quantity_after"] == "3"
+        assert correction_event.details["variance_before"] == "0.000"
+        assert correction_event.details["variance_after"] == "-1.000"
 
     count_review = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-counts/{reconciled_count_id}/review",

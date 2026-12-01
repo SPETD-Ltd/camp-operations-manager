@@ -1,0 +1,75 @@
+# Backend Audit Consolidation
+
+**Date:** 1 December 2026
+**Review baseline:** `ba70093e413e907eb6ae93eb943324306c423ab2`
+**Working source during verification:** `5b188a8` (`Implement project-issued missing-tool investigations and recovery`)
+
+This document consolidates the Grok, Gemini and Claude reviews in `07_Implementation/Ai audit.txt` with direct inspection of the source and the live development database. Findings below distinguish confirmed defects, false positives, design decisions and workflow gaps.
+
+## Verified findings and changes made
+
+### N1: Inventory list endpoints loaded company-wide data before filtering
+
+**Confirmed and corrected.** The inventory list helper previously accepted an already-loaded Python list, so location-scoped users caused every matching company row to be loaded before site/project filtering. The helper now builds a correlated SQL `EXISTS` scope predicate and applies filtering before materialisation. Pagination (`limit` 1–200, default 100; `offset` default 0) is now applied to seven physical inventory collection endpoints: locations, reorder alerts, goods receipts, stock issues, stock reservations, stock returns and container reclassifications.
+
+### N2: Stock-count line edits had no edit audit trail
+
+**Confirmed and corrected.** Updating a draft count line now records an immutable audit event with actor, count/location/item identity, previous and new counted quantities, and previous and new variance. The permission check is performed before taking the count/line mutation locks; the count and line are then locked and their lifecycle rechecked. A no-op update does not create a misleading event.
+
+### N3: Full company sync stream had no explicit full-replica permission
+
+**Confirmed as a permission-boundary weakness and corrected.** Device connection permission alone is no longer sufficient to pull or acknowledge the company-wide change stream. A new company-level permission, `sync.replica.full`, is required in addition to the registered GM-desktop device gate and `sync.connect`. The global company-admin template includes it. Catalogue seeding also adds it to existing company-owned `company_admin` roles that still hold `users.manage`, `roles.manage` and `sync.connect`; ordinary/custom roles are not modified.
+
+This preserves the intended General Manager full-replica model while making the grant explicit. Android remains blocked pending scoped delivery design. Before emitting payroll, medical, safety or other sensitive domain events, each entity type still needs an explicit delivery policy and tests.
+
+### N5 and M9: Event-history tables were mutable by the application role
+
+**Confirmed in the live development database and corrected at schema level.** `campops_app` had UPDATE and DELETE privileges on `sync_outbox_events`, `attendance_review_events` and `overtime_review_events`, and none of the three tables had an append-only trigger. A new migration adds database triggers that reject UPDATE and DELETE on all three tables. The production role script now revokes UPDATE/DELETE and grants only SELECT/INSERT for these histories, in addition to trigger enforcement.
+
+### N4: Concurrent sync pulls could move the delivery cursor backwards
+
+**False positive for this source version.** `pull_changes` calls `authenticate_sync_device`, which loads the device row using `SELECT ... FOR UPDATE` before cursor values are read or changed. The row lock serialises pulls and acknowledgements for that device. No code change was necessary.
+
+## Other Grok findings
+
+- **Last active company administrator can be deactivated:** not reproduced. Membership deactivation, role permission changes and membership-role changes serialize on the company row and recheck that at least one active company administrator retains both `users.manage` and `roles.manage`. Regression tests already cover deactivation, assignment revocation and permission removal.
+- **Concurrent assignment update/end race:** not reproduced. Both mutation endpoints fetch the target assignment with `SELECT ... FOR UPDATE` before checking its state/history and mutating it.
+- **Inventory permission consistency:** the concern is reasonable, but Grok did not identify a concrete bypass. Existing tests cover granular-vs-legacy permission behaviour and location-scoped access. A systematic endpoint-by-endpoint authorization matrix remains worthwhile before live inventory deployment.
+- **Soft-delete/revision columns:** architectural readiness item for the offline pilot, not a confirmed current defect. Define the exact sync-participating aggregate set and tombstone/revision contract before adding columns indiscriminately.
+- **Permission catalogue size:** maintainability concern. Fine-grained enforcement codes should remain; practical role bundles and permission-set documentation are needed.
+- **Nullable audit actor:** current explicit null actor uses are system catalogue/bootstrap events and unauthenticated login-failure events. Those are legitimate cases where there is no authenticated actor; continue prohibiting null actors for authenticated operational API mutations.
+
+## Other Claude findings
+
+- **M3: Attendance, assignments and overtime use company-only permission checks:** confirmed. Attendance and assignment route helpers call `require_company_permission`; overtime read/manage also use company-level checks, while overtime review alone matches saved work scope. Site/project/department-scoped operational roles therefore cannot use these workflows at their assigned scope. This needs a coherent record-level policy, especially because attendance may contain multiple work entries across scopes. Do not patch this by checking only the employee's current assignment, which could expose historical or cross-site work entries. Prioritise a shared scope policy and integration tests before delegating these permissions to camp-level clerks.
+- **M7: SBD and 7.50 rain-rate defaults:** confirmed. These are current fallback/model defaults. They match the present Solomon Islands operating context but are not suitable as universal assumptions for a reusable multi-company product. Keep as explicit company bootstrap defaults, not hidden business-rule constants; ensure settings are created and reviewed during company setup.
+- **M8: Global permission-template changes do not generally propagate to existing company-owned roles:** confirmed. This is partly intentional because company roles are editable copies and blindly replacing their permissions would overwrite deliberate customisation. The new full-replica permission has a narrow, explicit migration/seed rule for qualifying company-admin roles only. A broader role-template version/diff/reconciliation workflow remains a design task.
+- **M10: Attendance lacks a return-for-correction transition and draft-edit workflow:** confirmed as a workflow capability gap. It is not an authorization defect, but it should be resolved before the attendance workflow is treated as operationally complete.
+- **N6: Company-wide sync sequence lock serialises event-emitting writes:** accurate design trade-off. It provides commit-ordered, gap-free company revisions. Measure contention when real event emitters are introduced; do not replace it with a weaker sequence strategy without preserving cursor correctness.
+
+## Gemini review
+
+Gemini's findings are useful audit themes (transaction atomicity, concurrency, immutability, boundary validation, timezone handling, auditability and query efficiency), but the review did not supply enough code-specific evidence to classify them as additional confirmed defects. Treat them as an ongoing test/review checklist, not as a list of established bugs.
+
+## Current implementation state
+
+Changes committed locally in `Harden inventory and synchronization audit controls`; this commit has not been pushed:
+
+1. SQL-side scope filtering and pagination for seven inventory list endpoints.
+2. Before/after audit event for stock-count line corrections.
+3. Explicit `sync.replica.full` permission for GM desktop full-replica pull/acknowledgement.
+4. Append-only migration for sync outbox and attendance/overtime review histories.
+5. Production grants script hardening for those event-history tables.
+6. Regression tests for the new audit, append-only and sync permission boundaries.
+
+Migration head is `d7c3a91e5b42`. The new missing-tool investigations work in commit `5b188a8` is preserved and has not been reset or rewritten. The three reviewer files and source snapshots are also preserved and are not part of the application changes.
+
+## Remaining priority order
+
+1. Design and implement record-level site/department/project scope for attendance, assignments and overtime (M3).
+2. Define a safe role-template version/diff/reconciliation process (M8).
+3. Complete attendance draft editing and return-for-correction workflow (M10).
+4. Make SBD and rain-rate defaults explicit company-setup values (M7).
+5. Expand inventory permission integration coverage to every high-impact mutation endpoint.
+6. Define per-entity sync delivery permissions before adding operational event emitters or enabling Android pull.
+7. Measure company-sequence lock contention once event emitters are active (N6).

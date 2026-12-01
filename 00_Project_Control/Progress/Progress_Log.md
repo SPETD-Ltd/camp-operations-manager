@@ -2486,3 +2486,41 @@ A final authorization hardening pass was added after the initial handover comple
 - Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and the newly present Backend_Source_Code_Review_20261201.txt remain untracked and untouched.
 
 **Next:** damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and the wider inventory completion items follow. Delegated monetary approval remains disabled pending Q-INV-003.
+
+## 1 December 2026 — Independent backend audit verification and hardening
+
+**Review sources:** Grok, Gemini and Claude reviews in `07_Implementation/Ai audit.txt`, all assessing baseline commit `ba70093e413e907eb6ae93eb943324306c423ab2`. Verification was performed against the current working source, which also contains committed missing-tool investigation work (`5b188a8`).
+
+**Confirmed and corrected**
+- Inventory list scope filtering previously loaded all company records before filtering in Python. The helper now applies site/project scope in SQL before loading results. Seven physical inventory list endpoints now support bounded pagination (`limit` default 100, max 200; `offset` default 0): locations, reorder alerts, goods receipts, stock issues, stock reservations, stock returns and container reclassifications.
+- Draft stock-count line edits previously had no audit event. Corrections now record actor, count/location/item identity, before/after counted quantity and before/after variance in the immutable audit log. Permission is checked before mutation locks; count and line lifecycle are rechecked under lock.
+- Sync full-replica delivery previously relied on `sync.connect` plus the client-declared GM desktop device type. New permission `sync.replica.full` is required for pull and acknowledgement. Catalogue seeding adds it to existing company-owned `company_admin` roles only where `users.manage`, `roles.manage` and `sync.connect` are already present. Ordinary/custom roles are untouched.
+- The live development database confirmed UPDATE/DELETE privileges and no immutability triggers on `sync_outbox_events`, `attendance_review_events` and `overtime_review_events`. New migration `d7c3a91e5b42` adds append-only database triggers. The production role script now revokes UPDATE/DELETE and grants SELECT/INSERT only for those three tables.
+- Production security runbook now requires access-control catalogue seeding after migrations and before final role-grant application.
+
+**False positives / verified observations**
+- Grok's last-active-company-admin finding is not present in this source: membership deactivation, role permission edits and role-assignment changes serialize on the company row and recheck the administrator count.
+- Grok's concurrent assignment update/end concern is not reproduced: both mutation endpoints lock the target assignment row before checking history and state.
+- Claude N4 (sync pull cursor can move backwards) is not reproduced: device authentication locks the SyncDevice row with `SELECT FOR UPDATE` before pull/ack cursor processing.
+- The client-IP helper is centralised; no direct `request.client.host` use remains outside `app/request_context.py`.
+
+**Remaining design/workflow items**
+- Claude M3 remains confirmed: attendance, assignments and overtime use company-only permission checks for most read/manage paths, so camp/site/project/department scoped roles cannot use these workflows at their assigned scope. Needs a coherent record-level policy, especially for attendance with multiple work entries, before delegating these permissions to camp clerks.
+- M8 remains a general template-reconciliation design issue. Company roles are editable copies, so blind propagation would overwrite intentional customisations. The full-replica permission received a narrow safe propagation rule; broader template version/diff/reconciliation remains open.
+- M7: SBD and 7.50 rain-rate fallbacks remain explicit company-setup defaults to be reviewed for a reusable multi-company product.
+- M10: attendance return-for-correction and draft-edit workflows remain product gaps.
+- Gemini's general recommendations remain an audit checklist, not confirmed defects. Inventory mutation authorization still deserves an endpoint-by-endpoint coverage matrix before live use. Sync entity-level delivery rules are required before real domain emitters or Android pull are enabled. Company sequence locking should be measured once event emitters are active.
+
+**Validation**
+- Full backend suite: **234 passed in 188.46 seconds**.
+- Targeted inventory, sync and append-only regressions passed; stock-count correction audit asserts the authenticated storekeeper as actor.
+- Python compileall passed; `alembic check` reports no new upgrade operations; `git diff --check` clean.
+- Migration `d7c3a91e5b42` successfully downgraded to `a4e5ad53a3ae` and re-upgraded. Append-only regression passed again after the round-trip.
+- Migration head `d7c3a91e5b42`; database has 136 public tables, 33 inventory tables, 130 permissions, and the new `sync.replica.full` permission. Existing company-admin role copy received the new permission.
+- Consolidated report: `07_Implementation/Backend_Audit_Consolidated_20261201.md`.
+
+**Git**
+- Missing-tool feature commit `5b188a8` and audit hardening commit `Harden inventory and synchronization audit controls` are committed locally. Branch `main` is two commits ahead of `origin/main`. No push has been issued.
+- `Ai audit.txt`, reviewer source snapshots and the consolidated audit report are untracked review artifacts; they are not application source and must not be swept into a backend code commit unintentionally.
+
+**Next:** design and implement record-level scope for attendance, assignments and overtime (M3), then a safe company-role template reconciliation process (M8), attendance correction workflow completion (M10), and an inventory authorization coverage matrix.

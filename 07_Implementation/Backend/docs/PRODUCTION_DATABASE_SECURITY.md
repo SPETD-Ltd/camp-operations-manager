@@ -23,9 +23,14 @@ Neither role should be a superuser or have database/role creation privileges.
 7. In the migration environment, additionally configure
    `MIGRATION_DB_USER=campops_owner` and `MIGRATION_DB_PASSWORD`.
 8. Run Alembic migrations using that migration environment.
-9. Run `scripts/production_database_roles.sql` again as the administrator.
-   This applies permissions to tables and sequences created by migrations.
-10. Verify that `campops_app` can SELECT and INSERT into `audit_logs`, but
+9. Run the access-control catalogue seeder using the application environment
+   (`PYTHONPATH=. python scripts/seed_access_control.py`). This creates newly
+   introduced permission records and applies only the explicitly documented
+   compatibility grants; it does not overwrite customised company roles.
+10. Run `scripts/production_database_roles.sql` again as the administrator.
+    This applies permissions to tables and sequences created by migrations,
+    including the append-only sync and operational review histories.
+11. Verify that `campops_app` can SELECT and INSERT into `audit_logs`, but
    cannot UPDATE, DELETE or TRUNCATE it. Also verify it does not own that table
    and cannot CREATE objects in schema `public`.
 

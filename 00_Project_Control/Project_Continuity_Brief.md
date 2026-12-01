@@ -2181,3 +2181,24 @@ Migration a4e5ad53a3ae is the current Alembic head. Missing-tool reporting, inve
 - Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and Backend_Source_Code_Review_20261201.txt remain untracked and untouched.
 
 **Next:** damaged-tool inspection and repair clearance/retirement, then tool-aware inter-location transfers, physical counts and adjustments. Supplier/PO integration and remaining inventory work follow. Delegated monetary approval remains disabled pending Q-INV-003.
+
+
+## 43. Independent backend audit verification and hardening — 1 December 2026
+
+The Grok, Gemini and Claude reviews in `07_Implementation/Ai audit.txt` were checked against the exact baseline commit `ba70093e413e907eb6ae93eb943324306c423ab2` and current working source. Consolidated findings are in `07_Implementation/Backend_Audit_Consolidated_20261201.md`.
+
+**Corrections committed locally in `Harden inventory and synchronization audit controls`:**
+- Inventory location-scoped collection reads now filter in SQL before materialising rows and use bounded pagination across seven endpoints: locations, reorder alerts, goods receipts, stock issues, stock reservations, stock returns and container reclassifications.
+- Draft stock-count line corrections now append an immutable audit event with actor and before/after quantities and variance. Permission is checked before mutation locks; count and line are rechecked under lock.
+- New `sync.replica.full` company permission is required for GM desktop change-stream pull and acknowledgement, in addition to `sync.connect` and the GM desktop device-type gate. The global company-admin template includes it; seeding adds it to existing company-admin role copies that already have both administrator permissions and sync.connect. Android pull remains blocked until scoped delivery is designed.
+- New migration `d7c3a91e5b42` adds append-only triggers to `sync_outbox_events`, `attendance_review_events` and `overtime_review_events`. Production role grants now revoke UPDATE/DELETE and grant SELECT/INSERT for those tables. Deployment runbook now includes catalogue seeding after migrations.
+
+**Audit conclusions:** Grok's last-admin and assignment concurrency findings are false positives for this source because company-row and assignment-row locks protect the mutation paths. Claude's N4 sync-cursor concern is also a false positive because `authenticate_sync_device` locks the device row before cursor processing. Claude N1, N2, N3, N5 and M9 were confirmed and addressed as above.
+
+**Still open:** M3 record-level scope for attendance/assignments/overtime; M8 broader company-role template reconciliation (without overwriting custom roles); M10 attendance return-for-correction/draft editing; explicit company-setup defaults for currency/rain rate; inventory write-endpoint authorization coverage; per-entity sync delivery rules before domain event emitters or Android pull; measure company sequence lock contention when sync emitters become active.
+
+**Validation:** full backend suite **234 passed in 188.46 seconds**; Python compileall passed; Alembic check clean; `git diff --check` clean. Migration `d7c3a91e5b42` downgraded to `a4e5ad53a3ae` and re-upgraded successfully; append-only regression passed again. Migration head `d7c3a91e5b42`. Development DB: 136 public tables, 33 inventory tables, 130 permissions. The `sync.replica.full` permission exists and is assigned to the existing company-admin role copy.
+
+**Git:** Missing-tool feature commit `5b188a8` and audit hardening commit `Harden inventory and synchronization audit controls` are committed locally. Branch `main` is two commits ahead of `origin/main`. No push issued. Review files and source snapshots remain untracked and must not be included in application commits.
+
+**Next:** design and implement record-level scope for attendance, assignments and overtime before camp/site clerks are granted these operational permissions.
