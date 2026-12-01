@@ -2597,3 +2597,16 @@ A final authorization hardening pass was added after the initial handover comple
 - No push issued.
 
 **Next:** inventory write-endpoint authorization integration coverage; then define per-entity sync delivery policy before further event emitters or Android pull, and measure company-sequence lock contention.
+
+## 1 December 2026 — Inventory mutation authorization coverage
+
+**Status:** Implemented and verified locally. No schema migration or inventory business-logic change required.
+
+- Added tests/test_inventory_authorization_contract.py with an explicit permission manifest for all **43 inventory mutation endpoints**. The test enumerates POST/PUT/PATCH/DELETE routes and verifies each route calls the expected authorization helper with its exact granular permission. Conditional draft/review cancellation permissions are explicitly mapped.
+- Integration tests cover company, project, location and stock-request permission paths.
+- New denial tests cover location creation without inventory.locations.manage, goods receipt without inventory.receipts.receive, tool custody handover without inventory.tools.handover, and distinct permissions for receipt, transfer, stock count and adjustment creation.
+- Site-scope tests verify Site A authority cannot be used for Site B receipts, transfers, counts or adjustments. Existing tests continue to verify item management vs legacy inventory.manage, request approval, physical issue/acknowledgement separation, custody handover and missing-tool investigation separation.
+- Full backend suite: **250 passed in 266.78 seconds**. Python compileall passed; Alembic check reports no drift; git diff check clean.
+- No production data changed. No push issued.
+
+**Next:** define per-entity sync delivery permissions before more operational event emitters or Android pull; then measure company-sequence lock contention with realistic event volume.

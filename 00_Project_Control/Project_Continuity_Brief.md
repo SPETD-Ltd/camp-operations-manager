@@ -2277,3 +2277,18 @@ Migration b4e1a7c9d203 is the current Alembic head and has been applied to the d
 - M7 is implemented locally. No Git push issued.
 
 **Next:** systematic inventory write-endpoint authorization coverage, then per-entity sync delivery rules before adding operational event emitters or enabling Android pull. Measure company-sequence lock contention once sync event emitters are active.
+
+
+## 48. Inventory mutation authorization coverage — 1 December 2026
+
+No database migration was required. Inventory write authorization is now protected by both integration tests and a maintained source contract.
+
+- tests/test_inventory_authorization_contract.py enumerates every inventory POST/PUT/PATCH/DELETE endpoint and checks its expected granular permission. The manifest covers **43 mutation routes**, including both state-dependent permissions for draft/review cancellation.
+- The contract checks the four inventory permission paths: company-level, project-level, location-level and stock-request-level authorization.
+- Integration tests verify location creation and goods receipt denial without their action permissions; tool custody handover denial without its project permission; and separate receipt, transfer, stock-count and adjustment action permissions.
+- Site-scope regression coverage verifies Site A authority cannot be used to receive stock, transfer into Site B, count stock or create adjustments at Site B.
+- Existing integration tests continue to cover inventory item permission separation from legacy inventory.manage, stock-request approval, physical issue vs approval, issue acknowledgement, tool custody handover, missing-tool investigations and stock-return acknowledgement.
+- Full backend suite: **250 passed in 266.78 seconds**. Python compileall passed; alembic check reports no new upgrade operations; git diff check clean.
+- No migration, production data change or Git push.
+
+**Next:** define per-entity sync delivery permissions before adding further operational event emitters or enabling Android pull. Then measure company-sequence lock contention under realistic event volume.

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionLocal
@@ -13473,3 +13473,463 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             db.flush()
         assert "anonymous aggregate movement is blocked" in str(rejected_adjustment.value.orig)
         db.rollback()
+
+
+def test_inventory_location_mutations_require_their_action_permissions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    role_id = uuid.UUID(api_context["role_id"])
+
+    def revoke(permission_code):
+        with SessionLocal() as db:
+            permission_id = db.scalar(
+                select(Permission.id).where(Permission.code == permission_code)
+            )
+            assert permission_id is not None
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == permission_id,
+                )
+            )
+            db.commit()
+
+    location = InventoryLocation(
+        company_id=company_id,
+        location_code=f"AUTH-WH-{uuid.uuid4().hex[:8].upper()}",
+        name="Authorization Test Warehouse",
+        location_type="warehouse",
+        created_by_user_id=user_id,
+    )
+    with SessionLocal() as db:
+        db.add(location)
+        db.commit()
+        location_id = str(location.id)
+
+    revoke("inventory.locations.manage")
+    denied_location = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": f"DENIED-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Must Not Be Created",
+            "location_type": "warehouse",
+        },
+    )
+    assert denied_location.status_code == 403, denied_location.text
+
+    revoke("inventory.receipts.receive")
+    denied_receipt = client.post(
+        f"/api/v1/companies/{company_id}/inventory/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": f"DENIED-GRN-{uuid.uuid4().hex[:8].upper()}",
+            "location_id": location_id,
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "received_by_employee_id": str(uuid.uuid4()),
+            "supplier_name": "Permission Test Supplier",
+            "lines": [{
+                "item_id": str(uuid.uuid4()),
+                "quantity_received": "1",
+                "quantity_accepted": "1",
+                "quantity_rejected": "0",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert denied_receipt.status_code == 403, denied_receipt.text
+
+
+def test_inventory_project_mutations_require_project_action_permission(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    role_id = uuid.UUID(api_context["role_id"])
+
+    with SessionLocal() as db:
+        project = Project(
+            company_id=company_id,
+            code=f"AUTH-PROJ-{uuid.uuid4().hex[:8].upper()}",
+            name="Authorization Boundary Project",
+            status="in_progress",
+        )
+        outgoing = Employee(
+            company_id=company_id,
+            employee_number=f"AUTH-OUT-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Outgoing",
+            last_name="Custodian",
+        )
+        incoming = Employee(
+            company_id=company_id,
+            employee_number=f"AUTH-IN-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Incoming",
+            last_name="Custodian",
+        )
+        db.add_all([project, outgoing, incoming])
+        db.commit()
+        project_id = str(project.id)
+        outgoing_id = str(outgoing.id)
+        incoming_id = str(incoming.id)
+
+    with SessionLocal() as db:
+        permission_id = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "inventory.tools.handover"
+            )
+        )
+        assert permission_id is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission_id,
+            )
+        )
+        db.commit()
+
+    denied_handover = client.post(
+        f"/api/v1/companies/{company_id}/inventory/tool-custody-handovers",
+        headers=headers,
+        json={
+            "handover_code": f"DENIED-HO-{uuid.uuid4().hex[:8].upper()}",
+            "project_id": project_id,
+            "outgoing_employee_id": outgoing_id,
+            "incoming_employee_id": incoming_id,
+            "notes": "Must be denied before creating a handover.",
+        },
+    )
+    assert denied_handover.status_code == 403, denied_handover.text
+
+
+def test_inventory_receipt_transfer_count_and_adjustment_writes_require_distinct_permissions(
+    api_context,
+):
+    """High-impact stock writes must not inherit authority from broad legacy grants."""
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    headers = api_context["headers"]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        item = InventoryItem(
+            company_id=company_id,
+            item_code=f"AUTH-{uuid.uuid4().hex[:8].upper()}",
+            name="Authorization Boundary Item",
+            category="test",
+            stock_method="quantity",
+            base_unit="pcs",
+            created_by_user_id=user_id,
+        )
+        source = InventoryLocation(
+            company_id=company_id,
+            location_code=f"AUTH-SRC-{uuid.uuid4().hex[:8].upper()}",
+            name="Authorization Source Warehouse",
+            location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        destination = InventoryLocation(
+            company_id=company_id,
+            location_code=f"AUTH-DST-{uuid.uuid4().hex[:8].upper()}",
+            name="Authorization Destination Warehouse",
+            location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"AUTH-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Authorization",
+            last_name="Receiver",
+        )
+        db.add_all([item, source, destination, employee])
+        db.commit()
+        item_id = str(item.id)
+        source_id = str(source.id)
+        destination_id = str(destination.id)
+        employee_id = str(employee.id)
+
+    def revoke(permission_code):
+        with SessionLocal() as db:
+            permission_id = db.scalar(
+                select(Permission.id).where(Permission.code == permission_code)
+            )
+            assert permission_id is not None
+            db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == permission_id,
+                )
+            )
+            db.commit()
+
+    base = f"/api/v1/companies/{company_id}/inventory"
+
+    revoke("inventory.receipts.receive")
+    receipt = client.post(
+        f"{base}/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": f"AUTH-GRN-{uuid.uuid4().hex[:8]}",
+            "location_id": source_id,
+            "received_at": now.isoformat(),
+            "received_by_employee_id": employee_id,
+            "supplier_name": "Permission test supplier",
+            "lines": [{
+                "item_id": item_id,
+                "quantity_received": "1",
+                "quantity_accepted": "1",
+                "quantity_rejected": "0",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert receipt.status_code == 403, receipt.text
+
+    revoke("inventory.transfers.create")
+    transfer = client.post(
+        f"{base}/transfers",
+        headers=headers,
+        json={
+            "transfer_code": f"AUTH-TRF-{uuid.uuid4().hex[:8]}",
+            "source_location_id": source_id,
+            "destination_location_id": destination_id,
+            "requested_at": now.isoformat(),
+            "lines": [{
+                "item_id": item_id,
+                "quantity_dispatched": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert transfer.status_code == 403, transfer.text
+
+    revoke("inventory.counts.create")
+    count = client.post(
+        f"{base}/stock-counts",
+        headers=headers,
+        json={
+            "count_code": f"AUTH-CNT-{uuid.uuid4().hex[:8]}",
+            "location_id": source_id,
+            "counted_at": now.isoformat(),
+            "counted_by_employee_id": employee_id,
+            "lines": [{
+                "item_id": item_id,
+                "counted_quantity": "0",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert count.status_code == 403, count.text
+
+    revoke("inventory.adjustments.create")
+    adjustment = client.post(
+        f"{base}/stock-adjustments",
+        headers=headers,
+        json={
+            "adjustment_code": f"AUTH-ADJ-{uuid.uuid4().hex[:8]}",
+            "location_id": source_id,
+            "adjusted_at": now.isoformat(),
+            "requested_by_employee_id": employee_id,
+            "reason_code": "found_stock",
+            "reason_details": "Permission boundary test for adjustment creation.",
+            "lines": [{
+                "item_id": item_id,
+                "direction": "increase",
+                "quantity": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert adjustment.status_code == 403, adjustment.text
+
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(func.count()).select_from(InventoryGoodsReceipt).where(
+                InventoryGoodsReceipt.company_id == company_id,
+                InventoryGoodsReceipt.receipt_code.like("AUTH-GRN-%"),
+            )
+        ) == 0
+        assert db.scalar(
+            select(func.count()).select_from(InventoryStockTransfer).where(
+                InventoryStockTransfer.company_id == company_id,
+                InventoryStockTransfer.transfer_code.like("AUTH-TRF-%"),
+            )
+        ) == 0
+        assert db.scalar(
+            select(func.count()).select_from(InventoryStockCount).where(
+                InventoryStockCount.company_id == company_id,
+                InventoryStockCount.count_code.like("AUTH-CNT-%"),
+            )
+        ) == 0
+        assert db.scalar(
+            select(func.count()).select_from(InventoryStockAdjustment).where(
+                InventoryStockAdjustment.company_id == company_id,
+                InventoryStockAdjustment.adjustment_code.like("AUTH-ADJ-%"),
+            )
+        ) == 0
+
+
+def test_inventory_high_impact_writes_enforce_site_scope(api_context):
+    """A warehouse grant for one site must not authorise stock writes at another."""
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    headers = api_context["headers"]
+    now = datetime.now(timezone.utc)
+
+    site_a = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={
+            "code": f"INV-WRITE-A-{uuid.uuid4().hex[:6].upper()}",
+            "name": "Inventory Write Scope A",
+        },
+    )
+    site_b = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={
+            "code": f"INV-WRITE-B-{uuid.uuid4().hex[:6].upper()}",
+            "name": "Inventory Write Scope B",
+        },
+    )
+    assert site_a.status_code == 201, site_a.text
+    assert site_b.status_code == 201, site_b.text
+
+    location_a = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": f"INV-WRITE-A-{uuid.uuid4().hex[:6].upper()}",
+            "name": "Authorised Site A Warehouse",
+            "location_type": "warehouse",
+            "site_id": site_a.json()["id"],
+        },
+    )
+    location_b = client.post(
+        f"/api/v1/companies/{company_id}/inventory/locations",
+        headers=headers,
+        json={
+            "location_code": f"INV-WRITE-B-{uuid.uuid4().hex[:6].upper()}",
+            "name": "Unauthorised Site B Warehouse",
+            "location_type": "warehouse",
+            "site_id": site_b.json()["id"],
+        },
+    )
+    assert location_a.status_code == 201, location_a.text
+    assert location_b.status_code == 201, location_b.text
+
+    item = client.post(
+        f"/api/v1/companies/{company_id}/inventory/items",
+        headers=headers,
+        json={
+            "item_code": f"INV-WRITE-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Inventory Scope Test Item",
+            "category": "test",
+            "stock_method": "quantity",
+            "base_unit": "pcs",
+        },
+    )
+    assert item.status_code == 201, item.text
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"INV-WRITE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Site",
+            last_name="Receiver",
+        )
+        db.add(employee)
+        membership_role = db.scalar(
+            select(MembershipRole).where(
+                MembershipRole.membership_id == membership_id,
+                MembershipRole.role_id == role_id,
+            )
+        )
+        assert membership_role is not None
+        membership_role.scope_type = "site"
+        membership_role.site_id = uuid.UUID(site_a.json()["id"])
+        membership_role.project_id = None
+        db.commit()
+        employee_id = str(employee.id)
+
+    base = f"/api/v1/companies/{company_id}/inventory"
+    denied_receipt = client.post(
+        f"{base}/goods-receipts",
+        headers=headers,
+        json={
+            "receipt_code": f"INV-SCOPE-GRN-{uuid.uuid4().hex[:8]}",
+            "location_id": location_b.json()["id"],
+            "received_at": now.isoformat(),
+            "received_by_employee_id": employee_id,
+            "lines": [{
+                "item_id": item.json()["id"],
+                "quantity_received": "1",
+                "quantity_accepted": "1",
+                "quantity_rejected": "0",
+                "unit": "pcs",
+            }],
+        },
+    )
+    assert denied_receipt.status_code == 403, denied_receipt.text
+
+    denied_transfer = client.post(
+        f"{base}/transfers",
+        headers=headers,
+        json={
+            "transfer_code": f"INV-SCOPE-TRF-{uuid.uuid4().hex[:8]}",
+            "source_location_id": location_a.json()["id"],
+            "destination_location_id": location_b.json()["id"],
+            "requested_at": now.isoformat(),
+            "lines": [{
+                "item_id": item.json()["id"],
+                "quantity_dispatched": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert denied_transfer.status_code == 403, denied_transfer.text
+
+    denied_count = client.post(
+        f"{base}/stock-counts",
+        headers=headers,
+        json={
+            "count_code": f"INV-SCOPE-CNT-{uuid.uuid4().hex[:8]}",
+            "location_id": location_b.json()["id"],
+            "counted_at": now.isoformat(),
+            "counted_by_employee_id": employee_id,
+            "lines": [{
+                "item_id": item.json()["id"],
+                "counted_quantity": "0",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert denied_count.status_code == 403, denied_count.text
+
+    denied_adjustment = client.post(
+        f"{base}/stock-adjustments",
+        headers=headers,
+        json={
+            "adjustment_code": f"INV-SCOPE-ADJ-{uuid.uuid4().hex[:8]}",
+            "location_id": location_b.json()["id"],
+            "adjusted_at": now.isoformat(),
+            "requested_by_employee_id": employee_id,
+            "reason_code": "found_stock",
+            "reason_details": "Site scope denial regression test.",
+            "lines": [{
+                "item_id": item.json()["id"],
+                "direction": "increase",
+                "quantity": "1",
+                "unit": "pcs",
+                "stock_condition": "available",
+            }],
+        },
+    )
+    assert denied_adjustment.status_code == 403, denied_adjustment.text

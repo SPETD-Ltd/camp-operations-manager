@@ -204,3 +204,29 @@ M7 removes the hidden SBD and 7.50 assumptions from the active application and d
 - No push issued.
 
 M7 is implemented. Before operational payroll or pay-rate setup, a company administrator must explicitly save the correct currency and rain-day rate. A future currency-conversion feature must be a controlled migration, not an ordinary settings edit.
+
+## Inventory mutation authorization coverage expanded — 1 December 2026
+
+This pass adds a maintained authorization contract for all inventory write routes and broadens API-level denial tests. No inventory business logic or database schema change was required.
+
+**Route contract**
+- A source-level authorization manifest covers all **43 inventory mutation endpoints** (POST, PUT, PATCH and DELETE routes).
+- Each endpoint is mapped to its exact granular inventory permission. Conditional cancellation routes explicitly declare both allowed permissions for draft and reviewed states.
+- The contract test fails if a mutation route is added/removed or if its permission helper/code changes without deliberate review of the manifest.
+- The manifest recognizes the four inventory authorization paths: company permission, project permission, location permission and stock-request permission.
+
+**Integration coverage**
+- Existing tests continue to verify item-management permission separation from the legacy broad inventory.manage grant, stock-request approval permission separation, and the distinction between requester/approver and physical storekeeper issue authority.
+- New tests verify denial of location creation without inventory.locations.manage and goods receipt creation without inventory.receipts.receive.
+- New project-scope test verifies tool custody handover creation is denied without inventory.tools.handover.
+- New high-impact write tests verify receipt, transfer, stock-count and adjustment creation each require their own action permission, and that denied writes leave no documents behind.
+- Site-scope integration coverage verifies a user scoped to Site A cannot receive stock, create transfers into Site B, count stock or create adjustments at Site B.
+- Existing workflow tests continue to cover handover self-acceptance, issue acknowledgement separation, missing-tool investigation separation and stock-return acknowledgement separation.
+
+**Validation**
+- Full backend suite: **250 passed in 266.78 seconds**.
+- Python compileall passed; Alembic check reports no new upgrade operations; git diff check clean.
+- Inventory authorization contract manifest: **43 mutation endpoints**.
+- No migration or production data change. No push issued.
+
+Inventory mutation authorization coverage is now guarded against route drift. Next priority: define per-entity sync delivery permissions before adding more operational event emitters or enabling Android pull; then measure company-sequence lock contention under realistic event volume.
