@@ -4,6 +4,9 @@ The Android snapshot and filtered delta APIs use these selectors. Entity
 policies remain disabled until each entity's mutation coverage, invalidation,
 tombstone/cache-purge semantics and end-to-end client recovery are complete.
 """
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -11,6 +14,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.authorization import (
+    get_authorized_employee_statement,
     get_authorized_project_ids,
     require_company_permission,
 )
@@ -19,6 +23,8 @@ from app.models import (
     Employee,
     EmploymentAssignment,
     MembershipRole,
+    OperationalTask,
+    ProjectLocationAssignment,
     Permission,
     Project,
     Role,
@@ -26,6 +32,85 @@ from app.models import (
 )
 from app.security import CurrentAuth
 from app.sync_policy import get_sync_entity_policy
+
+
+@dataclass(frozen=True)
+class SyncSerializationContext:
+    """Batch-resolved visibility for references embedded in Task projections."""
+
+    visible_employee_ids: frozenset[UUID] = frozenset()
+    plan_project_ids: frozenset[UUID] = frozenset()
+    location_project_ids: frozenset[UUID] = frozenset()
+    visible_location_pairs: frozenset[tuple[UUID, UUID]] = frozenset()
+
+
+def build_task_serialization_context(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    tasks: list[OperationalTask],
+) -> SyncSerializationContext:
+    """Resolve optional Task references in batches using their own read grants."""
+    employee_ids = {
+        task.responsible_employee_id
+        for task in tasks
+        if task.responsible_employee_id is not None
+    }
+    visible_employee_ids = frozenset()
+    if employee_ids:
+        visible_employee_ids = frozenset(
+            row.id
+            for row in db.scalars(
+                get_authorized_employee_statement(
+                    auth, "employees.read", company_id
+                ).where(Employee.id.in_(employee_ids))
+            ).all()
+        )
+
+    project_ids = {task.project_id for task in tasks}
+
+    def permitted_projects(permission: str) -> frozenset[UUID]:
+        try:
+            allowed = get_authorized_project_ids(
+                db, auth, company_id, permission
+            )
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                return frozenset()
+            raise
+        if allowed is None:
+            return frozenset(project_ids)
+        return frozenset(project_ids.intersection(allowed))
+
+    plan_project_ids = permitted_projects("operational_plans.read")
+    location_project_ids = permitted_projects("project_locations.read")
+    location_ids = {
+        task.project_location_id
+        for task in tasks
+        if task.project_location_id is not None
+    }
+    visible_location_pairs = frozenset()
+    if location_ids and location_project_ids:
+        visible_location_pairs = frozenset(
+            (project_id, location_id)
+            for project_id, location_id in db.execute(
+                select(
+                    ProjectLocationAssignment.project_id,
+                    ProjectLocationAssignment.location_id,
+                ).where(
+                    ProjectLocationAssignment.company_id == company_id,
+                    ProjectLocationAssignment.project_id.in_(location_project_ids),
+                    ProjectLocationAssignment.location_id.in_(location_ids),
+                )
+            ).all()
+        )
+
+    return SyncSerializationContext(
+        visible_employee_ids=visible_employee_ids,
+        plan_project_ids=plan_project_ids,
+        location_project_ids=location_project_ids,
+        visible_location_pairs=visible_location_pairs,
+    )
 
 
 def build_sync_entity_scope_statement(
@@ -134,6 +219,20 @@ def build_sync_entity_scope_statement(
             statement = statement.where(Project.id.in_(allowed_project_ids))
         return statement
 
+    if policy.scope_kind == "task":
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        statement = select(OperationalTask).where(
+            OperationalTask.company_id == company_id
+        )
+        if allowed_project_ids is not None:
+            statement = statement.where(
+                OperationalTask.project_id.in_(allowed_project_ids)
+            )
+        # Task reads follow tasks.read project scope, even on inactive projects.
+        return statement
+
     raise ValueError(
         f"Sync scope resolver for '{policy.entity_type}' is not implemented."
     )
@@ -177,6 +276,7 @@ def resolve_sync_entity(
     model = {
         "employee": Employee,
         "project": Project,
+        "task": OperationalTask,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(
@@ -189,12 +289,18 @@ def resolve_sync_entity(
     return record
 
 
-def serialize_sync_entity(entity_type: str, record) -> dict:
+def serialize_sync_entity(
+    entity_type: str,
+    record,
+    *,
+    context: SyncSerializationContext | None = None,
+) -> dict:
     """Return a deliberately small JSON-compatible entity projection."""
     policy = get_sync_entity_policy(entity_type)
     expected_model = {
         "employee": Employee,
         "project": Project,
+        "task": OperationalTask,
     }.get(policy.scope_kind)
     if expected_model is None or not isinstance(record, expected_model):
         raise ValueError(
@@ -224,6 +330,82 @@ def serialize_sync_entity(entity_type: str, record) -> dict:
             "priority": record.priority,
             "is_active": record.is_active,
         }
+    elif policy.entity_type == "task":
+        if context is None:
+            raise ValueError(
+                "Task serialization requires a permission-resolved reference context."
+            )
+
+        def reference(value, visible):
+            if value is None:
+                return None, "none"
+            if visible:
+                return str(value), "visible"
+            return None, "restricted"
+
+        employee_id = record.responsible_employee_id
+        employee_value, employee_visibility = reference(
+            employee_id,
+            employee_id is not None and employee_id in context.visible_employee_ids,
+        )
+        plan_visible = record.project_id in context.plan_project_ids
+        location_visible = (
+            record.project_id, record.project_location_id
+        ) in context.visible_location_pairs
+        plan_value, plan_visibility = reference(record.plan_revision_id, plan_visible)
+        stage_value, stage_visibility = reference(record.stage_id, plan_visible)
+        activity_value, activity_visibility = reference(record.activity_id, plan_visible)
+        location_value, location_visibility = reference(
+            record.project_location_id, location_visible
+        )
+
+        def iso(value):
+            if value is None:
+                return None
+            if isinstance(value, (date, datetime)):
+                return value.isoformat()
+            if isinstance(value, Decimal):
+                return str(value)
+            return value
+
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "task_code": record.task_code,
+            "title": record.title,
+            "description": record.description,
+            "expected_outcome": record.expected_outcome,
+            "category_code": record.category_code,
+            "priority": record.priority,
+            "completion_criteria": record.completion_criteria,
+            "planned_start_date": iso(record.planned_start_date),
+            "target_completion_date": iso(record.target_completion_date),
+            "expected_duration_hours": iso(record.expected_duration_hours),
+            "approval_required": record.approval_required,
+            "acknowledgement_required": record.acknowledgement_required,
+            "verification_required": record.verification_required,
+            "status": record.status,
+            "acknowledged_at": iso(record.acknowledged_at),
+            "actual_start_at": iso(record.actual_start_at),
+            "blocked_at": iso(record.blocked_at),
+            "suspended_at": iso(record.suspended_at),
+            "cancelled_at": iso(record.cancelled_at),
+            "completed_at": iso(record.completed_at),
+            "verified_at": iso(record.verified_at),
+            "responsible_employee_id": employee_value,
+            "responsible_employee_visibility": employee_visibility,
+            "plan_revision_id": plan_value,
+            "plan_revision_visibility": plan_visibility,
+            "stage_id": stage_value,
+            "stage_visibility": stage_visibility,
+            "activity_id": activity_value,
+            "activity_visibility": activity_visibility,
+            "project_location_id": location_value,
+            "project_location_visibility": location_visibility,
+            "created_at": iso(record.created_at),
+            "updated_at": iso(record.updated_at),
+        }
     else:
         raise ValueError(
             f"No delivery serializer is registered for '{policy.entity_type}'."
@@ -251,6 +433,7 @@ def resolve_android_sync_entity(
     model = {
         "employee": Employee,
         "project": Project,
+        "task": OperationalTask,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(

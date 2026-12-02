@@ -21,6 +21,7 @@ from app.authorization import require_company_permission
 from app.models import (
     Project,
     Employee,
+    OperationalTask,
     SyncCompanySequence,
     SyncDevice,
     SyncDeviceDeliveryState,
@@ -33,6 +34,7 @@ from app.security import CurrentAuth
 from app.services.sync_delivery import (
     build_android_delivery_statement,
     serialize_sync_entity,
+    build_task_serialization_context,
 )
 from app.services.sync_delivery_ledger import (
     build_device_policy_fingerprint,
@@ -47,7 +49,7 @@ SNAPSHOT_MAX_TTL_SECONDS = 7200
 SNAPSHOT_PAGE_MAX_ITEMS = 500
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
-_ENTITY_MODELS = {"employee": Employee, "project": Project}
+_ENTITY_MODELS = {"employee": Employee, "project": Project, "task": OperationalTask}
 
 
 def _canonical_manifest_item(
@@ -105,8 +107,10 @@ def _current_authorised_manifest(
             db, auth, company_id, policy.entity_type
         ).order_by(model.id)
         records = db.scalars(statement).all()
+        context = (build_task_serialization_context(db, auth, company_id, records)
+                   if policy.entity_type == "task" else None)
         for record in records:
-            payload = serialize_sync_entity(policy.entity_type, record)
+            payload = serialize_sync_entity(policy.entity_type, record, context=context)
             ordinal = len(manifest)
             manifest_item = _canonical_manifest_item(
                 ordinal, policy.entity_type, record.id, payload

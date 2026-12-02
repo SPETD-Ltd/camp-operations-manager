@@ -1,7 +1,8 @@
 """Fail-closed policy registry for synchronisation entity types.
 
-A registry entry is required before an entity can enter the inbound ledger or
-outbox. Android delivery remains disabled until snapshot and delta delivery,
+A registry entry is required before an entity can enter the outbox. Inbound
+ledger acceptance is separately controlled by each policy's inbound_enabled
+flag. Android delivery remains disabled until snapshot and delta delivery,
 record-level scope invalidation, tombstones and end-to-end recovery are complete.
 """
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ class SyncEntityPolicy:
     delivery_fields: frozenset[str]
     delivery_schema_version: int = 1
     android_enabled: bool = False
+    inbound_enabled: bool = True
 
 
 SYNC_ENTITY_POLICIES = {
@@ -82,6 +84,50 @@ SYNC_ENTITY_POLICIES = {
             "start_date", "end_date", "status", "priority", "is_active",
         }),
     ),
+    "task": SyncEntityPolicy(
+        entity_type="task",
+        delivery_permission="sync.delivery.task",
+        read_permission="tasks.read",
+        scope_kind="task",
+        create_permission="tasks.propose",
+        update_permission="tasks.propose",
+        delete_permission=None,
+        create_fields=frozenset({
+            "title", "description", "expected_outcome", "category_code",
+            "priority", "planned_start_date", "target_completion_date",
+            "expected_duration_hours", "completion_criteria",
+            "approval_required", "acknowledgement_required",
+            "verification_required", "task_code", "project_id", "status",
+            "responsible_employee_id", "plan_revision_id", "stage_id",
+            "activity_id", "project_location_id",
+        }),
+        update_fields=frozenset({
+            "title", "description", "expected_outcome", "category_code",
+            "priority", "planned_start_date", "target_completion_date",
+            "expected_duration_hours", "completion_criteria",
+            "acknowledgement_required", "verification_required", "status",
+            "responsible_employee_id", "plan_revision_id", "stage_id",
+            "activity_id", "project_location_id", "acknowledged_at",
+            "actual_start_at", "blocked_at", "suspended_at", "cancelled_at",
+            "completed_at", "verified_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "project_id", "task_code", "title",
+            "description", "expected_outcome", "category_code", "priority",
+            "completion_criteria", "planned_start_date", "target_completion_date",
+            "expected_duration_hours", "approval_required",
+            "acknowledgement_required", "verification_required", "status",
+            "acknowledged_at", "actual_start_at", "blocked_at", "suspended_at",
+            "cancelled_at", "completed_at", "verified_at",
+            "responsible_employee_id", "responsible_employee_visibility",
+            "plan_revision_id", "plan_revision_visibility", "stage_id",
+            "stage_visibility", "activity_id", "activity_visibility",
+            "project_location_id", "project_location_visibility",
+            "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
 }
 
 
@@ -139,8 +185,14 @@ def validate_sync_payload(
     entity_type: str,
     operation_type: str,
     payload: dict,
+    *,
+    purpose: str = "inbound",
 ) -> dict:
     policy = get_sync_entity_policy(entity_type)
+    if purpose not in {"inbound", "outbox"}:
+        raise ValueError("Unsupported sync payload validation purpose.")
+    if purpose == "inbound" and not policy.inbound_enabled:
+        raise ValueError(f"Inbound changes are disabled for sync entity '{policy.entity_type}'.")
     if not isinstance(payload, dict):
         raise ValueError("Synchronisation payload must be a JSON object.")
     if operation_type not in {"create", "update", "delete"}:

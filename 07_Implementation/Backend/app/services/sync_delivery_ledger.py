@@ -17,6 +17,7 @@ from app.models import (
     CompanyMembership,
     Employee,
     Project,
+    OperationalTask,
     MembershipRole,
     Permission,
     Role,
@@ -34,6 +35,7 @@ from app.services.sync_delivery import (
     build_android_delivery_statement,
     resolve_android_sync_entity,
     serialize_sync_entity,
+    build_task_serialization_context,
 )
 from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
@@ -248,7 +250,12 @@ def validate_device_scope_manifest_if_date_changed(
         return False
 
     current_identities: set[tuple[str, uuid.UUID]] = set()
-    entity_models = {"employee": Employee, "project": Project}
+    task_employee_reference_reconciliation_required = False
+    entity_models = {
+        "employee": Employee,
+        "project": Project,
+        "task": OperationalTask,
+    }
     for policy in sorted(
         SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
     ):
@@ -273,6 +280,13 @@ def validate_device_scope_manifest_if_date_changed(
             invalidate_device_delivery_state(db, state=state)
             db.flush()
             return True
+        if policy.entity_type == "task" and any(
+            record.responsible_employee_id is not None for record in records
+        ):
+            # Employee read visibility can change at assignment date boundaries
+            # without a task write. The cache ledger stores identities, not
+            # caller-specific reference visibility, so force a fresh snapshot.
+            task_employee_reference_reconciliation_required = True
         current_identities.update(
             (policy.entity_type, record.id) for record in records
         )
@@ -280,6 +294,11 @@ def validate_device_scope_manifest_if_date_changed(
             invalidate_device_delivery_state(db, state=state)
             db.flush()
             return True
+
+    if task_employee_reference_reconciliation_required:
+        invalidate_device_delivery_state(db, state=state)
+        db.flush()
+        return True
 
     delivered_identities = set(
         db.execute(
@@ -387,8 +406,24 @@ def complete_device_snapshot(
         if identity in seen:
             raise ValueError("Snapshot contains a duplicate entity identity.")
         seen.add(identity)
-        serialize_sync_entity(policy.entity_type, record)
         resolved_entities.append((policy.entity_type, record))
+
+    task_records = [
+        record for entity_type, record in resolved_entities
+        if entity_type == "task"
+    ]
+    task_context = (
+        build_task_serialization_context(
+            db, auth, state.company_id, task_records
+        )
+        if task_records else None
+    )
+    for entity_type, record in resolved_entities:
+        serialize_sync_entity(
+            entity_type,
+            record,
+            context=task_context if entity_type == "task" else None,
+        )
 
     # Recheck after resolving the complete snapshot manifest. A role or policy
     # change during generation invalidates the snapshot rather than blessing it.
@@ -436,6 +471,7 @@ def record_device_delivery(
     state: SyncDeviceDeliveryState,
     event: SyncOutboxEvent,
     record,
+    auth: CurrentAuth | None = None,
 ) -> SyncDeviceDeliveryEntry:
     """Issue a currently-authorised record projection in the device sequence.
 
@@ -454,7 +490,12 @@ def record_device_delivery(
     if getattr(record, "id", None) != event.entity_id or getattr(record, "company_id", None) != state.company_id:
         raise ValueError("Resolved record does not match the outbox event identity.")
     policy = get_sync_entity_policy(event.entity_type)
-    projection = serialize_sync_entity(event.entity_type, record)
+    context = None
+    if event.entity_type == "task":
+        if auth is None:
+            raise ValueError("Task delivery requires authenticated reference visibility context.")
+        context = build_task_serialization_context(db, auth, state.company_id, [record])
+    projection = serialize_sync_entity(event.entity_type, record, context=context)
     existing = db.scalar(
         select(SyncDeviceDeliveryEntry).where(
             SyncDeviceDeliveryEntry.device_id == state.device_id,
@@ -648,6 +689,34 @@ def scan_android_device_outbox(
                 detail="An outbox entity has no current delivery policy; device recovery is required.",
             ) from exc
 
+        if (
+            event.entity_type == "employee"
+            and "is_active" in event.payload
+            and SYNC_ENTITY_POLICIES["task"].android_enabled
+        ):
+            # Employee assignment/scope-refresh events can change whether a
+            # cached Task may disclose its responsible employee UUID. The
+            # device ledger stores Task identities, not reference visibility.
+            # If any Task is cached, replace the cache before processing more
+            # events, even when employee profile delivery itself is disabled.
+            cached_task_exists = db.scalar(
+                select(SyncDeviceDeliveredEntity.id).where(
+                    SyncDeviceDeliveredEntity.device_id == device.id,
+                    SyncDeviceDeliveredEntity.entity_type == "task",
+                    SyncDeviceDeliveredEntity.policy_epoch == state.policy_epoch,
+                ).limit(1)
+            ) is not None
+            if cached_task_exists:
+                invalidate_device_delivery_state(db, state=state)
+                return {
+                    "state": state,
+                    "scanned_count": processed_count,
+                    "delivered_count": delivered_count,
+                    "skipped_count": skipped_count,
+                    "has_more": False,
+                    "snapshot_required": True,
+                }
+
         if not policy.android_enabled:
             skipped_count += 1
             continue
@@ -710,7 +779,7 @@ def scan_android_device_outbox(
             }
 
         record_device_delivery(
-            db, state=state, event=event, record=record
+            db, state=state, event=event, record=record, auth=auth
         )
         delivered_count += 1
 

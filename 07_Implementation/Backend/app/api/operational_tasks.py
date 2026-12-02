@@ -35,6 +35,7 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_task_sync_event
 from app.request_context import get_client_ip
 
 
@@ -371,6 +372,9 @@ def create_task(
     db.add(task)
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id, operation_type="create"
+        )
         now = datetime.now(timezone.utc)
         db.add(
             OperationalTaskStatusHistory(
@@ -475,6 +479,10 @@ def update_proposed_task(
 
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update", changed_fields=changed.keys(),
+        )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,
             "operational_task.proposed_updated", {"changes": changed},
@@ -524,6 +532,13 @@ def decide_task(
 
     try:
         db.flush()
+        changed_fields = {"status"}
+        if payload.decision == "reject":
+            changed_fields.add("cancelled_at")
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update", changed_fields=changed_fields,
+        )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,
             action, {"decision": payload.decision, "reason": payload.reason},
@@ -591,6 +606,11 @@ def assign_task(
 
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"responsible_employee_id", "status"},
+        )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,
             "operational_task.assigned",
@@ -642,6 +662,10 @@ def acknowledge_task(
     )
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update", changed_fields={"acknowledged_at", "status"},
+        )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,
             "operational_task.acknowledged",
@@ -743,6 +767,19 @@ def change_task_status(
     )
     try:
         db.flush()
+        changed_fields = {"status"}
+        if payload.new_status == "in_progress":
+            changed_fields.add("actual_start_at")
+        elif payload.new_status == "blocked":
+            changed_fields.add("blocked_at")
+        elif payload.new_status == "suspended":
+            changed_fields.add("suspended_at")
+        elif payload.new_status == "cancelled":
+            changed_fields.add("cancelled_at")
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update", changed_fields=changed_fields,
+        )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,
             "operational_task.status_changed",

@@ -24,6 +24,7 @@ from app.schemas.operational_task_reporting import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_task_sync_event
 from app.request_context import get_client_ip
 
 
@@ -327,6 +328,10 @@ def submit_task_completion_report(
     )
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update", changed_fields={"completed_at", "status"},
+        )
         _audit(
             db, auth, request, company_id,
             "operational_task_completion_report", report.id,
@@ -420,6 +425,11 @@ def decide_task_completion_report(
     )
     try:
         db.flush()
+        record_task_sync_event(
+            db, task=task, actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"status", "completed_at", "verified_at"},
+        )
         _audit(
             db, auth, request, company_id,
             "operational_task_completion_report", report.id,

@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -8,9 +9,10 @@ from pydantic import ValidationError
 
 from app.access_control_catalogue import PERMISSIONS
 from app.schemas.sync import SyncChangeSubmission
-from app.models import Employee, Project
+from app.models import Employee, Project, OperationalTask
 from tests.test_api import api_context
 from app.services.sync_delivery import (
+    SyncSerializationContext,
     build_android_delivery_statement,
     serialize_sync_entity,
 )
@@ -175,7 +177,7 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
         serialize_sync_entity("employee", SimpleNamespace(id=uuid.uuid4()))
 
 
-@pytest.mark.parametrize("entity_type", ["employee", "project"])
+@pytest.mark.parametrize("entity_type", ["employee", "project", "task"])
 def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
     entity_type,
 ):
@@ -183,6 +185,112 @@ def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
         build_android_delivery_statement(
             None, None, uuid.uuid4(), entity_type
         )
+
+
+
+def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
+    policy = get_sync_entity_policy("task")
+    assert policy.delivery_permission == "sync.delivery.task"
+    assert policy.read_permission == "tasks.read"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    assert "sync.delivery.task" in PERMISSIONS
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("task", "update", {"title": "Changed"})
+    with pytest.raises(ValidationError, match="Inbound changes are disabled"):
+        SyncChangeSubmission(**_submission(
+            entity_type="task", payload={"title": "Changed"}
+        ))
+    assert validate_sync_payload(
+        "task", "update", {"status": "approved"}, purpose="outbox"
+    ) == {"status": "approved"}
+
+
+def test_task_serializer_is_root_only_and_redacts_independently_scoped_references():
+    now = datetime.now(timezone.utc)
+    employee_id = uuid.uuid4()
+    revision_id = uuid.uuid4()
+    stage_id = uuid.uuid4()
+    activity_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    task = OperationalTask(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_code="ROAD-001", title="Clear access road", description="Remove vegetation",
+        expected_outcome="Safe vehicle access", category_code="CIVIL", priority="high",
+        completion_criteria="Road passable", planned_start_date=date(2026, 12, 3),
+        target_completion_date=date(2026, 12, 5), expected_duration_hours=Decimal("12.50"),
+        approval_required=True, acknowledgement_required=True, verification_required=True,
+        status="assigned", responsible_employee_id=employee_id,
+        plan_revision_id=revision_id, stage_id=stage_id, activity_id=activity_id,
+        project_location_id=location_id, issuing_authority_user_id=uuid.uuid4(),
+        created_by_user_id=uuid.uuid4(), created_at=now, updated_at=now,
+    )
+    context = SyncSerializationContext(
+        visible_employee_ids=frozenset(),
+        plan_project_ids=frozenset(),
+        location_project_ids=frozenset(),
+    )
+    payload = serialize_sync_entity("task", task, context=context)
+
+    assert set(payload) == SYNC_ENTITY_POLICIES["task"].delivery_fields
+    assert payload["responsible_employee_id"] is None
+    assert payload["responsible_employee_visibility"] == "restricted"
+    assert payload["plan_revision_id"] is None
+    assert payload["plan_revision_visibility"] == "restricted"
+    assert payload["stage_id"] is None
+    assert payload["stage_visibility"] == "restricted"
+    assert payload["activity_id"] is None
+    assert payload["activity_visibility"] == "restricted"
+    assert payload["project_location_id"] is None
+    assert payload["project_location_visibility"] == "restricted"
+    assert payload["expected_duration_hours"] == "12.50"
+    assert payload["planned_start_date"] == "2026-12-03"
+    assert "created_by_user_id" not in payload
+    assert "issuing_authority_user_id" not in payload
+    assert "blocked_reason" not in payload
+    assert "acknowledgement_note" not in payload
+
+
+def test_task_serializer_marks_absent_and_authorised_references_correctly():
+    now = datetime.now(timezone.utc)
+    employee_id = uuid.uuid4()
+    project_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    task = OperationalTask(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=project_id,
+        task_code="TEST-001", title="Inspect culvert", category_code="CIVIL",
+        priority="normal", approval_required=True, acknowledgement_required=False,
+        verification_required=True, status="proposed", responsible_employee_id=employee_id,
+        plan_revision_id=None, stage_id=None, activity_id=None, project_location_id=location_id,
+        issuing_authority_user_id=uuid.uuid4(), created_by_user_id=uuid.uuid4(),
+        created_at=now, updated_at=now,
+    )
+    context = SyncSerializationContext(
+        visible_employee_ids=frozenset({employee_id}),
+        plan_project_ids=frozenset({project_id}),
+        location_project_ids=frozenset({project_id}),
+        visible_location_pairs=frozenset({(project_id, location_id)}),
+    )
+    payload = serialize_sync_entity("task", task, context=context)
+    assert payload["responsible_employee_id"] == str(employee_id)
+    assert payload["responsible_employee_visibility"] == "visible"
+    assert payload["plan_revision_visibility"] == "none"
+    assert payload["stage_visibility"] == "none"
+    assert payload["activity_visibility"] == "none"
+    assert payload["project_location_id"] == str(location_id)
+    assert payload["project_location_visibility"] == "visible"
+
+
+def test_task_serializer_requires_permission_resolved_reference_context():
+    task = OperationalTask(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_code="TEST-002", title="Inspect fence", category_code="CIVIL",
+        priority="normal", approval_required=True, acknowledgement_required=False,
+        verification_required=True, status="proposed",
+        issuing_authority_user_id=uuid.uuid4(), created_by_user_id=uuid.uuid4(),
+    )
+    with pytest.raises(ValueError, match="permission-resolved reference context"):
+        serialize_sync_entity("task", task)
 
 
 def _android_device_for_context(db, context):
@@ -1731,6 +1839,199 @@ def test_android_delta_scan_revalidates_full_cache_manifest_after_date_change(
             )
         ) is None
         db.commit()
+
+
+
+
+def test_task_sync_events_include_only_allowlisted_root_fields(api_context):
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import OperationalTask, Project, SyncOutboxEvent
+    from app.services.sync_events import record_task_sync_event
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+    with SessionLocal() as db:
+        project = Project(
+            company_id=company_id, code=f"TASK-EVENT-{uuid.uuid4().hex[:8]}",
+            name="Task event project",
+        )
+        db.add(project)
+        db.flush()
+        task = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"TASK-{uuid.uuid4().hex[:8]}", title="Install culvert",
+            description="Install the drainage culvert", category_code="CIVIL",
+            issuing_authority_user_id=actor_id, created_by_user_id=actor_id,
+            status="proposed",
+        )
+        db.add(task)
+        db.flush()
+        created = record_task_sync_event(
+            db, task=task, actor_user_id=actor_id, operation_type="create"
+        )
+        task.status = "cancelled"
+        task.cancelled_at = datetime.now(timezone.utc)
+        task.cancelled_by_user_id = actor_id
+        task.cancellation_reason = "Private lifecycle reason must not enter sync."
+        with pytest.raises(ValueError, match="outside the registry"):
+            record_task_sync_event(
+                db, task=task, actor_user_id=actor_id, operation_type="update",
+                changed_fields={"status", "cancelled_at", "cancellation_reason", "cancelled_by_user_id"},
+            )
+        updated = record_task_sync_event(
+            db, task=task, actor_user_id=actor_id, operation_type="update",
+            changed_fields={"status", "cancelled_at"},
+        )
+        db.flush()
+
+        assert created.entity_type == "task"
+        assert created.operation_type == "create"
+        assert created.payload["project_id"] == str(project.id)
+        assert created.payload["title"] == "Install culvert"
+        assert "created_by_user_id" not in created.payload
+        assert "issuing_authority_user_id" not in created.payload
+        assert updated.payload.keys() == {"status", "cancelled_at"}
+        assert updated.payload["status"] == "cancelled"
+        assert "cancellation_reason" not in updated.payload
+        assert "cancelled_by_user_id" not in updated.payload
+        assert db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "task",
+            SyncOutboxEvent.entity_id == task.id,
+        )).all()
+        db.rollback()
+
+
+def test_task_employee_reference_date_boundary_forces_cache_replacement(api_context, monkeypatch):
+    from dataclasses import replace
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Employee, OperationalTask, Permission, Project, RolePermission,
+        SyncDeviceDeliveredEntity,
+    )
+    from app.services.sync_delivery_ledger import (
+        complete_device_snapshot,
+        get_or_refresh_device_delivery_state,
+        validate_device_scope_manifest_if_date_changed,
+    )
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        delivery_permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.task")
+        )
+        if delivery_permission is None:
+            delivery_permission = Permission(
+                code="sync.delivery.task", name="Task sync delivery",
+                description="Task sync delivery test permission",
+            )
+            db.add(delivery_permission)
+            db.flush()
+        db.add(RolePermission(
+            role_id=uuid.UUID(api_context["role_id"]),
+            permission_id=delivery_permission.id,
+        ))
+        project = Project(
+            company_id=company_id, code=f"TASK-DATE-{uuid.uuid4().hex[:8]}",
+            name="Task date-boundary project",
+        )
+        employee = Employee(
+            company_id=company_id, employee_number=f"TASK-{uuid.uuid4().hex[:8]}",
+            first_name="Assigned", last_name="Employee",
+        )
+        db.add_all([project, employee])
+        db.flush()
+        task = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"TASK-{uuid.uuid4().hex[:8]}", title="Assigned task",
+            category_code="CIVIL", responsible_employee_id=employee.id,
+            issuing_authority_user_id=auth.user.id, created_by_user_id=auth.user.id,
+        )
+        db.add(task)
+        db.flush()
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        assert complete_device_snapshot(
+            db, state=state, auth=auth, snapshot_revision=0,
+            snapshot_entities=[("task", task)],
+        ) is True
+        today = db.scalar(select(func.current_date()))
+        state.last_scope_validation_date = today - timedelta(days=1)
+
+        assert validate_device_scope_manifest_if_date_changed(
+            db, state=state, auth=auth
+        ) is True
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        assert db.scalar(select(SyncDeviceDeliveredEntity.id).where(
+            SyncDeviceDeliveredEntity.device_id == device.id
+        )) is None
+        db.rollback()
+
+
+
+def test_employee_scope_refresh_event_invalidates_cached_task_references(api_context, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import SyncDeviceDeliveredEntity
+    from app.services.sync_delivery_ledger import (
+        get_or_refresh_device_delivery_state,
+        scan_android_device_outbox,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        state.snapshot_required = False
+        state.last_scope_validation_date = db.scalar(select(func.current_date()))
+        cached_task_id = uuid.uuid4()
+        db.add(SyncDeviceDeliveredEntity(
+            device_id=device.id, company_id=company_id, entity_type="task",
+            entity_id=cached_task_id, policy_epoch=state.policy_epoch,
+            last_delivered_company_revision=0,
+        ))
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="employee",
+            entity_id=uuid.uuid4(), operation_type="update",
+            payload={"is_active": True}, actor_user_id=auth.user.id,
+        )
+        db.flush()
+
+        result = scan_android_device_outbox(db, device=device, auth=auth, limit=100)
+        assert result["snapshot_required"] is True
+        assert result["scanned_count"] == 1
+        assert state.policy_epoch == 2
+        assert db.scalar(select(SyncDeviceDeliveredEntity.id).where(
+            SyncDeviceDeliveredEntity.device_id == device.id
+        )) is None
+        db.rollback()
 
 
 def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_context):

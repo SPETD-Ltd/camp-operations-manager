@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.database import SessionLocal
-from app.services.sync_delivery import build_sync_entity_scope_statement
+from app.services.sync_delivery import build_sync_entity_scope_statement, resolve_sync_entity
 from app.authorization import (
     get_authorized_company_ids,
     get_authorized_employee_statement,
@@ -26,6 +26,7 @@ from app.models import (
     Permission,
     Position,
     Project,
+    OperationalTask,
     Role,
     RolePermission,
     Site,
@@ -958,6 +959,73 @@ def test_sync_employee_scope_uses_current_employee_read_scope(
         )
         db.delete(gate_role)
         db.commit()
+
+
+
+def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(company_boundary_context):
+    ids = company_boundary_context
+    suffix = uuid.uuid4().hex[:8]
+    with SessionLocal() as db:
+        project_a = db.get(Project, ids["project_a"])
+        project_a.is_active = False
+        other_project = Project(
+            company_id=ids["company_a"], code=f"TASK-OTHER-{suffix}",
+            name="Out of scope task project",
+        )
+        db.add(other_project)
+        db.flush()
+        permission = db.scalar(select(Permission).where(Permission.code == "tasks.read"))
+        assert permission is not None
+        delivery_permission = db.scalar(select(Permission).where(Permission.code == "sync.delivery.task"))
+        if delivery_permission is None:
+            delivery_permission = Permission(
+                code="sync.delivery.task", name="Task sync delivery",
+                description="Task sync delivery test permission",
+            )
+            db.add(delivery_permission)
+            db.flush()
+        db.add(RolePermission(role_id=ids["role_a"], permission_id=permission.id))
+        db.add(MembershipRole(
+            membership_id=ids["membership_a"], company_id=ids["company_a"],
+            role_id=ids["role_a"], scope_type="project", project_id=ids["project_a"],
+        ))
+        gate_role = _grant_sync_delivery_gate(db, ids, "sync.delivery.task")
+        task_a = OperationalTask(
+            company_id=ids["company_a"], project_id=ids["project_a"],
+            task_code=f"IN-SCOPE-{suffix}", title="Visible task", category_code="CIVIL",
+            issuing_authority_user_id=ids["user"], created_by_user_id=ids["user"],
+        )
+        task_other = OperationalTask(
+            company_id=ids["company_a"], project_id=other_project.id,
+            task_code=f"OUT-SCOPE-{suffix}", title="Hidden task", category_code="CIVIL",
+            issuing_authority_user_id=ids["user"], created_by_user_id=ids["user"],
+        )
+        db.add_all([task_a, task_other])
+        db.flush()
+        auth = SimpleNamespace(user=SimpleNamespace(id=ids["user"]))
+        visible = db.scalars(build_sync_entity_scope_statement(
+            db, auth, ids["company_a"], "task"
+        )).all()
+        assert {task.id for task in visible} == {task_a.id}
+        assert resolve_sync_entity(
+            db, auth, ids["company_a"], "task", task_a.id
+        ).id == task_a.id
+        with pytest.raises(HTTPException) as hidden_task:
+            resolve_sync_entity(
+                db, auth, ids["company_a"], "task", task_other.id
+            )
+        assert hidden_task.value.status_code == 404
+
+        gate_permission_id = db.scalar(select(Permission.id).where(Permission.code == "sync.delivery.task"))
+        db.execute(delete(RolePermission).where(
+            RolePermission.role_id == gate_role.id,
+            RolePermission.permission_id == gate_permission_id,
+        ))
+        db.flush()
+        with pytest.raises(HTTPException) as exc:
+            build_sync_entity_scope_statement(db, auth, ids["company_a"], "task")
+        assert exc.value.status_code == 403
+        db.rollback()
 
 
 def test_sync_project_scope_filters_in_database_and_requires_delivery_gate(

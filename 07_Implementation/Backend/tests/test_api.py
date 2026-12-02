@@ -7222,6 +7222,37 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert len(task_assignment_history.json()) == 1
     assert task_assignment_history.json()[0]["new_employee_id"] == employee_id
 
+    with SessionLocal() as db:
+        task_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "task",
+                SyncOutboxEvent.entity_id == uuid.UUID(task_id),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [event.operation_type for event in task_events] == [
+            "create", "update", "update", "update", "update", "update",
+            "update", "update", "update", "update", "update", "update",
+        ]
+        assert task_events[0].payload["status"] == "proposed"
+        assert task_events[2].payload["status"] == "approved"
+        assert task_events[3].payload["responsible_employee_id"] == employee_id
+        assert task_events[4].payload["status"] == "acknowledged"
+        assert task_events[-1].payload["status"] == "verified"
+        forbidden_task_sync_fields = {
+            "created_by_user_id", "issuing_authority_user_id",
+            "acknowledged_by_user_id", "blocked_by_user_id",
+            "suspended_by_user_id", "cancelled_by_user_id", "verified_by_user_id",
+            "acknowledgement_note", "blocked_reason", "suspension_reason",
+            "cancellation_reason", "reason", "note",
+        }
+        assert all(
+            not (forbidden_task_sync_fields & set(event.payload))
+            for event in task_events
+        )
+
     unnecessary_decision = client.post(
         f"{tasks_url}/{routine_task_id}/decision",
         headers=headers,

@@ -4,7 +4,7 @@ from typing import Iterable
 
 from sqlalchemy.orm import Session
 
-from app.models import Employee, Project
+from app.models import Employee, OperationalTask, Project
 from app.services.sync_outbox import record_sync_outbox_event
 from app.sync_policy import get_sync_entity_policy
 
@@ -129,4 +129,76 @@ def record_employee_scope_refresh_event(
         actor_user_id=actor_user_id,
         operation_type="update",
         changed_fields={"is_active"},
+    )
+
+def record_task_sync_event(
+    db: Session,
+    *,
+    task: OperationalTask,
+    actor_user_id,
+    operation_type: str,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Record safe Task root changes without actor IDs or lifecycle free text.
+
+    The event is transactional with the task mutation. Device-specific
+    reference visibility is resolved later by the delivery serializer, never
+    copied into this company outbox payload.
+    """
+    policy = get_sync_entity_policy("task")
+    values = {
+        "project_id": str(task.project_id),
+        "task_code": task.task_code,
+        "title": task.title,
+        "description": task.description,
+        "expected_outcome": task.expected_outcome,
+        "category_code": task.category_code,
+        "priority": task.priority,
+        "plan_revision_id": str(task.plan_revision_id) if task.plan_revision_id else None,
+        "stage_id": str(task.stage_id) if task.stage_id else None,
+        "activity_id": str(task.activity_id) if task.activity_id else None,
+        "project_location_id": str(task.project_location_id) if task.project_location_id else None,
+        "responsible_employee_id": str(task.responsible_employee_id) if task.responsible_employee_id else None,
+        "planned_start_date": task.planned_start_date.isoformat() if task.planned_start_date else None,
+        "target_completion_date": task.target_completion_date.isoformat() if task.target_completion_date else None,
+        "expected_duration_hours": str(task.expected_duration_hours) if task.expected_duration_hours is not None else None,
+        "completion_criteria": task.completion_criteria,
+        "approval_required": task.approval_required,
+        "acknowledgement_required": task.acknowledgement_required,
+        "verification_required": task.verification_required,
+        "status": task.status,
+        "acknowledged_at": task.acknowledged_at.isoformat() if task.acknowledged_at else None,
+        "actual_start_at": task.actual_start_at.isoformat() if task.actual_start_at else None,
+        "blocked_at": task.blocked_at.isoformat() if task.blocked_at else None,
+        "suspended_at": task.suspended_at.isoformat() if task.suspended_at else None,
+        "cancelled_at": task.cancelled_at.isoformat() if task.cancelled_at else None,
+        "completed_at": task.completed_at.isoformat() if task.completed_at else None,
+        "verified_at": task.verified_at.isoformat() if task.verified_at else None,
+    }
+    if operation_type == "create":
+        allowed_fields = policy.create_fields
+        selected_fields = set(allowed_fields)
+    elif operation_type == "update":
+        allowed_fields = policy.update_fields
+        selected_fields = set(changed_fields or ())
+    else:
+        raise ValueError("Task sync events support create and update only.")
+
+    unsupported = set(selected_fields) - allowed_fields
+    if unsupported:
+        raise ValueError(
+            "Task sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    if not payload:
+        return None
+    return record_sync_outbox_event(
+        db,
+        company_id=task.company_id,
+        entity_type="task",
+        entity_id=task.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
     )

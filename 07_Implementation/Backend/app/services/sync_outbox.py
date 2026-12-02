@@ -49,7 +49,7 @@ def record_sync_outbox_event(
         raise ValueError("Unsupported synchronisation operation type.")
     if not isinstance(payload, dict):
         raise ValueError("Synchronisation payload must be a JSON object.")
-    validate_sync_payload(entity_type, operation_type, payload)
+    validate_sync_payload(entity_type, operation_type, payload, purpose="outbox")
     try:
         payload_size = len(
             json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
