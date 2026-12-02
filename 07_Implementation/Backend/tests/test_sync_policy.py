@@ -207,6 +207,54 @@ def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
 
 
 
+
+def test_task_dependency_projection_excludes_reason_and_actor_identities():
+    from app.models import OperationalTaskDependency
+
+    now = datetime.now(timezone.utc)
+    dependency = OperationalTaskDependency(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        prerequisite_task_id=uuid.uuid4(), dependent_task_id=uuid.uuid4(),
+        relationship_type="finish_to_start", lag_days=2, reason="Private reason.",
+        created_by_user_id=uuid.uuid4(), is_active=False,
+        ended_by_user_id=uuid.uuid4(), ended_at=now,
+        created_at=now, updated_at=now,
+        end_reason="Private end reason.",
+    )
+    payload = serialize_sync_entity("task_dependency", dependency)
+    assert set(payload) == SYNC_ENTITY_POLICIES["task_dependency"].delivery_fields
+    assert payload["relationship_type"] == "finish_to_start"
+    assert payload["lag_days"] == 2
+    assert payload["is_active"] is False
+    assert payload["ended_at"] == now.isoformat()
+    assert "reason" not in payload
+    assert "end_reason" not in payload
+    assert "created_by_user_id" not in payload
+    assert "ended_by_user_id" not in payload
+
+
+def test_task_dependency_is_read_only_and_android_delivery_requires_task_root(monkeypatch):
+    from dataclasses import replace
+
+    from app.services.sync_delivery import build_android_delivery_statement
+
+    policy = get_sync_entity_policy("task_dependency")
+    assert policy.update_fields == frozenset({"is_active", "ended_at"})
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload(
+            "task_dependency", "create", {"relationship_type": "finish_to_start"}
+        )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task_dependency",
+        replace(policy, android_enabled=True),
+    )
+    with pytest.raises(HTTPException, match="Task root delivery to be enabled"):
+        build_android_delivery_statement(None, None, uuid.uuid4(), "task_dependency")
+
+
 def test_task_status_history_projection_excludes_actor_and_reason():
     from app.models import OperationalTaskStatusHistory
 
@@ -310,6 +358,105 @@ def test_task_status_history_delta_requires_parent_task_in_device_manifest(api_c
         assert result["snapshot_required"] is True
         assert state.policy_epoch == 2
         assert state.snapshot_required is True
+        db.rollback()
+
+
+
+def test_task_dependency_delta_requires_both_parent_tasks_in_device_manifest(api_context, monkeypatch):
+    from dataclasses import replace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        OperationalTaskDependency, Permission, Project, RolePermission,
+        SyncDeviceDeliveredEntity,
+    )
+    from app.services.sync_delivery_ledger import (
+        get_or_refresh_device_delivery_state,
+        scan_android_device_outbox,
+    )
+    from app.services.sync_events import record_task_dependency_sync_event
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task_dependency",
+        replace(SYNC_ENTITY_POLICIES["task_dependency"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+
+    with SessionLocal() as db:
+        role_id = uuid.UUID(api_context["role_id"])
+        for code, description in (
+            ("sync.delivery.task", "Task sync delivery"),
+            ("sync.delivery.task_dependency", "Task dependency sync delivery"),
+        ):
+            permission = db.scalar(select(Permission).where(Permission.code == code))
+            if permission is None:
+                permission = Permission(
+                    code=code, name=description, description=description,
+                )
+                db.add(permission)
+                db.flush()
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        project = Project(
+            company_id=company_id,
+            code=f"DEPENDENCY-PARENT-{uuid.uuid4().hex[:8]}",
+            name="Dependency parent cache test",
+        )
+        db.add(project)
+        db.flush()
+        prerequisite = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"PREREQ-{uuid.uuid4().hex[:8]}",
+            title="Prerequisite", category_code="TEST",
+            issuing_authority_user_id=user_id, created_by_user_id=user_id,
+        )
+        dependent = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"DEPENDENT-{uuid.uuid4().hex[:8]}",
+            title="Dependent", category_code="TEST",
+            issuing_authority_user_id=user_id, created_by_user_id=user_id,
+        )
+        db.add_all([prerequisite, dependent])
+        db.flush()
+        dependency = OperationalTaskDependency(
+            company_id=company_id, project_id=project.id,
+            prerequisite_task_id=prerequisite.id, dependent_task_id=dependent.id,
+            relationship_type="finish_to_start", lag_days=0,
+            reason="Private reason.", created_by_user_id=user_id,
+        )
+        db.add(dependency)
+        db.flush()
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        state.snapshot_required = False
+        state.last_scope_validation_date = db.scalar(select(func.current_date()))
+        # Simulate a damaged/incomplete cache containing only one endpoint.
+        db.add(SyncDeviceDeliveredEntity(
+            device_id=device.id, company_id=company_id, entity_type="task",
+            entity_id=prerequisite.id, policy_epoch=state.policy_epoch,
+            last_delivered_company_revision=0,
+        ))
+        record_task_dependency_sync_event(
+            db, dependency=dependency, actor_user_id=user_id,
+            operation_type="create",
+        )
+        db.flush()
+
+        result = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=100
+        )
+        assert result["snapshot_required"] is True
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
         db.rollback()
 
 

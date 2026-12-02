@@ -1000,9 +1000,19 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
             task_code=f"OUT-SCOPE-{suffix}", title="Hidden task", category_code="CIVIL",
             issuing_authority_user_id=ids["user"], created_by_user_id=ids["user"],
         )
-        db.add_all([task_a, task_other])
+        task_a2 = OperationalTask(
+            company_id=ids["company_a"], project_id=ids["project_a"],
+            task_code=f"IN-SCOPE-SECOND-{suffix}", title="Second visible task", category_code="CIVIL",
+            issuing_authority_user_id=ids["user"], created_by_user_id=ids["user"],
+        )
+        task_other2 = OperationalTask(
+            company_id=ids["company_a"], project_id=other_project.id,
+            task_code=f"OUT-SCOPE-SECOND-{suffix}", title="Second hidden task", category_code="CIVIL",
+            issuing_authority_user_id=ids["user"], created_by_user_id=ids["user"],
+        )
+        db.add_all([task_a, task_a2, task_other, task_other2])
         db.flush()
-        from app.models import OperationalTaskStatusHistory
+        from app.models import OperationalTaskDependency, OperationalTaskStatusHistory
         history_a = OperationalTaskStatusHistory(
             company_id=ids["company_a"], project_id=ids["project_a"],
             task_id=task_a.id, previous_status=None, new_status="proposed",
@@ -1016,6 +1026,19 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
             reason="Private history reason.",
         )
         db.add_all([history_a, history_other])
+        dependency_a = OperationalTaskDependency(
+            company_id=ids["company_a"], project_id=ids["project_a"],
+            prerequisite_task_id=task_a.id, dependent_task_id=task_a2.id,
+            relationship_type="finish_to_start", lag_days=1,
+            reason="Private dependency reason.", created_by_user_id=ids["user"],
+        )
+        dependency_other = OperationalTaskDependency(
+            company_id=ids["company_a"], project_id=other_project.id,
+            prerequisite_task_id=task_other.id, dependent_task_id=task_other2.id,
+            relationship_type="finish_to_start", lag_days=1,
+            reason="Private dependency reason.", created_by_user_id=ids["user"],
+        )
+        db.add_all([dependency_a, dependency_other])
         history_gate_permission = db.scalar(select(Permission).where(
             Permission.code == "sync.delivery.task_status_history"
         ))
@@ -1030,12 +1053,26 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
         history_gate_role = _grant_sync_delivery_gate(
             db, ids, "sync.delivery.task_status_history"
         )
+        dependency_gate_permission = db.scalar(select(Permission).where(
+            Permission.code == "sync.delivery.task_dependency"
+        ))
+        if dependency_gate_permission is None:
+            dependency_gate_permission = Permission(
+                code="sync.delivery.task_dependency",
+                name="Task dependency sync delivery",
+                description="Task dependency sync delivery test permission",
+            )
+            db.add(dependency_gate_permission)
+            db.flush()
+        dependency_gate_role = _grant_sync_delivery_gate(
+            db, ids, "sync.delivery.task_dependency"
+        )
         db.flush()
         auth = SimpleNamespace(user=SimpleNamespace(id=ids["user"]))
         visible = db.scalars(build_sync_entity_scope_statement(
             db, auth, ids["company_a"], "task"
         )).all()
-        assert {task.id for task in visible} == {task_a.id}
+        assert {task.id for task in visible} == {task_a.id, task_a2.id}
         assert resolve_sync_entity(
             db, auth, ids["company_a"], "task", task_a.id
         ).id == task_a.id
@@ -1056,6 +1093,32 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
                 db, auth, ids["company_a"], "task_status_history", history_other.id
             )
         assert hidden_history.value.status_code == 404
+        visible_dependencies = db.scalars(build_sync_entity_scope_statement(
+            db, auth, ids["company_a"], "task_dependency"
+        )).all()
+        assert {row.id for row in visible_dependencies} == {dependency_a.id}
+        assert resolve_sync_entity(
+            db, auth, ids["company_a"], "task_dependency", dependency_a.id
+        ).id == dependency_a.id
+        with pytest.raises(HTTPException) as hidden_dependency:
+            resolve_sync_entity(
+                db, auth, ids["company_a"], "task_dependency", dependency_other.id
+            )
+        assert hidden_dependency.value.status_code == 404
+
+        dependency_gate_permission_id = db.scalar(select(Permission.id).where(
+            Permission.code == "sync.delivery.task_dependency"
+        ))
+        db.execute(delete(RolePermission).where(
+            RolePermission.role_id == dependency_gate_role.id,
+            RolePermission.permission_id == dependency_gate_permission_id,
+        ))
+        db.flush()
+        with pytest.raises(HTTPException) as dependency_gate_error:
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "task_dependency"
+            )
+        assert dependency_gate_error.value.status_code == 403
 
         history_gate_permission_id = db.scalar(select(Permission.id).where(
             Permission.code == "sync.delivery.task_status_history"

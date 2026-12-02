@@ -25,6 +25,7 @@ from app.models import (
     MembershipRole,
     OperationalTask,
     OperationalTaskStatusHistory,
+    OperationalTaskDependency,
     ProjectLocationAssignment,
     Permission,
     Project,
@@ -256,6 +257,38 @@ def build_sync_entity_scope_statement(
             )
         return statement
 
+    if policy.scope_kind == "task_dependency":
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        prerequisite = aliased(OperationalTask)
+        dependent = aliased(OperationalTask)
+        statement = (
+            select(OperationalTaskDependency)
+            .join(
+                prerequisite,
+                and_(
+                    prerequisite.id == OperationalTaskDependency.prerequisite_task_id,
+                    prerequisite.company_id == OperationalTaskDependency.company_id,
+                    prerequisite.project_id == OperationalTaskDependency.project_id,
+                ),
+            )
+            .join(
+                dependent,
+                and_(
+                    dependent.id == OperationalTaskDependency.dependent_task_id,
+                    dependent.company_id == OperationalTaskDependency.company_id,
+                    dependent.project_id == OperationalTaskDependency.project_id,
+                ),
+            )
+            .where(OperationalTaskDependency.company_id == company_id)
+        )
+        if allowed_project_ids is not None:
+            statement = statement.where(
+                OperationalTaskDependency.project_id.in_(allowed_project_ids)
+            )
+        return statement
+
     raise ValueError(
         f"Sync scope resolver for '{policy.entity_type}' is not implemented."
     )
@@ -279,12 +312,12 @@ def build_android_delivery_statement(
             status_code=403,
             detail=f"Android delivery is not enabled for '{policy.entity_type}'.",
         )
-    if policy.scope_kind == "task_status_history":
+    if policy.scope_kind in {"task_status_history", "task_dependency"}:
         parent_policy = get_sync_entity_policy("task")
         if not parent_policy.android_enabled:
             raise HTTPException(
                 status_code=403,
-                detail="Task status history delivery requires Task root delivery to be enabled first.",
+                detail="Task child delivery requires Task root delivery to be enabled first.",
             )
         # A child feed cannot be enabled for a user who cannot receive its
         # parent aggregate. Both feature gates are required.
@@ -313,6 +346,7 @@ def resolve_sync_entity(
         "project": Project,
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
+        "task_dependency": OperationalTaskDependency,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(
@@ -338,6 +372,7 @@ def serialize_sync_entity(
         "project": Project,
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
+        "task_dependency": OperationalTaskDependency,
     }.get(policy.scope_kind)
     if expected_model is None or not isinstance(record, expected_model):
         raise ValueError(
@@ -455,6 +490,20 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat(),
             "updated_at": record.updated_at.isoformat(),
         }
+    elif policy.entity_type == "task_dependency":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "prerequisite_task_id": str(record.prerequisite_task_id),
+            "dependent_task_id": str(record.dependent_task_id),
+            "relationship_type": record.relationship_type,
+            "lag_days": record.lag_days,
+            "is_active": record.is_active,
+            "ended_at": record.ended_at.isoformat() if record.ended_at else None,
+            "created_at": record.created_at.isoformat(),
+            "updated_at": record.updated_at.isoformat(),
+        }
     else:
         raise ValueError(
             f"No delivery serializer is registered for '{policy.entity_type}'."
@@ -484,6 +533,7 @@ def resolve_android_sync_entity(
         "project": Project,
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
+        "task_dependency": OperationalTaskDependency,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(

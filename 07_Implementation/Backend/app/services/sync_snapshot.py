@@ -23,6 +23,7 @@ from app.models import (
     Employee,
     OperationalTask,
     OperationalTaskStatusHistory,
+    OperationalTaskDependency,
     SyncCompanySequence,
     SyncDevice,
     SyncDeviceDeliveryState,
@@ -55,6 +56,7 @@ _ENTITY_MODELS = {
     "project": Project,
     "task": OperationalTask,
     "task_status_history": OperationalTaskStatusHistory,
+    "task_dependency": OperationalTaskDependency,
 }
 
 

@@ -19,6 +19,7 @@ from app.models import (
     Project,
     OperationalTask,
     OperationalTaskStatusHistory,
+    OperationalTaskDependency,
     MembershipRole,
     Permission,
     Role,
@@ -257,6 +258,7 @@ def validate_device_scope_manifest_if_date_changed(
         "project": Project,
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
+        "task_dependency": OperationalTaskDependency,
     }
     for policy in sorted(
         SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
@@ -780,18 +782,24 @@ def scan_android_device_outbox(
                 "snapshot_required": True,
             }
 
-        if event.entity_type == "task_status_history":
-            parent_task_cached = db.scalar(
-                select(SyncDeviceDeliveredEntity.id).where(
+        if event.entity_type in {"task_status_history", "task_dependency"}:
+            parent_task_ids = (
+                (record.task_id,)
+                if event.entity_type == "task_status_history"
+                else (record.prerequisite_task_id, record.dependent_task_id)
+            )
+            cached_parent_count = db.scalar(
+                select(func.count(SyncDeviceDeliveredEntity.id)).where(
                     SyncDeviceDeliveredEntity.device_id == device.id,
                     SyncDeviceDeliveredEntity.company_id == device.company_id,
                     SyncDeviceDeliveredEntity.entity_type == "task",
-                    SyncDeviceDeliveredEntity.entity_id == record.task_id,
+                    SyncDeviceDeliveredEntity.entity_id.in_(parent_task_ids),
                     SyncDeviceDeliveredEntity.policy_epoch == state.policy_epoch,
-                ).limit(1)
-            ) is not None
-            if not parent_task_cached:
-                # Never let a child history row appear without its Task root.
+                )
+            ) or 0
+            if cached_parent_count != len(set(parent_task_ids)):
+                # Never let a child row or relationship appear without all
+                # of its parent Task roots in this device's current manifest.
                 invalidate_device_delivery_state(db, state=state)
                 return {
                     "state": state,

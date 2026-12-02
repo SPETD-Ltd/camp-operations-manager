@@ -237,3 +237,48 @@ def record_task_status_history_sync_event(
         payload=payload,
         actor_user_id=actor_user_id,
     )
+
+
+def record_task_dependency_sync_event(
+    db: Session,
+    *,
+    dependency,
+    actor_user_id,
+    operation_type: str,
+):
+    """Emit safe Task dependency edges without reason or actor identities."""
+    policy = get_sync_entity_policy("task_dependency")
+    values = {
+        "project_id": str(dependency.project_id),
+        "prerequisite_task_id": str(dependency.prerequisite_task_id),
+        "dependent_task_id": str(dependency.dependent_task_id),
+        "relationship_type": dependency.relationship_type,
+        "lag_days": dependency.lag_days,
+        "is_active": dependency.is_active,
+        "created_at": dependency.created_at.isoformat() if dependency.created_at else None,
+        "ended_at": dependency.ended_at.isoformat() if dependency.ended_at else None,
+    }
+    if operation_type == "create":
+        selected_fields = set(policy.create_fields)
+    elif operation_type == "update":
+        selected_fields = {"is_active", "ended_at"}
+    else:
+        raise ValueError("Task dependency sync events support create and update only.")
+    unsupported = selected_fields - (
+        policy.create_fields if operation_type == "create" else policy.update_fields
+    )
+    if unsupported:
+        raise ValueError(
+            "Task dependency sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=dependency.company_id,
+        entity_type="task_dependency",
+        entity_id=dependency.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )

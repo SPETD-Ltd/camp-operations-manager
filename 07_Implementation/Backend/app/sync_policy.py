@@ -147,6 +147,27 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "task_dependency": SyncEntityPolicy(
+        entity_type="task_dependency",
+        delivery_permission="sync.delivery.task_dependency",
+        read_permission="tasks.read",
+        scope_kind="task_dependency",
+        create_permission="tasks.manage",
+        update_permission="tasks.manage",
+        delete_permission=None,
+        create_fields=frozenset({
+            "project_id", "prerequisite_task_id", "dependent_task_id",
+            "relationship_type", "lag_days", "is_active", "created_at",
+        }),
+        update_fields=frozenset({"is_active", "ended_at"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "project_id", "prerequisite_task_id",
+            "dependent_task_id", "relationship_type", "lag_days", "is_active",
+            "ended_at", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
 }
 
 

@@ -6996,6 +6996,7 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         },
     )
     assert active_dependency.status_code == 201, active_dependency.text
+    active_dependency_id = active_dependency.json()["id"]
 
     contributor_owner_conflict = client.post(
         f"{tasks_url}/{task_id}/assign",
@@ -7241,6 +7242,36 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         assert task_events[3].payload["responsible_employee_id"] == employee_id
         assert task_events[4].payload["status"] == "acknowledged"
         assert task_events[-1].payload["status"] == "verified"
+        dependency_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "task_dependency",
+                SyncOutboxEvent.entity_id.in_([
+                    uuid.UUID(dependency_id), uuid.UUID(active_dependency_id)
+                ]),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [event.operation_type for event in dependency_events] == [
+            "create", "update", "create"
+        ]
+        assert dependency_events[0].entity_id == uuid.UUID(dependency_id)
+        assert dependency_events[1].entity_id == uuid.UUID(dependency_id)
+        assert dependency_events[2].entity_id == uuid.UUID(active_dependency_id)
+        assert set(dependency_events[0].payload) == {
+            "project_id", "prerequisite_task_id", "dependent_task_id",
+            "relationship_type", "lag_days", "is_active", "created_at",
+        }
+        assert set(dependency_events[1].payload) == {"is_active", "ended_at"}
+        assert all(
+            "reason" not in event.payload
+            and "end_reason" not in event.payload
+            and "created_by_user_id" not in event.payload
+            and "ended_by_user_id" not in event.payload
+            for event in dependency_events
+        )
+
         task_history_rows = db.scalars(
             select(OperationalTaskStatusHistory).where(
                 OperationalTaskStatusHistory.company_id == uuid.UUID(company_id),
