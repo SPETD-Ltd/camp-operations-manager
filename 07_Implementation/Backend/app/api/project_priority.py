@@ -14,6 +14,7 @@ from app.schemas.project_priority import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_project_sync_event
 from app.request_context import get_client_ip
 
 
@@ -135,6 +136,13 @@ def change_project_priority(
 
     try:
         db.flush()
+        record_project_sync_event(
+            db,
+            project=project,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"priority"},
+        )
         record_audit_event(
             db,
             actor_user_id=auth.user.id,

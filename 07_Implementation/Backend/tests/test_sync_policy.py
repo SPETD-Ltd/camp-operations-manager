@@ -1563,3 +1563,87 @@ def test_android_delta_http_endpoints_remain_closed_with_default_disabled_polici
         headers=headers,
     )
     assert acknowledged.status_code == 403, acknowledged.text
+
+
+def test_project_mutations_write_allowlisted_outbox_events_atomically(api_context):
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import SyncOutboxEvent
+    from tests.test_api import client
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        json={
+            "code": "SYNC-PROJECT-01",
+            "name": "Sync event project",
+            "description": "Initial project description",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    project_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/companies/{company_id}/projects/{project_id}",
+        json={
+            "code": "SYNC-PROJECT-02",
+            "name": "Updated sync event project",
+            "description": "Updated project description",
+        },
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+
+    priority = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/priority",
+        json={"new_priority": "high", "reason": "Operational urgency increased."},
+        headers=headers,
+    )
+    assert priority.status_code == 201, priority.text
+
+    lifecycle = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/status",
+        json={"new_status": "abandoned", "reason": "Project cancelled."},
+        headers=headers,
+    )
+    assert lifecycle.status_code == 201, lifecycle.text
+
+    deactivated = client.patch(
+        f"/api/v1/companies/{company_id}/projects/{project_id}",
+        json={"is_active": False},
+        headers=headers,
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    assert deactivated.json()["is_active"] is False
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "project",
+                SyncOutboxEvent.entity_id == uuid.UUID(project_id),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [event.operation_type for event in events] == [
+            "create", "update", "update", "update", "update"
+        ]
+        assert events[0].payload["code"] == "SYNC-PROJECT-01"
+        assert events[0].payload["status"] == "planned"
+        assert events[0].payload["priority"] == "normal"
+        assert events[1].payload == {
+            "code": "SYNC-PROJECT-02",
+            "description": "Updated project description",
+            "name": "Updated sync event project",
+        }
+        assert events[2].payload == {"priority": "high"}
+        assert events[3].payload == {"status": "abandoned"}
+        assert events[4].payload == {"is_active": False}
+        assert [event.company_revision for event in events] == sorted(
+            event.company_revision for event in events
+        )

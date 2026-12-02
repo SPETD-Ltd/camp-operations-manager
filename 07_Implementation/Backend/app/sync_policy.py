@@ -66,12 +66,14 @@ SYNC_ENTITY_POLICIES = {
             "end_date",
         }),
         update_fields=frozenset({
+            "code",
             "name",
             "status",
             "priority",
             "description",
             "start_date",
             "end_date",
+            "is_active",
         }),
         delivery_fields=frozenset({
             "id", "company_id", "code", "name", "description",

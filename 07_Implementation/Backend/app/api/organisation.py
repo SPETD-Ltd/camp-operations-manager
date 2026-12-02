@@ -32,6 +32,7 @@ from app.schemas.organisation import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_project_sync_event
 from app.request_context import get_client_ip
 
 
@@ -73,6 +74,12 @@ def _create(db, auth, request, company_id, resource, model, payload):
     try:
         db.flush()
         if isinstance(item, Project):
+            record_project_sync_event(
+                db,
+                project=item,
+                actor_user_id=auth.user.id,
+                operation_type="create",
+            )
             db.add(
                 ProjectStatusHistory(
                     company_id=company_id,
@@ -213,6 +220,14 @@ def _update(
 
     try:
         db.flush()
+        if isinstance(item, Project):
+            record_project_sync_event(
+                db,
+                project=item,
+                actor_user_id=auth.user.id,
+                operation_type="update",
+                changed_fields=changed.keys(),
+            )
         _audit(
             db, auth, request, company_id,
             f"{resource}.updated", resource, item,
