@@ -192,7 +192,7 @@ A first fail-closed registry slice now exists in Backend:
 - Inbound SyncChangeSubmission validation and record_sync_outbox_event both use the registry. This prevents unregistered entity names or unapproved fields entering the inbound ledger/outbox through those paths.
 - sync.delivery.employee and sync.delivery.project are in the access-control catalogue and global company_admin template. The development catalogue was seeded and both permissions were verified in the database and system template.
 
-A second executable slice now exists in app/services/sync_delivery.py, still without an HTTP pull endpoint:
+A second executable slice now exists in app/services/sync_delivery.py and is consumed by the filtered Android delta HTTP endpoint:
 - build_sync_entity_scope_statement requires the entity's company-level sync.delivery permission and then applies its separate domain read permission. The mandatory build_android_delivery_statement entry point also rejects every entity whose android_enabled flag remains false, before attempting any database query.
 - Project delivery uses a database-side company/active filter plus the existing authorised project-ID resolver. Out-of-scope projects are excluded before materialisation.
 - Employee delivery uses a database-side current-membership and current-assignment resolver. A company-level employees.read grant covers the company; otherwise every current assignment must be covered by at least one of the user's combined site/department/project grants. An employee with one in-scope and one out-of-scope current assignment is withheld as a whole. Employees with no current assignments require company-level read authority.
@@ -205,7 +205,7 @@ This is still not a complete Android delivery implementation. Parent/child visib
 
 ## 14. Initial device-ledger and bounded scanner implementation
 
-The backend now has an internal per-device delivery ledger foundation. It is not exposed as an Android API and does not enable Android delivery.
+The backend now has a per-device delivery ledger and filtered Android delta HTTP endpoints. Their existence does not enable Android entity delivery; the registry remains the controlling gate.
 
 - `sync_device_delivery_states` stores a separate scanned-through global revision, next device delivery sequence, last acknowledged device sequence, policy epoch/fingerprint and snapshot-required state.
 - `sync_device_delivery_entries` stores one device-local sequence per issued event, including a separately serialised projection and event metadata. The pending-delivery reader returns these entries only; it never joins or returns the raw outbox payload.
@@ -219,9 +219,9 @@ The current fingerprint does not independently detect arbitrary domain-row chang
 
 ### Snapshot cache manifest
 
-A separate `sync_device_delivered_entities` register now records the entity identities present in a device's cache. This is distinct from the delta ledger because a snapshot can populate the device before any outbox event has been issued. Snapshot completion must register every entity included in the snapshot; subsequent delta delivery updates the same register. Scope-loss or policy invalidation clears both the delta ledger and this cache manifest, then requires a complete replacement snapshot. This is necessary to detect stale records that originally arrived in a snapshot rather than through a delta.
+A separate `sync_device_delivered_entities` register now records the entity identities present in a device's cache. This is distinct from the delta ledger because a snapshot can populate the device before any outbox event has been issued. Snapshot acknowledgement registers every entity included in the snapshot; subsequent delta delivery updates the same register. Scope-loss or policy invalidation clears both the delta ledger and this cache manifest, then requires a complete replacement snapshot. This is necessary to detect stale records that originally arrived in a snapshot rather than through a delta.
 
-Snapshot completion is not a blind acknowledgement: it rechecks the registered device, active membership, sync.connect, the current policy fingerprint and each supplied record through its Android-enabled scope resolver. If grants or record scope changed while the snapshot was being prepared, completion returns a restart-required result and invalidates the attempted snapshot. The eventual HTTP snapshot implementation must also use a consistent database snapshot/transaction isolation level while selecting the records and capturing the company revision; the service's before/after checks are an additional guard, not a replacement for that transaction boundary.
+Snapshot acknowledgement is not a blind acknowledgement: it rechecks the registered device, active membership, sync.connect, the current policy fingerprint and the complete currently authorised entity manifest through its Android-enabled scope resolvers. If grants or record scope changed while the snapshot was being prepared, completion returns a restart-required result and invalidates the attempted snapshot. The eventual HTTP snapshot implementation must also use a consistent database snapshot/transaction isolation level while selecting the records and capturing the company revision; the service's before/after checks are an additional guard, not a replacement for that transaction boundary.
 
 ## 15. Snapshot consistency and client acknowledgement contract
 
@@ -264,7 +264,7 @@ Only after a valid acknowledgement may the server copy the staged snapshot ident
 
 The existing `complete_device_snapshot` service remains a legacy internal validation primitive used by earlier ledger tests. It is not the staged snapshot protocol and must not be wired to an HTTP endpoint or treated as proof that a client installed a snapshot.
 
-The staged snapshot storage and service layer is implemented, and the snapshot HTTP routes are present. All Android entity policies remain disabled:
+The staged snapshot storage, service layer and HTTP routes are implemented. All Android entity policies remain disabled:
 
 - `sync_device_snapshots` stores a device/company-bound snapshot ID, policy epoch/fingerprint, captured company revision, immutable manifest digest, item count, status, creation/expiry and acknowledgement time.
 - `sync_device_snapshot_items` stores each exact JSON projection with stable ordinal and entity identity. A composite foreign key binds every item to the same snapshot, device and company.
@@ -273,21 +273,21 @@ The staged snapshot storage and service layer is implemented, and the snapshot H
 - `sync_device_snapshot_page_reads` records which fixed 500-item pages were requested. Acknowledgement is rejected until every expected page has been requested. Page retries are idempotent.
 - `acknowledge_device_snapshot` requires a fresh `REPEATABLE READ` transaction, verifies stored item count and digest against the client acknowledgement, rechecks the current role/policy fingerprint, and re-queries the entire currently authorised projection set. This catches both loss of access and newly visible records caused by assignment changes that do not alter role grants. Only then does it activate the delta cursor and populate the delivered-entity cache manifest.
 - Repeated acknowledgements are idempotent. A scope/data change detected on any page request invalidates the snapshot before returning that page; a change after the final page but before acknowledgement is caught by the acknowledgement recheck. Partial page requests cannot activate the cursor.
-- `cleanup_device_snapshots` expires overdue staged snapshots and purges acknowledged/invalidated/expired payloads in bounded batches after a configurable retention period (default seven days). It is implemented as a trusted maintenance service but still needs wiring into the deployment's scheduled maintenance job.
+- `cleanup_device_snapshots` expires overdue staged snapshots and purges acknowledged/invalidated/expired payloads in bounded batches after a configurable retention period (default seven days). It is wired to a dedicated user-level systemd oneshot service and daily 03:00 timer on the development machine. The timer runs after the 02:30 database backup and requires the local PostgreSQL service. Production deployments need the equivalent trusted scheduled job.
 
 The snapshot HTTP routes are now implemented for snapshot creation, fixed-page retrieval and acknowledgement. Each route ends the preflight authentication transaction, starts a fresh `REPEATABLE READ` transaction, revalidates the bearer session and device credential inside that transaction, and commits before returning. Page receipts are committed before page data is returned. Snapshot creation and acknowledgement are audit-logged without recording entity payloads. Route-level tests cover the complete successful workflow and a scope-loss attempt that is rejected before the affected page is sent.
 
-All Android entity policies remain disabled, so snapshot creation currently fails closed with a conflict until an entity is deliberately enabled. Remaining gates include bounded cleanup/retention for expired, invalidated and acknowledged snapshot payloads; complete delta pull/ack HTTP routes; domain-change invalidation and tombstone semantics; inbound write authority; and end-to-end device retry/recovery. No Android entity type is enabled yet.
+All Android entity policies remain disabled, so snapshot creation currently fails closed with a conflict until an entity is deliberately enabled. The filtered delta endpoints are implemented but return 403 while no Android entity policy is enabled. Remaining gates include domain-change event producers and invalidation, tombstone/cache-purge semantics, inbound write authority, parent/child visibility rules, and full end-to-end device retry/recovery. No Android entity type is enabled yet.
 
 ### 15.3 Handoff from snapshot to deltas
 
-Once a snapshot is acknowledged at revision `R`, the device's filtered outbox scanner starts strictly after `R`. Events committed after the snapshot MVCC point are therefore not lost, even if they committed while the client was downloading snapshot pages.
+Once a snapshot is acknowledged at revision `R`, the filtered delta pull endpoint invokes the device's outbox scanner strictly after `R`. Events committed after the snapshot MVCC point are therefore not lost, even if they committed while the client was downloading snapshot pages.
 
-While a snapshot is pending, delta scanning and acknowledgement remain blocked. A policy change during transfer invalidates the pending snapshot. A scope change or deletion after acknowledgement must be detected by the delivery scanner or an explicit domain-scope invalidation hook; if an already cached entity is no longer authorised, the conservative recovery path is a new cache-replacing snapshot until individual purge/tombstone delivery is implemented.
+While a snapshot is pending, delta scanning and acknowledgement remain blocked. A policy change during transfer invalidates the pending snapshot. A scope change or deletion after acknowledgement is detected only when the corresponding domain mutation emits an outbox event; if an already cached entity is no longer authorised, the scanner invalidates the feed and requires a new cache-replacing snapshot. Individual tombstone/purge delivery is not implemented.
 
 ### 15.4 Required regression and failure tests
 
-Before exposing the Android snapshot API, tests must cover:
+The staged snapshot and delta APIs are present but Android entity delivery remains disabled. The following tests remain required before enabling any Android entity:
 
 1. A business mutation and outbox event committed before snapshot start appear together at or below the captured revision.
 2. A business mutation and outbox event committed after snapshot start appear in neither snapshot rows nor its captured revision, and are available to the later delta scan.
@@ -297,5 +297,20 @@ Before exposing the Android snapshot API, tests must cover:
 6. Permission or scope changes during download invalidate the snapshot before acknowledgement.
 7. Expired, revoked-device, stale-epoch, wrong-device and digest-mismatched acknowledgements fail closed.
 8. Snapshot acknowledgement and first delta scan cannot create a gap or allow an acknowledgement of a sequence the device did not receive.
+9. Repeated delta pulls return the same pending device-local sequence until it is acknowledged.
+10. Delta acknowledgement rejects stale policy epochs, backwards cursors, and sequences that were never issued.
+11. A scope loss affecting a previously snapshot-delivered record invalidates the device epoch before any stale delta page is returned.
 
-Android remains disabled until the staged snapshot, acknowledgement, scope invalidation and end-to-end retry protocol are implemented and tested.
+The staged snapshot API, cleanup scheduling, and filtered delta pull/ack routes are implemented and tested. Android remains disabled until domain-change producers reliably cover every supported mutation, parent/child visibility is defined, tombstone/cache-purge semantics and inbound write authority are complete, and the full end-to-end retry/recovery protocol is proven.
+
+### 15.5 Filtered delta HTTP endpoints (implemented 2026-12-02)
+
+The Android filtered delta API now exposes:
+
+- `GET /api/v1/sync/devices/{device_id}/delta?limit=100` returns the stable pending per-device sequence, policy epoch, scan watermark and `has_more` state. The limit is 1–500. Repeated pulls return the same unacknowledged entries; the endpoint never returns raw outbox payloads.
+- `POST /api/v1/sync/devices/{device_id}/delta/acknowledge` accepts `policy_epoch` and `through_sequence`. The server verifies the current epoch and that every sequence in the acknowledged prefix was issued. Repeated acknowledgement of the current cursor is idempotent.
+- Both routes authenticate the bearer session and device credential inside a fresh `REPEATABLE READ` transaction. They require an Android device bound to the current membership and `sync.connect`.
+- Both routes fail closed with HTTP 403 while every registry entry has `android_enabled = false`. A device that still requires a snapshot receives HTTP 409. A scope-loss invalidation is committed before the pull returns HTTP 409.
+- Route-level tests cover the enabled-project test configuration, stable retry, safe projection delivery, stale-epoch and unissued-sequence rejection, contiguous acknowledgement, and scope-loss invalidation. A separate test verifies that both endpoints remain closed under the default all-disabled registry.
+
+This API layer does not close the domain-event gap: the application currently has no production calls to `record_sync_outbox_event`. Until each relevant domain mutation emits its event atomically, the scanner cannot reliably detect a record changing or leaving scope after it was cached. The routes are infrastructure only; no Android entity type is enabled.
