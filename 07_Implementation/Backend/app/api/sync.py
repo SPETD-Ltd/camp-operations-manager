@@ -14,6 +14,7 @@ from app.models import (
     SyncChange,
     SyncDevice,
     SyncDeviceDeliveryState,
+    SyncDeviceDeliveryEntry,
     SyncDeviceSnapshot,
     SyncOutboxEvent,
 )
@@ -27,6 +28,9 @@ from app.schemas.sync import (
     SyncChangePullRead,
     SyncChangeAcknowledgeRequest,
     SyncChangeAcknowledgeRead,
+    SyncDeviceDeltaPullRead,
+    SyncDeviceDeltaAcknowledgeRequest,
+    SyncDeviceDeltaAcknowledgeRead,
     SyncDeviceSnapshotRead,
     SyncDeviceSnapshotPageRead,
     SyncDeviceSnapshotAcknowledgeRequest,
@@ -41,7 +45,13 @@ from app.security import (
 )
 from app.services.audit import record_audit_event
 from app.services.sync_auth import authenticate_sync_device
-from app.services.sync_delivery_ledger import begin_consistent_sync_snapshot_transaction
+from app.services.sync_delivery_ledger import (
+    acknowledge_device_delivery,
+    begin_consistent_sync_snapshot_transaction,
+    get_or_refresh_device_delivery_state,
+    list_pending_device_deliveries,
+    scan_android_device_outbox,
+)
 from app.services.sync_snapshot import (
     SNAPSHOT_PAGE_MAX_ITEMS,
     acknowledge_device_snapshot,
@@ -49,12 +59,13 @@ from app.services.sync_snapshot import (
     stage_device_snapshot,
 )
 from app.request_context import get_client_ip
+from app.sync_policy import SYNC_ENTITY_POLICIES
 
 
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
 
 
-def _begin_android_snapshot_transaction(
+def _begin_android_device_transaction(
     *,
     db: Session,
     auth: CurrentAuth,
@@ -663,6 +674,157 @@ def acknowledge_changes(
     )
 
 
+@router.get(
+    "/devices/{device_id}/delta",
+    response_model=SyncDeviceDeltaPullRead,
+)
+def pull_android_device_delta(
+    device_id: uuid.UUID,
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    current_auth, device = _begin_android_device_transaction(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail="Android entity delta delivery is not enabled yet.",
+        )
+
+    scan = scan_android_device_outbox(
+        db, device=device, auth=current_auth, limit=limit
+    )
+    state = scan["state"]
+    if state.snapshot_required:
+        device.last_seen_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="A current cache-replacing snapshot is required before delta delivery.",
+        )
+
+    pending = list_pending_device_deliveries(
+        db, state=state, limit=limit
+    )
+    after_sequence = state.last_acknowledged_sequence
+    through_sequence = (
+        pending[-1].delivery_sequence if pending else after_sequence
+    )
+    has_pending_more = False
+    if pending:
+        has_pending_more = db.scalar(
+            select(SyncDeviceDeliveryEntry.id).where(
+                SyncDeviceDeliveryEntry.device_id == device.id,
+                SyncDeviceDeliveryEntry.policy_epoch == state.policy_epoch,
+                SyncDeviceDeliveryEntry.delivery_sequence > through_sequence,
+            ).limit(1)
+        ) is not None
+
+    device.last_seen_at = datetime.now(timezone.utc)
+    result = SyncDeviceDeltaPullRead(
+        device_id=device.id,
+        policy_epoch=state.policy_epoch,
+        after_sequence=after_sequence,
+        through_sequence=through_sequence,
+        scanned_through_revision=state.scanned_through_revision,
+        has_more=scan["has_more"] or has_pending_more,
+        snapshot_required=False,
+        changes=[
+            {
+                "delivery_sequence": item.delivery_sequence,
+                "company_revision": item.company_revision,
+                "entity_type": item.entity_type,
+                "entity_id": item.entity_id,
+                "entity_revision": item.entity_revision,
+                "operation_type": item.operation_type,
+                "schema_version": item.schema_version,
+                "payload": item.payload,
+                "issued_at": item.issued_at,
+            }
+            for item in pending
+        ],
+    )
+    db.commit()
+    return result
+
+
+@router.post(
+    "/devices/{device_id}/delta/acknowledge",
+    response_model=SyncDeviceDeltaAcknowledgeRead,
+)
+def acknowledge_android_device_delta(
+    device_id: uuid.UUID,
+    data: SyncDeviceDeltaAcknowledgeRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+    device_credential: str | None = Header(
+        default=None,
+        alias="X-Sync-Device-Token",
+        min_length=32,
+        max_length=128,
+    ),
+):
+    current_auth, device = _begin_android_device_transaction(
+        db=db,
+        auth=auth,
+        device_id=device_id,
+        device_credential=device_credential,
+        request=request,
+    )
+    if not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values()):
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail="Android entity delta acknowledgement is not enabled yet.",
+        )
+
+    state = get_or_refresh_device_delivery_state(
+        db, device=device, auth=current_auth
+    )
+    if state.snapshot_required:
+        device.last_seen_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="A current cache-replacing snapshot is required before delta acknowledgement.",
+        )
+    if data.policy_epoch != state.policy_epoch:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="The delivery policy epoch has changed. Refresh the device snapshot.",
+        )
+
+    acknowledge_device_delivery(
+        db, state, through_sequence=data.through_sequence
+    )
+    device.last_seen_at = datetime.now(timezone.utc)
+    result = SyncDeviceDeltaAcknowledgeRead(
+        device_id=device.id,
+        policy_epoch=state.policy_epoch,
+        last_acknowledged_sequence=state.last_acknowledged_sequence,
+        next_delivery_sequence=state.next_delivery_sequence,
+        snapshot_required=state.snapshot_required,
+    )
+    db.commit()
+    return result
+
+
 @router.post(
     "/devices/{device_id}/snapshots",
     response_model=SyncDeviceSnapshotRead,
@@ -680,7 +842,7 @@ def create_android_snapshot(
         max_length=128,
     ),
 ):
-    current_auth, device = _begin_android_snapshot_transaction(
+    current_auth, device = _begin_android_device_transaction(
         db=db,
         auth=auth,
         device_id=device_id,
@@ -740,7 +902,7 @@ def get_android_snapshot_page(
         max_length=128,
     ),
 ):
-    current_auth, device = _begin_android_snapshot_transaction(
+    current_auth, device = _begin_android_device_transaction(
         db=db,
         auth=auth,
         device_id=device_id,
@@ -800,7 +962,7 @@ def acknowledge_android_snapshot(
         max_length=128,
     ),
 ):
-    current_auth, device = _begin_android_snapshot_transaction(
+    current_auth, device = _begin_android_device_transaction(
         db=db,
         auth=auth,
         device_id=device_id,

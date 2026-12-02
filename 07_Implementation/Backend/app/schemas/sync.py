@@ -207,6 +207,44 @@ class SyncChangeAcknowledgeRead(BaseModel):
     last_acknowledged_revision: int
 
 
+class SyncDeviceDeltaEntryRead(BaseModel):
+    delivery_sequence: int
+    company_revision: int
+    entity_type: str
+    entity_id: uuid.UUID
+    entity_revision: int
+    operation_type: str
+    schema_version: int
+    payload: dict[str, Any]
+    issued_at: datetime
+
+
+class SyncDeviceDeltaPullRead(BaseModel):
+    device_id: uuid.UUID
+    policy_epoch: int
+    after_sequence: int
+    through_sequence: int
+    scanned_through_revision: int
+    has_more: bool
+    snapshot_required: bool
+    changes: list[SyncDeviceDeltaEntryRead]
+
+
+class SyncDeviceDeltaAcknowledgeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    policy_epoch: int = Field(ge=1)
+    through_sequence: int = Field(ge=0)
+
+
+class SyncDeviceDeltaAcknowledgeRead(BaseModel):
+    device_id: uuid.UUID
+    policy_epoch: int
+    last_acknowledged_sequence: int
+    next_delivery_sequence: int
+    snapshot_required: bool
+
+
 class SyncDeviceSnapshotRead(BaseModel):
     snapshot_id: uuid.UUID
     device_id: uuid.UUID

@@ -1,8 +1,7 @@
 """Durable per-device sequencing primitives for filtered Android feeds.
 
-The snapshot API uses the transaction-boundary helper below. The filtered
-outbox scanner and delta acknowledgement ledger are not exposed through HTTP.
-Android entity delivery remains disabled until delta sequencing, domain
+The snapshot and filtered-delta APIs share the transaction-boundary helper
+below. Android entity delivery remains disabled in the registry until domain
 invalidation, tombstones and end-to-end recovery are complete.
 """
 

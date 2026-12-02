@@ -1322,3 +1322,244 @@ def test_android_snapshot_creation_stays_closed_while_all_entities_are_disabled(
                 SyncDeviceDeliveryState.device_id == device_id
             )
         ) is None
+
+
+def test_android_delta_http_workflow_is_sequenced_and_invalidates_on_scope_loss(
+    api_context, monkeypatch
+):
+    from dataclasses import replace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Permission,
+        Project,
+        RolePermission,
+        SyncDevice,
+        SyncDeviceDeliveryEntry,
+        SyncDeviceDeliveryState,
+    )
+    from app.security import hash_sync_device_credential
+    from app.services.sync_outbox import record_sync_outbox_event
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+    from tests.test_api import client
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    credential = "android-delta-http-test-credential-123456"
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=permission.id,
+            )
+        )
+        device = SyncDevice(
+            company_id=company_id,
+            membership_id=uuid.UUID(api_context["membership_id"]),
+            installation_id=uuid.uuid4(),
+            device_name="Android delta HTTP test",
+            device_type="android",
+            device_token_hash=hash_sync_device_credential(credential),
+        )
+        snapshot_project = Project(
+            company_id=company_id,
+            code="DELTA-SNAPSHOT-01",
+            name="Initially delivered project",
+        )
+        db.add_all([device, snapshot_project])
+        db.flush()
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=snapshot_project.id,
+            operation_type="create",
+            payload={"name": "Raw initial event payload"},
+            actor_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.commit()
+        device_id = device.id
+        snapshot_project_id = snapshot_project.id
+
+    headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": credential,
+    }
+    created = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots",
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    snapshot = created.json()
+    page = client.get(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot['snapshot_id']}/pages",
+        params={"offset": 0},
+        headers=headers,
+    )
+    assert page.status_code == 200, page.text
+    acknowledged_snapshot = client.post(
+        f"/api/v1/sync/devices/{device_id}/snapshots/{snapshot['snapshot_id']}/acknowledge",
+        json={
+            "item_count": snapshot["item_count"],
+            "manifest_sha256": snapshot["manifest_sha256"],
+        },
+        headers=headers,
+    )
+    assert acknowledged_snapshot.status_code == 200, acknowledged_snapshot.text
+
+    with SessionLocal() as db:
+        delta_project = Project(
+            company_id=company_id,
+            code="DELTA-HTTP-02",
+            name="Delta projection, not raw event",
+        )
+        db.add(delta_project)
+        db.flush()
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=delta_project.id,
+            operation_type="create",
+            payload={"name": "Raw event payload must stay server-side"},
+            actor_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.commit()
+
+    pulled = client.get(
+        f"/api/v1/sync/devices/{device_id}/delta",
+        params={"limit": 10},
+        headers=headers,
+    )
+    assert pulled.status_code == 200, pulled.text
+    delta = pulled.json()
+    assert delta["policy_epoch"] == 1
+    assert delta["after_sequence"] == 0
+    assert delta["through_sequence"] == 1
+    assert delta["scanned_through_revision"] >= 2
+    assert len(delta["changes"]) == 1
+    assert delta["changes"][0]["delivery_sequence"] == 1
+    assert delta["changes"][0]["payload"]["name"] == "Delta projection, not raw event"
+    assert "Raw event payload must stay server-side" not in str(delta)
+
+    # Repeated pulls return the same unacknowledged device-local sequence.
+    retry_pull = client.get(
+        f"/api/v1/sync/devices/{device_id}/delta",
+        params={"limit": 10},
+        headers=headers,
+    )
+    assert retry_pull.status_code == 200, retry_pull.text
+    assert retry_pull.json()["through_sequence"] == delta["through_sequence"]
+    assert retry_pull.json()["changes"] == delta["changes"]
+
+    stale_epoch_ack = client.post(
+        f"/api/v1/sync/devices/{device_id}/delta/acknowledge",
+        json={"policy_epoch": 2, "through_sequence": 1},
+        headers=headers,
+    )
+    assert stale_epoch_ack.status_code == 409, stale_epoch_ack.text
+    unissued_ack = client.post(
+        f"/api/v1/sync/devices/{device_id}/delta/acknowledge",
+        json={"policy_epoch": 1, "through_sequence": 2},
+        headers=headers,
+    )
+    assert unissued_ack.status_code == 422, unissued_ack.text
+
+    acknowledged_delta = client.post(
+        f"/api/v1/sync/devices/{device_id}/delta/acknowledge",
+        json={"policy_epoch": delta["policy_epoch"], "through_sequence": 1},
+        headers=headers,
+    )
+    assert acknowledged_delta.status_code == 200, acknowledged_delta.text
+    assert acknowledged_delta.json()["last_acknowledged_sequence"] == 1
+
+    # A retry after a lost acknowledgement response is idempotent.
+    retry = client.post(
+        f"/api/v1/sync/devices/{device_id}/delta/acknowledge",
+        json={"policy_epoch": delta["policy_epoch"], "through_sequence": 1},
+        headers=headers,
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["last_acknowledged_sequence"] == 1
+
+    with SessionLocal() as db:
+        snapshot_project = db.get(Project, snapshot_project_id)
+        snapshot_project.is_active = False
+        db.flush()
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=snapshot_project_id,
+            operation_type="update",
+            payload={"name": "Project no longer visible"},
+            actor_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.commit()
+
+    invalidated = client.get(
+        f"/api/v1/sync/devices/{device_id}/delta",
+        headers=headers,
+    )
+    assert invalidated.status_code == 409, invalidated.text
+    with SessionLocal() as db:
+        state = db.get(SyncDeviceDeliveryState, device_id)
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        assert state.last_acknowledged_sequence == 1
+        assert db.scalar(
+            select(SyncDeviceDeliveryEntry.id).where(
+                SyncDeviceDeliveryEntry.device_id == device_id
+            )
+        ) is None
+
+
+def test_android_delta_http_endpoints_remain_closed_with_default_disabled_policies(
+    api_context,
+):
+    from app.database import SessionLocal
+    from app.models import SyncDevice
+    from app.security import hash_sync_device_credential
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+    from tests.test_api import client
+
+    assert not any(policy.android_enabled for policy in SYNC_ENTITY_POLICIES.values())
+    credential = "android-delta-disabled-test-credential-12345"
+    with SessionLocal() as db:
+        device = SyncDevice(
+            company_id=uuid.UUID(api_context["company"]["id"]),
+            membership_id=uuid.UUID(api_context["membership_id"]),
+            installation_id=uuid.uuid4(),
+            device_name="Android delta disabled-policy test",
+            device_type="android",
+            device_token_hash=hash_sync_device_credential(credential),
+        )
+        db.add(device)
+        db.commit()
+        device_id = device.id
+
+    headers = {
+        **api_context["headers"],
+        "X-Sync-Device-Token": credential,
+    }
+    pulled = client.get(
+        f"/api/v1/sync/devices/{device_id}/delta",
+        headers=headers,
+    )
+    assert pulled.status_code == 403, pulled.text
+
+    acknowledged = client.post(
+        f"/api/v1/sync/devices/{device_id}/delta/acknowledge",
+        json={"policy_epoch": 1, "through_sequence": 0},
+        headers=headers,
+    )
+    assert acknowledged.status_code == 403, acknowledged.text
