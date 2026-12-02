@@ -18,6 +18,7 @@ from app.models import (
     Employee,
     Project,
     OperationalTask,
+    OperationalTaskStatusHistory,
     MembershipRole,
     Permission,
     Role,
@@ -255,6 +256,7 @@ def validate_device_scope_manifest_if_date_changed(
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
+        "task_status_history": OperationalTaskStatusHistory,
     }
     for policy in sorted(
         SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
@@ -777,6 +779,28 @@ def scan_android_device_outbox(
                 "has_more": False,
                 "snapshot_required": True,
             }
+
+        if event.entity_type == "task_status_history":
+            parent_task_cached = db.scalar(
+                select(SyncDeviceDeliveredEntity.id).where(
+                    SyncDeviceDeliveredEntity.device_id == device.id,
+                    SyncDeviceDeliveredEntity.company_id == device.company_id,
+                    SyncDeviceDeliveredEntity.entity_type == "task",
+                    SyncDeviceDeliveredEntity.entity_id == record.task_id,
+                    SyncDeviceDeliveredEntity.policy_epoch == state.policy_epoch,
+                ).limit(1)
+            ) is not None
+            if not parent_task_cached:
+                # Never let a child history row appear without its Task root.
+                invalidate_device_delivery_state(db, state=state)
+                return {
+                    "state": state,
+                    "scanned_count": processed_count,
+                    "delivered_count": delivered_count,
+                    "skipped_count": skipped_count,
+                    "has_more": False,
+                    "snapshot_required": True,
+                }
 
         record_device_delivery(
             db, state=state, event=event, record=record, auth=auth

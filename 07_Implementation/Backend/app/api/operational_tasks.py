@@ -35,7 +35,10 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.sync_events import record_task_sync_event
+from app.services.sync_events import (
+    record_task_status_history_sync_event,
+    record_task_sync_event,
+)
 from app.request_context import get_client_ip
 
 
@@ -90,17 +93,19 @@ def _record_status(db, task, auth, new_status, reason, now=None):
     now = now or datetime.now(timezone.utc)
     previous_status = task.status
     task.status = new_status
-    db.add(
-        OperationalTaskStatusHistory(
-            company_id=task.company_id,
-            project_id=task.project_id,
-            task_id=task.id,
-            previous_status=previous_status,
-            new_status=new_status,
-            changed_at=now,
-            changed_by_user_id=auth.user.id,
-            reason=reason,
-        )
+    history = OperationalTaskStatusHistory(
+        company_id=task.company_id,
+        project_id=task.project_id,
+        task_id=task.id,
+        previous_status=previous_status,
+        new_status=new_status,
+        changed_at=now,
+        changed_by_user_id=auth.user.id,
+        reason=reason,
+    )
+    db.add(history)
+    record_task_status_history_sync_event(
+        db, history=history, actor_user_id=auth.user.id
     )
     return previous_status
 
@@ -376,21 +381,23 @@ def create_task(
             db, task=task, actor_user_id=auth.user.id, operation_type="create"
         )
         now = datetime.now(timezone.utc)
-        db.add(
-            OperationalTaskStatusHistory(
-                company_id=company_id,
-                project_id=project_id,
-                task_id=task.id,
-                previous_status=None,
-                new_status=initial_status,
-                changed_at=now,
-                changed_by_user_id=auth.user.id,
-                reason=(
-                    "Task created as a proposal requiring management approval."
-                    if payload.approval_required
-                    else "Task created and approved by authorised management."
-                ),
-            )
+        initial_history = OperationalTaskStatusHistory(
+            company_id=company_id,
+            project_id=project_id,
+            task_id=task.id,
+            previous_status=None,
+            new_status=initial_status,
+            changed_at=now,
+            changed_by_user_id=auth.user.id,
+            reason=(
+                "Task created as a proposal requiring management approval."
+                if payload.approval_required
+                else "Task created and approved by authorised management."
+            ),
+        )
+        db.add(initial_history)
+        record_task_status_history_sync_event(
+            db, history=initial_history, actor_user_id=auth.user.id
         )
         _audit(
             db, auth, request, company_id, "operational_task", task.id,

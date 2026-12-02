@@ -7241,6 +7241,30 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         assert task_events[3].payload["responsible_employee_id"] == employee_id
         assert task_events[4].payload["status"] == "acknowledged"
         assert task_events[-1].payload["status"] == "verified"
+        task_history_rows = db.scalars(
+            select(OperationalTaskStatusHistory).where(
+                OperationalTaskStatusHistory.company_id == uuid.UUID(company_id),
+                OperationalTaskStatusHistory.task_id == uuid.UUID(task_id),
+            )
+        ).all()
+        task_history_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "task_status_history",
+                SyncOutboxEvent.entity_id.in_([row.id for row in task_history_rows]),
+            )
+        ).all()
+        assert {event.entity_id for event in task_history_events} == {
+            row.id for row in task_history_rows
+        }
+        assert all(
+            set(event.payload) == {
+                "project_id", "task_id", "previous_status", "new_status", "changed_at"
+            }
+            and "changed_by_user_id" not in event.payload
+            and "reason" not in event.payload
+            for event in task_history_events
+        )
         forbidden_task_sync_fields = {
             "created_by_user_id", "issuing_authority_user_id",
             "acknowledged_by_user_id", "blocked_by_user_id",

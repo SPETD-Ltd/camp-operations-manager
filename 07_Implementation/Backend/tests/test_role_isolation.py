@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -1002,6 +1002,35 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
         )
         db.add_all([task_a, task_other])
         db.flush()
+        from app.models import OperationalTaskStatusHistory
+        history_a = OperationalTaskStatusHistory(
+            company_id=ids["company_a"], project_id=ids["project_a"],
+            task_id=task_a.id, previous_status=None, new_status="proposed",
+            changed_at=datetime.now(timezone.utc), changed_by_user_id=ids["user"],
+            reason="Private history reason.",
+        )
+        history_other = OperationalTaskStatusHistory(
+            company_id=ids["company_a"], project_id=other_project.id,
+            task_id=task_other.id, previous_status=None, new_status="proposed",
+            changed_at=datetime.now(timezone.utc), changed_by_user_id=ids["user"],
+            reason="Private history reason.",
+        )
+        db.add_all([history_a, history_other])
+        history_gate_permission = db.scalar(select(Permission).where(
+            Permission.code == "sync.delivery.task_status_history"
+        ))
+        if history_gate_permission is None:
+            history_gate_permission = Permission(
+                code="sync.delivery.task_status_history",
+                name="Task status history sync delivery",
+                description="Task status history sync delivery test permission",
+            )
+            db.add(history_gate_permission)
+            db.flush()
+        history_gate_role = _grant_sync_delivery_gate(
+            db, ids, "sync.delivery.task_status_history"
+        )
+        db.flush()
         auth = SimpleNamespace(user=SimpleNamespace(id=ids["user"]))
         visible = db.scalars(build_sync_entity_scope_statement(
             db, auth, ids["company_a"], "task"
@@ -1015,6 +1044,32 @@ def test_sync_task_scope_is_project_scoped_and_does_not_hide_inactive_projects(c
                 db, auth, ids["company_a"], "task", task_other.id
             )
         assert hidden_task.value.status_code == 404
+        visible_history = db.scalars(build_sync_entity_scope_statement(
+            db, auth, ids["company_a"], "task_status_history"
+        )).all()
+        assert {row.id for row in visible_history} == {history_a.id}
+        assert resolve_sync_entity(
+            db, auth, ids["company_a"], "task_status_history", history_a.id
+        ).id == history_a.id
+        with pytest.raises(HTTPException) as hidden_history:
+            resolve_sync_entity(
+                db, auth, ids["company_a"], "task_status_history", history_other.id
+            )
+        assert hidden_history.value.status_code == 404
+
+        history_gate_permission_id = db.scalar(select(Permission.id).where(
+            Permission.code == "sync.delivery.task_status_history"
+        ))
+        db.execute(delete(RolePermission).where(
+            RolePermission.role_id == history_gate_role.id,
+            RolePermission.permission_id == history_gate_permission_id,
+        ))
+        db.flush()
+        with pytest.raises(HTTPException) as history_gate_error:
+            build_sync_entity_scope_statement(
+                db, auth, ids["company_a"], "task_status_history"
+            )
+        assert history_gate_error.value.status_code == 403
 
         gate_permission_id = db.scalar(select(Permission.id).where(Permission.code == "sync.delivery.task"))
         db.execute(delete(RolePermission).where(

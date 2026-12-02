@@ -22,6 +22,7 @@ from app.models import (
     Project,
     Employee,
     OperationalTask,
+    OperationalTaskStatusHistory,
     SyncCompanySequence,
     SyncDevice,
     SyncDeviceDeliveryState,
@@ -49,7 +50,12 @@ SNAPSHOT_MAX_TTL_SECONDS = 7200
 SNAPSHOT_PAGE_MAX_ITEMS = 500
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
-_ENTITY_MODELS = {"employee": Employee, "project": Project, "task": OperationalTask}
+_ENTITY_MODELS = {
+    "employee": Employee,
+    "project": Project,
+    "task": OperationalTask,
+    "task_status_history": OperationalTaskStatusHistory,
+}
 
 
 def _canonical_manifest_item(

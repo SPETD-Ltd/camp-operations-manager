@@ -738,6 +738,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     employee = get_sync_entity_policy("EMPLOYEE")
     project = get_sync_entity_policy("project")
     task = get_sync_entity_policy("task")
+    task_history = get_sync_entity_policy("task_status_history")
 
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
@@ -752,6 +753,11 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert task.scope_kind == "task"
     assert task.android_enabled is False
     assert task.inbound_enabled is False
+    assert task_history.delivery_permission == "sync.delivery.task_status_history"
+    assert task_history.read_permission == "tasks.read"
+    assert task_history.scope_kind == "task_status_history"
+    assert task_history.android_enabled is False
+    assert task_history.inbound_enabled is False
     assert get_sync_write_permission("employee", "create") == "employees.create"
     assert get_sync_write_permission("project", "update") == "projects.manage"
     assert get_sync_write_permission("project", "delete") == "projects.manage"
@@ -761,7 +767,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     with pytest.raises(ValueError, match="not supported"):
         get_sync_write_permission("employee", "delete")
 
-    assert set(SYNC_ENTITY_POLICIES) == {"employee", "project", "task"}
+    assert set(SYNC_ENTITY_POLICIES) == {
+        "employee", "project", "task", "task_status_history"
+    }
 
 
 def test_sync_employee_payload_rejects_sensitive_fields():

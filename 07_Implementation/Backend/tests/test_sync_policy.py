@@ -206,6 +206,143 @@ def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
     ) == {"status": "approved"}
 
 
+
+def test_task_status_history_projection_excludes_actor_and_reason():
+    from app.models import OperationalTaskStatusHistory
+
+    now = datetime.now(timezone.utc)
+    history = OperationalTaskStatusHistory(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_id=uuid.uuid4(), previous_status="approved", new_status="assigned",
+        changed_at=now, changed_by_user_id=uuid.uuid4(),
+        reason="Private management reason must not be synchronised.",
+        created_at=now, updated_at=now,
+    )
+    payload = serialize_sync_entity("task_status_history", history)
+    assert set(payload) == SYNC_ENTITY_POLICIES["task_status_history"].delivery_fields
+    assert payload["previous_status"] == "approved"
+    assert payload["new_status"] == "assigned"
+    assert payload["changed_at"] == now.isoformat()
+    assert "changed_by_user_id" not in payload
+    assert "reason" not in payload
+
+
+
+def test_task_status_history_delta_requires_parent_task_in_device_manifest(api_context, monkeypatch):
+    from dataclasses import replace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        CompanyMembership, OperationalTaskStatusHistory, Permission, Project,
+        RolePermission,
+    )
+    from app.services.sync_delivery_ledger import (
+        get_or_refresh_device_delivery_state,
+        scan_android_device_outbox,
+    )
+    from app.services.sync_events import record_task_status_history_sync_event
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task_status_history",
+        replace(SYNC_ENTITY_POLICIES["task_status_history"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+
+    with SessionLocal() as db:
+        role_id = uuid.UUID(api_context["role_id"])
+        for code, description in (
+            ("sync.delivery.task", "Task sync delivery"),
+            ("sync.delivery.task_status_history", "Task history sync delivery"),
+        ):
+            permission = db.scalar(select(Permission).where(Permission.code == code))
+            if permission is None:
+                permission = Permission(
+                    code=code, name=description, description=description,
+                )
+                db.add(permission)
+                db.flush()
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        project = Project(
+            company_id=company_id,
+            code=f"HISTORY-PARENT-{uuid.uuid4().hex[:8]}",
+            name="History parent cache test",
+        )
+        db.add(project)
+        db.flush()
+        task = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"HISTORY-{uuid.uuid4().hex[:8]}",
+            title="Check parent cache", category_code="TEST",
+            issuing_authority_user_id=user_id, created_by_user_id=user_id,
+        )
+        db.add(task)
+        db.flush()
+        now = datetime.now(timezone.utc)
+        history = OperationalTaskStatusHistory(
+            company_id=company_id, project_id=project.id, task_id=task.id,
+            previous_status=None, new_status="proposed", changed_at=now,
+            changed_by_user_id=user_id, reason="Must not be delivered.",
+        )
+        db.add(history)
+        db.flush()
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        state.snapshot_required = False
+        state.last_scope_validation_date = db.scalar(select(func.current_date()))
+        record_task_status_history_sync_event(
+            db, history=history, actor_user_id=user_id
+        )
+        db.flush()
+
+        result = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=100
+        )
+        assert result["snapshot_required"] is True
+        assert state.policy_epoch == 2
+        assert state.snapshot_required is True
+        db.rollback()
+
+
+def test_task_status_history_is_read_only_and_android_disabled(monkeypatch):
+    from dataclasses import replace
+
+    from app.services.sync_delivery import build_android_delivery_statement
+
+    policy = get_sync_entity_policy("task_status_history")
+    assert policy.create_fields == frozenset({
+        "project_id", "task_id", "previous_status", "new_status", "changed_at",
+    })
+    assert policy.update_fields == frozenset()
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload(
+            "task_status_history", "create", {"new_status": "approved"}
+        )
+    with pytest.raises(ValueError, match="Operation 'update' is not supported"):
+        validate_sync_payload(
+            "task_status_history", "update", {"new_status": "verified"},
+            purpose="outbox",
+        )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "task_status_history",
+        replace(policy, android_enabled=True),
+    )
+    with pytest.raises(HTTPException, match="requires Task root delivery"):
+        build_android_delivery_statement(None, None, uuid.uuid4(), "task_status_history")
+
+
 def test_task_serializer_is_root_only_and_redacts_independently_scoped_references():
     now = datetime.now(timezone.utc)
     employee_id = uuid.uuid4()

@@ -140,6 +140,7 @@ PERMISSIONS = {
     "sync.delivery.employee": "Receive employee profile changes on a device with approved employee scope",
     "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.delivery.task": "Receive task changes on a device with approved project scope",
+    "sync.delivery.task_status_history": "Receive task status history on a device with approved project scope",
     "sync.replica.full": "Receive the complete company change stream on an authorised GM desktop replica",
     "sync.manage": "Register, inspect and revoke synchronisation devices",
 }

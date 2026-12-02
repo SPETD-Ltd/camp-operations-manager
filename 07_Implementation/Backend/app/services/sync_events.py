@@ -1,10 +1,13 @@
 """Domain-safe outbox event helpers for supported operational entities."""
 
+import uuid
 from typing import Iterable
 
 from sqlalchemy.orm import Session
 
-from app.models import Employee, OperationalTask, Project
+from app.models import (
+    Employee, OperationalTask, OperationalTaskStatusHistory, Project,
+)
 from app.services.sync_outbox import record_sync_outbox_event
 from app.sync_policy import get_sync_entity_policy
 
@@ -199,6 +202,38 @@ def record_task_sync_event(
         entity_type="task",
         entity_id=task.id,
         operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_task_status_history_sync_event(
+    db: Session,
+    *,
+    history: OperationalTaskStatusHistory,
+    actor_user_id,
+):
+    """Append a minimal status-history event without reason or actor identity."""
+    policy = get_sync_entity_policy("task_status_history")
+    if history.id is None:
+        history.id = uuid.uuid4()
+    values = {
+        "project_id": str(history.project_id),
+        "task_id": str(history.task_id),
+        "previous_status": history.previous_status,
+        "new_status": history.new_status,
+        "changed_at": history.changed_at.isoformat(),
+    }
+    payload = {
+        field: values[field]
+        for field in sorted(policy.create_fields)
+    }
+    return record_sync_outbox_event(
+        db,
+        company_id=history.company_id,
+        entity_type="task_status_history",
+        entity_id=history.id,
+        operation_type="create",
         payload=payload,
         actor_user_id=actor_user_id,
     )

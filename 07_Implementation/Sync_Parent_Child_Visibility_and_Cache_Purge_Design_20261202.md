@@ -497,7 +497,7 @@ Every Task root mutation that affects a delivered field must emit a safe transac
 
 The first Task producer slice should cover root create, proposed edit, approval/rejection, assignment/reassignment, acknowledgement and status transitions. It may emit a root refresh marker for assignment changes even if the responsible employee UUID is not itself part of the changed-field payload. Do not add child mutation events until that child collection is admitted to a later delivery schema version.
 
-The Task policy, project-scoped resolver, explicit root serializer, permission-resolved reference context and fail-closed inbound validation are now implemented in the backend. Task event producers have not yet been added, no migration or API route was required, and Android delivery remains disabled. The date-boundary validator also has the conservative Task employee-reference cache invalidation guard ready for when Task delivery is eventually enabled.
+The Task policy, project-scoped resolver, explicit root serializer, permission-resolved reference context, fail-closed inbound validation and transactional root event producers are implemented in the backend. No migration or new API route was required, and Android delivery remains disabled. The date-boundary validator also has the conservative Task employee-reference cache invalidation guard ready for when Task delivery is eventually enabled.
 
 ### 13.7 Backend implementation checkpoint
 
@@ -512,3 +512,23 @@ The date-boundary validator is prepared to include Task identities and conservat
 No schema migration or new HTTP route was needed. Android delivery remains disabled. The implementation is covered by serializer/policy tests, project-scope and inactive-project tests, direct 404 tests, read-only inbound rejection tests, safe event-payload tests and the existing full Task workflow integration test.
 
 The delta scanner also watches employee outbox events carrying the safe `is_active` scope-refresh marker. If Task delivery is enabled and the device has any cached Task roots, it invalidates the device feed before skipping or processing that employee event. This covers assignment/scope changes that happen immediately after a write, rather than waiting for the next date-boundary check. The conservative whole-cache replacement is intentional because the current per-device manifest tracks Task identities, not the visibility state of employee references inside each Task projection.
+
+### 13.8 Separate Task status-history aggregate
+
+The first Task child record admitted for a future device feed is status history. It remains excluded from the Task root projection in 13.4 and is registered as a separate `task_status_history` entity. This keeps the Task root schema stable and gives the history collection its own delivery feature gate.
+
+The status-history projection contains only `id`, `company_id`, `project_id`, `task_id`, `previous_status`, `new_status`, `changed_at`, `created_at` and `updated_at`. It deliberately excludes `changed_by_user_id` and the free-text `reason`. The rows are append-only; the registry permits create events only, with no update or delete payload. Inbound commands are disabled.
+
+The resolver joins each history row to its parent `operational_tasks` row and applies the same company/project `tasks.read` scope. A direct lookup outside the visible parent scope returns the same 404 as a missing row. The separate company-level feature gate is `sync.delivery.task_status_history`. Android delivery is disabled, and its mandatory delivery entry point additionally refuses to enable status history until the parent `task` entity is enabled.
+
+Transactional status-history outbox events are now emitted for the initial Task status and every status transition created by the Task and completion workflows. Each event contains only the safe allowlisted status fields. The status-history serializer is independent of the Task serializer and has an exact registry-key assertion. Tests cover its read-only policy, actor/reason exclusion, parent-project scope, hidden-record 404, feature gate, Android parent dependency and end-to-end event production across the existing Task workflow.
+
+The implementation adds no schema migration or HTTP route. Status history is still not delivered to Android. Before any Task-related Android policy is enabled, the client must prove parent-before-child installation, atomic cache replacement, and removal of child rows whenever their parent Task is purged or becomes inaccessible.
+
+The Android entry point for `task_status_history` also requires the parent `sync.delivery.task` feature permission, in addition to its own history feature gate and `tasks.read`. During delta scanning, a status-history row is not issued unless the same device's current policy epoch already contains its parent Task identity. A missing parent forces full cache replacement rather than allowing an orphan child record. Snapshot ordering is stable by entity type, with the `task` root ordered before `task_status_history`; the eventual client must still install the snapshot atomically and enforce parent/child integrity locally.
+
+### 13.9 Existing online Task API exposure: separate hardening item
+
+The existing online Task API is broader than the new sync projection. `OperationalTaskRead` currently includes management actor user IDs and free-text acknowledgement/block/suspension/cancellation reasons; status and assignment history response schemas also include actor IDs and free-text reasons. The Task API also returns `responsible_employee_id` to any caller with `tasks.read`, while its assignment validation checks employee company and active state rather than independently applying `employees.read` to the returned reference.
+
+The sync serializer intentionally does not reproduce those disclosures. This sync work does not silently change the existing online API contract, but it also does not remediate the pre-existing online exposure. Before a handheld or other less-trusted client consumes the broad online response schemas, review whether audit identities/reasons need a separate permission such as `tasks.audit.read`, and apply the same employee-reference disclosure rule used by sync. Treat this as a distinct API security-hardening task with compatibility tests, not as an implicit consequence of enabling Task sync.

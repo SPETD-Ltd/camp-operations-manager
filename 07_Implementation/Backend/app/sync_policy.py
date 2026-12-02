@@ -128,6 +128,25 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "task_status_history": SyncEntityPolicy(
+        entity_type="task_status_history",
+        delivery_permission="sync.delivery.task_status_history",
+        read_permission="tasks.read",
+        scope_kind="task_status_history",
+        create_permission="tasks.manage",
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "project_id", "task_id", "previous_status", "new_status", "changed_at",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "project_id", "task_id", "previous_status",
+            "new_status", "changed_at", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
 }
 
 
