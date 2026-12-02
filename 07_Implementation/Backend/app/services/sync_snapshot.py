@@ -527,6 +527,7 @@ def acknowledge_device_snapshot(
     state.scanned_through_revision = snapshot.snapshot_revision
     state.last_acknowledged_sequence = state.next_delivery_sequence - 1
     state.snapshot_required = False
+    state.last_scope_validation_date = db.scalar(select(func.current_date()))
     snapshot.status = "acknowledged"
     snapshot.acknowledged_at = datetime.now(timezone.utc)
     db.flush()

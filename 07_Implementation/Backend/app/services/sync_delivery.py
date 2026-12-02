@@ -1,9 +1,8 @@
 """Authorised record selection and explicit projections for sync delivery.
 
-The Android snapshot API uses these selectors, but no Android delta pull
-endpoint is exposed. Entity delivery remains disabled until delta sequencing,
-acknowledgement, domain invalidation, tombstones and end-to-end recovery are
-complete.
+The Android snapshot and filtered delta APIs use these selectors. Entity
+policies remain disabled until each entity's mutation coverage, invalidation,
+tombstone/cache-purge semantics and end-to-end client recovery are complete.
 """
 from uuid import UUID
 

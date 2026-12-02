@@ -15,6 +15,8 @@ from fastapi import HTTPException, status
 
 from app.models import (
     CompanyMembership,
+    Employee,
+    Project,
     MembershipRole,
     Permission,
     Role,
@@ -28,7 +30,11 @@ from app.models import (
     SyncCompanySequence,
 )
 from app.security import CurrentAuth
-from app.services.sync_delivery import resolve_android_sync_entity, serialize_sync_entity
+from app.services.sync_delivery import (
+    build_android_delivery_statement,
+    resolve_android_sync_entity,
+    serialize_sync_entity,
+)
 from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
 
@@ -219,7 +225,82 @@ def invalidate_device_delivery_state(
     state.scanned_through_revision = 0
     state.last_acknowledged_sequence = state.next_delivery_sequence - 1
     state.snapshot_required = True
+    state.last_scope_validation_date = None
     db.flush()
+
+
+def validate_device_scope_manifest_if_date_changed(
+    db: Session,
+    *,
+    state: SyncDeviceDeliveryState,
+    auth: CurrentAuth,
+) -> bool:
+    """Reconcile the complete authorised identity set when the calendar date changes.
+
+    Employee access is based on assignments whose start/end dates are active
+    today. Those boundaries can change visibility without a business write or
+    outbox event at midnight. On the first delta pull of a new database-local
+    date, compare the complete current authorised identity set with the device
+    cache manifest. Any addition or removal forces a cache-replacing snapshot.
+    """
+    today = db.scalar(select(func.current_date()))
+    if state.last_scope_validation_date == today:
+        return False
+
+    current_identities: set[tuple[str, uuid.UUID]] = set()
+    entity_models = {"employee": Employee, "project": Project}
+    for policy in sorted(
+        SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
+    ):
+        if not policy.android_enabled:
+            continue
+        model = entity_models.get(policy.scope_kind)
+        if model is None:
+            raise RuntimeError(
+                f"No delivery model is registered for '{policy.entity_type}'."
+            )
+        try:
+            records = db.scalars(
+                build_android_delivery_statement(
+                    db, auth, state.company_id, policy.entity_type
+                ).order_by(model.id).limit(100_001)
+            ).all()
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                continue
+            raise
+        if len(records) > 100_000:
+            invalidate_device_delivery_state(db, state=state)
+            db.flush()
+            return True
+        current_identities.update(
+            (policy.entity_type, record.id) for record in records
+        )
+        if len(current_identities) > 100_000:
+            invalidate_device_delivery_state(db, state=state)
+            db.flush()
+            return True
+
+    delivered_identities = set(
+        db.execute(
+            select(
+                SyncDeviceDeliveredEntity.entity_type,
+                SyncDeviceDeliveredEntity.entity_id,
+            ).where(
+                SyncDeviceDeliveredEntity.device_id == state.device_id,
+                SyncDeviceDeliveredEntity.company_id == state.company_id,
+                SyncDeviceDeliveredEntity.policy_epoch == state.policy_epoch,
+            )
+        ).all()
+    )
+    if current_identities != delivered_identities:
+        invalidate_device_delivery_state(db, state=state)
+        db.flush()
+        return True
+
+    state.last_scope_validation_date = today
+    db.flush()
+    return False
 
 
 def complete_device_snapshot(
@@ -344,6 +425,7 @@ def complete_device_snapshot(
     state.scanned_through_revision = snapshot_revision
     state.last_acknowledged_sequence = state.next_delivery_sequence - 1
     state.snapshot_required = False
+    state.last_scope_validation_date = db.scalar(select(func.current_date()))
     db.flush()
     return True
 
@@ -531,6 +613,18 @@ def scan_android_device_outbox(
             "snapshot_required": True,
         }
 
+    if validate_device_scope_manifest_if_date_changed(
+        db, state=state, auth=auth
+    ):
+        return {
+            "state": state,
+            "scanned_count": 0,
+            "delivered_count": 0,
+            "skipped_count": 0,
+            "has_more": False,
+            "snapshot_required": True,
+        }
+
     events = db.scalars(
         select(SyncOutboxEvent)
         .where(
@@ -600,6 +694,20 @@ def scan_android_device_outbox(
                 }
             skipped_count += 1
             continue
+
+        if not previously_delivered and event.operation_type != "create":
+            # An update cannot initialise a record the device has never cached.
+            # This occurs, for example, when an employee becomes visible after
+            # an assignment change. Require a complete cache replacement.
+            invalidate_device_delivery_state(db, state=state)
+            return {
+                "state": state,
+                "scanned_count": processed_count,
+                "delivered_count": delivered_count,
+                "skipped_count": skipped_count,
+                "has_more": False,
+                "snapshot_required": True,
+            }
 
         record_device_delivery(
             db, state=state, event=event, record=record

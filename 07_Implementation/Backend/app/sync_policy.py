@@ -39,9 +39,11 @@ SYNC_ENTITY_POLICIES = {
             "preferred_name",
         }),
         update_fields=frozenset({
+            "employee_number",
             "first_name",
             "last_name",
             "preferred_name",
+            "is_active",
         }),
         delivery_fields=frozenset({
             "id", "company_id", "employee_number", "first_name",

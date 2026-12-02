@@ -26,6 +26,7 @@ from app.schemas.assignment import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_employee_scope_refresh_event
 from app.request_context import get_client_ip
 
 
@@ -182,6 +183,11 @@ def create_assignment(
 
     try:
         db.flush()
+        record_employee_scope_refresh_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, assignment, "assignment.created",
             {
@@ -329,6 +335,7 @@ def update_assignment(
     defining_fields = {
         "site_id", "department_id", "project_id", "position_id", "start_date"
     }
+    scope_fields = {"site_id", "department_id", "project_id", "start_date"}
     if defining_fields.intersection(changed):
         has_history, _ = _assignment_usage(db, assignment)
         if has_history:
@@ -346,6 +353,12 @@ def update_assignment(
 
     try:
         db.flush()
+        if scope_fields.intersection(changed):
+            record_employee_scope_refresh_event(
+                db,
+                employee=employee,
+                actor_user_id=auth.user.id,
+            )
         _audit(
             db, auth, request, assignment, "assignment.updated",
             {"changed_fields": sorted(changed)},
@@ -402,6 +415,11 @@ def end_assignment(
 
     try:
         db.flush()
+        record_employee_scope_refresh_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, assignment, "assignment.ended",
             {"end_date": payload.end_date.isoformat()},

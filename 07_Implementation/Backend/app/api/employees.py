@@ -17,6 +17,7 @@ from app.schemas.employee import EmployeeCreate, EmployeeRead, EmployeeUpdate
 from app.schemas.onboarding import EmployeeOnboardCreate, EmployeeOnboardRead
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_employee_sync_event
 from app.request_context import get_client_ip
 
 router = APIRouter(prefix="/employees", tags=["Employees"])
@@ -44,6 +45,12 @@ def create_employee(
 
     try:
         db.flush()
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         record_audit_event(
             db,
             actor_user_id=auth.user.id,
@@ -173,6 +180,12 @@ def onboard_employee(
         )
         db.add(assignment)
         db.flush()
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
 
         audit_details = {
             "employee_number": employee.employee_number,
@@ -293,6 +306,13 @@ def update_employee(
 
     try:
         db.flush()
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields=changed,
+        )
         _employee_audit(
             db, auth, request, employee, "employee.updated",
             {"changed_fields": sorted(changed)},
@@ -323,6 +343,13 @@ def _set_employee_active(employee_id, active, permission_code, request, db, auth
     action = "employee.reactivated" if active else "employee.deactivated"
     try:
         db.flush()
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"is_active"},
+        )
         _employee_audit(
             db, auth, request, employee, action, {"is_active": active}
         )

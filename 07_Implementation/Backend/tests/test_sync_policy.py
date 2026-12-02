@@ -1647,3 +1647,282 @@ def test_project_mutations_write_allowlisted_outbox_events_atomically(api_contex
         assert [event.company_revision for event in events] == sorted(
             event.company_revision for event in events
         )
+
+
+def test_android_delta_scan_revalidates_full_cache_manifest_after_date_change(
+    api_context, monkeypatch
+):
+    from dataclasses import replace
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Permission,
+        Project,
+        RolePermission,
+        SyncDeviceDeliveredEntity,
+    )
+    from app.services.sync_delivery_ledger import (
+        complete_device_snapshot,
+        get_or_refresh_device_delivery_state,
+        scan_android_device_outbox,
+    )
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        delivery_permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=delivery_permission.id,
+            )
+        )
+        device = _android_device_for_context(db, api_context)
+        cached_project = Project(
+            company_id=company_id,
+            code="DATE-CACHE-01",
+            name="Already cached project",
+        )
+        db.add(cached_project)
+        db.flush()
+        state = get_or_refresh_device_delivery_state(
+            db, device=device, auth=auth
+        )
+        assert complete_device_snapshot(
+            db,
+            state=state,
+            auth=auth,
+            snapshot_revision=0,
+            snapshot_entities=[("project", cached_project)],
+        ) is True
+
+        today = db.scalar(select(func.current_date()))
+        state.last_scope_validation_date = today - timedelta(days=1)
+        newly_visible_project = Project(
+            company_id=company_id,
+            code="DATE-CACHE-02",
+            name="Became visible at the date boundary",
+        )
+        db.add(newly_visible_project)
+        db.flush()
+
+        result = scan_android_device_outbox(
+            db, device=device, auth=auth, limit=100
+        )
+        assert result["snapshot_required"] is True
+        assert result["scanned_count"] == 0
+        assert state.policy_epoch == 2
+        assert state.last_scope_validation_date is None
+        assert db.scalar(
+            select(SyncDeviceDeliveredEntity.id).where(
+                SyncDeviceDeliveredEntity.device_id == device.id
+            )
+        ) is None
+        db.commit()
+
+
+def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_context):
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Position, Site, SyncOutboxEvent
+    from tests.test_api import client
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        first_site = Site(
+            company_id=company_id,
+            code="SYNC-SITE-01",
+            name="Sync site one",
+        )
+        second_site = Site(
+            company_id=company_id,
+            code="SYNC-SITE-02",
+            name="Sync site two",
+        )
+        position = Position(
+            company_id=company_id,
+            code="SYNC-POS-01",
+            name="Sync position",
+        )
+        db.add_all([first_site, second_site, position])
+        db.commit()
+        first_site_id = first_site.id
+        second_site_id = second_site.id
+        position_id = position.id
+
+    headers = api_context["headers"]
+    created = client.post(
+        "/api/v1/employees",
+        json={
+            "company_id": str(company_id),
+            "employee_number": "SYNC-EMP-01",
+            "first_name": "Alex",
+            "middle_name": "PrivateMiddleName",
+            "last_name": "Worker",
+            "preferred_name": "Al",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    employee_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/employees/{employee_id}",
+        json={"first_name": "Alexander"},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+
+    # Middle name is deliberately not part of the sync projection.
+    middle_name_update = client.patch(
+        f"/api/v1/employees/{employee_id}",
+        json={"middle_name": "ChangedPrivateMiddleName"},
+        headers=headers,
+    )
+    assert middle_name_update.status_code == 200, middle_name_update.text
+
+    assignment = client.post(
+        f"/api/v1/employees/{employee_id}/assignments",
+        json={
+            "site_id": str(first_site_id),
+            "position_id": str(position_id),
+            "start_date": date.today().isoformat(),
+        },
+        headers=headers,
+    )
+    assert assignment.status_code == 201, assignment.text
+    assignment_id = assignment.json()["id"]
+
+    reassigned = client.patch(
+        f"/api/v1/employees/{employee_id}/assignments/{assignment_id}",
+        json={"site_id": str(second_site_id)},
+        headers=headers,
+    )
+    assert reassigned.status_code == 200, reassigned.text
+
+    ended = client.post(
+        f"/api/v1/employees/{employee_id}/assignments/{assignment_id}/end",
+        json={"end_date": date.today().isoformat()},
+        headers=headers,
+    )
+    assert ended.status_code == 200, ended.text
+
+    deactivated = client.post(
+        f"/api/v1/employees/{employee_id}/deactivate",
+        headers=headers,
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    reactivated = client.post(
+        f"/api/v1/employees/{employee_id}/reactivate",
+        headers=headers,
+    )
+    assert reactivated.status_code == 200, reactivated.text
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == company_id,
+                SyncOutboxEvent.entity_type == "employee",
+                SyncOutboxEvent.entity_id == uuid.UUID(employee_id),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [event.operation_type for event in events] == [
+            "create", "update", "update", "update", "update", "update", "update"
+        ]
+        assert set(events[0].payload) == {
+            "employee_number", "first_name", "last_name", "preferred_name"
+        }
+        assert "PrivateMiddleName" not in str(events[0].payload)
+        assert events[1].payload == {"first_name": "Alexander"}
+        assert events[2].payload == {"is_active": True}
+        assert events[3].payload == {"is_active": True}
+        assert events[4].payload == {"is_active": True}
+        assert events[5].payload == {"is_active": False}
+        assert events[6].payload == {"is_active": True}
+
+
+
+def test_sync_update_for_never_cached_record_requires_replacement_snapshot(
+    api_context, monkeypatch
+):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import Permission, Project, RolePermission
+    from app.services.sync_delivery_ledger import (
+        complete_device_snapshot,
+        scan_android_device_outbox,
+    )
+    from app.services.sync_outbox import record_sync_outbox_event
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], android_enabled=True),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    with SessionLocal() as db:
+        device = _android_device_for_context(db, api_context)
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.project")
+        )
+        db.add(
+            RolePermission(
+                role_id=uuid.UUID(api_context["role_id"]),
+                permission_id=permission.id,
+            )
+        )
+        db.flush()
+        from app.services.sync_delivery_ledger import get_or_refresh_device_delivery_state
+
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        cached = Project(company_id=company_id, code="CACHED-01", name="Cached")
+        newly_visible = Project(
+            company_id=company_id, code="NEW-01", name="Newly visible"
+        )
+        db.add_all([cached, newly_visible])
+        db.flush()
+        assert complete_device_snapshot(
+            db,
+            state=state,
+            auth=auth,
+            snapshot_revision=0,
+            snapshot_entities=[("project", cached)],
+        ) is True
+        record_sync_outbox_event(
+            db,
+            company_id=company_id,
+            entity_type="project",
+            entity_id=newly_visible.id,
+            operation_type="update",
+            payload={"name": "Newly visible"},
+            actor_user_id=auth.user.id,
+        )
+
+        result = scan_android_device_outbox(db, device=device, auth=auth, limit=10)
+        assert result["snapshot_required"] is True
+        assert result["delivered_count"] == 0
+        assert state.policy_epoch == 2
+        db.commit()

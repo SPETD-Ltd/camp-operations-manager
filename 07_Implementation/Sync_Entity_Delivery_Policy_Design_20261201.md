@@ -5,9 +5,9 @@
 
 ## 1. Purpose
 
-Define the security contract that must exist before operational business events are emitted to the synchronisation outbox or Android devices are allowed to pull changes.
+Define the security contract for operational outbox events and the conditions that must be met before Android devices are allowed to receive entity changes.
 
-The current backend has a durable outbox, entity/company revisions, conflict records and a bounded General Manager desktop pull endpoint. It does not yet have business-write event producers, a complete inbound processor, local replicas or Android delivery filtering. This document deliberately defines the delivery boundary before those features are connected.
+The current backend has a durable outbox, entity/company revisions, conflict records, a bounded General Manager desktop pull endpoint, filtered Android delta and snapshot infrastructure, and transactional Project/Employee event producers. Android entity policies remain disabled. A complete inbound processor and local device replicas are not yet implemented. This document records the delivery boundary and remaining implementation gates.
 
 ## 2. Device classes and default policy
 
@@ -163,7 +163,7 @@ A route-level test that merely proves sync.connect is required is not adequate e
 
 record_sync_outbox_event currently locks one SyncCompanySequence row per company to allocate commit-ordered revisions. This is a deliberate correctness trade-off.
 
-No business API currently calls this producer service, so there is no representative event-writer contention to measure yet. Do not optimise the lock before event emitters exist.
+Project and employee business APIs now call this producer service transactionally. This is still too narrow to represent the eventual operational workload. Do not optimise the lock yet; benchmark after additional representative event producers and realistic concurrent write tests exist.
 
 Once representative producers are integrated, benchmark concurrent writers across one company and multiple companies. Record transaction duration, sequence-row lock wait, p50/p95/p99 latency, throughput, deadlocks, rollback behaviour and outbox backlog. Preserve commit ordering, gap-free committed revisions, idempotency and atomic business-change/outbox writes in any future optimisation.
 
@@ -172,7 +172,7 @@ Once representative producers are integrated, benchmark concurrent writers acros
 The following gates apply:
 
 1. Keep Android pull disabled.
-2. Keep outbox event producers disabled for operational entities until their registry entry, serializer, scope resolver, tests and transaction integration are reviewed.
+2. Add outbox event producers only for entities whose registry entry, serializer, scope resolver, tests and transaction integration have been reviewed. The current production producer slice is limited to Project and Employee.
 3. Preserve the current GM desktop full-replica path behind sync.replica.full.
 4. Do not interpret sync.connect as domain data permission.
 5. Do not enable broad employee, payroll, medical or security data delivery by convenience.
@@ -201,7 +201,7 @@ A second executable slice now exists in app/services/sync_delivery.py and is con
 
 Focused validation after this slice: **66 passed** across sync, policy and role-isolation tests. The full backend suite then passed: **281 passed in 238.23 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff check clean.
 
-This is still not a complete Android delivery implementation. Parent/child visibility rules, tombstone delivery, policy epochs, cache invalidation, device-specific delivery cursors, snapshot recovery and the inbound business-service processor remain outstanding. Android remains disabled for both registered types. No business API event producers were added.
+This is still not a complete Android delivery implementation. Device policy epochs, the filtered delta ledger, snapshot recovery and the initial Project/Employee event producers are implemented. Parent/child visibility rules, individual tombstone/cache-purge delivery, inbound business-service processing and end-to-end Android client recovery remain outstanding. Android remains disabled for both registered types.
 
 ## 14. Initial device-ledger and bounded scanner implementation
 
@@ -215,7 +215,7 @@ The backend now has a per-device delivery ledger and filtered Android delta HTTP
 - Delete/tombstone delivery is not yet represented as an individual purge entry. If a tombstone affects a previously delivered entity, the scanner invalidates the device feed and requires a complete replacement snapshot. This is intentionally conservative.
 - A delivery schema version must be incremented whenever a projection's semantics or field contract changes. This forces old device caches through snapshot recovery.
 
-The current fingerprint does not independently detect arbitrary domain-row changes unless those changes produce an outbox event. In particular, assignment lifecycle event producers must be integrated before Android is enabled so employee-scope changes trigger the scanner's stale-cache detection. Parent/child visibility, a consistent snapshot protocol, offline expiry and route-level retry/acknowledgement tests remain outstanding.
+The policy fingerprint does not independently detect arbitrary domain-row changes. Project and employee business mutations now emit outbox events atomically, including employee assignment changes that can alter current visibility. Calendar-driven assignment start/end boundaries are handled separately: `sync_device_delivery_states.last_scope_validation_date` records the last full identity-manifest validation date. On the first delta pull or acknowledgement after the database-local date changes, the server compares the complete current authorised identity set with the device cache manifest. Any addition or removal retires the epoch and requires a cache-replacing snapshot. This catches visibility changes at midnight even when no business row is written at that moment. Parent/child visibility and tombstone delivery remain outstanding.
 
 ### Snapshot cache manifest
 
@@ -242,7 +242,7 @@ The route's bearer-authentication dependency may already have queried through th
 
 The first data query establishes the MVCC snapshot. A business transaction that commits before that point must be visible in both the entity rows and its outbox revision. A business transaction that commits after that point must be visible in neither; its outbox revision will be greater than the captured snapshot revision and will be eligible for later delta scanning.
 
-This guarantee depends on every supported business mutation and its `record_sync_outbox_event` call committing atomically in the same transaction. No operational event producers currently exist, so this remains a mandatory integration gate, not a guarantee already proven for all business tables. Do not use `READ COMMITTED`, fetch the revision in a separate transaction, or compute a cursor from a later `MAX(company_revision)` query.
+This guarantee depends on every supported business mutation and its `record_sync_outbox_event` call committing atomically in the same transaction. Project and Employee producers now satisfy this for the mutation paths listed in Section 15.6. Other operational tables have no producer yet, so this guarantee is not established for them. Do not use `READ COMMITTED`, fetch the revision in a separate transaction, or compute a cursor from a later `MAX(company_revision)` query.
 
 An internal `begin_consistent_sync_snapshot_transaction` primitive has been added to `sync_delivery_ledger.py`. The route must explicitly end its read-only preflight transaction before calling it; the helper refuses both pending ORM writes and any still-active transaction, so it cannot silently discard flushed writes. It then sets `REPEATABLE READ`. PostgreSQL MVCC regression tests prove that a business-row-plus-outbox commit made after snapshot start is absent from both the snapshot's row view and revision view, while a commit made before snapshot start appears in both. Snapshot routes must still perform all required authentication and authorisation rechecks after invoking the helper.
 
@@ -250,7 +250,7 @@ An internal `begin_consistent_sync_snapshot_transaction` primitive has been adde
 
 Generating a snapshot must not itself clear `snapshot_required` or activate its cache manifest. A network interruption can occur after the server generates the data but before the device receives or installs it.
 
-The planned protocol therefore requires a durable, immutable, device-bound snapshot run with:
+The implemented protocol uses a durable, immutable, device-bound snapshot run with:
 
 - A random snapshot ID, device/company identity, policy epoch and policy fingerprint.
 - The company revision captured by the repeatable-read transaction.
@@ -277,17 +277,17 @@ The staged snapshot storage, service layer and HTTP routes are implemented. All 
 
 The snapshot HTTP routes are now implemented for snapshot creation, fixed-page retrieval and acknowledgement. Each route ends the preflight authentication transaction, starts a fresh `REPEATABLE READ` transaction, revalidates the bearer session and device credential inside that transaction, and commits before returning. Page receipts are committed before page data is returned. Snapshot creation and acknowledgement are audit-logged without recording entity payloads. Route-level tests cover the complete successful workflow and a scope-loss attempt that is rejected before the affected page is sent.
 
-All Android entity policies remain disabled, so snapshot creation currently fails closed with a conflict until an entity is deliberately enabled. The filtered delta endpoints are implemented but return 403 while no Android entity policy is enabled. Remaining gates include domain-change event producers and invalidation, tombstone/cache-purge semantics, inbound write authority, parent/child visibility rules, and full end-to-end device retry/recovery. No Android entity type is enabled yet.
+All Android entity policies remain disabled, so snapshot creation currently fails closed with a conflict until an entity is deliberately enabled. The filtered delta endpoints are implemented but return 403 while no Android entity policy is enabled. The initial Project and Employee mutation paths now emit outbox events, and employee assignment visibility is revalidated at date boundaries. Remaining gates include complete mutation coverage beyond those two entities, tombstone/cache-purge semantics, inbound write authority, parent/child visibility rules, and full end-to-end device retry/recovery. No Android entity type is enabled yet.
 
 ### 15.3 Handoff from snapshot to deltas
 
 Once a snapshot is acknowledged at revision `R`, the filtered delta pull endpoint invokes the device's outbox scanner strictly after `R`. Events committed after the snapshot MVCC point are therefore not lost, even if they committed while the client was downloading snapshot pages.
 
-While a snapshot is pending, delta scanning and acknowledgement remain blocked. A policy change during transfer invalidates the pending snapshot. A scope change or deletion after acknowledgement is detected only when the corresponding domain mutation emits an outbox event; if an already cached entity is no longer authorised, the scanner invalidates the feed and requires a new cache-replacing snapshot. Individual tombstone/purge delivery is not implemented.
+While a snapshot is pending, delta scanning and acknowledgement remain blocked. A policy change during transfer invalidates the pending snapshot. A scope change or deletion after acknowledgement is detected when the corresponding supported domain mutation emits an outbox event. Employee assignment start/end boundaries are also checked against the full authorised manifest on the first pull or acknowledgement after a database-local date change. If an already cached entity is no longer authorised, or a newly visible entity is missing from the cache, the scanner invalidates the feed and requires a new cache-replacing snapshot. Individual tombstone/purge delivery is not implemented.
 
 ### 15.4 Required regression and failure tests
 
-The staged snapshot and delta APIs are present but Android entity delivery remains disabled. The following tests remain required before enabling any Android entity:
+The staged snapshot and delta APIs are present but Android entity delivery remains disabled. The following are acceptance criteria before enabling any Android entity. Existing backend tests cover a substantial subset of the server-side cases; full Android-client installation, retry and recovery tests remain outstanding:
 
 1. A business mutation and outbox event committed before snapshot start appear together at or below the captured revision.
 2. A business mutation and outbox event committed after snapshot start appear in neither snapshot rows nor its captured revision, and are available to the later delta scan.
@@ -300,8 +300,9 @@ The staged snapshot and delta APIs are present but Android entity delivery remai
 9. Repeated delta pulls return the same pending device-local sequence until it is acknowledged.
 10. Delta acknowledgement rejects stale policy epochs, backwards cursors, and sequences that were never issued.
 11. A scope loss affecting a previously snapshot-delivered record invalidates the device epoch before any stale delta page is returned.
+12. A date-boundary transition that makes an employee newly visible or no longer visible invalidates the device cache before further delta acknowledgement or delivery.
 
-The staged snapshot API, cleanup scheduling, and filtered delta pull/ack routes are implemented and tested. Android remains disabled until domain-change producers reliably cover every supported mutation, parent/child visibility is defined, tombstone/cache-purge semantics and inbound write authority are complete, and the full end-to-end retry/recovery protocol is proven.
+The staged snapshot API, cleanup scheduling, filtered delta pull/ack routes, Project/Employee event producers and employee date-boundary cache reconciliation are implemented and tested. Android remains disabled until event producers reliably cover every mutation for each enabled entity, parent/child visibility is defined, tombstone/cache-purge semantics and inbound write authority are complete, and the full end-to-end retry/recovery protocol is proven.
 
 ### 15.5 Filtered delta HTTP endpoints (implemented 2026-12-02)
 
@@ -313,4 +314,17 @@ The Android filtered delta API now exposes:
 - Both routes fail closed with HTTP 403 while every registry entry has `android_enabled = false`. A device that still requires a snapshot receives HTTP 409. A scope-loss invalidation is committed before the pull returns HTTP 409.
 - Route-level tests cover the enabled-project test configuration, stable retry, safe projection delivery, stale-epoch and unissued-sequence rejection, contiguous acknowledgement, and scope-loss invalidation. A separate test verifies that both endpoints remain closed under the default all-disabled registry.
 
-This API layer does not close the domain-event gap: the application currently has no production calls to `record_sync_outbox_event`. Until each relevant domain mutation emits its event atomically, the scanner cannot reliably detect a record changing or leaving scope after it was cached. The routes are infrastructure only; no Android entity type is enabled.
+The Project and Employee business mutation paths now call `record_sync_outbox_event` transactionally, as detailed in Section 15.6. The application still has no producers for other operational entities. Until each relevant supported mutation emits its event atomically, the scanner cannot reliably detect same-day record changes for that entity. The routes remain infrastructure only; no Android entity type is enabled.
+
+### 15.6 Transactional Project and Employee event producers (implemented 2026-12-02)
+
+The first production outbox producers now cover the two registered entity types:
+
+- Project creation and generic updates are emitted by the shared organisation routes. Project lifecycle-status and priority changes emit updates from their dedicated routes. Project code, name, description, dates, status, priority and active state are allowlisted as appropriate. Each event is recorded after the business row is flushed and before the same transaction commits.
+- Employee creation, onboarding, delivered-field edits, activation and deactivation emit allowlisted employee events. Middle name and other non-projection fields are not copied into the outbox.
+- Employment assignment creation, scope-defining edits (site, department, project or start date), and ending emit an employee scope-refresh event in the same transaction. The event contains only the current employee active-state marker; the delta scanner resolves the full current employee projection and scope from the database. Position and notes-only changes do not emit scope-refresh events because they do not alter employee visibility.
+- If an update event resolves to an authorised record that is not in the device's current cache manifest, the scanner invalidates the current epoch and requires a replacement snapshot. This prevents an update from being sent for an entity the client has never installed, including an employee that has only just become visible.
+- Project register visibility is company/project scoped. Project-site and project-department relationship rows do not grant access to the project register and therefore do not trigger project visibility events.
+- The date-boundary identity reconciliation uses the current authorised manifest for every Android-enabled entity policy, not only employees. It is performed once per device per database-local date, and a mismatch invalidates the old epoch before any further delta is returned or acknowledged. The new nullable date column is migration `d3c4b9e7a12f`.
+
+The current event-producer slice is intentionally narrow. No Android entity policy has been enabled. Other operational entities, child/parent relationships, tombstones and inbound offline writes remain outside the delivery contract.

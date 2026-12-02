@@ -51,6 +51,7 @@ from app.services.sync_delivery_ledger import (
     get_or_refresh_device_delivery_state,
     list_pending_device_deliveries,
     scan_android_device_outbox,
+    validate_device_scope_manifest_if_date_changed,
 )
 from app.services.sync_snapshot import (
     SNAPSHOT_PAGE_MAX_ITEMS,
@@ -802,6 +803,15 @@ def acknowledge_android_device_delta(
         raise HTTPException(
             status_code=409,
             detail="A current cache-replacing snapshot is required before delta acknowledgement.",
+        )
+    if validate_device_scope_manifest_if_date_changed(
+        db, state=state, auth=current_auth
+    ):
+        device.last_seen_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="The authorised cache changed at a date boundary. Install a fresh snapshot.",
         )
     if data.policy_epoch != state.policy_epoch:
         db.rollback()
