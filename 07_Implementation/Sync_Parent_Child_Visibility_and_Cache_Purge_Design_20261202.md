@@ -730,7 +730,8 @@ Where an operational note is needed for the task record, it should describe work
 
 Do not mutate the current /api/v1 response shapes silently. The preferred implementation is to introduce permission-aware response construction while preserving field names and types, with hidden optional values returned as null and explicit visibility markers for employee/catalogue references where null could be ambiguous. Existing actor UUID fields are non-null in several schemas, so changing them to optional is a contract change and must be documented and tested.
 
-Before implementation, inspect whether any existing client consumes these routes. If there is no deployed client, the project may deliberately declare the current API contract pre-release and make the safer permission-aware contract in place before the first client. If any client exists, introduce a versioned safe contract and a migration window. Do not add parallel duplicate routes until client compatibility is known.
+Repository inspection found no Task API consumers in the current Web Client and no Android/Flutter client implementation consuming these routes. The Task API contract is therefore treated as pre-release within this repository, and the permission-aware response contract is implemented in /api/v1 before the first handheld/client rollout. This does not establish whether an external, separately maintained client exists; any such consumer must be checked before deployment.
+
 
 ### 14.6 Implementation sequence
 

@@ -14303,6 +14303,46 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
     assert workforce_requirement.json()["required_position_id"] == position_id
     assert workforce_requirement.json()["position_visibility"] == "visible"
 
+    started = client.post(
+        f"{tasks_url}/{task_id}/status",
+        headers=headers,
+        json={"new_status": "in_progress", "reason": "Work has started."},
+    )
+    assert started.status_code == 200, started.text
+
+    progress_update = client.post(
+        f"{tasks_url}/{task_id}/progress-updates",
+        headers=headers,
+        json={
+            "reported_by_employee_id": employee_id,
+            "work_completed": "The work area has been prepared.",
+            "remaining_work": "Final inspection.",
+            "workforce_changes": "One support worker assisted.",
+            "machinery_used": "Company excavator.",
+            "materials_consumed": "Gravel for levelling.",
+            "difficulties": "Access was delayed by rain.",
+            "comments": "Work is proceeding safely.",
+        },
+    )
+    assert progress_update.status_code == 201, progress_update.text
+    assert progress_update.json()["reported_by_employee_id"] == employee_id
+    assert progress_update.json()["work_completed"] == "The work area has been prepared."
+
+    completion_report = client.post(
+        f"{tasks_url}/{task_id}/completion-reports",
+        headers=headers,
+        json={
+            "reported_by_employee_id": employee_id,
+            "work_performed": "Prepared and inspected the work area.",
+            "outstanding_items": "None.",
+            "completion_comments": "Ready for management review.",
+            "evidence_summary": "Inspection notes recorded.",
+        },
+    )
+    assert completion_report.status_code == 201, completion_report.text
+    assert completion_report.json()["reported_by_employee_id"] == employee_id
+    assert completion_report.json()["work_performed"] == "Prepared and inspected the work area."
+
     with SessionLocal() as db:
         restricted_codes = [
             "tasks.audit.read",
@@ -14336,7 +14376,7 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
     task = client.get(f"{tasks_url}/{task_id}", headers=headers)
     assert task.status_code == 200, task.text
     task_data = task.json()
-    assert task_data["status"] == "assigned"
+    assert task_data["status"] == "completed"
     assert task_data["description"] is None
     assert task_data["expected_outcome"] is None
     assert task_data["completion_criteria"] is None
@@ -14385,3 +14425,29 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
     assert requirement_data["position_visibility"] == "restricted"
     assert requirement_data["competency_visibility"] == "none"
     assert requirement_data["authorisation_visibility"] == "none"
+
+    progress_history = client.get(
+        f"{tasks_url}/{task_id}/progress-updates", headers=headers
+    )
+    assert progress_history.status_code == 200, progress_history.text
+    progress_data = progress_history.json()[0]
+    assert progress_data["reported_by_user_id"] is None
+    assert progress_data["reported_by_employee_id"] is None
+    assert progress_data["reported_by_employee_visibility"] == "restricted"
+    assert progress_data["work_completed"] is None
+    assert progress_data["remaining_work"] is None
+    assert progress_data["machinery_used"] is None
+    assert progress_data["comments"] is None
+
+    completion_history = client.get(
+        f"{tasks_url}/{task_id}/completion-reports", headers=headers
+    )
+    assert completion_history.status_code == 200, completion_history.text
+    completion_data = completion_history.json()[0]
+    assert completion_data["reported_by_user_id"] is None
+    assert completion_data["reported_by_employee_id"] is None
+    assert completion_data["reported_by_employee_visibility"] == "restricted"
+    assert completion_data["work_performed"] is None
+    assert completion_data["outstanding_items"] is None
+    assert completion_data["completion_comments"] is None
+    assert completion_data["evidence_summary"] is None
