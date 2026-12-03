@@ -648,3 +648,97 @@ The collaboration read schemas also expose more than the sync projection: contri
 Do not silently change these response contracts as part of the sync work. Before handheld rollout, complete a separate online API security design and tests. Candidate approach: keep tasks.read for the operational task view, add a narrowly defined tasks.audit.read for actor identities and lifecycle/audit reasons, and independently apply employees.read to employee references. Consider separate audit/detail endpoints or an explicitly versioned response contract rather than conditionally omitting established fields from existing responses. Free-text notes and narratives need their own classification decision; an audit permission alone should not automatically make medical, payroll, disciplinary or other restricted content safe to expose. The review should include task root, status/assignment history, contributors, dependencies, workforce requirements, progress updates and completion reports.
 
 Until that hardening decision is implemented, do not treat the online Task response schemas as safe DTOs for Android. The sync-specific allowlists remain the only approved device projection definitions, and all Android delivery flags remain disabled.
+
+## 14. Online Task API read-authorisation hardening plan
+
+### 14.1 Problem statement
+
+The existing online Task API gates root and child read routes with project-scoped tasks.read, but several response schemas also expose employee identifiers, membership/user actor identifiers, operational reasons and free-text narratives. The sync projection is intentionally narrower, but that does not protect the online API. The current routes are versioned /api/v1 and their response contracts should not be silently changed while client development is pending.
+
+The existing generic audit.read permission is for audit records. It should not implicitly grant access to Task actor identities or lifecycle reasons, and tasks.read should not imply employee-directory access.
+
+### 14.2 Permission separation
+
+Adopt four independent dimensions:
+
+1. tasks.read remains the project-scoped gate for operational Task facts and workflow structure.
+2. employees.read remains the gate for employee UUID references. Apply the existing employee scope resolver to each referenced employee, not merely a company-wide permission check. A caller must be allowed to see the specific employee in the relevant company.
+3. tasks.audit.read is a new project-scoped permission for actor/membership identifiers and audit-oriented lifecycle metadata. It is distinct from generic audit.read. It must not grant employee profiles.
+4. tasks.notes.read is a new project-scoped permission for operational free-text notes, explanations and narratives. It must not grant actor identities or employee profiles.
+
+The company_admin template may receive all four permissions. Ordinary roles receive only the dimensions they need. Project scope for the two new Task permissions must be evaluated against the saved Task/project, using the same record-level scope rules as tasks.read.
+
+### 14.3 Field classification
+
+Task root:
+- Keep under tasks.read: task identifiers, project ID, task code, title, description, expected outcome, category, priority, schedule, duration, completion criteria, workflow flags, status, lifecycle timestamps, and created/updated timestamps.
+- Gate responsible_employee_id with employees.read and the employee record-level scope resolver. If hidden, return null, not the UUID.
+- Gate issuing_authority_user_id, created_by_user_id, acknowledged_by_user_id, blocked_by_user_id, suspended_by_user_id, cancelled_by_user_id and verified_by_user_id with tasks.audit.read. Keep lifecycle timestamps visible under tasks.read.
+- Gate acknowledgement_note, blocked_reason, suspension_reason and cancellation_reason with tasks.notes.read. These values are user-entered free text and must not be treated as a safe place for medical, payroll, disciplinary or other restricted personnel data.
+
+Status history:
+- Keep IDs, task ID, previous/new status and changed_at under tasks.read.
+- Gate changed_by_user_id with tasks.audit.read.
+- Gate reason with tasks.notes.read.
+
+Assignment history:
+- Keep IDs, task ID and assigned_at under tasks.read.
+- Gate previous_employee_id and new_employee_id independently with employees.read and record-level employee scope. A hidden previous employee becomes null; a hidden new employee should not be silently represented as an ordinary assignment. Include explicit visibility markers or suppress the record when the current employee cannot be resolved. The implementation must choose and test one unambiguous contract before coding.
+- Gate assigned_by_user_id with tasks.audit.read.
+- Gate reason with tasks.notes.read.
+
+Contributors:
+- Keep contributor/task identity, added_at, ended_at and non-sensitive workflow state under tasks.read.
+- Gate employee_id with employees.read and record-level employee scope. If the referenced employee is hidden, suppress the contributor row rather than return a misleading row with no identity.
+- Gate added_by_user_id and ended_by_user_id with tasks.audit.read.
+- Gate notes and end_reason with tasks.notes.read.
+- contribution_role is a controlled operational label only if validated against a bounded vocabulary. Until then, treat it as user-entered text and gate it with tasks.notes.read.
+
+Dependencies:
+- Keep dependency IDs, endpoint Task IDs, relationship_type, lag_days, is_active and timestamps under tasks.read, provided both endpoint Tasks are visible in the same project scope.
+- Gate created_by_user_id and ended_by_user_id with tasks.audit.read.
+- Gate reason and end_reason with tasks.notes.read.
+
+Workforce requirements:
+- Keep headcount, levels, dates, hours, supervision flag, version and current-state fields under tasks.read.
+- Gate each catalogue UUID independently using positions.read, competencies.read and authorisations.read, plus same-company definition resolution. Follow the sync projection pattern: null + explicit visibility marker when a referenced definition exists but is hidden; null + none marker when the optional reference is absent.
+- Gate created_by_user_id and superseded_by_user_id with tasks.audit.read.
+- Gate notes and supersede_reason with tasks.notes.read.
+
+Progress updates:
+- Keep update number, reported_at, revised completion estimate and timestamps under tasks.read.
+- Gate reported_by_user_id with tasks.audit.read.
+- Gate reported_by_employee_id with employees.read and record-level employee scope.
+- Gate work_completed, remaining_work, workforce_changes, machinery_used, materials_consumed, difficulties and comments with tasks.notes.read. These narratives are not automatically safe merely because they are operational.
+
+Completion reports:
+- Keep report number, actual completion time, reported time, verification_required, status and timestamps under tasks.read.
+- Gate reported_by_user_id and decision_by_user_id with tasks.audit.read.
+- Gate reported_by_employee_id with employees.read and record-level employee scope.
+- Gate work_performed, outstanding_items, completion_comments, evidence_summary and decision_reason with tasks.notes.read.
+
+### 14.4 Free-text handling rule
+
+tasks.notes.read is an access-control boundary, not a content-classification substitute. The application must explicitly prohibit storing medical information, payroll details, disciplinary records, private employee matters, passwords, access tokens or other restricted personnel/security information in Task descriptions, notes, reasons, progress narratives or completion evidence. Those data types require their own authorised workflows and storage locations.
+
+Where an operational note is needed for the task record, it should describe work, equipment, materials, schedule, safety controls or project execution facts. The permission does not make inappropriate content appropriate to store.
+
+### 14.5 API contract strategy
+
+Do not mutate the current /api/v1 response shapes silently. The preferred implementation is to introduce permission-aware response construction while preserving field names and types, with hidden optional values returned as null and explicit visibility markers for employee/catalogue references where null could be ambiguous. Existing actor UUID fields are non-null in several schemas, so changing them to optional is a contract change and must be documented and tested.
+
+Before implementation, inspect whether any existing client consumes these routes. If there is no deployed client, the project may deliberately declare the current API contract pre-release and make the safer permission-aware contract in place before the first client. If any client exists, introduce a versioned safe contract and a migration window. Do not add parallel duplicate routes until client compatibility is known.
+
+### 14.6 Implementation sequence
+
+1. Confirm no deployed client depends on the current response contract; inspect repository/client inventory and deployment documentation.
+2. Add tasks.audit.read and tasks.notes.read to the permission catalogue and company_admin template. Add tests that prove neither is implied by tasks.read or generic audit.read.
+3. Build shared helpers for project-scoped permission checks, employee-reference resolution and permission-aware Task response construction. Batch employee visibility checks for collection routes to avoid N+1 queries.
+4. Implement Task root first, then status/assignment history, contributors/dependencies, workforce requirements, progress updates and completion reports.
+5. For every route, test company isolation, project scope, independent permission grants, null/visibility semantics, hidden employee behaviour, and absence of accidental leakage through nested/related objects.
+6. Preserve write permissions and write payloads unless a separate issue is found. Read redaction must not alter operational state transitions.
+7. Re-run the full suite, review response contract changes, and only then update sync/handheld readiness documentation.
+
+### 14.7 Rollout restriction
+
+Until this work is implemented and tested, the online Task API must not be treated as a safe handheld DTO source. Android delivery for Task and all child aggregates remains disabled. The explicit sync projections remain separate allowlists and are not replaced by online API schemas.
