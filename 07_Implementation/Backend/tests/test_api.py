@@ -15367,6 +15367,32 @@ def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
         ).all()
         assert len(chunks) == 2
 
+        upload_events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.company_id == uuid.UUID(company_id),
+                AuditLog.entity_type == "document_upload_session",
+                AuditLog.entity_id == session_id,
+                AuditLog.action.in_(
+                    (
+                        "document.upload_session_created",
+                        "document.upload_quarantined",
+                    )
+                ),
+            )
+        ).all()
+        assert {event.action for event in upload_events} == {
+            "document.upload_session_created",
+            "document.upload_quarantined",
+        }
+        quarantine_event = next(
+            event for event in upload_events
+            if event.action == "document.upload_quarantined"
+        )
+        assert quarantine_event.details["quarantine_only"] is True
+        assert quarantine_event.details["sha256_checksum"] == hashlib.sha256(content).hexdigest()
+        assert "content" not in quarantine_event.details
+        assert "filename" not in quarantine_event.details
+
     for chunk_number, chunk_size_bytes in ((0, len(first)), (1, len(second))):
         key = (
             f"staging/{company_id}/{session_id}/{chunk_number:08d}.part"

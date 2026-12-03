@@ -14,7 +14,7 @@ The existing database already contains a useful document foundation:
 - document_storage_copies for primary, replica, backup and device-cache copies.
 - document_attachments for auditable, soft-detachable links to operational records.
 
-There is no document API, binary storage provider, upload/download service, attachment-target resolver or document-specific permission catalogue yet.
+The document metadata and attachment APIs, target resolver, document permission catalogue, private filesystem provider and resumable quarantine-upload API are now implemented locally. Authenticated download, malware scanning, promotion into primary storage, replication and Android delivery remain deliberately disabled or unimplemented.
 
 The implementation must keep file bytes outside PostgreSQL. PostgreSQL owns metadata, relationships, lifecycle state, checksums, audit and replication state. A configured storage provider owns the bytes.
 
@@ -36,17 +36,16 @@ Do not enable document binary delivery to Android until upload recovery, device 
 
 ### 2.2 Gaps to close
 
-- No upload session/resumability model.
-- The current DocumentVersion upload_status check does not include quarantined; D3 must extend the allowed state set with a migration before scanner-backed uploads are enabled.
-- No storage provider interface or filesystem/NAS implementation.
-- No upload, verification, download, retry or replication worker.
-- No document API or attachment API.
-- No allowlisted attachment target resolver. target_record_type and target_record_id are intentionally polymorphic and must be validated by application services.
-- No document-specific access permissions or confidentiality gate.
-- No explicit document access/download audit log.
-- No controlled attachment-purpose catalogue.
+- Upload sessions, sequential chunk receipts and quarantine assembly are implemented. A bounded cleanup/expiry worker remains outstanding.
+- The DocumentVersion upload_status check now includes quarantined, with database-enforced session/chunk invariants.
+- A private local filesystem provider is implemented. Production storage-root, mount, encryption and backup configuration remain infrastructure decisions.
+- Authenticated upload and metadata/attachment APIs are implemented. Malware scanning, promotion/verification, authenticated download and replication remain outstanding.
+- Allowlisted Project and Operational Task attachment target resolvers are implemented. Additional target types still require their own privacy/scope reviews.
+- Document-specific permissions and confidentiality gates are implemented.
+- Sensitive metadata and upload lifecycle actions are audited. A complete access/download audit path remains outstanding until downloads exist.
+- No centrally managed attachment-purpose catalogue; the API currently enforces fixed target-specific purpose allowlists.
 - No retention hold/legal hold model or lifecycle service.
-- No quarantine/malware scanning state or safe preview/derivative pipeline.
+- Quarantine state exists, but there is no malware-scanner integration, scan-result state or safe preview/derivative pipeline.
 - No search/index service.
 - No device-cache encryption/purge protocol.
 - No complete storage consistency/restore verification procedure.
@@ -227,7 +226,7 @@ Add an explicit retention/hold model before implementing destructive lifecycle a
 - Approval for irreversible purge.
 - Purge audit and verification that no active attachment, hold or required replica remains.
 
-The initial implementation should support archive/withdraw and soft detach only. Physical purge remains disabled until retention rules are approved.
+The initial implementation supports archive/withdraw and soft detach only. Physical purge remains disabled until retention rules are approved.
 
 ## 9. Offline and synchronisation boundary
 
@@ -244,29 +243,33 @@ Document metadata and binary transfer are separate channels.
 ## 10. Implementation sequence
 
 ### D1. Permission and target policy
-- Add document permissions and confidentiality policy helpers.
-- Implement target resolver registry for Project and Operational Task only.
-- Add company/scope/hidden-target tests.
-- Do not expose file bytes.
+**Status: Implemented**
+- Document permissions and confidentiality policy helpers.
+- Target resolver registry for Project and Operational Task only.
+- Company/scope/hidden-target tests.
+- No file-byte exposure.
 
 ### D2. Metadata API
+**Status: Implemented**
 - Create/list/detail/update/archive Document metadata.
-- Create immutable DocumentVersion metadata in pending_upload state.
-- Add document access/audit events.
-- Keep binary statuses non-downloadable and do not create attachment links before a verified version exists.
+- Immutable DocumentVersion metadata in pending_upload state.
+- Document access/audit events.
+- Attachment create/list/detach for Project and Operational Task, requiring verified versions and healthy primary copies.
 
 ### D3. Storage provider and upload sessions
-- Add upload-session model and migration; extend the upload_status check constraint to include quarantined.
-- Add database/service guards for allowed upload-state transitions and immutable verified-version metadata.
-- Implement local filesystem provider behind the interface.
-- Add chunk receipt/idempotency, bounded assembly, SHA-256, MIME sniffing and atomic finalisation.
-- Add quarantine/scanner state and failure cleanup.
+**Status: Partially implemented**
+- Upload-session/chunk models and migrations; upload_status includes quarantined.
+- Database guards enforce sequential chunk receipts, immutable chunk rows, monotonic progress and legal upload-session state transitions.
+- Private local filesystem provider uses opaque relative keys, no-follow directory traversal, atomic no-overwrite writes, checksum verification and a fail-closed configured root.
+- Authenticated, resumable chunk upload and idempotent retry API.
+- Bounded assembly, server-calculated SHA-256, content-signature MIME detection and filename/extension validation.
+- Completed uploads are recorded in quarantine only. No primary storage copy is created and no download is possible.
+- Still outstanding: bounded orphan/expiry cleanup, malware scanner integration, scanner result workflow, promotion into primary storage, verified-copy creation, final-object verification and authenticated download.
 
 ### D4. Attachment API, authenticated download and storage verification
-- Add attachment/detachment APIs with controlled purposes and target-specific write/read scope.
-- Implement streamed download with current permission checks.
-- Add storage health/checksum verification and safe retries.
-- Add replica/backup worker and restore verification.
+**Status: Partially implemented**
+- Attachment/detachment APIs with fixed target-specific purposes and target-specific read/write scope are implemented.
+- Still outstanding: streamed authenticated download, full storage health/checksum lifecycle, replica/backup worker and restore verification.
 
 ### D5. Retention and search
 - Add retention/hold model and approval workflow before purge.
@@ -408,3 +411,21 @@ A second database migration tightens the upload ledger before any chunk API is e
 - Upload session rows are protected from deletion by an explicit database trigger. Test teardown disables user triggers only for its isolated temporary company rows.
 
 Migration 131e2d142ca6 is applied locally. Alembic reports no schema drift, and the upload-ledger state/trigger test passes.
+
+
+## 17. D3 implementation checkpoint — 3 December 2026
+
+The resumable quarantine-upload slice is now implemented locally:
+
+- Added durable upload-session and chunk-receipt tables. Database constraints bind sessions to the same-company document/version/uploader/device, prevent duplicate active sessions and duplicate chunk positions/storage keys, enforce bounded sizes and SHA-256 formats, and constrain legal state transitions.
+- PostgreSQL triggers enforce sequential, contiguous chunk receipts; chunk receipts are immutable; upload progress can advance by one accepted chunk only; upload-session identity and limits cannot be rewritten; quarantine metadata is sealed once.
+- Added a private local filesystem storage provider. It requires an explicitly configured absolute root, can require a real mounted filesystem, refuses symlink traversal, creates opaque server-generated keys, uses atomic no-overwrite writes, and supports streaming reads, deletion and checksum verification. It does not create a missing storage root, avoiding accidental writes to a local mount-point directory when a NAS is disconnected.
+- Added authenticated upload-session creation/status, bounded chunk upload and finalisation endpoints. Default limits are 100 MiB per file, 4 MiB per chunk and a two-hour session lifetime; server configuration can tune these within hard upper bounds.
+- Chunk uploads require a matching Content-Range and SHA-256, are sequential and contiguous, and can be retried idempotently only with the original chunk bytes. The server verifies the actual body rather than trusting a client checksum header.
+- Finalisation rechecks the entire chunk ledger, independently hashes each staged chunk and the assembled object, detects supported MIME types from content and rejects filename/content mismatches. The supported initial set is PDF, common raster images, MP4, UTF-8 text formats and Office Open XML documents.
+- The assembled file is recorded in quarantine. The version remains non-downloadable; no primary DocumentStorageCopy is created and no claim of malware clearance is made. Unsupported or mismatched content fails closed.
+- Upload sessions are bound to the creating user, with documents.manage allowing authorised management access. No device-token binding or Android upload route has been enabled yet.
+- Tests cover resumable chunk upload, exact retries, chunk order/size rules, chunk and whole-file checksums, unsupported content, filename/content mismatch, quarantine-only behaviour and unavailable storage. The full backend suite passed 347 tests; focused upload/storage tests were rerun successfully after final cleanup and authorization adjustments.
+- The upload API is not production-enabled merely because the code exists. A valid DOCUMENT_STORAGE_ROOT and deliberate mount/permission/backup configuration are still required. Malware scanning, promotion, verified download and Android transfer remain blocked.
+
+This completes the first server-side resumable quarantine intake slice, not the complete document lifecycle. Keep D4, malware scanning, download and Android delivery disabled until their independent controls are implemented and tested.
