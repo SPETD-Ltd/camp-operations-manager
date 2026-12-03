@@ -214,7 +214,7 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Added document metadata CRUD/lifecycle routes and append-only version creation/listing.
 - Added attachment list/create/soft-detach routes for Project and Operational Task only.
 - Attachment creation requires a verified document version and a checksum-verified primary storage copy in an active, healthy location. The version must belong to the selected document/company.
-- Attachment purposes are a controlled enum; duplicate active links are rejected; detach requires a reason and preserves all file/document records.
+- Attachment purposes are a target-specific controlled enum; duplicate active links are rejected; detach requires a reason and preserves all file/document records.
 - Document descriptions, actor identities and version change reasons are permission-redacted. Confidential/restricted metadata access and lifecycle changes are audited.
 - Focused tests after D2: 9 passed. Full suite and Alembic check are currently running.
 - No binary provider, upload/download service or database migration has been added. Android delivery remains disabled.
@@ -223,7 +223,17 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 ### 9.3 DM-014 D3 provider foundation — 3 December 2026
 
 - Added a provider Protocol and safe local filesystem implementation with existing-root/mount checks, descriptor-relative no-follow path handling, atomic no-overwrite writes, streaming size limits, SHA-256 verification and health checks.
-- Nine isolated provider tests pass. No DB schema or migration was introduced.
+- Ten isolated provider tests pass. Mount enforcement defaults to true when loaded from the environment; local non-mounted development storage requires an explicit false override. No DB schema or migration was introduced.
 - Provider is not configured or wired into the API. Upload/download remains disabled until resumable session and quarantine workflow is implemented and infrastructure is approved.
 - Attachment policy was tightened to require target read plus manage authority, target-specific purpose values, and a recently health-checked primary location with verified copy timestamps.
 - Final D3 provider verification: **340 backend tests passed**; 15 focused document/provider tests passed; compileall and diff checks passed; Alembic reported no new upgrade operations.
+
+### 9.4 DM-014 D3 resumable upload ledger schema — 3 December 2026
+
+- Migration 61d2ff58feac applied locally. Adds company/document/version/user/device-bound upload sessions and immutable chunk receipts.
+- Added a non-downloadable quarantined DocumentVersion state.
+- Database triggers enforce sequential contiguous chunk insertion, one-chunk progress increments, immutable chunk receipts/session identity and allowed upload-session state transitions.
+- Partial unique index prevents concurrent active upload sessions for the same document version.
+- Focused upload-ledger trigger/state test passes. Alembic check reports no further model/schema drift.
+- No chunk upload API, assembly, malware scanning, or download endpoint has been enabled yet.
+- Focused D3 schema/provider/attachment suite after migration: **17 passed**.

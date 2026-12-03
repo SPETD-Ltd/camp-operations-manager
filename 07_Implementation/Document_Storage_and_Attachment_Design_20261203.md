@@ -333,9 +333,9 @@ The metadata and attachment API layer is now implemented locally:
 - Version metadata is append-only through the API. A new version is created instead of mutating an existing version's file identity.
 - Document descriptions are returned only to callers with documents.manage. Creator/uploader IDs and version change reasons are withheld unless documents.audit.read is granted.
 - Confidential/restricted metadata access is written to the audit log. Document creation, metadata edits, classification changes, version creation, archive/withdraw and attachment changes are audited.
-- Attachment create/list/detach endpoints support Project and Operational Task only. Purpose is a fixed allowlist; callers cannot supply arbitrary purpose labels.
+- Attachment create/list/detach endpoints support Project and Operational Task only. Purpose is a fixed, target-specific allowlist; callers cannot supply arbitrary purpose labels.
 - A new attachment must name a version belonging to the same document and company. The version must be verified and have a checksum-verified, available primary storage copy in an active healthy location.
-- Attach requires documents.attach plus target-domain write scope. Detach requires documents.detach plus target-domain write scope and a reason. Missing/out-of-scope targets remain hidden as 404.
+- Attach requires documents.attach plus both target-domain read and write scope. Detach requires documents.detach plus target-domain read and write scope and a reason. Missing/out-of-scope targets remain hidden as 404.
 - Attachment responses omit actor identity and free-text descriptions. Existing legacy attachment rows may have a null version ID, so the read schema preserves that possibility.
 - Duplicate active attachment links return 409. Detach is soft-only and never deletes a document or binary.
 - The API still has no binary upload/download endpoint or storage provider. No client can set a version to verified through these routes. D3 must provide the trusted verification transition.
@@ -355,14 +355,14 @@ Focused document/access-control/catalogue tests: 9 passed. The full backend suit
 
 A local filesystem/NAS-mounted provider foundation is implemented in app/services/document_storage.py.
 
-- A provider Protocol defines atomic object write, authenticated internal read, inspect, checksum verification, delete and health-check operations.
+- A provider Protocol defines atomic object write, internal object read, inspect, checksum verification, delete and health-check operations. API authentication and document/target authorization remain mandatory before a caller invokes the provider.
 - The local provider requires an already-existing absolute root. It never creates a missing root. This prevents a disconnected NAS mount point from silently becoming a directory on the server's local disk.
-- Optional mount enforcement is supported through DOCUMENT_STORAGE_REQUIRE_MOUNT. The environment example documents the settings but deliberately leaves them unset.
+- Mount enforcement defaults to true when loading from the environment. A local non-mounted development directory requires an explicit DOCUMENT_STORAGE_REQUIRE_MOUNT=false override. The environment example documents the production setting but leaves the storage root unset.
 - Object keys must be relative, opaque and traversal-free. Parent directories are opened by directory descriptor with O_NOFOLLOW; object reads and writes are also relative to directory descriptors. Symlinked parents and objects are rejected.
 - Writes use a private temporary file, fsync and atomic no-overwrite hard-link finalisation. Existing objects are never silently replaced.
 - The provider enforces a maximum object size while streaming, calculates SHA-256, supports checksum/size verification, and includes a write/read/delete health check.
 - The provider is not yet connected to an API or configured with a real storage root. No production file operations are possible through the document routes. Upload-session persistence, chunk idempotency, quarantine, scanning and finalisation remain D3 work.
-- Provider unit tests: 9 passed. No database schema change or migration.
+- Provider unit tests: 10 passed. No database schema change or migration.
 
 ### D3 verification and policy refinements
 
@@ -372,3 +372,27 @@ A local filesystem/NAS-mounted provider foundation is implemented in app/service
 - Focused document, attachment and provider tests after these refinements: **15 passed**.
 - Full backend suite after the provider foundation: **340 passed** in 256.01 seconds.
 - compileall, Alembic check and diff checks passed. No migration was introduced.
+
+## 16. D3 resumable-upload ledger schema — 3 December 2026
+
+Migration 61d2ff58feac adds:
+
+- document_upload_sessions, bound by composite foreign keys to one company, Document, DocumentVersion, creator membership and optional originating device.
+- document_upload_chunks, an immutable receipt ledger with sequential chunk number, byte offset, size, SHA-256 and opaque relative staging key.
+- A partial unique index allows only one open/assembling/quarantined upload session per document version.
+- The DocumentVersion upload state constraint now includes quarantined, which is deliberately not equivalent to stored or verified.
+- Database guards require chunks to be inserted sequentially and contiguously while the parent session is open, within the configured session limits.
+- Chunk receipts cannot be updated or deleted through ordinary application SQL.
+- Session identity, uploader, device, expected size/checksum, chunk limit and expiry are immutable. Progress can advance by exactly one inserted chunk at a time.
+- Session state transitions are constrained: open to assembling/failed/expired; assembling to quarantined/failed; quarantined to verified/failed. Terminal states cannot be reopened.
+- Quarantine storage metadata can be sealed only during assembling to quarantined and cannot later be replaced.
+
+The migration has been applied to the local development database. The database test exercises sequential progress, out-of-order rejection, immutable receipts, immutable session limits, active-session uniqueness and state-transition guards.
+
+This schema is not yet connected to upload routes. The API must still provide bounded chunk streaming, retry-safe storage writes, final assembly, checksum verification and quarantine. No malware scanner or binary download path exists.
+
+### D3 schema/provider focused verification
+
+- Focused document storage, upload-ledger, metadata and attachment suite: **17 passed**.
+- The new upload-session migration is applied locally and Alembic reports no schema drift.
+- Full backend suite will be rerun after the upload-session service/API is implemented.

@@ -141,7 +141,7 @@ class DocumentVersion(Base):
             name="ck_document_version_positive",
         ),
         CheckConstraint(
-            "upload_status IN ('pending_upload', 'uploading', 'stored', 'verified', 'failed')",
+            "upload_status IN ('pending_upload', 'uploading', 'quarantined', 'stored', 'verified', 'failed')",
             name="ck_document_version_upload_status",
         ),
         CheckConstraint(
@@ -401,3 +401,206 @@ class DocumentAttachment(Base):
     )
     detached_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentUploadSession(Base):
+    """Durable, authenticated resumable upload session for one document version."""
+
+    __tablename__ = "document_upload_sessions"
+    __table_args__ = (
+        UniqueConstraint(
+            "id", "company_id",
+            name="uq_document_upload_session_id_company",
+        ),
+        UniqueConstraint(
+            "company_id", "quarantine_storage_key",
+            name="uq_document_upload_session_quarantine_key",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "company_id"],
+            ["documents.id", "documents.company_id"],
+            name="fk_document_upload_session_document_company",
+        ),
+        ForeignKeyConstraint(
+            ["document_version_id", "company_id", "document_id"],
+            [
+                "document_versions.id",
+                "document_versions.company_id",
+                "document_versions.document_id",
+            ],
+            name="fk_document_upload_session_version_document",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_document_upload_session_creator_membership",
+        ),
+        ForeignKeyConstraint(
+            ["originating_device_id", "company_id"],
+            ["sync_devices.id", "sync_devices.company_id"],
+            name="fk_document_upload_session_device_company",
+        ),
+        CheckConstraint(
+            "status IN ('open', 'assembling', 'quarantined', 'verified', 'failed', 'expired')",
+            name="ck_document_upload_session_status",
+        ),
+        CheckConstraint(
+            "expected_size_bytes > 0",
+            name="ck_document_upload_session_expected_size",
+        ),
+        CheckConstraint(
+            "received_size_bytes >= 0 AND received_size_bytes <= expected_size_bytes",
+            name="ck_document_upload_session_received_size",
+        ),
+        CheckConstraint(
+            "status NOT IN ('assembling', 'quarantined', 'verified') OR "
+            "received_size_bytes = expected_size_bytes",
+            name="ck_document_upload_session_complete_before_assembly",
+        ),
+        CheckConstraint(
+            "max_chunk_size_bytes > 0",
+            name="ck_document_upload_session_chunk_size",
+        ),
+        CheckConstraint(
+            "next_chunk_number >= 0",
+            name="ck_document_upload_session_next_chunk",
+        ),
+        CheckConstraint(
+            "expected_sha256 IS NULL OR "
+            "(length(expected_sha256) = 64 AND expected_sha256 ~ '^[0-9a-f]{64}$')",
+            name="ck_document_upload_session_expected_sha256",
+        ),
+        CheckConstraint(
+            "expires_at > created_at",
+            name="ck_document_upload_session_expiry_after_creation",
+        ),
+        CheckConstraint(
+            "status NOT IN ('quarantined', 'verified') OR "
+            "(quarantine_storage_key IS NOT NULL AND quarantined_at IS NOT NULL)",
+            name="ck_document_upload_session_quarantine_metadata",
+        ),
+        CheckConstraint(
+            "quarantine_storage_key IS NULL OR "
+            "(quarantine_storage_key <> '' AND quarantine_storage_key NOT LIKE '/%' "
+            r"AND quarantine_storage_key !~ '(^|/)\.\.?(/|$)')",
+            name="ck_document_upload_session_quarantine_key",
+        ),
+        Index(
+            "uq_document_upload_session_active_version",
+            "company_id",
+            "document_version_id",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('open', 'assembling', 'quarantined')"
+            ),
+        ),
+        Index(
+            "ix_document_upload_session_expiry",
+            "status",
+            "expires_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("companies.id"), nullable=False
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    document_version_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    originating_device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="open"
+    )
+    expected_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expected_sha256: Mapped[str | None] = mapped_column(String(64))
+    max_chunk_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_size_bytes: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0"
+    )
+    next_chunk_number: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
+    )
+    quarantine_storage_key: Mapped[str | None] = mapped_column(String(700))
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    quarantined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class DocumentUploadChunk(Base):
+    """Immutable receipt for one sequential upload chunk."""
+
+    __tablename__ = "document_upload_chunks"
+    __table_args__ = (
+        UniqueConstraint(
+            "id", "company_id",
+            name="uq_document_upload_chunk_id_company",
+        ),
+        UniqueConstraint(
+            "company_id", "upload_session_id", "chunk_number",
+            name="uq_document_upload_chunk_number",
+        ),
+        UniqueConstraint(
+            "company_id", "upload_session_id", "offset_bytes",
+            name="uq_document_upload_chunk_offset",
+        ),
+        UniqueConstraint(
+            "company_id", "storage_key",
+            name="uq_document_upload_chunk_storage_key",
+        ),
+        ForeignKeyConstraint(
+            ["upload_session_id", "company_id"],
+            [
+                "document_upload_sessions.id",
+                "document_upload_sessions.company_id",
+            ],
+            name="fk_document_upload_chunk_session_company",
+        ),
+        CheckConstraint(
+            "chunk_number >= 0",
+            name="ck_document_upload_chunk_number",
+        ),
+        CheckConstraint(
+            "offset_bytes >= 0",
+            name="ck_document_upload_chunk_offset",
+        ),
+        CheckConstraint(
+            "size_bytes > 0",
+            name="ck_document_upload_chunk_size",
+        ),
+        CheckConstraint(
+            "length(sha256_checksum) = 64 AND sha256_checksum ~ '^[0-9a-f]{64}$'",
+            name="ck_document_upload_chunk_sha256",
+        ),
+        CheckConstraint(
+            r"storage_key <> '' AND storage_key NOT LIKE '/%' "
+            r"AND storage_key !~ '(^|/)\.\.?(/|$)'",
+            name="ck_document_upload_chunk_storage_key",
+        ),
+        Index(
+            "ix_document_upload_chunk_session",
+            "company_id", "upload_session_id", "chunk_number",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("companies.id"), nullable=False
+    )
+    upload_session_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    chunk_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    offset_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(700), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

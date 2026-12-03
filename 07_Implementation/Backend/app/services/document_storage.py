@@ -109,7 +109,7 @@ class LocalFilesystemDocumentStorage:
                 "DOCUMENT_STORAGE_ROOT is not configured."
             )
         require_mount = os.getenv(
-            "DOCUMENT_STORAGE_REQUIRE_MOUNT", "false"
+            "DOCUMENT_STORAGE_REQUIRE_MOUNT", "true"
         ).strip().casefold() in {"1", "true", "yes", "on"}
         return cls(root, require_mount=require_mount)
 

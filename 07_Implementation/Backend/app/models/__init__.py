@@ -5,6 +5,7 @@ from app.models.reference_data import (
 from app.models.documents import (
     Document, DocumentVersion, DocumentStorageLocation,
     DocumentStorageCopy, DocumentAttachment,
+    DocumentUploadSession, DocumentUploadChunk,
 )
 from app.models.inventory import (
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -110,6 +111,8 @@ __all__ = [
     "DocumentStorageLocation",
     "DocumentStorageCopy",
     "DocumentAttachment",
+    "DocumentUploadSession",
+    "DocumentUploadChunk",
     "MachineryCategory",
     "MachineryType",
     "MachineryTypeAuthorisationRequirement",

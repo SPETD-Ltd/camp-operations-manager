@@ -113,6 +113,13 @@ def test_storage_can_require_an_actual_mount(tmp_path):
 
 
 
+def test_storage_provider_requires_mount_by_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("DOCUMENT_STORAGE_ROOT", str(tmp_path))
+    monkeypatch.delenv("DOCUMENT_STORAGE_REQUIRE_MOUNT", raising=False)
+    with pytest.raises(DocumentStorageUnavailable):
+        LocalFilesystemDocumentStorage.from_environment()
+
+
 def test_storage_provider_can_be_loaded_from_explicit_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("DOCUMENT_STORAGE_ROOT", str(tmp_path))
     monkeypatch.setenv("DOCUMENT_STORAGE_REQUIRE_MOUNT", "false")

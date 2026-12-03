@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.database import SessionLocal
 from app.main import app
@@ -80,6 +80,7 @@ from app.models import (
     ReferenceDataItemVersion,
     Document, DocumentVersion, DocumentStorageLocation,
     DocumentStorageCopy, DocumentAttachment,
+    DocumentUploadSession, DocumentUploadChunk,
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
@@ -379,6 +380,8 @@ def api_context():
         db.execute(delete(SyncEntityRevision).where(SyncEntityRevision.company_id == company_id))
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
+        delete_guarded(DocumentUploadChunk, "document_upload_chunks")
+        db.execute(delete(DocumentUploadSession).where(DocumentUploadSession.company_id == company_id))
         db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
         db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
         db.execute(delete(Document).where(Document.company_id == company_id))
@@ -14940,6 +14943,7 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
     )
     assert detached.status_code == 200, detached.text
     assert detached.json()["id"] == attachment["id"]
+    assert detached.json()["detached_at"] is not None
 
     after_detach = client.get(
         f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
@@ -14957,3 +14961,181 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
         },
     )
     assert invalid_purpose.status_code == 422
+
+    wrong_target_purpose = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+        json={
+            **payload,
+            "attachment_purpose": "task_evidence",
+        },
+    )
+    assert wrong_target_purpose.status_code == 422
+
+
+
+def test_document_upload_session_chunk_ledger_and_database_state_guards(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        document = Document(
+            company_id=company_id,
+            title="Upload session test document",
+            confidentiality="internal",
+            created_by_user_id=user_id,
+        )
+        db.add(document)
+        db.flush()
+        version = DocumentVersion(
+            company_id=company_id,
+            document_id=document.id,
+            version_number=1,
+            original_filename="upload-test.pdf",
+            upload_status="pending_upload",
+            change_reason="Initial upload session test version.",
+            created_by_user_id=user_id,
+        )
+        db.add(version)
+        db.flush()
+
+        session = DocumentUploadSession(
+            company_id=company_id,
+            document_id=document.id,
+            document_version_id=version.id,
+            created_by_user_id=user_id,
+            expected_size_bytes=10,
+            expected_sha256="c" * 64,
+            max_chunk_size_bytes=5,
+            expires_at=now + timedelta(hours=1),
+        )
+        db.add(session)
+        db.commit()
+        db.refresh(session)
+
+        first_chunk = DocumentUploadChunk(
+            company_id=company_id,
+            upload_session_id=session.id,
+            chunk_number=0,
+            offset_bytes=0,
+            size_bytes=5,
+            sha256_checksum="a" * 64,
+            storage_key=f"staging/{session.id}/00000000.chunk",
+        )
+        db.add(first_chunk)
+        db.flush()
+        session.received_size_bytes = 5
+        session.next_chunk_number = 1
+        db.commit()
+
+        second_chunk = DocumentUploadChunk(
+            company_id=company_id,
+            upload_session_id=session.id,
+            chunk_number=1,
+            offset_bytes=5,
+            size_bytes=5,
+            sha256_checksum="b" * 64,
+            storage_key=f"staging/{session.id}/00000001.chunk",
+        )
+        db.add(second_chunk)
+        db.flush()
+        session.received_size_bytes = 10
+        session.next_chunk_number = 2
+        db.commit()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.add(DocumentUploadChunk(
+                    company_id=company_id,
+                    upload_session_id=session.id,
+                    chunk_number=3,
+                    offset_bytes=10,
+                    size_bytes=1,
+                    sha256_checksum="d" * 64,
+                    storage_key=f"staging/{session.id}/00000003.chunk",
+                ))
+                db.flush()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                session.expected_size_bytes = 11
+                db.flush()
+        db.refresh(session)
+        assert session.expected_size_bytes == 10
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                first_chunk.sha256_checksum = "e" * 64
+                db.flush()
+        db.refresh(first_chunk)
+        assert first_chunk.sha256_checksum == "a" * 64
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.delete(first_chunk)
+                db.flush()
+        db.refresh(first_chunk)
+
+        session.status = "assembling"
+        db.commit()
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                session.status = "open"
+                db.flush()
+        db.refresh(session)
+        assert session.status == "assembling"
+
+        session.status = "quarantined"
+        session.quarantine_storage_key = (
+            f"quarantine/{company_id}/{session.id}/source.blob"
+        )
+        session.quarantined_at = datetime.now(timezone.utc)
+        version.upload_status = "quarantined"
+        db.commit()
+
+        with pytest.raises(IntegrityError):
+            with db.begin_nested():
+                db.add(DocumentUploadSession(
+                    company_id=company_id,
+                    document_id=document.id,
+                    document_version_id=version.id,
+                    created_by_user_id=user_id,
+                    expected_size_bytes=10,
+                    max_chunk_size_bytes=5,
+                    expires_at=now + timedelta(hours=1),
+                ))
+                db.flush()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.add(DocumentUploadChunk(
+                    company_id=company_id,
+                    upload_session_id=session.id,
+                    chunk_number=2,
+                    offset_bytes=10,
+                    size_bytes=1,
+                    sha256_checksum="f" * 64,
+                    storage_key=f"staging/{session.id}/00000002.chunk",
+                ))
+                db.flush()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                session.quarantine_storage_key = (
+                    f"quarantine/{company_id}/{session.id}/replacement.blob"
+                )
+                db.flush()
+        db.refresh(session)
+        assert session.status == "quarantined"
+        assert session.quarantine_storage_key.endswith("source.blob")
+
+        session.status = "verified"
+        db.commit()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                session.status = "failed"
+                db.flush()
+        db.refresh(session)
+        assert session.status == "verified"
