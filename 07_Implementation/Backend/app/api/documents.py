@@ -627,6 +627,21 @@ def attach_document(
         payload.target_record_id,
         action="attach",
     )
+    allowed_purposes = {
+        "project": {
+            "project_evidence", "permit", "reference_material",
+        },
+        "operational_task": {
+            "task_evidence", "inspection_evidence", "delivery_evidence",
+            "completion_evidence", "permit", "work_instruction",
+            "reference_material",
+        },
+    }
+    if payload.attachment_purpose not in allowed_purposes[target.target_record_type]:
+        raise HTTPException(
+            status_code=422,
+            detail="This attachment purpose is not valid for the selected target type.",
+        )
     version = db.scalar(
         select(DocumentVersion)
         .where(
@@ -657,6 +672,9 @@ def attach_document(
             DocumentStorageCopy.copy_role == "primary",
             DocumentStorageCopy.replication_status == "verified",
             DocumentStorageCopy.checksum_verified_at.is_not(None),
+            DocumentStorageCopy.last_verified_at.is_not(None),
+            DocumentStorageLocation.is_primary.is_(True),
+            DocumentStorageLocation.last_health_check_at.is_not(None),
             DocumentStorageLocation.is_active.is_(True),
             DocumentStorageLocation.health_status == "available",
         )

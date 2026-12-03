@@ -184,12 +184,14 @@ Handover preparation now requires an outgoing employee with a prior Team Clerk a
 **Next DM-005 work:** damaged-tool inspection and repair clearance/retirement, exact-identity tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.
 
 
-## 9. DM-014 document storage design baseline — 3 December 2026
+## 9. DM-014 document storage initial baseline — 3 December 2026
+
+The following records the state before D1/D2 implementation. Current implementation status is recorded in subsections 9.1–9.3.
 
 A focused design baseline is recorded in Document_Storage_and_Attachment_Design_20261203.md.
 
 - Confirmed the existing Document, DocumentVersion, DocumentStorageLocation, DocumentStorageCopy and DocumentAttachment metadata schema is present.
-- Confirmed no document API, binary provider, upload/download service, attachment-target resolver, document permission catalogue, retention-hold model or offline binary-transfer path exists yet.
+- At the initial baseline there was no document API, binary provider, upload/download service, attachment-target resolver, document permission catalogue, retention-hold model or offline binary-transfer path.
 - The design keeps file bytes outside PostgreSQL and defines an explicit storage-provider boundary. Physical storage roots remain server configuration, never client input or database paths.
 - Document access is the intersection of document permission, confidentiality classification and target-record scope. A Task attachment cannot bypass tasks.read/project scope or document confidentiality.
 - The upload design requires durable resumable sessions, server-side MIME/hash verification, quarantine, malware-scanning integration, atomic storage finalisation and authenticated downloads.
@@ -197,7 +199,7 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Android document/attachment delivery remains disabled until encrypted device cache, revocation purge, resumable upload and restore integrity are proven.
 - No backend code, schema, migration or production data was changed by this design pass.
 
-**Next DM-014 implementation:** begin with permission/target policy and metadata/attachment APIs for Project and Operational Task only. Keep binary upload/download disabled until the primary NAS, encryption, backup and malware-scanning decisions are resolved.
+**Next DM-014 implementation:** add durable upload sessions, quarantine and the trusted storage verification transition. Keep production binary upload/download disabled until the primary NAS, encryption, backup and malware-scanning decisions are resolved.
 
 ### 9.1 DM-014 D1 policy implementation — 3 December 2026
 
@@ -206,15 +208,6 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Target checks enforce company ownership and the corresponding project/task permission. Missing and out-of-scope targets return the same 404.
 - Focused document policy and catalogue tests: 6 passed.
 - This is policy infrastructure only. No document API, upload/download endpoint, binary provider or schema migration has been introduced.
-
-### 9.2 DM-014 D2 metadata API — 3 December 2026
-
-- Added company-scoped Document metadata API: create, standalone list, detail, version list/create, metadata update, confidentiality change and archive/withdraw.
-- Document creation and initial pending_upload version are atomic. Additional versions are server-numbered and remain pending_upload.
-- Direct detail/version reads enforce document confidentiality and every active attachment target's current project/task scope. Company-wide list excludes attached documents.
-- Sensitive metadata access is audited; description, actor IDs and version change reasons are independently redacted.
-- No binary upload/download or attachment mutation route is enabled. No schema migration was required.
-- Full backend suite: **331 passed**; compileall and git diff check passed; Alembic reports no drift.
 
 ### 9.2 DM-014 D2 metadata and attachment API — 3 December 2026
 
@@ -226,3 +219,11 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Focused tests after D2: 9 passed. Full suite and Alembic check are currently running.
 - No binary provider, upload/download service or database migration has been added. Android delivery remains disabled.
 - Final D2 verification: **331 backend tests passed**; compileall and diff checks passed; alembic check reported no new upgrade operations.
+
+### 9.3 DM-014 D3 provider foundation — 3 December 2026
+
+- Added a provider Protocol and safe local filesystem implementation with existing-root/mount checks, descriptor-relative no-follow path handling, atomic no-overwrite writes, streaming size limits, SHA-256 verification and health checks.
+- Nine isolated provider tests pass. No DB schema or migration was introduced.
+- Provider is not configured or wired into the API. Upload/download remains disabled until resumable session and quarantine workflow is implemented and infrastructure is approved.
+- Attachment policy was tightened to require target read plus manage authority, target-specific purpose values, and a recently health-checked primary location with verified copy timestamps.
+- Final D3 provider verification: **340 backend tests passed**; 15 focused document/provider tests passed; compileall and diff checks passed; Alembic reported no new upgrade operations.

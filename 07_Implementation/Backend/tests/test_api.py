@@ -9181,6 +9181,7 @@ def test_document_metadata_storage_and_attachment_constraints(api_context):
             provider_code="local_filesystem",
             encryption_status="encrypted",
             health_status="available",
+            last_health_check_at=now,
             is_primary=True,
             is_active=True,
             created_by_user_id=user_id,
@@ -14880,6 +14881,7 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
             provider_code="local_filesystem",
             encryption_status="encrypted",
             health_status="available",
+            last_health_check_at=now,
             is_primary=True,
             is_active=True,
             created_by_user_id=user_id,
@@ -14902,7 +14904,7 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
         "document_version_id": str(version_id),
         "target_record_type": "project",
         "target_record_id": str(project_id),
-        "attachment_purpose": "inspection_evidence",
+        "attachment_purpose": "project_evidence",
     }
     attached = client.post(
         f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
@@ -14914,7 +14916,7 @@ def test_document_attachment_api_requires_verified_storage_and_scoped_authority(
     assert attachment["document_version_id"] == str(version_id)
     assert attachment["target_record_type"] == "project"
     assert attachment["target_record_id"] == str(project_id)
-    assert attachment["attachment_purpose"] == "inspection_evidence"
+    assert attachment["attachment_purpose"] == "project_evidence"
     assert "attached_by_user_id" not in attachment
 
     listed = client.get(

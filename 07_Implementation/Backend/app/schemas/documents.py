@@ -204,7 +204,8 @@ class DocumentAttachmentRead(BaseModel):
     company_id: uuid.UUID
     document_id: uuid.UUID
     document_version_id: uuid.UUID | None
-    target_record_type: str
+    target_record_type: Literal["project", "operational_task"]
     target_record_id: uuid.UUID
-    attachment_purpose: str
+    attachment_purpose: AttachmentPurpose
     attached_at: datetime
+    detached_at: datetime | None

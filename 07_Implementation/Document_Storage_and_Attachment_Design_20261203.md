@@ -327,23 +327,6 @@ This is policy infrastructure only. No document metadata API, attachment API, up
 
 ## 14. D2 implementation checkpoint — 3 December 2026
 
-The metadata-only Document API is implemented under /api/v1/companies/{company_id}/documents.
-
-- Create a Document and initial DocumentVersion atomically. The initial version remains pending_upload; no file bytes or storage copy are claimed to exist.
-- List returns active standalone documents only. Attached documents are not included in the company-wide list because target scope must be resolved independently.
-- Detail and version-list reads require document permission, confidentiality permission and access to every active attachment target. If a document is attached to multiple projects/tasks, one visible link cannot expose content also linked to a hidden target.
-- Metadata update, confidentiality change and archive/withdraw are separate operations with dedicated permissions and audit reasons where classification or lifecycle changes.
-- Additional versions are immutable metadata records with server-assigned sequential version numbers and pending_upload status.
-- Confidential/restricted metadata reads create access audit events. Actor IDs and version change reasons are hidden without documents.audit.read; document descriptions are hidden without documents.manage.
-- Original filenames are metadata only. No client-supplied path or storage key exists in the API.
-- No upload, download or attachment mutation endpoint is exposed yet. Pending versions cannot be downloaded. Attachments remain read-only through the existing metadata model until a verified binary version and D4 attachment lifecycle are available.
-- Integration tests cover create/version/update/classification/archive, pending-upload state, standalone listing and target-scope hiding.
-- Full backend suite: 331 passed. Python compileall and git diff check passed. Alembic check reported no new upgrade operations.
-
-No database schema migration or binary storage operation was performed. Android document/attachment delivery remains disabled.
-
-## 14. D2 implementation checkpoint — 3 December 2026
-
 The metadata and attachment API layer is now implemented locally:
 
 - Document create, standalone list, detail, metadata update, confidentiality change, archive/withdraw, version list and new-version creation.
@@ -367,3 +350,25 @@ Focused document/access-control/catalogue tests: 9 passed. The full backend suit
 - python -m compileall -q app tests migrations: passed.
 - alembic check: no new upgrade operations detected.
 - git diff --check: passed.
+
+## 15. D3 storage-provider foundation — 3 December 2026
+
+A local filesystem/NAS-mounted provider foundation is implemented in app/services/document_storage.py.
+
+- A provider Protocol defines atomic object write, authenticated internal read, inspect, checksum verification, delete and health-check operations.
+- The local provider requires an already-existing absolute root. It never creates a missing root. This prevents a disconnected NAS mount point from silently becoming a directory on the server's local disk.
+- Optional mount enforcement is supported through DOCUMENT_STORAGE_REQUIRE_MOUNT. The environment example documents the settings but deliberately leaves them unset.
+- Object keys must be relative, opaque and traversal-free. Parent directories are opened by directory descriptor with O_NOFOLLOW; object reads and writes are also relative to directory descriptors. Symlinked parents and objects are rejected.
+- Writes use a private temporary file, fsync and atomic no-overwrite hard-link finalisation. Existing objects are never silently replaced.
+- The provider enforces a maximum object size while streaming, calculates SHA-256, supports checksum/size verification, and includes a write/read/delete health check.
+- The provider is not yet connected to an API or configured with a real storage root. No production file operations are possible through the document routes. Upload-session persistence, chunk idempotency, quarantine, scanning and finalisation remain D3 work.
+- Provider unit tests: 9 passed. No database schema change or migration.
+
+### D3 verification and policy refinements
+
+- Attachment write scope now requires both target read and target manage permissions, not merely write authority.
+- Attachment purpose is checked against the target type: project records cannot receive Task-only evidence labels, and vice versa.
+- A primary copy is eligible for attachment only when both checksum and last verification timestamps exist and the primary storage location is active, healthy and has a recorded health-check time.
+- Focused document, attachment and provider tests after these refinements: **15 passed**.
+- Full backend suite after the provider foundation: **340 passed** in 256.01 seconds.
+- compileall, Alembic check and diff checks passed. No migration was introduced.

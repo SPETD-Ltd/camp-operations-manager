@@ -48,9 +48,16 @@ def resolve_document_target(
         )
         if record is None:
             raise HTTPException(status_code=404, detail="Attachment target not found.")
-        permission_code = "projects.read" if action == "read" else "projects.manage"
-        if not has_scoped_permission(
-            db, auth, company_id, permission_code, project_id=record.id
+        permission_codes = (
+            ("projects.read",)
+            if action == "read"
+            else ("projects.read", "projects.manage")
+        )
+        if not all(
+            has_scoped_permission(
+                db, auth, company_id, permission_code, project_id=record.id
+            )
+            for permission_code in permission_codes
         ):
             raise HTTPException(status_code=404, detail="Attachment target not found.")
         return ResolvedDocumentTarget(
@@ -70,13 +77,20 @@ def resolve_document_target(
         )
         if record is None:
             raise HTTPException(status_code=404, detail="Attachment target not found.")
-        permission_code = "tasks.read" if action == "read" else "tasks.manage"
-        if not has_scoped_permission(
-            db,
-            auth,
-            company_id,
-            permission_code,
-            project_id=record.project_id,
+        permission_codes = (
+            ("tasks.read",)
+            if action == "read"
+            else ("tasks.read", "tasks.manage")
+        )
+        if not all(
+            has_scoped_permission(
+                db,
+                auth,
+                company_id,
+                permission_code,
+                project_id=record.project_id,
+            )
+            for permission_code in permission_codes
         ):
             raise HTTPException(status_code=404, detail="Attachment target not found.")
         return ResolvedDocumentTarget(
