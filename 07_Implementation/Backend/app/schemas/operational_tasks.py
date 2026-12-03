@@ -159,8 +159,11 @@ class OperationalTaskRead(BaseModel):
     company_id: uuid.UUID
     project_id: uuid.UUID
     plan_revision_id: uuid.UUID | None
+    plan_revision_visibility: Literal["visible", "restricted", "none"] = "none"
     stage_id: uuid.UUID | None
+    stage_visibility: Literal["visible", "restricted", "none"] = "none"
     activity_id: uuid.UUID | None
+    activity_visibility: Literal["visible", "restricted", "none"] = "none"
     task_code: str
     title: str
     description: str | None
@@ -168,8 +171,10 @@ class OperationalTaskRead(BaseModel):
     category_code: str
     priority: str
     project_location_id: uuid.UUID | None
+    project_location_visibility: Literal["visible", "restricted", "none"] = "none"
     responsible_employee_id: uuid.UUID | None
-    issuing_authority_user_id: uuid.UUID
+    responsible_employee_visibility: Literal["visible", "restricted", "none"] = "none"
+    issuing_authority_user_id: uuid.UUID | None
     planned_start_date: date | None
     target_completion_date: date | None
     expected_duration_hours: Decimal | None
@@ -178,7 +183,7 @@ class OperationalTaskRead(BaseModel):
     acknowledgement_required: bool
     verification_required: bool
     status: str
-    created_by_user_id: uuid.UUID
+    created_by_user_id: uuid.UUID | None
     acknowledged_at: datetime | None
     acknowledged_by_user_id: uuid.UUID | None
     acknowledgement_note: str | None
@@ -209,8 +214,8 @@ class OperationalTaskStatusHistoryRead(BaseModel):
     previous_status: str | None
     new_status: str
     changed_at: datetime
-    changed_by_user_id: uuid.UUID
-    reason: str
+    changed_by_user_id: uuid.UUID | None
+    reason: str | None
 
 
 class OperationalTaskAssignmentHistoryRead(BaseModel):
@@ -221,7 +226,9 @@ class OperationalTaskAssignmentHistoryRead(BaseModel):
     project_id: uuid.UUID
     task_id: uuid.UUID
     previous_employee_id: uuid.UUID | None
-    new_employee_id: uuid.UUID
-    assigned_by_user_id: uuid.UUID
+    previous_employee_visibility: Literal["visible", "restricted", "none"] = "none"
+    new_employee_id: uuid.UUID | None
+    new_employee_visibility: Literal["visible", "restricted", "none"] = "none"
+    assigned_by_user_id: uuid.UUID | None
     assigned_at: datetime
-    reason: str
+    reason: str | None

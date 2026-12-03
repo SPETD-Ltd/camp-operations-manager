@@ -23,6 +23,10 @@ from app.schemas.competency import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.task_read_access import (
+    serialize_task_read_record,
+    serialize_task_read_records,
+)
 from app.services.sync_events import record_task_workforce_requirement_sync_event
 from app.request_context import get_client_ip
 
@@ -154,12 +158,16 @@ def list_task_workforce_requirements(
     )
     if not include_history:
         statement = statement.where(OperationalTaskWorkforceRequirement.is_current.is_(True))
-    return db.scalars(
+    records = db.scalars(
         statement.order_by(
             OperationalTaskWorkforceRequirement.requirement_code,
             OperationalTaskWorkforceRequirement.version_number,
         )
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id,
+        records, TaskWorkforceRequirementRead,
+    )
 
 
 @router.post("", response_model=TaskWorkforceRequirementRead, status_code=201)
@@ -225,7 +233,10 @@ def create_task_workforce_requirement(
         )
         db.commit()
         db.refresh(requirement)
-        return requirement
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            requirement, TaskWorkforceRequirementRead,
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The workforce requirement conflicts with an existing record.")
@@ -307,7 +318,10 @@ def revise_task_workforce_requirement(
         )
         db.commit()
         db.refresh(replacement)
-        return replacement
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            replacement, TaskWorkforceRequirementRead,
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The revised workforce requirement conflicts with an existing record.")
@@ -369,7 +383,10 @@ def end_task_workforce_requirement(
         )
         db.commit()
         db.refresh(requirement)
-        return requirement
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            requirement, TaskWorkforceRequirementRead,
+        )
     except Exception:
         db.rollback()
         raise

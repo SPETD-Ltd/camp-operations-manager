@@ -29,6 +29,8 @@ PERMISSIONS = {
     "operational_plans.propose": "Create, revise and submit project operational plans for approval",
     "operational_plans.approve": "Approve or reject submitted project operational plan revisions",
     "tasks.read": "View project tasks and task history",
+    "tasks.audit.read": "View Task actor identities and audit metadata within authorised project scope",
+    "tasks.notes.read": "View operational Task notes and narratives within authorised project scope",
     "tasks.propose": "Create and revise proposed project tasks",
     "tasks.approve": "Approve or reject proposed project tasks",
     "tasks.assign": "Assign and reassign accountable task owners",

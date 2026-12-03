@@ -35,6 +35,10 @@ from app.schemas.operational_tasks import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.task_read_access import (
+    serialize_task_read_record,
+    serialize_task_read_records,
+)
 from app.services.sync_events import (
     record_task_assignment_history_sync_event,
     record_task_status_history_sync_event,
@@ -315,12 +319,15 @@ def list_tasks(
         statement = statement.where(OperationalTask.stage_id == stage_id)
     if activity_id is not None:
         statement = statement.where(OperationalTask.activity_id == activity_id)
-    return db.scalars(
+    records = db.scalars(
         statement.order_by(
             OperationalTask.planned_start_date.nulls_last(),
             OperationalTask.task_code,
         )
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id, records, OperationalTaskRead
+    )
 
 
 @router.post("", response_model=OperationalTaskRead, status_code=201)
@@ -415,7 +422,9 @@ def create_task(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The task code or plan relationship conflicts with this project.")
@@ -433,7 +442,10 @@ def get_task(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_project_permission(db, auth, company_id, project_id, "tasks.read")
-    return _get_task(db, company_id, project_id, task_id)
+    task = _get_task(db, company_id, project_id, task_id)
+    return serialize_task_read_record(
+        db, auth, company_id, project_id, task, OperationalTaskRead
+    )
 
 
 @router.patch("/{task_id}", response_model=OperationalTaskRead)
@@ -483,7 +495,9 @@ def update_proposed_task(
             }
             setattr(task, field, value)
     if not changed:
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
 
     try:
         db.flush()
@@ -497,7 +511,9 @@ def update_proposed_task(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The proposed task update conflicts with existing project records.")
@@ -553,7 +569,9 @@ def decide_task(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except Exception:
         db.rollback()
         raise
@@ -632,7 +650,9 @@ def assign_task(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The task assignment conflicts with existing records.")
@@ -683,7 +703,9 @@ def acknowledge_task(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except Exception:
         db.rollback()
         raise
@@ -801,7 +823,9 @@ def change_task_status(
         )
         db.commit()
         db.refresh(task)
-        return task
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, task, OperationalTaskRead
+        )
     except Exception:
         db.rollback()
         raise
@@ -817,7 +841,7 @@ def list_task_status_history(
 ):
     require_project_permission(db, auth, company_id, project_id, "tasks.read")
     _get_task(db, company_id, project_id, task_id)
-    return db.scalars(
+    records = db.scalars(
         select(OperationalTaskStatusHistory)
         .where(
             OperationalTaskStatusHistory.company_id == company_id,
@@ -825,6 +849,9 @@ def list_task_status_history(
         )
         .order_by(OperationalTaskStatusHistory.changed_at, OperationalTaskStatusHistory.id)
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id, records, OperationalTaskStatusHistoryRead
+    )
 
 
 @router.get("/{task_id}/assignment-history", response_model=list[OperationalTaskAssignmentHistoryRead])
@@ -837,7 +864,7 @@ def list_task_assignment_history(
 ):
     require_project_permission(db, auth, company_id, project_id, "tasks.read")
     _get_task(db, company_id, project_id, task_id)
-    return db.scalars(
+    records = db.scalars(
         select(OperationalTaskAssignmentHistory)
         .where(
             OperationalTaskAssignmentHistory.company_id == company_id,
@@ -845,3 +872,6 @@ def list_task_assignment_history(
         )
         .order_by(OperationalTaskAssignmentHistory.assigned_at, OperationalTaskAssignmentHistory.id)
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id, records, OperationalTaskAssignmentHistoryRead
+    )

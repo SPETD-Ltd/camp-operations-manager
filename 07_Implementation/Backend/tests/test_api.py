@@ -186,7 +186,8 @@ def api_context():
         "project_teams.read", "project_teams.manage",
         "project_locations.read", "project_locations.manage",
         "operational_plans.read", "operational_plans.propose", "operational_plans.approve",
-        "tasks.read", "tasks.propose", "tasks.approve", "tasks.assign",
+        "tasks.read", "tasks.audit.read", "tasks.notes.read",
+        "tasks.propose", "tasks.approve", "tasks.assign",
         "tasks.acknowledge", "tasks.manage", "tasks.verify",
         "competencies.read", "competencies.manage",
         "authorisations.read", "authorisations.manage",
@@ -6654,9 +6655,17 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             is_active=True,
         )
         db.add(support_employee)
+        position = Position(
+            company_id=uuid.UUID(company_id),
+            code=f"TRD-{suffix}",
+            name="Task Read Test Position",
+            is_active=True,
+        )
+        db.add(position)
         db.commit()
         employee_id = str(employee.id)
         support_employee_id = str(support_employee.id)
+        position_id = str(position.id)
 
     base = f"/api/v1/companies/{company_id}/projects/{project_id}"
 
@@ -14190,3 +14199,189 @@ def test_sync_outbox_rejects_unregistered_entity_types_and_sensitive_fields(api_
                 payload={"first_name": "Test", "tin": "restricted"},
                 actor_user_id=actor_id,
             )
+
+
+def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"TRD-{suffix}", "name": "Task Read Redaction Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"TRD-{suffix}",
+            first_name="Task",
+            last_name="Worker",
+            is_active=True,
+        )
+        db.add(employee)
+        support_employee = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"TRD-{suffix}-SUP",
+            first_name="Support",
+            last_name="Worker",
+            is_active=True,
+        )
+        db.add(support_employee)
+        position = Position(
+            company_id=uuid.UUID(company_id),
+            code=f"TRD-{suffix}",
+            name="Task Read Test Position",
+            is_active=True,
+        )
+        db.add(position)
+        db.commit()
+        employee_id = str(employee.id)
+        support_employee_id = str(support_employee.id)
+        position_id = str(position.id)
+
+    tasks_url = (
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks"
+    )
+    created = client.post(
+        tasks_url,
+        headers=headers,
+        json={
+            "task_code": f"TRD-{suffix}",
+            "title": "Prepare the work area",
+            "description": "Clear and level the designated work area.",
+            "expected_outcome": "A safe and accessible work area.",
+            "completion_criteria": "Area inspected and signed off.",
+            "category_code": "SITE_PREPARATION",
+            "approval_required": False,
+        },
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+
+    assigned = client.post(
+        f"{tasks_url}/{task_id}/assign",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "reason": "Worker selected for the task.",
+        },
+    )
+    assert assigned.status_code == 200, assigned.text
+    assert assigned.json()["responsible_employee_id"] == employee_id
+    assert assigned.json()["responsible_employee_visibility"] == "visible"
+    assert assigned.json()["created_by_user_id"] == api_context["user_id"]
+
+    contributor = client.post(
+        f"{tasks_url}/{task_id}/contributors",
+        headers=headers,
+        json={
+            "employee_id": support_employee_id,
+            "contribution_role": "Operator",
+            "notes": "Support on the work area preparation.",
+        },
+    )
+    assert contributor.status_code == 201, contributor.text
+    assert contributor.json()["employee_id"] == support_employee_id
+    assert contributor.json()["notes"] == "Support on the work area preparation."
+
+    workforce_requirement = client.post(
+        f"{tasks_url}/{task_id}/workforce-requirements",
+        headers=headers,
+        json={
+            "requirement_code": "CREW",
+            "required_headcount": 2,
+            "required_position_id": position_id,
+            "notes": "Two people required for safe preparation.",
+        },
+    )
+    assert workforce_requirement.status_code == 201, workforce_requirement.text
+    assert workforce_requirement.json()["notes"] == "Two people required for safe preparation."
+    assert workforce_requirement.json()["required_position_id"] == position_id
+    assert workforce_requirement.json()["position_visibility"] == "visible"
+
+    with SessionLocal() as db:
+        restricted_codes = [
+            "tasks.audit.read",
+            "tasks.notes.read",
+            "employees.read",
+            "positions.read",
+        ]
+        permission_ids = db.scalars(
+            select(Permission.id).where(Permission.code.in_(restricted_codes))
+        ).all()
+        assert len(permission_ids) == len(restricted_codes)
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id.in_(permission_ids),
+            )
+        )
+        generic_audit = db.scalar(
+            select(Permission.id).where(Permission.code == "audit.read")
+        )
+        assert generic_audit is not None
+        assert db.scalar(
+            select(RolePermission.role_id).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == generic_audit,
+            )
+        ) is not None
+        db.commit()
+
+    # tasks.read and generic audit.read remain granted independently.
+    task = client.get(f"{tasks_url}/{task_id}", headers=headers)
+    assert task.status_code == 200, task.text
+    task_data = task.json()
+    assert task_data["status"] == "assigned"
+    assert task_data["description"] is None
+    assert task_data["expected_outcome"] is None
+    assert task_data["completion_criteria"] is None
+    assert task_data["issuing_authority_user_id"] is None
+    assert task_data["created_by_user_id"] is None
+    assert task_data["responsible_employee_id"] is None
+    assert task_data["responsible_employee_visibility"] == "restricted"
+
+    status_history = client.get(
+        f"{tasks_url}/{task_id}/status-history", headers=headers
+    )
+    assert status_history.status_code == 200, status_history.text
+    assert status_history.json()
+    assert all(row["changed_by_user_id"] is None for row in status_history.json())
+    assert all(row["reason"] is None for row in status_history.json())
+
+    assignment_history = client.get(
+        f"{tasks_url}/{task_id}/assignment-history", headers=headers
+    )
+    assert assignment_history.status_code == 200, assignment_history.text
+    assignment_data = assignment_history.json()[0]
+    assert assignment_data["new_employee_id"] is None
+    assert assignment_data["new_employee_visibility"] == "restricted"
+    assert assignment_data["assigned_by_user_id"] is None
+    assert assignment_data["reason"] is None
+
+    contributors = client.get(
+        f"{tasks_url}/{task_id}/contributors", headers=headers
+    )
+    assert contributors.status_code == 200, contributors.text
+    contributor_data = contributors.json()[0]
+    assert contributor_data["employee_id"] is None
+    assert contributor_data["employee_visibility"] == "restricted"
+    assert contributor_data["added_by_user_id"] is None
+    assert contributor_data["notes"] is None
+    assert contributor_data["contribution_role"] is None
+
+    workforce_requirements = client.get(
+        f"{tasks_url}/{task_id}/workforce-requirements", headers=headers
+    )
+    assert workforce_requirements.status_code == 200, workforce_requirements.text
+    requirement_data = workforce_requirements.json()[0]
+    assert requirement_data["created_by_user_id"] is None
+    assert requirement_data["notes"] is None
+    assert requirement_data["required_position_id"] is None
+    assert requirement_data["position_visibility"] == "restricted"
+    assert requirement_data["competency_visibility"] == "none"
+    assert requirement_data["authorisation_visibility"] == "none"

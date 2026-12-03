@@ -24,6 +24,10 @@ from app.schemas.operational_task_collaboration import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.task_read_access import (
+    serialize_task_read_record,
+    serialize_task_read_records,
+)
 from app.services.sync_events import (
     record_task_contributor_sync_event,
     record_task_dependency_sync_event,
@@ -97,12 +101,15 @@ def list_task_contributors(
     )
     if not include_history:
         statement = statement.where(OperationalTaskContributor.ended_at.is_(None))
-    return db.scalars(
+    records = db.scalars(
         statement.order_by(
             OperationalTaskContributor.added_at,
             OperationalTaskContributor.id,
         )
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id, records, TaskContributorRead
+    )
 
 
 @router.post("/contributors", response_model=TaskContributorRead, status_code=201)
@@ -165,7 +172,9 @@ def add_task_contributor(
         )
         db.commit()
         db.refresh(contributor)
-        return contributor
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, contributor, TaskContributorRead
+        )
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="The contributor is already active on this task.")
@@ -222,7 +231,9 @@ def end_task_contributor(
         )
         db.commit()
         db.refresh(contributor)
-        return contributor
+        return serialize_task_read_record(
+            db, auth, company_id, project_id, contributor, TaskContributorRead
+        )
     except Exception:
         db.rollback()
         raise
@@ -280,7 +291,7 @@ def list_task_dependencies(
     records = db.scalars(
         statement.order_by(OperationalTaskDependency.created_at, OperationalTaskDependency.id)
     ).all()
-    return [
+    directional_records = [
         TaskDependencyRead.model_validate(record).model_copy(
             update={
                 "direction": (
@@ -292,6 +303,10 @@ def list_task_dependencies(
         )
         for record in records
     ]
+    return serialize_task_read_records(
+        db, auth, company_id, project_id,
+        directional_records, TaskDependencyRead,
+    )
 
 
 @router.post("/dependencies", response_model=TaskDependencyRead, status_code=201)
@@ -372,8 +387,12 @@ def add_task_dependency(
         )
         db.commit()
         db.refresh(dependency)
-        return TaskDependencyRead.model_validate(dependency).model_copy(
-            update={"direction": "predecessor"}
+        directional_record = TaskDependencyRead.model_validate(
+            dependency
+        ).model_copy(update={"direction": "predecessor"})
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            directional_record, TaskDependencyRead,
         )
     except IntegrityError:
         db.rollback()
@@ -443,8 +462,12 @@ def end_task_dependency(
         db.commit()
         db.refresh(dependency)
         direction = "predecessor" if dependency.dependent_task_id == task_id else "successor"
-        return TaskDependencyRead.model_validate(dependency).model_copy(
-            update={"direction": direction}
+        directional_record = TaskDependencyRead.model_validate(
+            dependency
+        ).model_copy(update={"direction": direction})
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            directional_record, TaskDependencyRead,
         )
     except Exception:
         db.rollback()

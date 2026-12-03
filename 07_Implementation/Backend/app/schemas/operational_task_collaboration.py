@@ -43,10 +43,11 @@ class TaskContributorRead(BaseModel):
     company_id: uuid.UUID
     project_id: uuid.UUID
     task_id: uuid.UUID
-    employee_id: uuid.UUID
+    employee_id: uuid.UUID | None
+    employee_visibility: Literal["visible", "restricted", "none"] = "none"
     contribution_role: str | None
     notes: str | None
-    added_by_user_id: uuid.UUID
+    added_by_user_id: uuid.UUID | None
     added_at: datetime
     ended_by_user_id: uuid.UUID | None
     ended_at: datetime | None
@@ -90,8 +91,8 @@ class TaskDependencyRead(BaseModel):
     dependent_task_id: uuid.UUID
     relationship_type: str
     lag_days: int
-    reason: str
-    created_by_user_id: uuid.UUID
+    reason: str | None
+    created_by_user_id: uuid.UUID | None
     is_active: bool
     ended_by_user_id: uuid.UUID | None
     ended_at: datetime | None

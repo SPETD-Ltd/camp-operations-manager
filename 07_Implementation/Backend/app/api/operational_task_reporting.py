@@ -24,6 +24,10 @@ from app.schemas.operational_task_reporting import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.task_read_access import (
+    serialize_task_read_record,
+    serialize_task_read_records,
+)
 from app.services.sync_events import (
     record_task_status_history_sync_event,
     record_task_sync_event,
@@ -110,7 +114,7 @@ def list_task_progress_updates(
 ):
     require_project_permission(db, auth, company_id, project_id, "tasks.read")
     _get_task(db, company_id, project_id, task_id)
-    return db.scalars(
+    records = db.scalars(
         select(OperationalTaskProgressUpdate)
         .where(
             OperationalTaskProgressUpdate.company_id == company_id,
@@ -122,6 +126,10 @@ def list_task_progress_updates(
             OperationalTaskProgressUpdate.id,
         )
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id,
+        records, OperationalTaskProgressUpdateRead,
+    )
 
 
 @router.post(
@@ -184,7 +192,10 @@ def create_task_progress_update(
         )
         db.commit()
         db.refresh(update)
-        return update
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            update, OperationalTaskProgressUpdateRead,
+        )
     except Exception:
         db.rollback()
         raise
@@ -203,7 +214,7 @@ def list_task_completion_reports(
 ):
     require_project_permission(db, auth, company_id, project_id, "tasks.read")
     _get_task(db, company_id, project_id, task_id)
-    return db.scalars(
+    records = db.scalars(
         select(OperationalTaskCompletionReport)
         .where(
             OperationalTaskCompletionReport.company_id == company_id,
@@ -215,6 +226,10 @@ def list_task_completion_reports(
             OperationalTaskCompletionReport.id,
         )
     ).all()
+    return serialize_task_read_records(
+        db, auth, company_id, project_id,
+        records, OperationalTaskCompletionReportRead,
+    )
 
 
 @router.post(
@@ -351,7 +366,10 @@ def submit_task_completion_report(
         )
         db.commit()
         db.refresh(report)
-        return report
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            report, OperationalTaskCompletionReportRead,
+        )
     except Exception:
         db.rollback()
         raise
@@ -450,7 +468,10 @@ def decide_task_completion_report(
         )
         db.commit()
         db.refresh(report)
-        return report
+        return serialize_task_read_record(
+            db, auth, company_id, project_id,
+            report, OperationalTaskCompletionReportRead,
+        )
     except Exception:
         db.rollback()
         raise

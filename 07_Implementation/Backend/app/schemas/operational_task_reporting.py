@@ -39,9 +39,10 @@ class OperationalTaskProgressUpdateRead(BaseModel):
     task_id: uuid.UUID
     update_number: int
     reported_at: datetime
-    reported_by_user_id: uuid.UUID
+    reported_by_user_id: uuid.UUID | None
     reported_by_employee_id: uuid.UUID | None
-    work_completed: str
+    reported_by_employee_visibility: Literal["visible", "restricted", "none"] = "none"
+    work_completed: str | None
     remaining_work: str | None
     workforce_changes: str | None
     machinery_used: str | None
@@ -95,9 +96,10 @@ class OperationalTaskCompletionReportRead(BaseModel):
     report_number: int
     actual_completion_at: datetime
     reported_at: datetime
-    reported_by_user_id: uuid.UUID
+    reported_by_user_id: uuid.UUID | None
     reported_by_employee_id: uuid.UUID | None
-    work_performed: str
+    reported_by_employee_visibility: Literal["visible", "restricted", "none"] = "none"
+    work_performed: str | None
     outstanding_items: str | None
     completion_comments: str | None
     evidence_summary: str | None

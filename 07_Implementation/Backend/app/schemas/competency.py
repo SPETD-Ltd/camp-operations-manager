@@ -185,9 +185,12 @@ class TaskWorkforceRequirementRead(BaseModel):
     version_number: int
     required_headcount: int
     required_position_id: uuid.UUID | None
+    position_visibility: Literal["visible", "restricted", "none"] = "none"
     competency_definition_id: uuid.UUID | None
+    competency_visibility: Literal["visible", "restricted", "none"] = "none"
     required_competency_level: str | None
     authorisation_definition_id: uuid.UUID | None
+    authorisation_visibility: Literal["visible", "restricted", "none"] = "none"
     required_authorisation_level: str | None
     minimum_experience_months: int | None
     supervision_required: bool
@@ -196,7 +199,7 @@ class TaskWorkforceRequirementRead(BaseModel):
     estimated_hours_per_person: Decimal | None
     notes: str | None
     is_current: bool
-    created_by_user_id: uuid.UUID
+    created_by_user_id: uuid.UUID | None
     superseded_at: datetime | None
     superseded_by_user_id: uuid.UUID | None
     supersede_reason: str | None
