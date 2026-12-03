@@ -26,6 +26,7 @@ from app.models import (
     OperationalTaskDependency,
     OperationalTaskContributor,
     OperationalTaskAssignmentHistory,
+    OperationalTaskWorkforceRequirement,
     SyncCompanySequence,
     SyncDevice,
     SyncDeviceDeliveryState,
@@ -41,6 +42,7 @@ from app.services.sync_delivery import (
     build_task_serialization_context,
     build_task_contributor_serialization_context,
     build_task_assignment_history_serialization_context,
+    build_task_workforce_requirement_serialization_context,
 )
 from app.services.sync_delivery_ledger import (
     build_device_policy_fingerprint,
@@ -63,6 +65,7 @@ _ENTITY_MODELS = {
     "task_dependency": OperationalTaskDependency,
     "task_contributor": OperationalTaskContributor,
     "task_assignment_history": OperationalTaskAssignmentHistory,
+    "task_workforce_requirement": OperationalTaskWorkforceRequirement,
 }
 
 
@@ -131,6 +134,8 @@ def _current_authorised_manifest(
             context = build_task_assignment_history_serialization_context(
                 db, auth, company_id, records
             )
+        elif policy.entity_type == "task_workforce_requirement":
+            context = build_task_workforce_requirement_serialization_context(db, auth, company_id, records)
         else:
             context = None
         for record in records:

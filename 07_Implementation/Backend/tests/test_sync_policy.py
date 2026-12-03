@@ -4,16 +4,23 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.access_control_catalogue import PERMISSIONS
 from app.schemas.sync import SyncChangeSubmission
-from app.models import Employee, Project, OperationalTask, OperationalTaskContributor
+from app.models import (
+    Employee, Project, OperationalTask, OperationalTaskContributor,
+    Position, CompetencyDefinition, AuthorisationDefinition,
+    Permission, RolePermission,
+)
+from app.database import SessionLocal
 from tests.test_api import api_context
 from app.services.sync_delivery import (
     SyncSerializationContext,
     build_android_delivery_statement,
+    build_task_workforce_requirement_serialization_context,
     serialize_sync_entity,
 )
 from app.sync_policy import (
@@ -2783,3 +2790,156 @@ def test_sync_update_for_never_cached_record_requires_replacement_snapshot(
         assert result["delivered_count"] == 0
         assert state.policy_epoch == 2
         db.commit()
+
+
+def test_task_workforce_requirement_projection_redacts_each_catalogue_reference():
+    from app.models import OperationalTaskWorkforceRequirement
+
+    now = datetime.now(timezone.utc)
+    position_id, competency_id, authorisation_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    requirement = OperationalTaskWorkforceRequirement(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_id=uuid.uuid4(), requirement_code="CARPENTER", version_number=2,
+        required_headcount=3, required_position_id=position_id,
+        competency_definition_id=competency_id, required_competency_level="advanced",
+        authorisation_definition_id=authorisation_id, required_authorisation_level="level_2",
+        minimum_experience_months=12, supervision_required=True,
+        required_start_date=date(2026, 12, 1), required_end_date=None,
+        estimated_hours_per_person=Decimal("7.50"), notes="PRIVATE NOTES",
+        is_current=False, created_by_user_id=uuid.uuid4(), superseded_at=now,
+        superseded_by_user_id=uuid.uuid4(), supersede_reason="PRIVATE REASON",
+        created_at=now, updated_at=now,
+    )
+    restricted = serialize_sync_entity(
+        "task_workforce_requirement", requirement,
+        context=SyncSerializationContext(),
+    )
+    assert set(restricted) == SYNC_ENTITY_POLICIES["task_workforce_requirement"].delivery_fields
+    for field, visibility in (
+        ("required_position_id", "position_visibility"),
+        ("competency_definition_id", "competency_visibility"),
+        ("authorisation_definition_id", "authorisation_visibility"),
+    ):
+        assert restricted[field] is None
+        assert restricted[visibility] == "restricted"
+    assert restricted["required_headcount"] == 3
+    assert restricted["estimated_hours_per_person"] == "7.50"
+    assert restricted["required_start_date"] == "2026-12-01"
+    assert "notes" not in restricted
+    assert "supersede_reason" not in restricted
+    assert "created_by_user_id" not in restricted
+    assert "superseded_by_user_id" not in restricted
+
+    visible = serialize_sync_entity(
+        "task_workforce_requirement", requirement,
+        context=SyncSerializationContext(
+            visible_position_ids=frozenset({position_id}),
+            visible_competency_ids=frozenset({competency_id}),
+            visible_authorisation_ids=frozenset({authorisation_id}),
+        ),
+    )
+    assert visible["required_position_id"] == str(position_id)
+    assert visible["position_visibility"] == "visible"
+    assert visible["competency_definition_id"] == str(competency_id)
+    assert visible["competency_visibility"] == "visible"
+    assert visible["authorisation_definition_id"] == str(authorisation_id)
+    assert visible["authorisation_visibility"] == "visible"
+
+    requirement.required_position_id = None
+    requirement.competency_definition_id = None
+    requirement.authorisation_definition_id = None
+    absent = serialize_sync_entity(
+        "task_workforce_requirement", requirement,
+        context=SyncSerializationContext(),
+    )
+    assert absent["position_visibility"] == "none"
+    assert absent["competency_visibility"] == "none"
+    assert absent["authorisation_visibility"] == "none"
+
+
+def test_task_workforce_requirement_policy_is_read_only_and_android_disabled():
+    policy = get_sync_entity_policy("task_workforce_requirement")
+    assert policy.delivery_permission == "sync.delivery.task_workforce_requirement"
+    assert policy.read_permission == "tasks.read"
+    assert policy.scope_kind == "task_workforce_requirement"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("task_workforce_requirement", "create", {"task_id": str(uuid.uuid4())})
+    with pytest.raises(HTTPException, match="Android delivery is not enabled"):
+        build_android_delivery_statement(None, None, uuid.uuid4(), "task_workforce_requirement")
+
+
+def test_workforce_requirement_catalogue_permissions_are_independent(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+    permission_models = (
+        ("positions.read", Position),
+        ("competencies.read", CompetencyDefinition),
+        ("authorisations.read", AuthorisationDefinition),
+    )
+
+    with SessionLocal() as db:
+        position = Position(
+            company_id=company_id, code=f"SYNC-POS-{uuid.uuid4().hex[:8]}",
+            name="Sync test position",
+        )
+        competency = CompetencyDefinition(
+            company_id=company_id, code=f"SYNC-COMP-{uuid.uuid4().hex[:8]}",
+            name="Sync test competency", category_code="TEST",
+        )
+        authorisation = AuthorisationDefinition(
+            company_id=company_id, code=f"SYNC-AUTH-{uuid.uuid4().hex[:8]}",
+            name="Sync test authorisation", scope_type="equipment_type",
+        )
+        db.add_all([position, competency, authorisation])
+        db.flush()
+        requirement = SimpleNamespace(
+            required_position_id=position.id,
+            competency_definition_id=competency.id,
+            authorisation_definition_id=authorisation.id,
+        )
+
+        full = build_task_workforce_requirement_serialization_context(
+            db, auth, company_id, [requirement]
+        )
+        assert full.visible_position_ids == frozenset({position.id})
+        assert full.visible_competency_ids == frozenset({competency.id})
+        assert full.visible_authorisation_ids == frozenset({authorisation.id})
+
+        for permission_code, _model in permission_models:
+            permission = db.scalar(
+                select(Permission).where(Permission.code == permission_code)
+            )
+            assert permission is not None
+            grant = db.scalar(
+                select(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == permission.id,
+                )
+            )
+            assert grant is not None, f"Test company admin lacks {permission_code}"
+            db.delete(grant)
+            db.flush()
+
+            context = build_task_workforce_requirement_serialization_context(
+                db, auth, company_id, [requirement]
+            )
+            if permission_code == "positions.read":
+                assert not context.visible_position_ids
+                assert context.visible_competency_ids == frozenset({competency.id})
+                assert context.visible_authorisation_ids == frozenset({authorisation.id})
+            elif permission_code == "competencies.read":
+                assert context.visible_position_ids == frozenset({position.id})
+                assert not context.visible_competency_ids
+                assert context.visible_authorisation_ids == frozenset({authorisation.id})
+            else:
+                assert context.visible_position_ids == frozenset({position.id})
+                assert context.visible_competency_ids == frozenset({competency.id})
+                assert not context.visible_authorisation_ids
+
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            db.flush()
+        db.rollback()

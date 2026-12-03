@@ -22,6 +22,7 @@ from app.models import (
     OperationalTaskDependency,
     OperationalTaskContributor,
     OperationalTaskAssignmentHistory,
+    OperationalTaskWorkforceRequirement,
     MembershipRole,
     Permission,
     Role,
@@ -42,6 +43,7 @@ from app.services.sync_delivery import (
     build_task_serialization_context,
     build_task_contributor_serialization_context,
     build_task_assignment_history_serialization_context,
+    build_task_workforce_requirement_serialization_context,
 )
 from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
@@ -265,6 +267,7 @@ def validate_device_scope_manifest_if_date_changed(
         "task_dependency": OperationalTaskDependency,
         "task_contributor": OperationalTaskContributor,
         "task_assignment_history": OperationalTaskAssignmentHistory,
+        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
     }
     for policy in sorted(
         SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
@@ -529,6 +532,12 @@ def record_device_delivery(
         if auth is None:
             raise ValueError("Task assignment history delivery requires employee visibility context.")
         context = build_task_assignment_history_serialization_context(
+            db, auth, state.company_id, [record]
+        )
+    elif event.entity_type == "task_workforce_requirement":
+        if auth is None:
+            raise ValueError("Task workforce requirement delivery requires catalogue visibility context.")
+        context = build_task_workforce_requirement_serialization_context(
             db, auth, state.company_id, [record]
         )
     projection = serialize_sync_entity(event.entity_type, record, context=context)
@@ -816,12 +825,13 @@ def scan_android_device_outbox(
 
         if event.entity_type in {
             "task_status_history", "task_dependency", "task_contributor",
-            "task_assignment_history",
+            "task_assignment_history", "task_workforce_requirement",
         }:
             parent_task_ids = (
                 (record.task_id,)
                 if event.entity_type in {
-                    "task_status_history", "task_contributor", "task_assignment_history"
+                    "task_status_history", "task_contributor", "task_assignment_history",
+                    "task_workforce_requirement"
                 }
                 else (record.prerequisite_task_id, record.dependent_task_id)
             )

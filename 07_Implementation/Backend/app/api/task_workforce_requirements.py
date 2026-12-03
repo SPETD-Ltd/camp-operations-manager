@@ -23,6 +23,7 @@ from app.schemas.competency import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_task_workforce_requirement_sync_event
 from app.request_context import get_client_ip
 
 
@@ -206,6 +207,12 @@ def create_task_workforce_requirement(
     db.add(requirement)
     try:
         db.flush()
+        record_task_workforce_requirement_sync_event(
+            db,
+            requirement=requirement,
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, company_id, requirement.id,
             "operational_task.workforce_requirement_created",
@@ -279,6 +286,14 @@ def revise_task_workforce_requirement(
     db.add(replacement)
     try:
         db.flush()
+        record_task_workforce_requirement_sync_event(
+            db, requirement=previous, actor_user_id=auth.user.id,
+            operation_type="update",
+        )
+        record_task_workforce_requirement_sync_event(
+            db, requirement=replacement, actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, company_id, replacement.id,
             "operational_task.workforce_requirement_revised",
@@ -338,6 +353,10 @@ def end_task_workforce_requirement(
     requirement.supersede_reason = payload.reason
     try:
         db.flush()
+        record_task_workforce_requirement_sync_event(
+            db, requirement=requirement, actor_user_id=auth.user.id,
+            operation_type="update",
+        )
         _audit(
             db, auth, request, company_id, requirement.id,
             "operational_task.workforce_requirement_ended",

@@ -787,7 +787,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "employee", "project", "task", "task_status_history", "task_dependency",
-        "task_contributor", "task_assignment_history",
+        "task_contributor", "task_assignment_history", "task_workforce_requirement",
     }
 
 

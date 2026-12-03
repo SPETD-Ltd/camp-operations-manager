@@ -10,6 +10,7 @@ from app.models import (
     OperationalTask,
     OperationalTaskContributor,
     OperationalTaskAssignmentHistory,
+    OperationalTaskWorkforceRequirement,
     OperationalTaskStatusHistory,
     Project,
 )
@@ -353,5 +354,46 @@ def record_task_dependency_sync_event(
         entity_id=dependency.id,
         operation_type=operation_type,
         payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_task_workforce_requirement_sync_event(
+    db: Session,
+    *,
+    requirement: OperationalTaskWorkforceRequirement,
+    actor_user_id,
+    operation_type: str,
+):
+    """Emit safe version markers, excluding refs, notes, reasons and actors."""
+    policy = get_sync_entity_policy("task_workforce_requirement")
+    if requirement.id is None:
+        requirement.id = uuid.uuid4()
+    if operation_type == "create":
+        values = {
+            "project_id": str(requirement.project_id),
+            "task_id": str(requirement.task_id),
+            "requirement_code": requirement.requirement_code,
+            "version_number": requirement.version_number,
+        }
+        fields = policy.create_fields
+    elif operation_type == "update":
+        values = {
+            "is_current": requirement.is_current,
+            "superseded_at": (
+                requirement.superseded_at.isoformat()
+                if requirement.superseded_at else None
+            ),
+        }
+        fields = policy.update_fields
+    else:
+        raise ValueError("Task workforce requirement sync supports create and update only.")
+    return record_sync_outbox_event(
+        db,
+        company_id=requirement.company_id,
+        entity_type="task_workforce_requirement",
+        entity_id=requirement.id,
+        operation_type=operation_type,
+        payload={field: values[field] for field in sorted(fields)},
         actor_user_id=actor_user_id,
     )

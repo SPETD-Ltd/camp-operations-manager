@@ -7543,6 +7543,35 @@ def test_task_workforce_requirements_are_versioned_and_company_safe(api_context)
     assert no_current.status_code == 200
     assert no_current.json() == []
 
+    # The outbox records version lifecycle markers, never the private
+    # catalogue references, free-text notes/reasons or actor identifiers.
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.entity_type == "task_workforce_requirement",
+                SyncOutboxEvent.entity_id.in_([
+                    uuid.UUID(created.json()["id"]), uuid.UUID(revised.json()["id"])
+                ]),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [
+            (str(event.entity_id), event.operation_type) for event in events
+        ] == [
+            (created.json()["id"], "create"),
+            (created.json()["id"], "update"),
+            (revised.json()["id"], "create"),
+            (revised.json()["id"], "update"),
+        ]
+        forbidden = {
+            "notes", "supersede_reason", "reason", "created_by_user_id",
+            "superseded_by_user_id", "required_position_id",
+            "competency_definition_id", "authorisation_definition_id",
+        }
+        for event in events:
+            assert not forbidden.intersection(event.payload)
+
 
 
 def test_workforce_demand_report_consolidates_current_task_requirements_and_enforces_scope(api_context):

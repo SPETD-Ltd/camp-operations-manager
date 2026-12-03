@@ -145,6 +145,9 @@ PERMISSIONS = {
     "sync.delivery.task_contributor": (
         "Receive task contributors with independently authorised employee references"
     ),
+    "sync.delivery.task_workforce_requirement": (
+        "Receive task workforce requirements with independently authorised catalogue references"
+    ),
     "sync.delivery.task_assignment_history": (
         "Receive task assignment history with independently authorised employee references"
     ),

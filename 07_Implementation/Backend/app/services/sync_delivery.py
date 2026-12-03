@@ -28,6 +28,10 @@ from app.models import (
     OperationalTaskDependency,
     OperationalTaskContributor,
     OperationalTaskAssignmentHistory,
+    OperationalTaskWorkforceRequirement,
+    CompetencyDefinition,
+    AuthorisationDefinition,
+    Position,
     ProjectLocationAssignment,
     Permission,
     Project,
@@ -46,6 +50,9 @@ class SyncSerializationContext:
     plan_project_ids: frozenset[UUID] = frozenset()
     location_project_ids: frozenset[UUID] = frozenset()
     visible_location_pairs: frozenset[tuple[UUID, UUID]] = frozenset()
+    visible_position_ids: frozenset[UUID] = frozenset()
+    visible_competency_ids: frozenset[UUID] = frozenset()
+    visible_authorisation_ids: frozenset[UUID] = frozenset()
 
 
 def build_task_serialization_context(
@@ -164,6 +171,59 @@ def build_task_contributor_serialization_context(
             ).all()
         )
     return SyncSerializationContext(visible_employee_ids=visible_employee_ids)
+
+
+
+def build_task_workforce_requirement_serialization_context(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    requirements: list[OperationalTaskWorkforceRequirement],
+) -> SyncSerializationContext:
+    """Resolve independently permissioned catalogue refs in batch queries."""
+
+    def visible_ids(permission: str, model, ids: set[UUID]) -> frozenset[UUID]:
+        if not ids:
+            return frozenset()
+        try:
+            require_company_permission(db, auth, company_id, permission)
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                return frozenset()
+            raise
+        return frozenset(
+            db.scalars(
+                select(model.id).where(
+                    model.company_id == company_id,
+                    model.id.in_(ids),
+                )
+            ).all()
+        )
+
+    positions = {
+        row.required_position_id
+        for row in requirements
+        if row.required_position_id is not None
+    }
+    competencies = {
+        row.competency_definition_id
+        for row in requirements
+        if row.competency_definition_id is not None
+    }
+    authorisations = {
+        row.authorisation_definition_id
+        for row in requirements
+        if row.authorisation_definition_id is not None
+    }
+    return SyncSerializationContext(
+        visible_position_ids=visible_ids("positions.read", Position, positions),
+        visible_competency_ids=visible_ids(
+            "competencies.read", CompetencyDefinition, competencies
+        ),
+        visible_authorisation_ids=visible_ids(
+            "authorisations.read", AuthorisationDefinition, authorisations
+        ),
+    )
 
 
 def build_sync_entity_scope_statement(
@@ -384,6 +444,30 @@ def build_sync_entity_scope_statement(
             )
         return statement
 
+    if policy.scope_kind == "task_workforce_requirement":
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        statement = (
+            select(OperationalTaskWorkforceRequirement)
+            .join(
+                OperationalTask,
+                and_(
+                    OperationalTask.id == OperationalTaskWorkforceRequirement.task_id,
+                    OperationalTask.company_id
+                    == OperationalTaskWorkforceRequirement.company_id,
+                    OperationalTask.project_id
+                    == OperationalTaskWorkforceRequirement.project_id,
+                ),
+            )
+            .where(OperationalTaskWorkforceRequirement.company_id == company_id)
+        )
+        if allowed_project_ids is not None:
+            statement = statement.where(
+                OperationalTaskWorkforceRequirement.project_id.in_(allowed_project_ids)
+            )
+        return statement
+
     raise ValueError(
         f"Sync scope resolver for '{policy.entity_type}' is not implemented."
     )
@@ -409,7 +493,7 @@ def build_android_delivery_statement(
         )
     if policy.scope_kind in {
         "task_status_history", "task_dependency", "task_contributor",
-        "task_assignment_history",
+        "task_assignment_history", "task_workforce_requirement",
     }:
         parent_policy = get_sync_entity_policy("task")
         if not parent_policy.android_enabled:
@@ -447,6 +531,7 @@ def resolve_sync_entity(
         "task_dependency": OperationalTaskDependency,
         "task_contributor": OperationalTaskContributor,
         "task_assignment_history": OperationalTaskAssignmentHistory,
+        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(
@@ -475,6 +560,7 @@ def serialize_sync_entity(
         "task_dependency": OperationalTaskDependency,
         "task_contributor": OperationalTaskContributor,
         "task_assignment_history": OperationalTaskAssignmentHistory,
+        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
     }.get(policy.scope_kind)
     if expected_model is None or not isinstance(record, expected_model):
         raise ValueError(
@@ -652,6 +738,64 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat(),
             "updated_at": record.updated_at.isoformat(),
         }
+    elif policy.entity_type == "task_workforce_requirement":
+        if context is None:
+            raise ValueError(
+                "Task workforce requirement serialization requires catalogue visibility context."
+            )
+
+        def reference(value, visible_ids):
+            if value is None:
+                return None, "none"
+            if value in visible_ids:
+                return str(value), "visible"
+            return None, "restricted"
+
+        position_id, position_visibility = reference(
+            record.required_position_id, context.visible_position_ids
+        )
+        competency_id, competency_visibility = reference(
+            record.competency_definition_id, context.visible_competency_ids
+        )
+        authorisation_id, authorisation_visibility = reference(
+            record.authorisation_definition_id, context.visible_authorisation_ids
+        )
+
+        def iso(value):
+            if value is None:
+                return None
+            if isinstance(value, Decimal):
+                return str(value)
+            if isinstance(value, (date, datetime)):
+                return value.isoformat()
+            return value
+
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "requirement_code": record.requirement_code,
+            "version_number": record.version_number,
+            "required_headcount": record.required_headcount,
+            "required_position_id": position_id,
+            "position_visibility": position_visibility,
+            "competency_definition_id": competency_id,
+            "competency_visibility": competency_visibility,
+            "required_competency_level": record.required_competency_level,
+            "authorisation_definition_id": authorisation_id,
+            "authorisation_visibility": authorisation_visibility,
+            "required_authorisation_level": record.required_authorisation_level,
+            "minimum_experience_months": record.minimum_experience_months,
+            "supervision_required": record.supervision_required,
+            "required_start_date": iso(record.required_start_date),
+            "required_end_date": iso(record.required_end_date),
+            "estimated_hours_per_person": iso(record.estimated_hours_per_person),
+            "is_current": record.is_current,
+            "superseded_at": iso(record.superseded_at),
+            "created_at": iso(record.created_at),
+            "updated_at": iso(record.updated_at),
+        }
     else:
         raise ValueError(
             f"No delivery serializer is registered for '{policy.entity_type}'."
@@ -684,6 +828,7 @@ def resolve_android_sync_entity(
         "task_dependency": OperationalTaskDependency,
         "task_contributor": OperationalTaskContributor,
         "task_assignment_history": OperationalTaskAssignmentHistory,
+        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(
