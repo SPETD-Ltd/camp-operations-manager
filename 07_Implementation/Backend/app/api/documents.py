@@ -1,3 +1,6 @@
+import hashlib
+import re
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,6 +16,8 @@ from app.models import (
     DocumentVersion,
     DocumentStorageCopy,
     DocumentStorageLocation,
+    DocumentUploadSession,
+    DocumentUploadChunk,
     ReferenceDataItem,
 )
 from app.request_context import get_client_ip
@@ -27,12 +32,23 @@ from app.schemas.documents import (
     DocumentAttachmentCreate,
     DocumentAttachmentDetach,
     DocumentAttachmentRead,
+    DocumentUploadSessionCreate,
+    DocumentUploadSessionRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 from app.services.document_access import (
     require_document_read_access,
     resolve_document_target,
+)
+from app.services.document_storage import (
+    DocumentStorageUnavailable,
+    LocalFilesystemDocumentStorage,
+)
+from app.services.document_uploads import (
+    complete_document_upload_session,
+    get_document_upload_limits,
+    receive_document_upload_chunk,
 )
 
 
@@ -510,7 +526,6 @@ def create_document_version(
 ):
     require_company_permission(db, auth, company_id, "documents.manage")
     require_company_permission(db, auth, company_id, "documents.read")
-    require_company_permission(db, auth, company_id, "documents.upload")
     document = _get_document(db, company_id, document_id, lock=True)
     _require_visible_document(db, auth, document)
     if document.status != "active":
@@ -790,3 +805,422 @@ def detach_document(
     except Exception:
         db.rollback()
         raise
+
+
+# Uploads are deliberately chunked and bounded. A disconnected handheld can
+# retry the last chunk without sending the entire file again.
+
+def _document_storage():
+    try:
+        return LocalFilesystemDocumentStorage.from_environment()
+    except DocumentStorageUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Document storage is not configured or safely available.",
+        ) from exc
+
+
+def _get_upload_session(
+    db,
+    auth,
+    company_id,
+    session_id,
+    *,
+    lock=False,
+):
+    statement = select(DocumentUploadSession).where(
+        DocumentUploadSession.id == session_id,
+        DocumentUploadSession.company_id == company_id,
+    )
+    if lock:
+        statement = statement.with_for_update()
+    session = db.scalar(statement)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Upload session not found.")
+
+    document = _get_document(db, company_id, session.document_id)
+    _require_visible_document(db, auth, document)
+    require_company_permission(db, auth, company_id, "documents.upload")
+    if (
+        session.created_by_user_id != auth.user.id
+        and not has_scoped_permission(
+            db, auth, company_id, "documents.manage"
+        )
+    ):
+        raise HTTPException(status_code=404, detail="Upload session not found.")
+    version = db.scalar(
+        select(DocumentVersion).where(
+            DocumentVersion.id == session.document_version_id,
+            DocumentVersion.company_id == company_id,
+            DocumentVersion.document_id == document.id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Document version not found.")
+    return session, document, version
+
+
+def _parse_content_range(value: str):
+    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", value or "")
+    if match is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Content-Range must use bytes start-end/total.",
+        )
+    start, end, total = (int(part) for part in match.groups())
+    if end < start or total <= end:
+        raise HTTPException(status_code=400, detail="Invalid Content-Range.")
+    return start, end, total, end - start + 1
+
+
+@router.post(
+    "/{document_id}/versions/{version_id}/upload-session",
+    response_model=DocumentUploadSessionRead,
+    status_code=201,
+)
+def create_document_upload_session(
+    company_id: UUID,
+    document_id: UUID,
+    version_id: UUID,
+    payload: DocumentUploadSessionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "documents.upload")
+    try:
+        upload_limits = get_document_upload_limits()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Document upload limits are not safely configured.",
+        ) from exc
+    if payload.expected_size_bytes > upload_limits.max_file_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail="The file exceeds the configured upload size limit.",
+        )
+    document = _get_document(db, company_id, document_id, lock=True)
+    _require_visible_document(db, auth, document)
+    if document.status != "active":
+        raise HTTPException(
+            status_code=409,
+            detail="Archived or withdrawn documents cannot receive uploads.",
+        )
+    version = db.scalar(
+        select(DocumentVersion)
+        .where(
+            DocumentVersion.id == version_id,
+            DocumentVersion.company_id == company_id,
+            DocumentVersion.document_id == document_id,
+        )
+        .with_for_update()
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Document version not found.")
+
+    now = datetime.now(timezone.utc)
+    existing = db.scalar(
+        select(DocumentUploadSession)
+        .where(
+            DocumentUploadSession.company_id == company_id,
+            DocumentUploadSession.document_version_id == version_id,
+            DocumentUploadSession.status.in_(
+                ("open", "assembling", "quarantined")
+            ),
+        )
+        .with_for_update()
+    )
+    if existing is not None and existing.status == "open" and now >= existing.expires_at:
+        existing.status = "expired"
+        version.upload_status = "failed"
+        _audit(
+            db,
+            auth,
+            request,
+            company_id,
+            "document.upload_session_expired",
+            "document_upload_session",
+            existing.id,
+            {
+                "document_id": str(document_id),
+                "document_version_id": str(version_id),
+                "received_size_bytes": existing.received_size_bytes,
+            },
+        )
+        db.flush()
+        existing = None
+    if existing is not None:
+        if (
+            existing.created_by_user_id == auth.user.id
+            and existing.expected_size_bytes == payload.expected_size_bytes
+            and existing.expected_sha256 == payload.expected_sha256
+        ):
+            return existing
+        raise HTTPException(
+            status_code=409,
+            detail="This document version already has an active upload session.",
+        )
+
+    if version.upload_status not in {"pending_upload", "failed", "uploading"}:
+        raise HTTPException(
+            status_code=409,
+            detail="This document version is not awaiting an upload.",
+        )
+
+    session = DocumentUploadSession(
+        company_id=company_id,
+        document_id=document_id,
+        document_version_id=version_id,
+        created_by_user_id=auth.user.id,
+        status="open",
+        expected_size_bytes=payload.expected_size_bytes,
+        expected_sha256=payload.expected_sha256,
+        max_chunk_size_bytes=upload_limits.chunk_bytes,
+        received_size_bytes=0,
+        next_chunk_number=0,
+        expires_at=now + timedelta(seconds=upload_limits.session_ttl_seconds),
+    )
+    version.upload_status = "uploading"
+    db.add(session)
+    try:
+        db.flush()
+        _audit(
+            db,
+            auth,
+            request,
+            company_id,
+            "document.upload_session_created",
+            "document_upload_session",
+            session.id,
+            {
+                "document_id": str(document_id),
+                "document_version_id": str(version_id),
+                "expected_size_bytes": payload.expected_size_bytes,
+                "chunk_size_bytes": upload_limits.chunk_bytes,
+                "expires_at": session.expires_at.isoformat(),
+            },
+        )
+        db.commit()
+        db.refresh(session)
+        return session
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An upload session was created concurrently. Refresh and retry.",
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/upload-sessions/{session_id}",
+    response_model=DocumentUploadSessionRead,
+)
+def get_document_upload_session(
+    company_id: UUID,
+    session_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    session, _, _ = _get_upload_session(
+        db, auth, company_id, session_id
+    )
+    return session
+
+
+@router.put(
+    "/upload-sessions/{session_id}/chunks/{chunk_number}",
+)
+async def put_document_upload_chunk(
+    company_id: UUID,
+    session_id: UUID,
+    chunk_number: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    if chunk_number < 0:
+        raise HTTPException(status_code=422, detail="Chunk number cannot be negative.")
+    session, document, _ = _get_upload_session(
+        db, auth, company_id, session_id, lock=True
+    )
+    start, end, total, declared_size = _parse_content_range(
+        request.headers.get("content-range", "")
+    )
+    declared_checksum = request.headers.get("x-chunk-sha256", "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", declared_checksum):
+        raise HTTPException(
+            status_code=400,
+            detail="X-Chunk-SHA256 must contain a lowercase SHA-256 checksum.",
+        )
+    if total != session.expected_size_bytes:
+        raise HTTPException(
+            status_code=416,
+            detail="Content-Range total does not match the upload session.",
+        )
+    if declared_size > session.max_chunk_size_bytes:
+        raise HTTPException(status_code=413, detail="Upload chunk is too large.")
+    if declared_size < session.max_chunk_size_bytes and end + 1 < total:
+        raise HTTPException(
+            status_code=422,
+            detail="Only the final chunk may be smaller than the configured chunk size.",
+        )
+    if request.headers.get("content-length") is not None:
+        try:
+            content_length = int(request.headers["content-length"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length.") from exc
+        if content_length != declared_size:
+            raise HTTPException(
+                status_code=400,
+                detail="Content-Length does not match Content-Range.",
+            )
+
+    existing = db.scalar(
+        select(DocumentUploadChunk).where(
+            DocumentUploadChunk.company_id == company_id,
+            DocumentUploadChunk.upload_session_id == session.id,
+            DocumentUploadChunk.chunk_number == chunk_number,
+        )
+    )
+    expected_offset = (
+        existing.offset_bytes if existing is not None
+        else session.received_size_bytes
+    )
+    if start != expected_offset:
+        raise HTTPException(
+            status_code=409,
+            detail="Content-Range offset does not match the upload ledger.",
+        )
+
+    body_parts = []
+    received = 0
+    async for body_part in request.stream():
+        if not body_part:
+            continue
+        received += len(body_part)
+        if received > declared_size:
+            raise HTTPException(
+                status_code=413,
+                detail="The request body exceeds the declared chunk size.",
+            )
+        body_parts.append(body_part)
+    if received != declared_size:
+        raise HTTPException(
+            status_code=400,
+            detail="The request body does not match the declared chunk size.",
+        )
+    content = b"".join(body_parts)
+    actual_checksum = hashlib.sha256(content).hexdigest()
+    if actual_checksum != declared_checksum:
+        raise HTTPException(
+            status_code=422,
+            detail="The upload chunk checksum does not match its contents.",
+        )
+
+    storage = _document_storage()
+    try:
+        receipt = receive_document_upload_chunk(
+            db,
+            auth,
+            company_id,
+            document.id,
+            session.id,
+            chunk_number,
+            content,
+            storage,
+        )
+    except HTTPException:
+        raise
+    except (OSError, DocumentStorageUnavailable) as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Document storage could not safely accept this upload chunk.",
+        ) from exc
+
+    return {
+        "session_id": session.id,
+        "chunk_number": receipt.chunk.chunk_number,
+        "offset_bytes": receipt.chunk.offset_bytes,
+        "size_bytes": receipt.chunk.size_bytes,
+        "sha256_checksum": receipt.chunk.sha256_checksum,
+        "received_size_bytes": receipt.received_size_bytes,
+        "next_chunk_number": receipt.next_chunk_number,
+        "duplicate": receipt.duplicate,
+    }
+
+
+@router.post(
+    "/upload-sessions/{session_id}/finalize",
+    response_model=DocumentUploadSessionRead,
+)
+def finalize_document_upload(
+    company_id: UUID,
+    session_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    session, document, _ = _get_upload_session(
+        db, auth, company_id, session_id, lock=True
+    )
+    storage = _document_storage()
+    try:
+        completed = complete_document_upload_session(
+            db,
+            auth,
+            company_id,
+            document.id,
+            session.id,
+            storage,
+        )
+        if completed.completed_now:
+            _audit(
+                db,
+                auth,
+                request,
+                company_id,
+                "document.upload_quarantined",
+                "document_upload_session",
+                session.id,
+                {
+                    "document_id": str(document.id),
+                    "document_version_id": str(completed.version.id),
+                    "file_size_bytes": completed.stored_object.size_bytes,
+                    "sha256_checksum": completed.stored_object.sha256,
+                    "mime_type": completed.version.mime_type,
+                    "quarantine_only": True,
+                },
+            )
+        db.commit()
+        db.refresh(completed.session)
+    except HTTPException:
+        raise
+    except (OSError, DocumentStorageUnavailable) as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Document storage could not safely finalise this upload.",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
+
+    # Quarantine is committed before staged chunks are removed. If cleanup
+    # fails, a future retention sweeper can safely remove the orphaned chunks.
+    chunks = db.scalars(
+        select(DocumentUploadChunk).where(
+            DocumentUploadChunk.company_id == company_id,
+            DocumentUploadChunk.upload_session_id == session.id,
+        )
+    ).all()
+    for chunk in chunks:
+        try:
+            storage.delete(chunk.storage_key)
+        except (FileNotFoundError, OSError):
+            pass
+    return completed.session

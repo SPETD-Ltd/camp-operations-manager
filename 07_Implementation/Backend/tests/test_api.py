@@ -381,7 +381,22 @@ def api_context():
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
         delete_guarded(DocumentUploadChunk, "document_upload_chunks")
-        delete_guarded(DocumentUploadSession, "document_upload_sessions")
+        # Upload sessions are retained by the application; teardown alone
+        # bypasses the explicit delete guard for isolated test-company cleanup.
+        db.execute(text(
+            "ALTER TABLE document_upload_sessions "
+            "DISABLE TRIGGER trg_document_upload_session_delete_guard"
+        ))
+        db.execute(
+            delete(DocumentUploadSession).where(
+                DocumentUploadSession.company_id == company_id
+            )
+        )
+        db.execute(text(
+            "ALTER TABLE document_upload_sessions "
+            "ENABLE TRIGGER trg_document_upload_session_delete_guard"
+        ))
+        db.commit()
         db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
         db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
         db.execute(delete(Document).where(Document.company_id == company_id))
@@ -15212,3 +15227,373 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
                 db.flush()
         db.refresh(expired_session)
         assert expired_session.status == "open"
+
+
+def _create_document_for_upload_test(api_context, *, filename="upload.bin"):
+    company_id = api_context["company"]["id"]
+    created = client.post(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=api_context["headers"],
+        json={
+            "title": "Resumable upload integration test",
+            "original_filename": filename,
+            "change_reason": "Create a document for the upload integration test.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    versions = client.get(
+        f"/api/v1/companies/{company_id}/documents/{created.json()['id']}/versions",
+        headers=api_context["headers"],
+    )
+    assert versions.status_code == 200, versions.text
+    return created.json()["id"], versions.json()[0]["id"]
+
+
+def _start_document_upload(api_context, document_id, version_id, content):
+    import hashlib
+
+    company_id = api_context["company"]["id"]
+    response = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions/{version_id}/upload-session",
+        headers=api_context["headers"],
+        json={
+            "expected_size_bytes": len(content),
+            "expected_sha256": hashlib.sha256(content).hexdigest(),
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(
+        api_context, filename="upload.pdf"
+    )
+    content = (b"%PDF-1.7\nCamp operations evidence\x00" * 200_000) + b"final"
+    session = _start_document_upload(
+        api_context, document_id, version_id, content
+    )
+    session_id = session["id"]
+    chunk_size = session["max_chunk_size_bytes"]
+    first = content[:chunk_size]
+    second = content[chunk_size:]
+
+    first_response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(first) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(first).hexdigest(),
+        },
+        content=first,
+    )
+    assert first_response.status_code == 200, first_response.text
+    assert first_response.json()["received_size_bytes"] == len(first)
+    assert first_response.json()["next_chunk_number"] == 1
+    assert first_response.json()["duplicate"] is False
+
+    duplicate = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(first) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(first).hexdigest(),
+        },
+        content=first,
+    )
+    assert duplicate.status_code == 200, duplicate.text
+    assert duplicate.json()["duplicate"] is True
+    assert duplicate.json()["received_size_bytes"] == len(first)
+
+    second_response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/1",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes {len(first)}-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(second).hexdigest(),
+        },
+        content=second,
+    )
+    assert second_response.status_code == 200, second_response.text
+    assert second_response.json()["received_size_bytes"] == len(content)
+    assert second_response.json()["next_chunk_number"] == 2
+
+    finalized = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert finalized.status_code == 200, finalized.text
+    assert finalized.json()["status"] == "quarantined"
+    assert finalized.json()["received_size_bytes"] == len(content)
+
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    quarantine_key = f"quarantine/{company_id}/{session_id}/source.blob"
+    assert storage.verify(
+        quarantine_key,
+        expected_size_bytes=len(content),
+        expected_sha256=hashlib.sha256(content).hexdigest(),
+    )
+    with storage.open_read(quarantine_key) as stream:
+        assert stream.read() == content
+
+    with SessionLocal() as db:
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        assert version.upload_status == "quarantined"
+        assert version.file_size_bytes == len(content)
+        assert version.sha256_checksum == hashlib.sha256(content).hexdigest()
+        assert version.mime_type == "application/pdf"
+        assert db.scalar(
+            select(func.count(DocumentStorageCopy.id)).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 0
+        chunks = db.scalars(
+            select(DocumentUploadChunk).where(
+                DocumentUploadChunk.upload_session_id == uuid.UUID(session_id)
+            )
+        ).all()
+        assert len(chunks) == 2
+
+    for chunk_number, chunk_size_bytes in ((0, len(first)), (1, len(second))):
+        key = (
+            f"staging/{company_id}/{session_id}/{chunk_number:08d}.part"
+        )
+        with pytest.raises(FileNotFoundError):
+            storage.inspect(key)
+
+    retry_finalize = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert retry_finalize.status_code == 200
+    assert retry_finalize.json()["status"] == "quarantined"
+
+
+def test_document_upload_rejects_bad_chunk_and_full_file_checksums(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(api_context)
+    content = b"evidence bytes that are not what the manifest claims"
+    created_session = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions/{version_id}/upload-session",
+        headers=api_context["headers"],
+        json={
+            "expected_size_bytes": len(content),
+            "expected_sha256": "0" * 64,
+        },
+    )
+    assert created_session.status_code == 201, created_session.text
+    session_id = created_session.json()["id"]
+
+    bad_chunk = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": "0" * 64,
+        },
+        content=content,
+    )
+    assert bad_chunk.status_code == 422
+
+    correct_chunk = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(content).hexdigest(),
+        },
+        content=content,
+    )
+    assert correct_chunk.status_code == 200, correct_chunk.text
+
+    finalized = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert finalized.status_code == 422, finalized.text
+    assert "checksum" in finalized.json()["detail"]
+
+    with SessionLocal() as db:
+        upload = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        assert upload.status == "failed"
+        assert upload.quarantine_storage_key is None
+        assert version.upload_status == "failed"
+
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        storage.inspect(f"quarantine/{company_id}/{session_id}/source.blob")
+
+
+def test_document_upload_rejects_out_of_order_and_undersized_nonfinal_chunks(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(api_context)
+    content = b"x" * (4 * 1024 * 1024 + 10)
+    session = _start_document_upload(
+        api_context, document_id, version_id, content
+    )
+    session_id = session["id"]
+    small = b"too small for a non-final chunk"
+    skipped = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/1",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(small) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(small).hexdigest(),
+        },
+        content=small,
+    )
+    assert skipped.status_code == 422
+
+    partial = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(small) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(small).hexdigest(),
+        },
+        content=small,
+    )
+    assert partial.status_code == 422
+
+    status = client.get(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}",
+        headers=api_context["headers"],
+    )
+    assert status.status_code == 200
+    assert status.json()["received_size_bytes"] == 0
+    assert status.json()["next_chunk_number"] == 0
+
+
+def test_document_upload_fails_closed_when_storage_is_not_configured(
+    api_context, monkeypatch
+):
+    import hashlib
+
+    from app.services.document_storage import (
+        DocumentStorageUnavailable,
+        LocalFilesystemDocumentStorage,
+    )
+
+    def unavailable(cls):
+        raise DocumentStorageUnavailable("No approved storage root is configured.")
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(unavailable),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(api_context)
+    content = b"storage unavailable test"
+    session = _start_document_upload(
+        api_context, document_id, version_id, content
+    )
+
+    response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session['id']}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(content).hexdigest(),
+        },
+        content=content,
+    )
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"].lower()
+
+    status = client.get(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session['id']}",
+        headers=api_context["headers"],
+    )
+    assert status.status_code == 200
+    assert status.json()["status"] == "open"
+    assert status.json()["received_size_bytes"] == 0
+
+
+def test_document_upload_rejects_filename_content_mismatch_before_quarantine(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(
+        api_context, filename="evidence.pdf"
+    )
+    content = b"This is plain text, not a PDF document."
+    session = _start_document_upload(
+        api_context, document_id, version_id, content
+    )
+    session_id = session["id"]
+
+    uploaded = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(content).hexdigest(),
+        },
+        content=content,
+    )
+    assert uploaded.status_code == 200, uploaded.text
+
+    finalized = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert finalized.status_code == 415, finalized.text
+    assert "extension" in finalized.json()["detail"].lower() or "supported" in finalized.json()["detail"].lower()
+
+    with SessionLocal() as db:
+        upload = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        assert upload.status == "failed"
+        assert upload.quarantine_storage_key is None
+        assert version.upload_status == "failed"
+        assert version.mime_type is None
+
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        storage.inspect(f"quarantine/{company_id}/{session_id}/source.blob")

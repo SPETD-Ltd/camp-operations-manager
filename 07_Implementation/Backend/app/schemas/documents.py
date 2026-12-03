@@ -209,3 +209,30 @@ class DocumentAttachmentRead(BaseModel):
     attachment_purpose: AttachmentPurpose
     attached_at: datetime
     detached_at: datetime | None
+
+
+class DocumentUploadSessionCreate(BaseModel):
+    expected_size_bytes: int = Field(ge=1, le=1_073_741_824)
+    expected_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class DocumentUploadSessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    company_id: uuid.UUID
+    document_id: uuid.UUID
+    document_version_id: uuid.UUID
+    status: Literal[
+        "open", "assembling", "quarantined", "verified", "failed", "expired"
+    ]
+    expected_size_bytes: int
+    expected_sha256: str | None
+    max_chunk_size_bytes: int
+    received_size_bytes: int
+    next_chunk_number: int
+    expires_at: datetime
+    quarantined_at: datetime | None
+    created_at: datetime
