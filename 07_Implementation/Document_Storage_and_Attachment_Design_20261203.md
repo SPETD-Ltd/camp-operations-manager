@@ -310,3 +310,17 @@ The following must be resolved before production storage is enabled:
 - Behaviour when the primary NAS is unavailable or disconnected.
 
 Until these decisions are made, the document subsystem remains metadata-only and no production upload/download service should be enabled.
+
+## 13. D1 implementation checkpoint — 3 December 2026
+
+The first policy slice is implemented:
+
+- Added all twelve document permission codes to the central catalogue and global company_admin template.
+- Synchronized the access-control catalogue in the local development database. Existing company-owned roles were not silently modified.
+- Added a document confidentiality gate for general/internal, confidential and restricted classes. Confidential and restricted each require their own additional permission; documents.download is independent from documents.read.
+- Added an explicit attachment-target resolver for Project and Operational Task only. It checks company ownership and the corresponding projects.read/tasks.read or projects.manage/tasks.manage scope. Missing and out-of-scope targets return the same 404.
+- Added a combined document-attach guard requiring documents.attach and target-domain write authority.
+- Archived/withdrawn documents cannot be downloaded through the policy helper. Binary verification remains a separate required check for the eventual download service.
+- Tests cover confidentiality separation, download separation, archived download denial, project/task target scope, cross-company/unknown targets and the company_admin permission template.
+
+This is policy infrastructure only. No document metadata API, attachment API, upload session, storage provider or binary endpoint has been enabled. No database schema migration was required. Android document/attachment delivery remains disabled.

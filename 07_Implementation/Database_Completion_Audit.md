@@ -198,3 +198,11 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - No backend code, schema, migration or production data was changed by this design pass.
 
 **Next DM-014 implementation:** begin with permission/target policy and metadata/attachment APIs for Project and Operational Task only. Keep binary upload/download disabled until the primary NAS, encryption, backup and malware-scanning decisions are resolved.
+
+### 9.1 DM-014 D1 policy implementation — 3 December 2026
+
+- Added twelve document permissions and synchronized them into the global company_admin template and local development catalogue. Existing company-owned roles were not silently changed.
+- Implemented confidentiality checks, independent document-download permission and target resolvers for Project and Operational Task.
+- Target checks enforce company ownership and the corresponding project/task permission. Missing and out-of-scope targets return the same 404.
+- Focused document policy and catalogue tests: 6 passed.
+- This is policy infrastructure only. No document API, upload/download endpoint, binary provider or schema migration has been introduced.

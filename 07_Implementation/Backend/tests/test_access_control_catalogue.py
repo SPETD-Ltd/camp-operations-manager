@@ -140,3 +140,24 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.task_assignment_history" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "tasks.audit.read" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "tasks.notes.read" in ROLE_TEMPLATES["company_admin"]["permissions"]
+
+
+def test_document_permissions_are_separate_and_present_in_admin_template():
+    expected = {
+        "documents.read",
+        "documents.create",
+        "documents.manage",
+        "documents.upload",
+        "documents.download",
+        "documents.attach",
+        "documents.detach",
+        "documents.archive",
+        "documents.storage.manage",
+        "documents.audit.read",
+        "documents.read.confidential",
+        "documents.read.restricted",
+    }
+    assert expected.issubset(PERMISSIONS)
+    assert expected.issubset(
+        set(ROLE_TEMPLATES["company_admin"]["permissions"])
+    )

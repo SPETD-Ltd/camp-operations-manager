@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -104,7 +105,12 @@ from app.models import (
     InventoryToolMissingInvestigation, InventoryToolMissingInvestigationNote,
     ProjectLocation,
 )
-from app.security import hash_password
+from app.security import CurrentAuth, hash_password
+from app.services.document_access import (
+    require_document_attach_access,
+    require_document_read_access,
+    resolve_document_target,
+)
 from app.services.pay_rates import (
     PayRateNotFoundError,
     resolve_pay_rate,
@@ -189,6 +195,11 @@ def api_context():
         "tasks.read", "tasks.audit.read", "tasks.notes.read",
         "tasks.propose", "tasks.approve", "tasks.assign",
         "tasks.acknowledge", "tasks.manage", "tasks.verify",
+        "documents.read", "documents.create", "documents.manage",
+        "documents.upload", "documents.download", "documents.attach",
+        "documents.detach", "documents.archive", "documents.storage.manage",
+        "documents.audit.read", "documents.read.confidential",
+        "documents.read.restricted",
         "competencies.read", "competencies.manage",
         "authorisations.read", "authorisations.manage",
         "workforce_demand.read",
@@ -14451,3 +14462,181 @@ def test_task_read_separates_audit_notes_and_employee_reference_permissions(api_
     assert completion_data["outstanding_items"] is None
     assert completion_data["completion_comments"] is None
     assert completion_data["evidence_summary"] is None
+
+
+
+def test_document_access_policy_separates_confidentiality_and_target_scope(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"DOC-{suffix}", "name": "Document Access Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = uuid.UUID(project.json()["id"])
+
+    task = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks",
+        headers=headers,
+        json={
+            "task_code": f"DOC-{suffix}",
+            "title": "Inspect the work area",
+            "category_code": "INSPECTION",
+            "approval_required": False,
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = uuid.UUID(task.json()["id"])
+
+    with SessionLocal() as db:
+        user_id = uuid.UUID(api_context["user_id"])
+        user = db.get(User, user_id)
+        auth_session = db.scalar(
+            select(AuthSession).where(
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+            )
+        )
+        assert user is not None
+        assert auth_session is not None
+        auth = CurrentAuth(user=user, session=auth_session)
+
+        confidential = Document(
+            company_id=company_id,
+            title="Confidential inspection record",
+            confidentiality="confidential",
+            status="active",
+            created_by_user_id=user_id,
+        )
+        restricted = Document(
+            company_id=company_id,
+            title="Restricted safety evidence",
+            confidentiality="restricted",
+            status="active",
+            created_by_user_id=user_id,
+        )
+        archived = Document(
+            company_id=company_id,
+            title="Archived project record",
+            confidentiality="internal",
+            status="archived",
+            created_by_user_id=user_id,
+        )
+        db.add_all([confidential, restricted, archived])
+        db.commit()
+        db.refresh(confidential)
+        db.refresh(restricted)
+        db.refresh(archived)
+
+        require_document_read_access(db, auth, confidential)
+        require_document_read_access(db, auth, restricted)
+        require_document_read_access(db, auth, confidential, download=True)
+
+        project_target = resolve_document_target(
+            db, auth, company_id, "project", project_id
+        )
+        assert project_target.project_id == project_id
+        assert project_target.target_record_type == "project"
+
+        task_target = resolve_document_target(
+            db, auth, company_id, "operational_task", task_id
+        )
+        assert task_target.project_id == project_id
+        assert task_target.target_record_type == "operational_task"
+
+        attached_project = require_document_attach_access(
+            db, auth, company_id, "project", project_id
+        )
+        assert attached_project.record.id == project_id
+
+        attached_task = require_document_attach_access(
+            db, auth, company_id, "operational_task", task_id
+        )
+        assert attached_task.record.id == task_id
+
+        with pytest.raises(HTTPException) as unknown_target:
+            resolve_document_target(
+                db, auth, company_id, "employee_medical_record", uuid.uuid4()
+            )
+        assert unknown_target.value.status_code == 404
+
+        with pytest.raises(HTTPException) as wrong_company:
+            resolve_document_target(
+                db, auth, uuid.uuid4(), "project", project_id
+            )
+        assert wrong_company.value.status_code == 404
+
+        with pytest.raises(HTTPException) as archived_download:
+            require_document_read_access(db, auth, archived, download=True)
+        assert archived_download.value.status_code == 404
+
+        restricted_permission = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "documents.read.restricted"
+            )
+        )
+        confidential_permission = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "documents.read.confidential"
+            )
+        )
+        download_permission = db.scalar(
+            select(Permission.id).where(
+                Permission.code == "documents.download"
+            )
+        )
+        tasks_read_permission = db.scalar(
+            select(Permission.id).where(Permission.code == "tasks.read")
+        )
+        projects_manage_permission = db.scalar(
+            select(Permission.id).where(Permission.code == "projects.manage")
+        )
+        assert all((
+            restricted_permission,
+            confidential_permission,
+            download_permission,
+            tasks_read_permission,
+            projects_manage_permission,
+        ))
+
+        role_id = uuid.UUID(api_context["role_id"])
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id.in_([
+                    restricted_permission,
+                    confidential_permission,
+                    download_permission,
+                    tasks_read_permission,
+                    projects_manage_permission,
+                ]),
+            )
+        )
+        db.commit()
+
+        with pytest.raises(HTTPException) as restricted_denied:
+            require_document_read_access(db, auth, restricted)
+        assert restricted_denied.value.status_code == 403
+
+        with pytest.raises(HTTPException) as confidential_denied:
+            require_document_read_access(db, auth, confidential)
+        assert confidential_denied.value.status_code == 403
+
+        with pytest.raises(HTTPException) as download_denied:
+            require_document_read_access(db, auth, confidential, download=True)
+        assert download_denied.value.status_code == 403
+
+        with pytest.raises(HTTPException) as task_scope_denied:
+            resolve_document_target(
+                db, auth, company_id, "operational_task", task_id
+            )
+        assert task_scope_denied.value.status_code == 404
+
+        with pytest.raises(HTTPException) as project_attach_denied:
+            require_document_attach_access(
+                db, auth, company_id, "project", project_id
+            )
+        assert project_attach_denied.value.status_code == 404
