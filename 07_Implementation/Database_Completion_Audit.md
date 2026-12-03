@@ -214,7 +214,7 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Direct detail/version reads enforce document confidentiality and every active attachment target's current project/task scope. Company-wide list excludes attached documents.
 - Sensitive metadata access is audited; description, actor IDs and version change reasons are independently redacted.
 - No binary upload/download or attachment mutation route is enabled. No schema migration was required.
-- Full backend suite: **330 passed**; compileall and git diff check passed; Alembic reports no drift.
+- Full backend suite: **331 passed**; compileall and git diff check passed; Alembic reports no drift.
 
 ### 9.2 DM-014 D2 metadata and attachment API — 3 December 2026
 

@@ -338,7 +338,7 @@ The metadata-only Document API is implemented under /api/v1/companies/{company_i
 - Original filenames are metadata only. No client-supplied path or storage key exists in the API.
 - No upload, download or attachment mutation endpoint is exposed yet. Pending versions cannot be downloaded. Attachments remain read-only through the existing metadata model until a verified binary version and D4 attachment lifecycle are available.
 - Integration tests cover create/version/update/classification/archive, pending-upload state, standalone listing and target-scope hiding.
-- Full backend suite: 330 passed. Python compileall and git diff check passed. Alembic check reported no new upgrade operations.
+- Full backend suite: 331 passed. Python compileall and git diff check passed. Alembic check reported no new upgrade operations.
 
 No database schema migration or binary storage operation was performed. Android document/attachment delivery remains disabled.
 

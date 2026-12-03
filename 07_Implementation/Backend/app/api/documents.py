@@ -393,6 +393,8 @@ def update_document(
     document = _get_document(db, company_id, document_id, lock=True)
     _require_visible_document(db, auth, document)
     changes = payload.model_dump(exclude_unset=True)
+    if changes.get("title") is None:
+        changes.pop("title")
     if not changes:
         return _document_payload(db, auth, document)
     for field, value in changes.items():

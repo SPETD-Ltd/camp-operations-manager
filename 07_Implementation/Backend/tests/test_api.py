@@ -14700,6 +14700,14 @@ def test_document_metadata_api_creates_versions_and_controls_lifecycle(api_conte
     assert updated.status_code == 200, updated.text
     assert updated.json()["title"] == "Camp 1 workshop inspection record"
 
+    null_title_update = client.patch(
+        f"/api/v1/companies/{company_id}/documents/{document_id}",
+        headers=headers,
+        json={"title": None},
+    )
+    assert null_title_update.status_code == 200, null_title_update.text
+    assert null_title_update.json()["title"] == "Camp 1 workshop inspection record"
+
     classified = client.patch(
         f"/api/v1/companies/{company_id}/documents/{document_id}/confidentiality",
         headers=headers,
