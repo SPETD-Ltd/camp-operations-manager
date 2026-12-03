@@ -15970,6 +15970,7 @@ def test_document_scan_worker_clean_result_keeps_document_quarantined(
                 scanner_name="clamav",
                 engine_version="1.4.2",
                 signature_version="28123/Dec 03 2026",
+                signature_database_built_at=datetime.now(timezone.utc),
             )
 
     with SessionLocal() as db:
@@ -15990,6 +15991,7 @@ def test_document_scan_worker_clean_result_keeps_document_quarantined(
             )
         )
         assert attempt.verdict == "clean"
+        assert attempt.signature_database_built_at is not None
         assert attempt.object_sha256 == hashlib.sha256(content).hexdigest()
         version = db.get(DocumentVersion, uuid.UUID(version_id))
         session = db.get(DocumentUploadSession, uuid.UUID(session_id))

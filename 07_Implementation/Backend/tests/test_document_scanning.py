@@ -3,6 +3,7 @@ from __future__ import annotations
 import socket
 import struct
 import threading
+from datetime import datetime, timezone
 
 import pytest
 
@@ -14,6 +15,10 @@ from app.services.document_scanning import (
     MalwareScannerUnavailable,
     MalwareScanVerdict,
 )
+
+_FAKE_BUILT_AT = datetime.now().astimezone().replace(microsecond=0)
+_FAKE_BUILD_TEXT = _FAKE_BUILT_AT.strftime("%a %b %d %H:%M:%S %Y")
+_FAKE_VERSION_REPLY = f"ClamAV 1.4.2/28123/{_FAKE_BUILD_TEXT}".encode()
 
 
 def _read_exact(connection: socket.socket, size: int) -> bytes:
@@ -42,19 +47,26 @@ def _fake_clamd(
     expected_content: bytes,
     *,
     allow_disconnect: bool = False,
+    second_version_reply: bytes | None = None,
 ):
     socket_path = tmp_path / "clamd.sock"
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(str(socket_path))
-    listener.listen(1)
+    listener.listen(3)
     errors: list[BaseException] = []
+    version_reply = _FAKE_VERSION_REPLY
 
     def serve():
         try:
+            # VERSION is a separate non-session command/connection.
             connection, _ = listener.accept()
             with connection:
                 assert _read_record(connection) == b"zVERSION\x00"
-                connection.sendall(b"ClamAV 1.4.2/28123/Dec 03 2026\x00")
+                connection.sendall(version_reply + b"\x00")
+
+            # INSTREAM uses its own connection.
+            connection, _ = listener.accept()
+            with connection:
                 assert _read_record(connection) == b"zINSTREAM\x00"
                 content = bytearray()
                 try:
@@ -70,6 +82,14 @@ def _fake_clamd(
                     raise
                 assert bytes(content) == expected_content
                 connection.sendall(verdict + b"\x00")
+
+            # A second VERSION query detects a signature reload during scanning.
+            connection, _ = listener.accept()
+            with connection:
+                assert _read_record(connection) == b"zVERSION\x00"
+                connection.sendall(
+                    (second_version_reply or version_reply) + b"\x00"
+                )
         except BaseException as exc:  # surfaced in the test thread
             errors.append(exc)
         finally:
@@ -222,3 +242,73 @@ def test_clamav_scanner_classifies_daemon_timeout_separately(tmp_path):
         scanner.scan((b"content",))
     thread.join(timeout=3)
     assert not thread.is_alive()
+
+
+def test_clamav_scanner_records_loaded_signature_database_timestamp(tmp_path):
+    content = b"document-content"
+    socket_path, thread, errors = _fake_clamd(
+        tmp_path,
+        b"stream: OK",
+        content,
+    )
+    scanner = ClamAVUnixSocketScanner(
+        socket_path,
+        max_bytes=1024,
+        timeout_seconds=5,
+    )
+    result = scanner.scan((content,))
+
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not errors
+    assert result.verdict == MalwareScanVerdict.CLEAN
+    assert result.signature_database_built_at == _FAKE_BUILT_AT.astimezone(timezone.utc)
+
+
+def test_clamav_version_parser_rejects_stale_signature_database():
+    from datetime import datetime, timezone
+
+    with pytest.raises(MalwareScannerUnavailable):
+        ClamAVUnixSocketScanner.parse_version_response(
+            "ClamAV 1.4.2/28123/Thu Dec  3 08:00:00 2026",
+            now=datetime(2027, 1, 1, tzinfo=timezone.utc),
+        )
+
+
+def test_clamav_version_parser_rejects_unknown_or_future_timestamp():
+    from datetime import datetime, timezone
+
+    with pytest.raises(MalwareScannerProtocolError):
+        ClamAVUnixSocketScanner.parse_version_response(
+            "ClamAV 1.4.2/28123/not-a-date"
+        )
+    with pytest.raises(MalwareScannerProtocolError):
+        ClamAVUnixSocketScanner.parse_version_response(
+            "ClamAV 1.4.2/28123/Thu Dec  3 23:59:00 2026",
+            now=datetime(2026, 12, 3, 0, 0, tzinfo=timezone.utc),
+        )
+
+
+
+def test_clamav_scanner_rejects_signature_database_reload_during_scan(tmp_path):
+    content = b"document-content"
+    socket_path, thread, errors = _fake_clamd(
+        tmp_path,
+        b"stream: OK",
+        content,
+        second_version_reply=(
+            f"ClamAV 1.4.2/28124/{_FAKE_BUILD_TEXT}".encode()
+        ),
+    )
+    scanner = ClamAVUnixSocketScanner(
+        socket_path,
+        max_bytes=1024,
+        timeout_seconds=5,
+    )
+
+    with pytest.raises(MalwareScannerUnavailable):
+        scanner.scan((content,))
+
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not errors

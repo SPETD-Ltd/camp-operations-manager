@@ -1,7 +1,7 @@
 # Document Promotion Workflow and Deployment Gates
 
 **Date:** 3 December 2026
-**Status:** Architecture proposal only. No promotion code, migration, production configuration or deployment action is authorised by this document.
+**Status:** Architecture and policy decisions recorded. D5 implementation may proceed in isolated development/test environments. Production configuration, worker activation and download exposure remain prohibited until the deployment gates in this document are satisfied.
 
 ## 1. Purpose and non-negotiable boundary
 
@@ -64,13 +64,13 @@ Every precondition is checked before copying and checked again in the final data
 - Require a completed clean attempt for the exact digest, size, upload session and company.
 - Require the scan job to be terminal clean, with no later conflicting result.
 - Revalidate scanner identity and engine version against server policy.
-- Require signature database freshness under an explicitly approved policy. Unknown, unparsable or stale signature dates fail closed.
-- If a clean result ages beyond policy before promotion, require a fresh scan.
-- Record which scan attempt and scanner policy version authorised promotion.
+- **Maximum signature database age: 48 hours**, measured from the verified build timestamp of the signature databases actually loaded by the scanner.
+- **Maximum clean-result age at promotion: 24 hours**, measured from the completed scan timestamp. A clean result older than this must be rescanned before promotion.
+- No offline grace and no administrative bypass. If internet access is unavailable but the local signature database remains within the 48-hour limit, scanning may continue. Once it exceeds the limit, new scans cannot approve files.
+- Missing, unparsable, inconsistent or untrustworthy signature timestamps fail closed. A scanner process being reachable or reporting a version number is not proof of database freshness.
+- Record the exact signature database build timestamp(s), engine version, raw signature version, scan completion time, and scanner-policy version used to authorise promotion.
 
-The adapter retains ClamAV's raw signature-version string. Tests show a database number/date form, but a real installed build must be integration-tested before treating that date as a trustworthy freshness clock. The ClamD VERSION command reports program/database version; SELFCHECK can check whether databases are current when enabled in daemon configuration; FreshClam is the supported update utility. Official references are listed below.
-
-Do not invent a freshness threshold in code. The threshold, timezone interpretation, allowed offline grace and rescan rule are operational security decisions. Loss of internet connectivity must never silently extend the freshness window.
+The development adapter now obtains freshness evidence directly from the connected clamd VERSION response. Current ClamAV source constructs this response from CL_ENGINE_DB_VERSION and CL_ENGINE_DB_TIME, formatting the loaded engine's database timestamp with ctime(). The adapter parses that database version/build timestamp, converts the daemon host's local time to UTC (the worker must run on the same host and inherit the same timezone), rejects missing/unrecognised/future timestamps, and refuses to scan when the loaded database is older than 48 hours. The scan attempt stores the exact loaded-database build timestamp. VERSION and INSTREAM use separate connections because ordinary non-session commands are handled one command per connection; the adapter checks VERSION both before and after the scan and rejects the result if the engine/database identity changed. The ClamAV daemon and worker must share the same host timezone, and the host clock must have a documented synchronisation/holdover source; unknown clock health is a deployment blocker because age checks depend on the host clock. This is stronger than inspecting files on disk because it describes the database loaded by the running engine. Unit tests cover valid parsing, stale data, unknown/future timestamps, timestamp persistence and database reload during a scan. This has not yet been integration-tested against the installed ClamAV build. Before production, verify the exact response format and timezone handling on the deployed version, and reject any mismatch. Do not treat host file modification time, a successful socket connection, or a version number without its build timestamp as freshness proof. The ClamD VERSION command reports program/database version; SELFCHECK can check whether databases are current when enabled in daemon configuration; FreshClam is the supported update utility. Official references are listed below.
 
 ### 4.3 Primary storage location
 
@@ -191,18 +191,20 @@ Do not add binary content to Android sync payloads. Android delivery remains a s
 
 These decisions are intentionally not guessed:
 
-1. Signature freshness: maximum age, how age is derived and timezone-handled, offline grace, and whether promotion triggers a rescan.
+1. ~~Signature freshness threshold and offline grace.~~ Decided: database build timestamp no older than 48 hours; clean scan no older than 24 hours at promotion; no offline grace or bypass; unknown freshness fails closed. The real installed-ClamAV integration test remains a deployment requirement.
 2. Primary storage: actual server/NAS mount path, filesystem, encryption method, key custody, expected mount identity, permissions and health-check interval.
 3. Backup: independent target, encryption, schedule, retention, recovery point objective and restore-test frequency.
 4. Infected evidence: authorised reviewers, retention period, legal-hold process and eventual secure deletion approval.
 5. Promotion operations: retry ceiling, alert channel/owner, manual retry authority and incident response for digest mismatch.
 
-Until all five are recorded in an approved deployment decision record, promotion remains design-only.
+The signature freshness policy is approved. The remaining four operational decisions are still open. D5 implementation may proceed against test/fake storage, but production promotion remains disabled until all deployment prerequisites and operational decisions are verified.
 
 ## 10. References
 
 - ClamD protocol, including VERSION, SELFCHECK, INSTREAM and response framing: https://docs.clamav.net/manual/Usage/ClamdProtocol.html
 - ClamAV signature database management and FreshClam: https://docs.clamav.net/manual/Usage/SignatureManagement.html
+- ClamAV CVD/CLD signature database formats: https://docs.clamav.net/manual/Signatures.html
+- ClamAV source showing VERSION derives the loaded engine's database version/time from CL_ENGINE_DB_VERSION and CL_ENGINE_DB_TIME: https://github.com/Cisco-Talos/clamav/blob/main/clamd/session.c#L484-L499
 - ClamAV troubleshooting guidance for FreshClam update frequency: https://docs.clamav.net/faq/faq-troubleshoot.html
 
 These references describe ClamAV behaviour; they do not establish this project's freshness threshold or operational policy.

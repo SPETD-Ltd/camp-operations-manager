@@ -11,6 +11,7 @@ import socket
 import stat
 import struct
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path
 from typing import Iterable, Protocol
@@ -19,6 +20,7 @@ from typing import Iterable, Protocol
 MAX_SCANNER_REPLY_BYTES = 4096
 DEFAULT_SCAN_CHUNK_BYTES = 64 * 1024
 DEFAULT_SCANNER_TIMEOUT_SECONDS = 120
+MAX_SIGNATURE_DATABASE_AGE = timedelta(hours=48)
 
 
 class MalwareScanVerdict(StrEnum):
@@ -50,6 +52,7 @@ class MalwareScanResult:
     engine_version: str
     signature_version: str
     signature_name: str | None = None
+    signature_database_built_at: datetime | None = None
 
 
 class DocumentMalwareScanner(Protocol):
@@ -144,9 +147,12 @@ class ClamAVUnixSocketScanner:
             "The ClamAV daemon response exceeded the configured limit."
         )
 
-    def _version(self, connection: socket.socket) -> tuple[str, str]:
-        connection.sendall(b"zVERSION\x00")
-        response = self._receive_record(connection)
+    @staticmethod
+    def parse_version_response(
+        response: str,
+        *,
+        now: datetime | None = None,
+    ) -> tuple[str, str, datetime]:
         if not response.startswith("ClamAV "):
             raise MalwareScannerProtocolError(
                 "The connected Unix socket did not identify as ClamAV."
@@ -157,16 +163,66 @@ class ClamAVUnixSocketScanner:
                 "The ClamAV version response is invalid."
             )
         engine_version, separator, signature_version = version.partition("/")
-        if not separator or not engine_version or not signature_version:
+        database_version, timestamp_separator, timestamp_text = (
+            signature_version.partition("/")
+        )
+        if (
+            not separator
+            or not engine_version
+            or not timestamp_separator
+            or not database_version.isdigit()
+            or not timestamp_text
+        ):
             raise MalwareScannerProtocolError(
-                "The ClamAV version response lacks a signature database version."
+                "The ClamAV VERSION response lacks a database version/build timestamp."
             )
-        return engine_version[:80], signature_version[:160]
+        try:
+            # clamd formats CL_ENGINE_DB_TIME with ctime(), in the daemon host's
+            # local timezone. The worker runs on that same host and inherits its
+            # system timezone, so astimezone() converts that local value to UTC.
+            built_at = datetime.strptime(
+                timestamp_text, "%a %b %d %H:%M:%S %Y"
+            ).astimezone(timezone.utc)
+        except ValueError as exc:
+            raise MalwareScannerProtocolError(
+                "The ClamAV signature database build timestamp is unrecognised."
+            ) from exc
 
-    def scan(self, chunks: Iterable[bytes]) -> MalwareScanResult:
+        now = now or datetime.now(timezone.utc)
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("now must be timezone-aware.")
+        now = now.astimezone(timezone.utc)
+        if built_at > now:
+            raise MalwareScannerProtocolError(
+                "The ClamAV signature database build timestamp is in the future."
+            )
+        if now - built_at > MAX_SIGNATURE_DATABASE_AGE:
+            raise MalwareScannerUnavailable(
+                "The ClamAV signature database is older than the 48-hour policy."
+            )
+        return engine_version[:80], signature_version[:160], built_at
+
+    def _version(self) -> tuple[str, str, datetime]:
         connection = self._connect()
         try:
-            engine_version, signature_version = self._version(connection)
+            connection.sendall(b"zVERSION\x00")
+            response = self._receive_record(connection)
+            return self.parse_version_response(response)
+        finally:
+            connection.close()
+
+    def scan(self, chunks: Iterable[bytes]) -> MalwareScanResult:
+        # clamd's ordinary command mode is one command per connection. VERSION
+        # and INSTREAM therefore use separate sockets. A second VERSION check
+        # detects a signature database reload while the file was being scanned.
+        (
+            engine_version,
+            signature_version,
+            signature_database_built_at,
+        ) = self._version()
+
+        connection = self._connect()
+        try:
             connection.sendall(b"zINSTREAM\x00")
             total = 0
             for source_chunk in chunks:
@@ -196,12 +252,23 @@ class ClamAVUnixSocketScanner:
         finally:
             connection.close()
 
+        post_scan_version = self._version()
+        if post_scan_version != (
+            engine_version,
+            signature_version,
+            signature_database_built_at,
+        ):
+            raise MalwareScannerUnavailable(
+                "ClamAV signature databases changed during the document scan."
+            )
+
         if response == "stream: OK":
             return MalwareScanResult(
                 verdict=MalwareScanVerdict.CLEAN,
                 scanner_name="clamav",
                 engine_version=engine_version,
                 signature_version=signature_version,
+                signature_database_built_at=signature_database_built_at,
             )
         if response.endswith(" FOUND"):
             prefix = "stream: "
@@ -220,6 +287,7 @@ class ClamAVUnixSocketScanner:
                 engine_version=engine_version,
                 signature_version=signature_version,
                 signature_name=signature,
+                signature_database_built_at=signature_database_built_at,
             )
         if response.endswith(" ERROR"):
             return MalwareScanResult(
@@ -227,6 +295,7 @@ class ClamAVUnixSocketScanner:
                 scanner_name="clamav",
                 engine_version=engine_version,
                 signature_version=signature_version,
+                signature_database_built_at=signature_database_built_at,
             )
         raise MalwareScannerProtocolError(
             "The ClamAV daemon returned an unrecognised scan verdict."

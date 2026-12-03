@@ -722,6 +722,9 @@ class DocumentScanAttempt(Base):
     scanner_name: Mapped[str] = mapped_column(String(60), nullable=False)
     engine_version: Mapped[str | None] = mapped_column(String(80))
     signature_version: Mapped[str | None] = mapped_column(String(160))
+    signature_database_built_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     verdict: Mapped[str] = mapped_column(String(16), nullable=False)
     threat_identifier: Mapped[str | None] = mapped_column(String(200))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

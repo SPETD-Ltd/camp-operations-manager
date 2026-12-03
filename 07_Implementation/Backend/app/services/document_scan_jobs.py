@@ -284,6 +284,7 @@ def _record_result(
     scanner_name: str,
     engine_version: str | None = None,
     signature_version: str | None = None,
+    signature_database_built_at: datetime | None = None,
     threat_identifier: str | None = None,
     error_code: str | None = None,
     retryable: bool = False,
@@ -315,6 +316,7 @@ def _record_result(
         scanner_name=scanner_name[:60],
         engine_version=engine_version[:80] if engine_version else None,
         signature_version=signature_version[:160] if signature_version else None,
+        signature_database_built_at=signature_database_built_at,
         verdict=verdict,
         threat_identifier=threat_identifier[:200] if threat_identifier else None,
         started_at=claim.started_at,
@@ -353,6 +355,10 @@ def _record_result(
             "scanner_name": scanner_name[:60],
             "engine_version": engine_version[:80] if engine_version else None,
             "signature_version": signature_version[:160] if signature_version else None,
+            "signature_database_built_at": (
+                signature_database_built_at.isoformat()
+                if signature_database_built_at else None
+            ),
             "retry_scheduled": job.status == "queued",
         },
     )
@@ -403,6 +409,7 @@ def run_one_document_scan(
                 scanner_name=result.scanner_name,
                 engine_version=result.engine_version,
                 signature_version=result.signature_version,
+                signature_database_built_at=result.signature_database_built_at,
                 threat_identifier=result.signature_name,
                 error_code=("scanner_reported_error" if result.verdict == MalwareScanVerdict.ERROR else None),
                 retryable=result.verdict == MalwareScanVerdict.ERROR,

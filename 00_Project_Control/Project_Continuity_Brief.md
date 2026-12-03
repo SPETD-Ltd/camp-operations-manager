@@ -2380,3 +2380,29 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 - This is architecture/design only. No promotion code, migration, route, timer or production configuration was added.
 - Five operational decisions remain open: scanner signature freshness/offline grace; primary storage mount/encryption/key custody; independent backup/recovery objectives; infected-file evidence retention/legal holds; and promotion retry/alert/manual-retry ownership.
 - Next: review the design against the existing security model and decide the operational gates before any D5 implementation. Do not expose downloads or enable the scan worker.
+
+
+
+## 21. D5 SCANNER FRESHNESS POLICY DECISION — 3 DECEMBER 2026
+
+- Project owner approved maximum ClamAV signature database age of **48 hours** and maximum clean scan result age of **24 hours at promotion**. A result older than 24 hours requires a fresh scan.
+- No offline grace and no administrative bypass. A still-fresh local database may be used while internet is unavailable; once older than 48 hours, new scans cannot approve files.
+- Unknown, missing, unparsable, inconsistent or untrustworthy freshness evidence fails closed. Scanner availability/version response alone is not proof of freshness.
+- Infected quarantine objects remain isolated for review and are not automatically deleted.
+- The current ClamAV adapter does not yet prove the build timestamp of databases actually loaded by clamd. D5 must implement and integration-test that evidence path before promotion can succeed.
+- D5 implementation may proceed in development/test. Production storage, worker activation and downloads remain blocked until the remaining deployment gates are resolved and verified.
+- Detailed policy and implementation requirements: 07_Implementation/Document_Promotion_Workflow_Design_20261203.md, section 4.2 and section 9.
+- The earlier sentence above saying the adapter did not yet prove the loaded database timestamp is superseded by section 22. The implementation is now present; only the real installed-ClamAV integration check remains.
+
+
+
+## 22. D5 SIGNATURE FRESHNESS EVIDENCE IMPLEMENTATION — 3 DECEMBER 2026
+
+- Added DocumentScanAttempt.signature_database_built_at (nullable, timezone-aware) and migration ce9a60f047df; applied to the development DB. Alembic model/schema check reported no drift.
+- ClamAV adapter parses the loaded engine database version/build timestamp from VERSION output using the ClamAV engine's reported CL_ENGINE_DB_VERSION and CL_ENGINE_DB_TIME. It rejects stale (>48h), missing, malformed or future timestamps before sending a document to INSTREAM.
+- VERSION and INSTREAM run on separate connections. A second VERSION check after scanning rejects a result if the engine/database identity changed during the scan.
+- Timestamp is stored on the immutable scan attempt and included in the audit event.
+- Full backend suite after this implementation: **370 passed in 282.30 seconds**. Targeted ClamAV scanner suite: **13 passed**. Python compileall, git diff --check, Alembic current/check passed.
+- ClamAV is not installed on this development machine. Actual installed-ClamAV response/timezone integration test remains mandatory before production.
+- Production remains disabled: no storage root, promotion worker, download route or production timer enabled.
+- Detailed policy/architecture: 07_Implementation/Document_Promotion_Workflow_Design_20261203.md, sections 4.2 and 9.
