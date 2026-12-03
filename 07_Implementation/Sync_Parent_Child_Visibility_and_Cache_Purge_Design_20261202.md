@@ -767,3 +767,19 @@ Validation at this checkpoint: focused Task tests passed (26 passed, 300 deselec
 Deployment note: the existing SPETD company_admin role is a legacy unlinked role. A dry-run of the safe role-template reconciler reported it as unlinked. Its current grants omit 13 permissions, including the two new Task read permissions and several previous sync/inventory additions. No role grants were changed. Do not automatically adopt or reconcile this legacy role: review its intended local revocations first. New installations and company_admin roles created from the current template receive the new permissions. Existing deployments need a deliberate, reviewed role migration before administrators expect the additional Task details to appear.
 
 Android delivery remains disabled. This online API hardening does not enable any sync policy.
+
+### 14.8 Implementation outcome (2026-12-03)
+
+The permission-aware response policy is implemented in app/services/task_read_access.py and applied to Task root, status history, assignment history, contributors, dependencies, workforce requirements, progress updates and completion reports.
+
+- Added independent project-scoped tasks.audit.read and tasks.notes.read permissions. Neither is implied by tasks.read or generic audit.read.
+- Employee UUIDs are checked through the existing assignment-scoped employees.read resolver. Hidden references return null with explicit restricted markers; absent references use none.
+- Plan revision, stage, activity and project-location references use their own project-scoped read permissions. Position, competency and authorisation catalogue references use their own company-level permissions and same-company definition checks.
+- Actor IDs and audit-oriented user references are nulled unless tasks.audit.read is granted.
+- Free-text descriptions, expected outcomes, completion criteria, notes, reasons, progress narratives and completion evidence are nulled unless tasks.notes.read is granted.
+- Collection serializers batch employee and catalogue reference checks rather than issuing one query per row.
+- Existing company-owned roles are not silently changed. The global company_admin template has both new permissions; existing template-linked roles should use safe template reconciliation. Unlinked legacy roles require explicit review.
+- The access-control catalogue was synchronised in the local development database. No Alembic migration or table change was required.
+- Integration coverage exercises root, status history, assignment history, contributors, workforce requirements, progress updates and completion reports with the independent permissions removed. Generic audit.read remains granted during the test and does not reveal Task actors.
+- Final backend suite: 326 passed. Focused catalogue and redaction tests: 5 passed. compileall, git diff --check and alembic check passed; Alembic reported no new upgrade operations.
+- Android delivery policies remain disabled. This work hardens the online API but does not authorise handheld rollout.
