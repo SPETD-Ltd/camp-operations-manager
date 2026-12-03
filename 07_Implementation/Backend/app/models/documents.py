@@ -504,6 +504,15 @@ class DocumentUploadSession(Base):
             "status",
             "expires_at",
         ),
+        Index(
+            "ix_document_upload_session_quarantine_cleanup",
+            "created_at",
+            "id",
+            postgresql_where=text(
+                "status IN ('failed', 'expired') "
+                "AND quarantine_cleanup_completed_at IS NULL"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -533,6 +542,9 @@ class DocumentUploadSession(Base):
         DateTime(timezone=True), nullable=False
     )
     quarantined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    quarantine_cleanup_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -592,6 +604,12 @@ class DocumentUploadChunk(Base):
             "ix_document_upload_chunk_session",
             "company_id", "upload_session_id", "chunk_number",
         ),
+        Index(
+            "ix_document_upload_chunk_storage_cleanup",
+            "received_at",
+            "id",
+            postgresql_where=text("storage_deleted_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -606,6 +624,9 @@ class DocumentUploadChunk(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     storage_key: Mapped[str] = mapped_column(String(700), nullable=False)
+    storage_deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

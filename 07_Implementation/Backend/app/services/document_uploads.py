@@ -13,7 +13,7 @@ from typing import Iterable
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.authorization import has_scoped_permission
 from sqlalchemy.exc import IntegrityError
@@ -26,9 +26,11 @@ from app.models import (
     DocumentUploadSession,
 )
 from app.security import CurrentAuth
+from app.services.audit import record_audit_event
 from app.services.document_storage import (
     DocumentObjectTooLarge,
     DocumentStorageProvider,
+    InvalidStorageKey,
     StoredObject,
 )
 
@@ -700,3 +702,200 @@ def complete_document_upload_session(
         stored_object=stored,
         completed_now=True,
     )
+
+
+def cleanup_document_upload_storage(
+    db: Session,
+    provider: DocumentStorageProvider,
+    *,
+    company_id: UUID | None = None,
+    now: datetime | None = None,
+    batch_size: int = 500,
+    assembling_grace: timedelta = timedelta(hours=1),
+) -> dict[str, int]:
+    """Expire abandoned sessions and remove staged objects in bounded batches.
+
+    Upload session/chunk receipts remain immutable audit evidence. Only the
+    physical staging objects are removed. Registered quarantine objects are
+    preserved; only unregistered orphan objects from failed/expired sessions
+    are removed.
+    The caller owns the database transaction.
+    """
+    if not 1 <= batch_size <= 5000:
+        raise ValueError(
+            "Document upload cleanup batch size must be between 1 and 5000."
+        )
+    if (
+        assembling_grace < timedelta(minutes=5)
+        or assembling_grace > timedelta(days=1)
+    ):
+        raise ValueError("Assembly cleanup grace must be between 5 minutes and 1 day.")
+
+    now = now or datetime.now(timezone.utc)
+    stale_assembling_before = now - assembling_grace
+    session_statement = select(DocumentUploadSession).where(
+        or_(
+            (
+                (DocumentUploadSession.status == "open")
+                & (DocumentUploadSession.expires_at <= now)
+            ),
+            (
+                (DocumentUploadSession.status == "assembling")
+                & (
+                    DocumentUploadSession.expires_at
+                    <= stale_assembling_before
+                )
+            ),
+        )
+    )
+    if company_id is not None:
+        session_statement = session_statement.where(
+            DocumentUploadSession.company_id == company_id
+        )
+    candidates = db.scalars(
+        session_statement
+        .order_by(
+            DocumentUploadSession.expires_at,
+            DocumentUploadSession.id,
+        )
+        .limit(batch_size)
+        .with_for_update(skip_locked=True)
+    ).all()
+
+    expired_count = 0
+    failed_assembly_count = 0
+    for session in candidates:
+        previous_status = session.status
+        if previous_status == "open":
+            session.status = "expired"
+            action = "document.upload_session_expired"
+            reason = "session_expired"
+            expired_count += 1
+        else:
+            session.status = "failed"
+            action = "document.upload_session_failed"
+            reason = "stale_assembly_recovery"
+            failed_assembly_count += 1
+
+        version = db.scalar(
+            select(DocumentVersion)
+            .where(
+                DocumentVersion.id == session.document_version_id,
+                DocumentVersion.company_id == session.company_id,
+                DocumentVersion.document_id == session.document_id,
+            )
+            .with_for_update()
+        )
+        if version is not None and version.upload_status in {
+            "pending_upload", "uploading"
+        }:
+            version.upload_status = "failed"
+
+        record_audit_event(
+            db,
+            actor_user_id=None,
+            company_id=session.company_id,
+            action=action,
+            entity_type="document_upload_session",
+            entity_id=session.id,
+            details={
+                "reason": reason,
+                "received_size_bytes": session.received_size_bytes,
+                "expected_size_bytes": session.expected_size_bytes,
+                "cleanup_job": True,
+            },
+        )
+
+    db.flush()
+
+    chunk_statement = (
+        select(DocumentUploadChunk)
+        .join(
+            DocumentUploadSession,
+            (DocumentUploadSession.id == DocumentUploadChunk.upload_session_id)
+            & (
+                DocumentUploadSession.company_id
+                == DocumentUploadChunk.company_id
+            ),
+        )
+        .where(
+            DocumentUploadSession.status.in_(
+                ("quarantined", "verified", "failed", "expired")
+            ),
+            DocumentUploadChunk.storage_deleted_at.is_(None),
+        )
+    )
+    if company_id is not None:
+        chunk_statement = chunk_statement.where(
+            DocumentUploadSession.company_id == company_id
+        )
+    chunk_candidates = db.scalars(
+        chunk_statement
+        .order_by(
+            DocumentUploadChunk.received_at,
+            DocumentUploadChunk.id,
+        )
+        .limit(batch_size)
+        .with_for_update(of=DocumentUploadChunk, skip_locked=True)
+    ).all()
+
+    chunks_deleted = 0
+    storage_errors = 0
+    for chunk in chunk_candidates:
+        try:
+            provider.delete(chunk.storage_key)
+        except FileNotFoundError:
+            pass
+        except (OSError, InvalidStorageKey):
+            storage_errors += 1
+            continue
+        chunk.storage_deleted_at = now
+        chunks_deleted += 1
+
+    quarantine_statement = select(DocumentUploadSession).where(
+        DocumentUploadSession.status.in_(("failed", "expired")),
+        DocumentUploadSession.quarantine_cleanup_completed_at.is_(None),
+    )
+    if company_id is not None:
+        quarantine_statement = quarantine_statement.where(
+            DocumentUploadSession.company_id == company_id
+        )
+    quarantine_candidates = db.scalars(
+        quarantine_statement
+        .order_by(
+            DocumentUploadSession.created_at,
+            DocumentUploadSession.id,
+        )
+        .limit(batch_size)
+        .with_for_update(skip_locked=True)
+    ).all()
+
+    quarantine_cleanup_completed = 0
+    orphan_quarantine_objects_deleted = 0
+    for session in quarantine_candidates:
+        # A registered quarantine key is authoritative evidence, even if a
+        # later scanner or reviewer moves the session to failed. Only remove
+        # the deterministic path when the DB never recorded a quarantine key.
+        if session.quarantine_storage_key is None:
+            quarantine_key = (
+                f"quarantine/{session.company_id}/{session.id}/source.blob"
+            )
+            try:
+                provider.delete(quarantine_key)
+            except FileNotFoundError:
+                pass
+            except (OSError, InvalidStorageKey):
+                storage_errors += 1
+                continue
+            orphan_quarantine_objects_deleted += 1
+        session.quarantine_cleanup_completed_at = now
+        quarantine_cleanup_completed += 1
+
+    return {
+        "expired_count": expired_count,
+        "failed_assembly_count": failed_assembly_count,
+        "chunks_deleted": chunks_deleted,
+        "quarantine_cleanup_completed": quarantine_cleanup_completed,
+        "orphan_quarantine_objects_deleted": orphan_quarantine_objects_deleted,
+        "storage_errors": storage_errors,
+    }

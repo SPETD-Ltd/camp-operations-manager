@@ -129,3 +129,44 @@ def test_storage_provider_can_be_loaded_from_explicit_environment(monkeypatch, t
     monkeypatch.delenv("DOCUMENT_STORAGE_ROOT")
     with pytest.raises(DocumentStorageUnavailable):
         LocalFilesystemDocumentStorage.from_environment()
+
+
+
+def test_storage_rechecks_mount_before_every_object_operation(
+    monkeypatch, tmp_path
+):
+    mount_checks = iter((True, False))
+    monkeypatch.setattr(
+        os.path,
+        "ismount",
+        lambda path: next(mount_checks),
+    )
+    storage = LocalFilesystemDocumentStorage(tmp_path, require_mount=True)
+
+    with pytest.raises(DocumentStorageUnavailable):
+        storage.write_atomic(
+            "objects/should-not-be-written.bin",
+            (b"must remain off local disk",),
+            max_bytes=100,
+        )
+
+    assert not (tmp_path / "objects").exists()
+
+
+def test_storage_rejects_replaced_root_directory(tmp_path):
+    root = tmp_path / "storage"
+    root.mkdir()
+    storage = LocalFilesystemDocumentStorage(root)
+
+    displaced = tmp_path / "storage-old"
+    root.rename(displaced)
+    root.mkdir()
+
+    with pytest.raises(DocumentStorageUnavailable):
+        storage.write_atomic(
+            "objects/should-not-be-written.bin",
+            (b"must remain off replacement root",),
+            max_bytes=100,
+        )
+
+    assert not (root / "objects").exists()

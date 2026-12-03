@@ -96,6 +96,9 @@ class LocalFilesystemDocumentStorage:
             raise DocumentStorageUnavailable(
                 "Configured document storage root is not accessible."
             )
+        self.require_mount = require_mount
+        root_identity = os.stat(self.root, follow_symlinks=False)
+        self._root_identity = (root_identity.st_dev, root_identity.st_ino)
         self._directory_flags = os.O_RDONLY
         self._directory_flags |= getattr(os, "O_DIRECTORY", 0)
         self._directory_flags |= getattr(os, "O_NOFOLLOW", 0)
@@ -137,6 +140,15 @@ class LocalFilesystemDocumentStorage:
         parts = self.validate_key(storage_key)
         directory_fd = os.open(self.root, self._directory_flags)
         try:
+            root_stat = os.fstat(directory_fd)
+            if (root_stat.st_dev, root_stat.st_ino) != self._root_identity:
+                raise DocumentStorageUnavailable(
+                    "Configured document storage root changed after provider initialisation."
+                )
+            if self.require_mount and not os.path.ismount(self.root):
+                raise DocumentStorageUnavailable(
+                    "Configured document storage mount is no longer available."
+                )
             for part in parts[:-1]:
                 try:
                     next_fd = os.open(

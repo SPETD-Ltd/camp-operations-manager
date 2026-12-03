@@ -15059,6 +15059,12 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
 
         with pytest.raises(DBAPIError):
             with db.begin_nested():
+                first_chunk.storage_deleted_at = now
+                db.flush()
+        db.refresh(first_chunk)
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
                 session.status = "assembling"
                 db.flush()
         db.refresh(session)
@@ -15623,3 +15629,266 @@ def test_document_upload_rejects_filename_content_mismatch_before_quarantine(
     storage = LocalFilesystemDocumentStorage(tmp_path)
     with pytest.raises(FileNotFoundError):
         storage.inspect(f"quarantine/{company_id}/{session_id}/source.blob")
+
+
+def test_document_upload_cleanup_expires_sessions_and_preserves_quarantine(
+    api_context,
+):
+    from app.services.document_uploads import cleanup_document_upload_storage
+
+    class RecordingStorage:
+        def __init__(self, existing):
+            self.existing = set(existing)
+            self.deleted = []
+            self.fail_keys = set()
+
+        def delete(self, storage_key):
+            self.deleted.append(storage_key)
+            if storage_key in self.fail_keys:
+                raise PermissionError(storage_key)
+            if storage_key not in self.existing:
+                raise FileNotFoundError(storage_key)
+            self.existing.remove(storage_key)
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    session_specs = (
+        ("expired-open", "open"),
+        ("stale-assembly", "assembling"),
+        ("completed-quarantine", "quarantined"),
+        ("failed-registered-quarantine", "failed_after_quarantine"),
+    )
+    created = {}
+    existing_objects = set()
+
+    for label, final_status in session_specs:
+        document_id, version_id = _create_document_for_upload_test(
+            api_context, filename=f"{label}.pdf"
+        )
+        with SessionLocal() as db:
+            version = db.get(DocumentVersion, uuid.UUID(version_id))
+            document = db.get(Document, uuid.UUID(document_id))
+            session = DocumentUploadSession(
+                company_id=company_id,
+                document_id=document.id,
+                document_version_id=version.id,
+                created_by_user_id=user_id,
+                status="open",
+                expected_size_bytes=10,
+                max_chunk_size_bytes=10,
+                received_size_bytes=0,
+                next_chunk_number=0,
+                expires_at=now + timedelta(minutes=5),
+                created_at=now,
+            )
+            db.add(session)
+            db.flush()
+            chunk_key = f"staging/{company_id}/{session.id}/00000000.chunk"
+            chunk = DocumentUploadChunk(
+                company_id=company_id,
+                upload_session_id=session.id,
+                chunk_number=0,
+                offset_bytes=0,
+                size_bytes=10,
+                sha256_checksum="a" * 64,
+                storage_key=chunk_key,
+            )
+            db.add(chunk)
+            db.flush()
+            session.received_size_bytes = 10
+            session.next_chunk_number = 1
+            version.upload_status = "uploading"
+            db.flush()
+
+            quarantine_key = (
+                f"quarantine/{company_id}/{session.id}/source.blob"
+            )
+            if final_status in {"assembling", "quarantined", "failed_after_quarantine"}:
+                session.status = "assembling"
+                db.flush()
+            if final_status in {"quarantined", "failed_after_quarantine"}:
+                session.status = "quarantined"
+                session.quarantine_storage_key = quarantine_key
+                session.quarantined_at = now
+                version.upload_status = "quarantined"
+                version.mime_type = "application/pdf"
+                version.file_size_bytes = 10
+                version.sha256_checksum = "a" * 64
+                version.uploaded_at = now
+                version.uploaded_by_user_id = user_id
+                db.flush()
+                existing_objects.add(quarantine_key)
+            if final_status == "failed_after_quarantine":
+                session.status = "failed"
+                version.upload_status = "failed"
+                db.flush()
+            db.commit()
+            created[label] = {
+                "session_id": session.id,
+                "version_id": version.id,
+                "chunk_id": chunk.id,
+                "chunk_key": chunk_key,
+                "quarantine_key": quarantine_key,
+                "final_status": final_status,
+            }
+            existing_objects.add(chunk_key)
+
+    storage = RecordingStorage(existing_objects)
+    retry_chunk_key = created["expired-open"]["chunk_key"]
+    storage.fail_keys.add(retry_chunk_key)
+    future = now + timedelta(hours=3)
+    with SessionLocal() as db:
+        result = cleanup_document_upload_storage(
+            db,
+            storage,
+            company_id=company_id,
+            now=future,
+            batch_size=10,
+            assembling_grace=timedelta(hours=1),
+        )
+        assert result == {
+            "expired_count": 1,
+            "failed_assembly_count": 1,
+            "chunks_deleted": 3,
+            "quarantine_cleanup_completed": 3,
+            "orphan_quarantine_objects_deleted": 2,
+            "storage_errors": 1,
+        }
+        db.commit()
+
+    assert created["completed-quarantine"]["quarantine_key"] not in storage.deleted
+    assert created["failed-registered-quarantine"]["quarantine_key"] not in storage.deleted
+    assert created["failed-registered-quarantine"]["quarantine_key"] in storage.existing
+    assert created["expired-open"]["quarantine_key"] in storage.deleted
+    assert created["stale-assembly"]["quarantine_key"] in storage.deleted
+    assert retry_chunk_key in storage.existing
+
+    with SessionLocal() as db:
+        for label, expected_status in (
+            ("expired-open", "expired"),
+            ("stale-assembly", "failed"),
+            ("completed-quarantine", "quarantined"),
+            ("failed-registered-quarantine", "failed"),
+        ):
+            item = created[label]
+            session = db.get(DocumentUploadSession, item["session_id"])
+            version = db.get(DocumentVersion, item["version_id"])
+            chunk = db.get(DocumentUploadChunk, item["chunk_id"])
+            assert session.status == expected_status
+            if label == "expired-open":
+                assert chunk.storage_deleted_at is None
+            else:
+                assert chunk.storage_deleted_at == future
+            if expected_status in {"expired", "failed"}:
+                assert version.upload_status == "failed"
+                assert session.quarantine_cleanup_completed_at == future
+            else:
+                assert version.upload_status == "quarantined"
+                assert session.quarantine_cleanup_completed_at is None
+
+        stale_item = created["stale-assembly"]
+        stale_session = db.get(
+            DocumentUploadSession, stale_item["session_id"]
+        )
+        stale_chunk = db.get(
+            DocumentUploadChunk, stale_item["chunk_id"]
+        )
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                stale_chunk.storage_deleted_at = None
+                db.flush()
+        db.refresh(stale_chunk)
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                stale_chunk.storage_key = "staging/replacement.chunk"
+                db.flush()
+        db.refresh(stale_chunk)
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                stale_session.quarantine_cleanup_completed_at = future + timedelta(seconds=1)
+                db.flush()
+        db.refresh(stale_session)
+
+        quarantined_item = created["completed-quarantine"]
+        quarantined_session = db.get(
+            DocumentUploadSession, quarantined_item["session_id"]
+        )
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                quarantined_session.quarantine_cleanup_completed_at = future
+                db.flush()
+        db.refresh(quarantined_session)
+
+        cleanup_events = db.scalars(
+            select(AuditLog).where(
+                AuditLog.company_id == company_id,
+                AuditLog.entity_type == "document_upload_session",
+                AuditLog.entity_id.in_(
+                    [
+                        str(created["expired-open"]["session_id"]),
+                        str(created["stale-assembly"]["session_id"]),
+                    ]
+                ),
+                AuditLog.action.in_(
+                    (
+                        "document.upload_session_expired",
+                        "document.upload_session_failed",
+                    )
+                ),
+            )
+        ).all()
+        assert {event.action for event in cleanup_events} == {
+            "document.upload_session_expired",
+            "document.upload_session_failed",
+        }
+        assert all(
+            event.actor_user_id is None
+            and event.details["cleanup_job"] is True
+            for event in cleanup_events
+        )
+
+    storage.fail_keys.clear()
+    with SessionLocal() as db:
+        retried = cleanup_document_upload_storage(
+            db,
+            storage,
+            company_id=company_id,
+            now=future + timedelta(minutes=1),
+            batch_size=10,
+        )
+        assert retried == {
+            "expired_count": 0,
+            "failed_assembly_count": 0,
+            "chunks_deleted": 1,
+            "quarantine_cleanup_completed": 0,
+            "orphan_quarantine_objects_deleted": 0,
+            "storage_errors": 0,
+        }
+        db.commit()
+
+    with SessionLocal() as db:
+        retry_chunk = db.get(
+            DocumentUploadChunk, created["expired-open"]["chunk_id"]
+        )
+        assert retry_chunk.storage_deleted_at == future + timedelta(minutes=1)
+
+    deleted_before_retry = list(storage.deleted)
+    with SessionLocal() as db:
+        repeated = cleanup_document_upload_storage(
+            db,
+            storage,
+            company_id=company_id,
+            now=future + timedelta(days=1),
+            batch_size=10,
+        )
+        assert repeated == {
+            "expired_count": 0,
+            "failed_assembly_count": 0,
+            "chunks_deleted": 0,
+            "quarantine_cleanup_completed": 0,
+            "orphan_quarantine_objects_deleted": 0,
+            "storage_errors": 0,
+        }
+        db.commit()
+    assert storage.deleted == deleted_before_retry

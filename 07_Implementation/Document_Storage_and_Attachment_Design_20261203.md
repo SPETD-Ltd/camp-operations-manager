@@ -36,7 +36,7 @@ Do not enable document binary delivery to Android until upload recovery, device 
 
 ### 2.2 Gaps to close
 
-- Upload sessions, sequential chunk receipts and quarantine assembly are implemented. A bounded cleanup/expiry worker remains outstanding.
+- Upload sessions, sequential chunk receipts, quarantine assembly and a bounded cleanup/expiry worker are implemented. The development systemd timer is installed but intentionally disabled until document storage is configured.
 - The DocumentVersion upload_status check now includes quarantined, with database-enforced session/chunk invariants.
 - A private local filesystem provider is implemented. Production storage-root, mount, encryption and backup configuration remain infrastructure decisions.
 - Authenticated upload and metadata/attachment APIs are implemented. Malware scanning, promotion/verification, authenticated download and replication remain outstanding.
@@ -260,11 +260,11 @@ Document metadata and binary transfer are separate channels.
 **Status: Partially implemented**
 - Upload-session/chunk models and migrations; upload_status includes quarantined.
 - Database guards enforce sequential chunk receipts, immutable chunk rows, monotonic progress and legal upload-session state transitions.
-- Private local filesystem provider uses opaque relative keys, no-follow directory traversal, atomic no-overwrite writes, checksum verification and a fail-closed configured root.
+- Private local filesystem provider uses opaque relative keys, no-follow directory traversal, atomic no-overwrite writes, checksum verification and a fail-closed configured root. It captures the root filesystem identity and rechecks it on every operation; when mount enforcement is enabled, it also rechecks that the mount remains present, preventing fallback writes into an exposed local mount-point directory.
 - Authenticated, resumable chunk upload and idempotent retry API.
 - Bounded assembly, server-calculated SHA-256, content-signature MIME detection and filename/extension validation.
 - Completed uploads are recorded in quarantine only. No primary storage copy is created and no download is possible.
-- Still outstanding: bounded orphan/expiry cleanup, malware scanner integration, scanner result workflow, promotion into primary storage, verified-copy creation, final-object verification and authenticated download.
+- Still outstanding: malware scanner integration, scanner result workflow, promotion into primary storage, verified-copy creation, final-object verification and authenticated download.
 
 ### D4. Attachment API, authenticated download and storage verification
 **Status: Partially implemented**
@@ -425,7 +425,20 @@ The resumable quarantine-upload slice is now implemented locally:
 - Finalisation rechecks the entire chunk ledger, independently hashes each staged chunk and the assembled object, detects supported MIME types from content and rejects filename/content mismatches. The supported initial set is PDF, common raster images, MP4, UTF-8 text formats and Office Open XML documents.
 - The assembled file is recorded in quarantine. The version remains non-downloadable; no primary DocumentStorageCopy is created and no claim of malware clearance is made. Unsupported or mismatched content fails closed.
 - Upload sessions are bound to the creating user, with documents.manage allowing authorised management access. No device-token binding or Android upload route has been enabled yet.
-- Tests cover resumable chunk upload, exact retries, chunk order/size rules, chunk and whole-file checksums, unsupported content, filename/content mismatch, quarantine-only behaviour and unavailable storage. The full backend suite passed 347 tests; focused upload/storage tests were rerun successfully after final cleanup and authorization adjustments.
+- Tests cover resumable chunk upload, exact retries, chunk order/size rules, chunk and whole-file checksums, unsupported content, filename/content mismatch, quarantine-only behaviour, unavailable storage, cleanup state transitions, preserved quarantine objects, one-way cleanup markers and idempotent retries. The full backend suite passes 350 tests, including the cleanup worker, migrations, storage-root revalidation and retry behaviour.
+- A bounded cleanup worker now expires overdue open sessions, marks long-stuck assembly sessions failed after a one-hour grace, removes staged chunk objects in batches, and removes deterministic orphan quarantine objects only for failed/expired sessions whose quarantine object was never registered in PostgreSQL. A registered quarantine object is preserved even if a later review marks its session failed. Immutable upload and chunk receipts remain in PostgreSQL. One-way storage-deletion markers make cleanup retry-safe; storage errors leave markers unset for a later run.
+- Added the daily 03:15 user-level systemd service/timer after the existing backup and sync-snapshot cleanup jobs. The timer is installed but disabled because DOCUMENT_STORAGE_ROOT is not configured on this development machine. It must not be enabled until the production storage mount, permissions and backup policy are deliberately configured.
 - The upload API is not production-enabled merely because the code exists. A valid DOCUMENT_STORAGE_ROOT and deliberate mount/permission/backup configuration are still required. Malware scanning, promotion, verified download and Android transfer remain blocked.
 
 This completes the first server-side resumable quarantine intake slice, not the complete document lifecycle. Keep D4, malware scanning, download and Android delivery disabled until their independent controls are implemented and tested.
+
+
+## 18. Bounded upload cleanup checkpoint — 3 December 2026
+
+- Migrations d82a05282a43 and 598d5330a482 add document_upload_chunks.storage_deleted_at, document_upload_sessions.quarantine_cleanup_completed_at and partial indexes for bounded cleanup scans.
+- PostgreSQL allows each cleanup marker to be set once only. A chunk's staging object can be marked deleted only after its parent session is quarantined, verified, failed or expired. Chunk receipt fields remain immutable.
+- cleanup_document_upload_storage handles at most the configured number of expired/stale sessions, staged chunk objects and failed/expired quarantine objects per run. Default batch size is 500; hard maximum is 5,000. It supports an optional company filter for isolated maintenance and tests; the scheduled job processes all companies.
+- Open sessions expire at their configured deadline. Assembly sessions left stuck beyond their expiry plus a one-hour recovery grace are marked failed. Their DocumentVersion is returned to failed upload state when appropriate.
+- Staged chunk objects are removed for quarantined/verified sessions after the assembled quarantine object is authoritative, and for failed/expired sessions. Deterministic orphan quarantine objects are removed only for failed/expired sessions with no registered quarantine key. A registered quarantine object is retained even if a later scan/review marks the session failed; quarantined and verified source objects are never removed by this worker.
+- Storage deletion is idempotent. Missing objects count as already cleaned; filesystem errors do not set the marker, so the next run retries. Immutable session/chunk metadata remains for audit and recovery history. The storage provider also rechecks mount presence/root identity on every operation, failing closed if the mount disappears or the root is replaced.
+- Systemd service/timer files are installed for daily 03:15 execution, after backup and sync snapshot cleanup. The timer remains disabled because DOCUMENT_STORAGE_ROOT is not configured locally. Do not enable until storage root, mount enforcement, permissions and backup arrangements are configured.
