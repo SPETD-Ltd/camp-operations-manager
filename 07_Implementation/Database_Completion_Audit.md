@@ -215,3 +215,14 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Sensitive metadata access is audited; description, actor IDs and version change reasons are independently redacted.
 - No binary upload/download or attachment mutation route is enabled. No schema migration was required.
 - Full backend suite: **330 passed**; compileall and git diff check passed; Alembic reports no drift.
+
+### 9.2 DM-014 D2 metadata and attachment API — 3 December 2026
+
+- Added document metadata CRUD/lifecycle routes and append-only version creation/listing.
+- Added attachment list/create/soft-detach routes for Project and Operational Task only.
+- Attachment creation requires a verified document version and a checksum-verified primary storage copy in an active, healthy location. The version must belong to the selected document/company.
+- Attachment purposes are a controlled enum; duplicate active links are rejected; detach requires a reason and preserves all file/document records.
+- Document descriptions, actor identities and version change reasons are permission-redacted. Confidential/restricted metadata access and lifecycle changes are audited.
+- Focused tests after D2: 9 passed. Full suite and Alembic check are currently running.
+- No binary provider, upload/download service or database migration has been added. Android delivery remains disabled.
+- Final D2 verification: **331 backend tests passed**; compileall and diff checks passed; alembic check reported no new upgrade operations.

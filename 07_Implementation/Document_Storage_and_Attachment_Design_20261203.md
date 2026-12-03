@@ -341,3 +341,29 @@ The metadata-only Document API is implemented under /api/v1/companies/{company_i
 - Full backend suite: 330 passed. Python compileall and git diff check passed. Alembic check reported no new upgrade operations.
 
 No database schema migration or binary storage operation was performed. Android document/attachment delivery remains disabled.
+
+## 14. D2 implementation checkpoint — 3 December 2026
+
+The metadata and attachment API layer is now implemented locally:
+
+- Document create, standalone list, detail, metadata update, confidentiality change, archive/withdraw, version list and new-version creation.
+- Version metadata is append-only through the API. A new version is created instead of mutating an existing version's file identity.
+- Document descriptions are returned only to callers with documents.manage. Creator/uploader IDs and version change reasons are withheld unless documents.audit.read is granted.
+- Confidential/restricted metadata access is written to the audit log. Document creation, metadata edits, classification changes, version creation, archive/withdraw and attachment changes are audited.
+- Attachment create/list/detach endpoints support Project and Operational Task only. Purpose is a fixed allowlist; callers cannot supply arbitrary purpose labels.
+- A new attachment must name a version belonging to the same document and company. The version must be verified and have a checksum-verified, available primary storage copy in an active healthy location.
+- Attach requires documents.attach plus target-domain write scope. Detach requires documents.detach plus target-domain write scope and a reason. Missing/out-of-scope targets remain hidden as 404.
+- Attachment responses omit actor identity and free-text descriptions. Existing legacy attachment rows may have a null version ID, so the read schema preserves that possibility.
+- Duplicate active attachment links return 409. Detach is soft-only and never deletes a document or binary.
+- The API still has no binary upload/download endpoint or storage provider. No client can set a version to verified through these routes. D3 must provide the trusted verification transition.
+- No database migration was required for the API layer. Android document/attachment delivery remains disabled.
+
+Focused document/access-control/catalogue tests: 9 passed. The full backend suite and Alembic check are being rerun after the attachment API addition.
+
+### D2 verification result
+
+- Full backend suite after attachment endpoints: **331 passed** in 314.49 seconds.
+- Focused document/access-control/catalogue tests: **9 passed**.
+- python -m compileall -q app tests migrations: passed.
+- alembic check: no new upgrade operations detected.
+- git diff --check: passed.

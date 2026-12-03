@@ -103,24 +103,32 @@ def _require_visible_document(db, auth, document):
         raise HTTPException(status_code=404, detail="Document not found.")
 
 
-def _document_payload(db, auth, document):
+def _document_payload(
+    db, auth, document, *, can_manage=None, can_audit=None
+):
     payload = DocumentRead.model_validate(document).model_dump()
-    if not has_scoped_permission(
-        db, auth, document.company_id, "documents.manage"
-    ):
+    if can_manage is None:
+        can_manage = has_scoped_permission(
+            db, auth, document.company_id, "documents.manage"
+        )
+    if can_audit is None:
+        can_audit = has_scoped_permission(
+            db, auth, document.company_id, "documents.audit.read"
+        )
+    if not can_manage:
         payload["description"] = None
-    if not has_scoped_permission(
-        db, auth, document.company_id, "documents.audit.read"
-    ):
+    if not can_audit:
         payload["created_by_user_id"] = None
     return payload
 
 
-def _version_payload(db, auth, version):
+def _version_payload(db, auth, version, *, can_audit=None):
     payload = DocumentVersionRead.model_validate(version).model_dump()
-    if not has_scoped_permission(
-        db, auth, version.company_id, "documents.audit.read"
-    ):
+    if can_audit is None:
+        can_audit = has_scoped_permission(
+            db, auth, version.company_id, "documents.audit.read"
+        )
+    if not can_audit:
         payload["created_by_user_id"] = None
         payload["uploaded_by_user_id"] = None
         payload["change_reason"] = None
@@ -213,7 +221,18 @@ def list_standalone_documents(
         for record in records
     ):
         db.commit()
-    return [_document_payload(db, auth, record) for record in records]
+    can_manage = has_scoped_permission(
+        db, auth, company_id, "documents.manage"
+    )
+    can_audit = has_scoped_permission(
+        db, auth, company_id, "documents.audit.read"
+    )
+    return [
+        _document_payload(
+            db, auth, record, can_manage=can_manage, can_audit=can_audit
+        )
+        for record in records
+    ]
 
 
 @router.post("", response_model=DocumentRead, status_code=201)
@@ -352,7 +371,13 @@ def list_document_versions(
         )
         .order_by(DocumentVersion.version_number)
     ).all()
-    return [_version_payload(db, auth, version) for version in versions]
+    can_audit = has_scoped_permission(
+        db, auth, company_id, "documents.audit.read"
+    )
+    return [
+        _version_payload(db, auth, version, can_audit=can_audit)
+        for version in versions
+    ]
 
 
 @router.patch("/{document_id}", response_model=DocumentRead)
