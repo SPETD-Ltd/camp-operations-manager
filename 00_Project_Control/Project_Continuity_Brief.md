@@ -2332,8 +2332,8 @@ Read this section before continuing DM-014. The detailed design is in 07_Impleme
 - Project: /mnt/DATA/Documents/Operation management software project
 - Backend: 07_Implementation/Backend
 - Git branch: main
-- Last committed HEAD and origin/main: 6d0106d Add fail-closed ClamAV socket adapter
-- New scan-queue implementation and documentation are currently uncommitted. Do not stage untracked audit/reviewer artifacts.
+- D4 implementation commit: 1a25013 Add durable quarantined document scan worker. It was pushed successfully to the private origin/main and the remote branch was verified to match.
+- The D4 implementation, migration, tests and design/checkpoint documentation are committed. Four untracked audit/reviewer files remain intentionally untouched and must not be staged.
 - Current Alembic head and local database revision: 48ffe5c922a0.
 - The new migration is applied locally.
 - Full backend test suite after final stream-integrity hardening: 366 passed in 284.36 seconds.
@@ -2366,6 +2366,6 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 
 ## Immediate next actions
 
-1. Review the final diff and stage only the intended application, migration, tests and project-control/design documents. Exclude Ai audit.txt, Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and Backend_Source_Code_Review_20261201.txt unless the user specifically requests them.
-2. Commit and push the tested D4 scan-queue slice to the private repository, then verify main and origin/main match.
+1. D4 scan-queue implementation is committed and pushed as 1a25013. Local main and origin/main matched after push.
+2. Preserve the four untracked audit/reviewer files. Do not stage or delete them unless the user specifically asks.
 3. Continue DM-014 promotion design only after the storage, ClamAV signature freshness and infected-evidence retention gates are explicitly resolved. Do not enable production scanning or downloads merely because the worker code exists.

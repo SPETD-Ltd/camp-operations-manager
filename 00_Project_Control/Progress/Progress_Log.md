@@ -2655,7 +2655,7 @@ A final authorization hardening pass was added after the initial handover comple
 - Added bounded worker script scripts/scan_document_quarantine.py and systemd service/timer templates under 07_Implementation/Backend/deploy/systemd/. systemd-analyze verify passes. Templates are not installed or enabled.
 - Updated .env.example, Document_Storage_and_Attachment_Design_20261203.md, Database_Completion_Audit.md, production database security notes and the primary continuity brief.
 - Full backend suite after final integrity hardening: 366 passed in 284.36 seconds. Python compileall, git diff --check, alembic check and systemd unit verification passed.
-- Current Git HEAD and origin/main remain 6d0106d; new implementation and documentation changes are uncommitted at this entry. Untracked audit/reviewer files remain untouched and must not be staged.
+- Base HEAD before this slice was 6d0106d. The implementation was committed as 1a25013 and pushed successfully to the private origin/main; local main and remote main were verified to match. Four untracked audit/reviewer files remain untouched and were not staged.
 - No production data changed. No ClamAV daemon, storage root, timer or binary delivery service was configured or enabled.
 
 **Next:** inspect/stage only intended files, commit and push this tested slice to the private repository, then verify remote alignment. Keep promotion/download blocked until ClamAV deployment and signature freshness, primary storage encryption/backup and infected-evidence retention decisions are approved.
