@@ -458,11 +458,6 @@ class DocumentUploadSession(Base):
             name="ck_document_upload_session_received_size",
         ),
         CheckConstraint(
-            "status NOT IN ('assembling', 'quarantined', 'verified') OR "
-            "received_size_bytes = expected_size_bytes",
-            name="ck_document_upload_session_complete_before_assembly",
-        ),
-        CheckConstraint(
             "max_chunk_size_bytes > 0",
             name="ck_document_upload_session_chunk_size",
         ),
