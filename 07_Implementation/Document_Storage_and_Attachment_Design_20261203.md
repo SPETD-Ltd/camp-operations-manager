@@ -1,0 +1,312 @@
+# Document Storage and Attachment Design
+
+**Date:** 3 December 2026  
+**Status:** Design baseline for DM-014 implementation  
+**Scope:** Document metadata, binary storage, version lifecycle, attachment links, access control, audit, retention and future offline transfer.
+
+## 1. Executive decision
+
+The existing database already contains a useful document foundation:
+
+- documents for stable logical document identity and classification.
+- document_versions for immutable version metadata and upload state.
+- document_storage_locations for logical storage providers.
+- document_storage_copies for primary, replica, backup and device-cache copies.
+- document_attachments for auditable, soft-detachable links to operational records.
+
+There is no document API, binary storage provider, upload/download service, attachment-target resolver or document-specific permission catalogue yet.
+
+The implementation must keep file bytes outside PostgreSQL. PostgreSQL owns metadata, relationships, lifecycle state, checksums, audit and replication state. A configured storage provider owns the bytes.
+
+Do not enable document binary delivery to Android until upload recovery, device encryption, permission-revocation purge, offline retention and cache integrity are implemented and tested.
+
+## 2. Existing schema assessment
+
+### 2.1 Existing strengths
+
+- Company-bound composite foreign keys protect document/version/storage relationships.
+- Document versions have stable version numbers and SHA-256 metadata.
+- Stored/verified versions require file size, checksum and MIME metadata.
+- Storage keys must be relative and cannot contain dot or dot-dot path segments.
+- Storage roots are deliberately absent from the database. Physical roots belong in server configuration.
+- A primary storage copy is unique per version.
+- Attachment links are company-bound, version/document-bound and soft-detachable.
+- Confidentiality has four fixed states: general, internal, confidential, restricted.
+- Document status has explicit active, archived, withdrawn states.
+
+### 2.2 Gaps to close
+
+- No upload session/resumability model.
+- The current DocumentVersion upload_status check does not include quarantined; D3 must extend the allowed state set with a migration before scanner-backed uploads are enabled.
+- No storage provider interface or filesystem/NAS implementation.
+- No upload, verification, download, retry or replication worker.
+- No document API or attachment API.
+- No allowlisted attachment target resolver. target_record_type and target_record_id are intentionally polymorphic and must be validated by application services.
+- No document-specific access permissions or confidentiality gate.
+- No explicit document access/download audit log.
+- No controlled attachment-purpose catalogue.
+- No retention hold/legal hold model or lifecycle service.
+- No quarantine/malware scanning state or safe preview/derivative pipeline.
+- No search/index service.
+- No device-cache encryption/purge protocol.
+- No complete storage consistency/restore verification procedure.
+
+## 3. Security model
+
+A document is not readable merely because its linked Task, Project or Employee record is readable. Access is the intersection of:
+
+1. Active company membership.
+2. Document-level permission.
+3. Document confidentiality permission.
+4. Target-record permission and current scope, when the document is attached to an operational record.
+5. Document status and retention rules.
+6. Storage-copy availability and verification state.
+
+The attachment link must never grant access to its target record, and target-record access must never bypass document confidentiality.
+
+### 3.1 Initial permissions
+
+Add the following permission codes to the central catalogue:
+
+- documents.read
+- documents.create
+- documents.manage
+- documents.upload
+- documents.download
+- documents.attach
+- documents.detach
+- documents.archive
+- documents.storage.manage
+- documents.audit.read
+- documents.read.confidential
+- documents.read.restricted
+
+All document permissions are company-scoped initially. Target-domain access is evaluated independently against the linked record. Avoid inventing a generic document scope that overrides project/site/department scope.
+
+The global company_admin template receives all document permissions. Existing company-owned role copies are not silently overwritten; use safe template reconciliation and explicit review for unlinked legacy roles.
+
+### 3.2 Confidentiality rules
+
+- general: requires documents.read.
+- internal: requires documents.read.
+- confidential: requires both documents.read and documents.read.confidential.
+- restricted: requires both documents.read and documents.read.restricted.
+
+The uploader cannot grant themselves a higher confidentiality class through an ordinary upload. Classification changes require documents.manage, an audit event and a recorded reason.
+
+Initial default is internal, matching the existing schema. Do not infer classification from a filename or MIME type.
+
+### 3.3 Target-record access
+
+Use an explicit allowlist of target resolvers. Each resolver must:
+
+- Confirm the target exists.
+- Confirm target company equals document company.
+- Apply the target domain's current record-level read/write scope.
+- Return the same not-found response for missing and out-of-scope targets.
+- Refuse unknown target types.
+
+Initial targets should be limited to records whose access rules are already implemented and tested, beginning with Project and Operational Task. Add Employee, machinery, safety, training and inventory targets only with their own privacy/scope reviews.
+
+For a Task attachment, the caller needs documents.read plus the applicable Task read permission and project scope. Upload/attach requires documents.attach plus the applicable Task mutation/attachment authority. tasks.read does not grant documents.download or override confidentiality.
+
+### 3.4 Restricted data
+
+Do not store clinical medical records, private personnel files, payroll/tax documents, disciplinary evidence or identity documents in ordinary operational Task attachments. These need dedicated data classes, narrower permissions, separate retention and audit rules.
+
+Operational Task evidence should be limited to work execution: inspection photographs, equipment condition, delivery evidence, work completion evidence, permits and other project execution records.
+
+## 4. Storage architecture
+
+### 4.1 Provider boundary
+
+Implement a provider interface independent of the database:
+
+- stage_upload
+- finalize_upload
+- open_read
+- delete_uncommitted
+- verify_object
+- replicate_object
+- health_check
+
+The first provider may be a local filesystem provider configured by an absolute server-side root. A NAS provider can use the same interface when a stable mounted path and operational health checks are available. Object storage can be added later without changing document APIs.
+
+Never accept a physical path or storage key from a client. Generate opaque storage keys server-side. Do not expose mount paths, NAS names, internal hostnames or storage credentials in API responses.
+
+### 4.2 File placement
+
+- PostgreSQL stores metadata only.
+- Stage incomplete uploads in a non-public temporary directory.
+- Finalise with an atomic rename/move on the same filesystem where possible.
+- Store files under opaque generated keys, not original filenames.
+- Keep the original filename as metadata only.
+- Keep primary files, replicas and backups in separately configured roots/locations.
+- Do not use cross-company content-addressed deduplication.
+
+The storage root is configured outside the database. A database row describes the logical location and provider code, not the actual mount path.
+
+### 4.3 Encryption and backup
+
+The primary storage encryption mechanism remains an infrastructure decision. The implementation must support encrypted volumes/filesystems and must not assume that a NAS is encrypted merely because it is local.
+
+The Singapore/main-office backup must be encrypted independently of the primary copy. Backup keys must not be stored beside the backup data. Backup completion is not considered successful until checksum verification is recorded.
+
+A database backup without all referenced primary/replica/backup file objects is incomplete. A restore drill must verify both metadata and binary content.
+
+## 5. Upload lifecycle
+
+Use a durable upload-session record so uploads can be retried and resumed without trusting client state. Add a quarantined value to the DocumentVersion upload_status constraint in the same migration that introduces upload sessions. The intended lifecycle is pending_upload → uploading → quarantined → stored → verified, with failed reachable from any pre-verified state. Do not permit a client or ordinary metadata endpoint to set these lifecycle states directly.
+
+Proposed lifecycle:
+
+1. POST /documents creates the logical Document and initial DocumentVersion in pending_upload.
+2. POST /documents/{document_id}/versions/{version_id}/upload-sessions creates a short-lived authenticated upload session with a maximum expected size and optional client checksum.
+3. Upload chunks to the session. Each chunk is idempotent and bound to company, document, version, user/device, offset and session expiry.
+4. The server assembles the staged file, calculates actual size and SHA-256, sniffs MIME from content and validates filename/extension consistency.
+5. Mark the completed staged object quarantined. Quarantined bytes are not downloadable and remain outside the primary readable storage namespace.
+6. After validation and any required malware scan pass, atomically finalise the object into primary storage and mark it stored.
+7. Verify the final stored object against the server-calculated SHA-256 and recorded size, create the primary DocumentStorageCopy, and mark the version verified.
+8. Record uploader, timestamp, size, detected MIME, checksum, provider/location and audit event.
+9. Failed or expired sessions leave no readable DocumentVersion and are cleaned by a bounded background job.
+
+A client-provided MIME type or checksum is a hint, not authoritative evidence. The server calculates and stores the final values.
+
+### 5.1 Upload security
+
+- Stream to disk/provider in bounded chunks. Never buffer an unbounded file in application memory.
+- Enforce configurable maximum file size and upload-session lifetime.
+- Validate file signatures and MIME by content, not extension alone.
+- Reject path separators/control characters and normalise the original filename.
+- Generate storage keys server-side.
+- Prevent archive/path traversal when extracting or previewing content. Do not extract uploaded archives in the initial release.
+- Keep staged and quarantined files outside any web-served directory.
+- Add malware scanning through a replaceable scanner interface. If no scanner is configured, document the resulting risk and do not claim files are malware-cleared.
+- Do not generate previews or OCR text until the source is verified and the processing service is isolated.
+
+## 6. Download lifecycle
+
+Downloads must be authorised at request time, not by possession of a permanent URL.
+
+- Resolve document and version under company scope.
+- Re-evaluate document permissions, confidentiality, status and target-record access.
+- Require a verified, available storage copy.
+- Stream from the provider through the authenticated API or use a very short-lived internal transfer token if direct transfer is later needed.
+- Log access to confidential/restricted documents, including actor, document/version, target, timestamp, outcome and device where available.
+- Do not log file contents, access tokens or signed download secrets.
+- Never return physical storage paths or reusable public URLs.
+
+A withdrawn or archived document is not automatically downloadable. The lifecycle policy must define whether managers with documents.manage may retrieve archived records.
+
+## 7. Attachment lifecycle
+
+An attachment is a relationship, not a copy of the file.
+
+- Attach a Document or a specific DocumentVersion to an allowlisted target record.
+- Default to attaching the current verified version at the time of attachment.
+- Preserve the version identity so later document versions do not silently rewrite historical evidence.
+- Use the existing soft-detach fields. Detach never deletes the document or binary.
+- Record attachment purpose from a controlled allowlist, not arbitrary client strings.
+- Require a meaningful reason for detaching evidence from a completed/approved operational record.
+- Prevent attaching a document to a target in another company.
+- Validate target existence and scope in the same transaction as attachment creation.
+- Return only metadata the caller is allowed to see. A hidden attachment must not disclose document title, filename, category, checksum or uploader.
+
+For completed Task evidence, attachment changes should be auditable and may require a dedicated post-completion evidence permission rather than ordinary tasks.assign.
+
+## 8. Retention, legal holds and deletion
+
+Do not physically delete a document merely because it is detached, archived or no longer linked.
+
+Add an explicit retention/hold model before implementing destructive lifecycle actions. It should support:
+
+- Retention classification and policy version.
+- Retention start date and minimum retention period.
+- Legal/management hold with actor, reason, effective time and release history.
+- Review/expiry eligibility.
+- Approval for irreversible purge.
+- Purge audit and verification that no active attachment, hold or required replica remains.
+
+The initial implementation should support archive/withdraw and soft detach only. Physical purge remains disabled until retention rules are approved.
+
+## 9. Offline and synchronisation boundary
+
+Document metadata and binary transfer are separate channels.
+
+- Do not put file bytes in sync outbox JSON.
+- Do not enable document or attachment Android delivery in the first implementation.
+- A future device cache must use encrypted local storage and per-document cache manifests.
+- Device access revocation, target-scope loss, confidentiality change, document withdrawal and attachment detach must invalidate cached access and trigger purge.
+- Offline upload requires an idempotent upload session and a server-side receipt/verification state. A local file is not a verified server document.
+- Device-originated files remain untrusted until server validation and scanning complete.
+- Never let a device-supplied user ID, target ID or confidentiality value act as authority.
+
+## 10. Implementation sequence
+
+### D1. Permission and target policy
+- Add document permissions and confidentiality policy helpers.
+- Implement target resolver registry for Project and Operational Task only.
+- Add company/scope/hidden-target tests.
+- Do not expose file bytes.
+
+### D2. Metadata API
+- Create/list/detail/update/archive Document metadata.
+- Create immutable DocumentVersion metadata.
+- Add attachment/detachment APIs with controlled purposes.
+- Add document access/audit events.
+- Keep binary statuses non-downloadable.
+
+### D3. Storage provider and upload sessions
+- Add upload-session model and migration; extend the upload_status check constraint to include quarantined.
+- Add database/service guards for allowed upload-state transitions and immutable verified-version metadata.
+- Implement local filesystem provider behind the interface.
+- Add chunk receipt/idempotency, bounded assembly, SHA-256, MIME sniffing and atomic finalisation.
+- Add quarantine/scanner state and failure cleanup.
+
+### D4. Authenticated download and storage verification
+- Implement streamed download with current permission checks.
+- Add storage health/checksum verification and safe retries.
+- Add replica/backup worker and restore verification.
+
+### D5. Retention and search
+- Add retention/hold model and approval workflow before purge.
+- Add metadata search with the same document and target scope checks.
+- Add safe derivatives/OCR only after content security controls exist.
+
+### D6. Offline transfer
+- Design and test encrypted device cache, resumable offline upload, cache manifest, revocation purge and conflict recovery.
+- Keep Android policies disabled until the full end-to-end client protocol passes.
+
+## 11. Acceptance criteria
+
+- No API accepts client-supplied physical paths or storage keys.
+- No document bytes are stored in PostgreSQL or sync outbox JSON.
+- Cross-company document/version/storage/attachment references are rejected.
+- Unknown attachment target types are rejected.
+- Document read/download always applies both document confidentiality and target-record scope.
+- Hidden targets return not found without leaking titles or filenames.
+- Stored/verified versions always have server-calculated size, MIME and SHA-256.
+- Incomplete, failed, quarantined or unverified uploads cannot be downloaded.
+- Attachment detach preserves the document and version.
+- Confidential/restricted access is auditable.
+- Physical purge is impossible while a hold or retention requirement exists.
+- Restore testing verifies both metadata and binary files.
+- Android document and attachment policies remain disabled until encrypted cache and purge are proven.
+
+## 12. Open infrastructure decisions
+
+The following must be resolved before production storage is enabled:
+
+- Primary storage host and filesystem/NAS mount.
+- Primary at-rest encryption mechanism and key custody.
+- Singapore/main-office backup target, encryption and restore ownership.
+- Storage capacity, growth limits and free-space alarms.
+- Maximum upload sizes by file class.
+- Malware scanner deployment and fail-closed policy.
+- Supported MIME/file classes and preview policy.
+- Retention classifications and legal-hold authority.
+- Who may view confidential/restricted documents.
+- Recovery point and recovery time objectives for binary storage.
+- Behaviour when the primary NAS is unavailable or disconnected.
+
+Until these decisions are made, the document subsystem remains metadata-only and no production upload/download service should be enabled.

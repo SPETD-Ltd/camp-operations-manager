@@ -182,3 +182,19 @@ Handover preparation now requires an outgoing employee with a prior Team Clerk a
 - At checkpoint inspection HEAD and origin/main both pointed to ba70093; the assistant did not issue a git push. This milestone and its documentation are committed locally as one commit; no push was issued.
 
 **Next DM-005 work:** damaged-tool inspection and repair clearance/retirement, exact-identity tool-aware transfers/counts/adjustments, then supplier/PO integration and remaining inventory requirements. Delegated monetary approval remains blocked pending Q-INV-003.
+
+
+## 9. DM-014 document storage design baseline — 3 December 2026
+
+A focused design baseline is recorded in Document_Storage_and_Attachment_Design_20261203.md.
+
+- Confirmed the existing Document, DocumentVersion, DocumentStorageLocation, DocumentStorageCopy and DocumentAttachment metadata schema is present.
+- Confirmed no document API, binary provider, upload/download service, attachment-target resolver, document permission catalogue, retention-hold model or offline binary-transfer path exists yet.
+- The design keeps file bytes outside PostgreSQL and defines an explicit storage-provider boundary. Physical storage roots remain server configuration, never client input or database paths.
+- Document access is the intersection of document permission, confidentiality classification and target-record scope. A Task attachment cannot bypass tasks.read/project scope or document confidentiality.
+- The upload design requires durable resumable sessions, server-side MIME/hash verification, quarantine, malware-scanning integration, atomic storage finalisation and authenticated downloads.
+- Physical purge remains disabled until retention/hold rules and approval controls exist.
+- Android document/attachment delivery remains disabled until encrypted device cache, revocation purge, resumable upload and restore integrity are proven.
+- No backend code, schema, migration or production data was changed by this design pass.
+
+**Next DM-014 implementation:** begin with permission/target policy and metadata/attachment APIs for Project and Operational Task only. Keep binary upload/download disabled until the primary NAS, encryption, backup and malware-scanning decisions are resolved.
