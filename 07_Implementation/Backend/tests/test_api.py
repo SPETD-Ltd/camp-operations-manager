@@ -1,4 +1,5 @@
 import uuid
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from datetime import date, datetime, timedelta, timezone
@@ -81,7 +82,7 @@ from app.models import (
     Document, DocumentVersion, DocumentStorageLocation,
     DocumentStorageCopy, DocumentAttachment,
     DocumentUploadSession, DocumentUploadChunk,
-    DocumentScanJob, DocumentScanAttempt,
+    DocumentScanJob, DocumentScanAttempt, DocumentPromotionJob,
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
@@ -381,6 +382,7 @@ def api_context():
         db.execute(delete(SyncEntityRevision).where(SyncEntityRevision.company_id == company_id))
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
+        db.execute(delete(DocumentPromotionJob).where(DocumentPromotionJob.company_id == company_id))
         delete_guarded(DocumentScanAttempt, "document_scan_attempts")
         db.execute(delete(DocumentScanJob).where(DocumentScanJob.company_id == company_id))
         delete_guarded(DocumentUploadChunk, "document_upload_chunks")
@@ -15992,6 +15994,7 @@ def test_document_scan_worker_clean_result_keeps_document_quarantined(
         )
         assert attempt.verdict == "clean"
         assert attempt.signature_database_built_at is not None
+        assert attempt.scanner_policy_version == "clamav-signature-freshness-v1"
         assert attempt.object_sha256 == hashlib.sha256(content).hexdigest()
         version = db.get(DocumentVersion, uuid.UUID(version_id))
         session = db.get(DocumentUploadSession, uuid.UUID(session_id))
@@ -16276,3 +16279,714 @@ def test_document_scan_worker_hashes_the_exact_stream_consumed_by_scanner(
         assert attempt.verdict == "error"
         assert attempt.scanner_name == "storage"
         assert attempt.object_sha256 == hashlib.sha256(content).hexdigest()
+
+
+def _prepare_document_promotion_candidate(
+    api_context,
+    monkeypatch,
+    tmp_path,
+    *,
+    signature_age=timedelta(minutes=5),
+    scan_age: timedelta | None = None,
+    scanner_policy_version: str | None = None,
+):
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, document_id, version_id, session_id, content = (
+        _finalize_small_quarantined_upload(api_context, monkeypatch, tmp_path)
+    )
+    signature_built_at = datetime.now(timezone.utc) - signature_age
+
+    class CleanScanner:
+        def scan(self, chunks):
+            for _ in chunks:
+                pass
+            return MalwareScanResult(
+                verdict=MalwareScanVerdict.CLEAN,
+                scanner_name="clamav",
+                engine_version="1.4.2",
+                signature_version="28123/loaded-db",
+                signature_database_built_at=signature_built_at,
+            )
+
+    provider = LocalFilesystemDocumentStorage(tmp_path)
+    with SessionLocal() as db:
+        assert run_one_document_scan(db, provider, CleanScanner()) is True
+        target_scan_job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        assert target_scan_job is not None
+        assert target_scan_job.status == "clean"
+        if scan_age is not None:
+            attempt = db.scalar(
+                select(DocumentScanAttempt).where(
+                    DocumentScanAttempt.company_id == uuid.UUID(company_id),
+                    DocumentScanAttempt.scan_job_id == target_scan_job.id,
+                )
+            )
+            completed_at = datetime.now(timezone.utc) - scan_age
+            started_at = completed_at - timedelta(minutes=1)
+            signature_built_at = started_at - timedelta(hours=1)
+            db.execute(text("ALTER TABLE document_scan_attempts DISABLE TRIGGER USER"))
+            db.execute(
+                text(
+                    "UPDATE document_scan_attempts "
+                    "SET started_at = :started_at, completed_at = :completed_at, "
+                    "signature_database_built_at = :signature_built_at "
+                    "WHERE id = :attempt_id"
+                ),
+                {
+                    "started_at": started_at,
+                    "completed_at": completed_at,
+                    "signature_built_at": signature_built_at,
+                    "attempt_id": attempt.id,
+                },
+            )
+            db.execute(text("ALTER TABLE document_scan_attempts ENABLE TRIGGER USER"))
+        if scanner_policy_version is not None:
+            attempt = db.scalar(
+                select(DocumentScanAttempt).where(
+                    DocumentScanAttempt.company_id == uuid.UUID(company_id),
+                    DocumentScanAttempt.scan_job_id == target_scan_job.id,
+                )
+            )
+            db.execute(text("ALTER TABLE document_scan_attempts DISABLE TRIGGER USER"))
+            db.execute(
+                text(
+                    "UPDATE document_scan_attempts "
+                    "SET scanner_policy_version = :policy_version WHERE id = :attempt_id"
+                ),
+                {"policy_version": scanner_policy_version, "attempt_id": attempt.id},
+            )
+            db.execute(text("ALTER TABLE document_scan_attempts ENABLE TRIGGER USER"))
+        document = db.get(Document, uuid.UUID(document_id))
+        location = DocumentStorageLocation(
+            company_id=uuid.UUID(company_id),
+            code="PROMOTION_PRIMARY",
+            name="Promotion test primary",
+            storage_type="local",
+            provider_code="local_filesystem",
+            encryption_status="encrypted",
+            health_status="available",
+            last_health_check_at=datetime.now(timezone.utc),
+            is_primary=True,
+            is_active=True,
+            created_by_user_id=document.created_by_user_id,
+        )
+        db.add(location)
+        db.commit()
+        location_id = location.id
+
+    return (
+        company_id,
+        document_id,
+        version_id,
+        session_id,
+        content,
+        location_id,
+        provider,
+    )
+
+
+class _TestPromotionReadiness:
+    def assert_ready(self, db, location, provider, *, now):
+        assert location.is_primary is True
+        assert location.is_active is True
+        assert location.encryption_status == "encrypted"
+
+
+def test_document_promotion_verifies_primary_copy_before_state_transition(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import run_one_document_promotion
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        content,
+        location_id,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+
+    with SessionLocal() as db:
+        from app.services.document_promotion_jobs import enqueue_ready_document_promotions
+        assert enqueue_ready_document_promotions(db) == 1
+        db.commit()
+        assert enqueue_ready_document_promotions(db) == 0
+        db.commit()
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        copy = db.scalar(
+            select(DocumentStorageCopy).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+                DocumentStorageCopy.copy_role == "primary",
+            )
+        )
+
+        assert promotion.status == "promoted"
+        assert promotion.promoted_at is not None
+        assert version.upload_status == "verified"
+        assert session.status == "verified"
+        assert copy is not None
+        assert copy.storage_location_id == location_id
+        assert copy.replication_status == "verified"
+        assert copy.checksum_verified_at is not None
+        assert copy.last_verified_at is not None
+        assert provider.verify(
+            copy.storage_key,
+            expected_size_bytes=len(content),
+            expected_sha256=hashlib.sha256(content).hexdigest(),
+        )
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is False
+        assert db.scalar(
+            select(func.count(DocumentStorageCopy.id)).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+                DocumentStorageCopy.copy_role == "primary",
+            )
+        ) == 1
+
+
+def test_document_promotion_stale_signature_creates_new_scan_generation(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import run_one_document_promotion
+    from app.services.document_scan_jobs import enqueue_document_rescan
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        _,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context,
+        monkeypatch,
+        tmp_path,
+        signature_age=timedelta(hours=49),
+    )
+
+    with SessionLocal() as db:
+        result = run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        )
+        assert result is True
+
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        scan_jobs = db.scalars(
+            select(DocumentScanJob)
+            .where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+            .order_by(DocumentScanJob.scan_generation)
+        ).all()
+
+        assert promotion.status == "failed"
+        assert promotion.last_error_code == "scan_evidence_stale"
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert len(scan_jobs) == 2
+        assert scan_jobs[0].scan_generation == 1
+        assert scan_jobs[0].status == "clean"
+        assert scan_jobs[1].scan_generation == 2
+        assert scan_jobs[1].status == "queued"
+
+        repeated = enqueue_document_rescan(db, scan_jobs[0])
+        assert repeated.id == scan_jobs[1].id
+        assert db.scalar(
+            select(func.count(DocumentScanJob.id)).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 2
+
+        from app.services.document_scan_jobs import run_one_document_scan
+        from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+
+        class FreshScanner:
+            def scan(self, chunks):
+                for _ in chunks:
+                    pass
+                return MalwareScanResult(
+                    verdict=MalwareScanVerdict.CLEAN,
+                    scanner_name="clamav",
+                    engine_version="1.4.2",
+                    signature_version="28124/current-db",
+                    signature_database_built_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+                )
+
+        assert run_one_document_scan(db, provider, FreshScanner()) is True
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+
+        promotion_jobs = db.scalars(
+            select(DocumentPromotionJob)
+            .where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+            .order_by(DocumentPromotionJob.created_at)
+        ).all()
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        assert len(promotion_jobs) == 2
+        assert promotion_jobs[0].status == "failed"
+        assert promotion_jobs[1].status == "promoted"
+        assert promotion_jobs[0].destination_storage_key == promotion_jobs[1].destination_storage_key
+        assert version.upload_status == "verified"
+        assert session.status == "verified"
+
+
+def test_document_promotion_never_overwrites_mismatched_destination(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import (
+        destination_key_for,
+        run_one_document_promotion,
+    )
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        content,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+    digest = hashlib.sha256(content).hexdigest()
+    destination_key = destination_key_for(
+        uuid.UUID(company_id), uuid.UUID(version_id), digest
+    )
+    provider.write_atomic(
+        destination_key,
+        (b"tampered destination",),
+        max_bytes=100,
+    )
+
+    with SessionLocal() as db:
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+
+        assert promotion.status == "failed"
+        assert promotion.last_error_code == "promotion_integrity_mismatch"
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert provider.verify(
+            destination_key,
+            expected_size_bytes=len(b"tampered destination"),
+            expected_sha256=hashlib.sha256(b"tampered destination").hexdigest(),
+        )
+
+
+def test_document_promotion_retries_when_backup_readiness_is_unavailable(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import (
+        PromotionPrerequisiteUnavailable,
+        run_one_document_promotion,
+    )
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        _,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class BackupNotReady:
+        def assert_ready(self, db, location, provider, *, now):
+            raise PromotionPrerequisiteUnavailable("Independent backup is not verified.")
+
+    with SessionLocal() as db:
+        assert run_one_document_promotion(db, provider, BackupNotReady()) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+
+        assert promotion.status == "queued"
+        assert promotion.last_error_code == "promotion_prerequisite_unavailable"
+        assert promotion.available_at > datetime.now(timezone.utc)
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert db.scalar(
+            select(func.count(DocumentStorageCopy.id)).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 0
+
+
+
+def test_document_promotion_stale_clean_scan_creates_new_scan_generation(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import run_one_document_promotion
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        _,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context,
+        monkeypatch,
+        tmp_path,
+        scan_age=timedelta(hours=25),
+    )
+
+    with SessionLocal() as db:
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        generations = db.scalars(
+            select(DocumentScanJob)
+            .where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+            .order_by(DocumentScanJob.scan_generation)
+        ).all()
+
+        assert promotion.status == "failed"
+        assert promotion.last_error_code == "scan_evidence_stale"
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert [job.scan_generation for job in generations] == [1, 2]
+        assert generations[1].status == "queued"
+
+
+def test_document_promotion_reconciles_destination_after_precommit_failure(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import (
+        PromotionPrerequisiteUnavailable,
+        run_one_document_promotion,
+    )
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        content,
+        location_id,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class FailAfterDestinationWrite:
+        calls = 0
+
+        def assert_ready(self, db, location, provider, *, now):
+            self.calls += 1
+            assert location.is_primary is True
+            if self.calls == 2:
+                raise PromotionPrerequisiteUnavailable(
+                    "Simulated worker loss after the destination write."
+                )
+
+    failing_readiness = FailAfterDestinationWrite()
+    with SessionLocal() as db:
+        assert run_one_document_promotion(
+            db, provider, failing_readiness
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        assert promotion.status == "queued"
+        destination_key = promotion.destination_storage_key
+        assert provider.verify(
+            destination_key,
+            expected_size_bytes=len(content),
+            expected_sha256=hashlib.sha256(content).hexdigest(),
+        )
+        promotion.available_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+
+    with SessionLocal() as db:
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        copy = db.scalar(
+            select(DocumentStorageCopy).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+                DocumentStorageCopy.copy_role == "primary",
+            )
+        )
+
+        assert promotion.status == "promoted"
+        assert promotion.destination_storage_key == destination_key
+        assert version.upload_status == "verified"
+        assert session.status == "verified"
+        assert copy is not None
+        assert copy.storage_location_id == location_id
+        assert provider.verify(
+            destination_key,
+            expected_size_bytes=len(content),
+            expected_sha256=hashlib.sha256(content).hexdigest(),
+        )
+
+
+
+def test_document_promotion_lease_is_exclusive_and_stale_claim_cannot_complete(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import (
+        _record_failure,
+        claim_document_promotion_job,
+        enqueue_ready_document_promotions,
+    )
+
+    (
+        company_id,
+        _,
+        version_id,
+        _,
+        _,
+        _,
+        _,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as first, SessionLocal() as second:
+        assert enqueue_ready_document_promotions(first, now=now) == 1
+        first.commit()
+
+        first_claim = claim_document_promotion_job(
+            first, now=now, lease_seconds=60
+        )
+        assert first_claim is not None
+
+        # A second worker must skip the locked/live lease rather than claim it.
+        second_claim = claim_document_promotion_job(
+            second, now=now, lease_seconds=60
+        )
+        assert second_claim is None
+        second.rollback()
+        first.commit()
+
+        # Once the lease has expired, another worker may claim with a new token.
+        recovery_time = now + timedelta(seconds=61)
+        recovered_claim = claim_document_promotion_job(
+            second, now=recovery_time, lease_seconds=60
+        )
+        assert recovered_claim is not None
+        assert recovered_claim.lease_token != first_claim.lease_token
+        assert recovered_claim.attempt_number == 2
+        second.commit()
+
+        # The old lease holder cannot fail or complete the newer lease.
+        assert _record_failure(
+            second,
+            first_claim,
+            error_code="stale_worker_test",
+            retryable=False,
+            now=recovery_time,
+        ) is False
+        job = second.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        assert job.status == "leased"
+        assert job.lease_token == recovered_claim.lease_token
+        assert job.attempt_count == 2
+
+
+
+def test_document_promotion_legacy_scanner_policy_requires_rescan(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import run_one_document_promotion
+
+    (
+        company_id,
+        _,
+        version_id,
+        _,
+        _,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context,
+        monkeypatch,
+        tmp_path,
+        scanner_policy_version="legacy-policy-v0",
+    )
+
+    with SessionLocal() as db:
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        generations = db.scalars(
+            select(DocumentScanJob)
+            .where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+            .order_by(DocumentScanJob.scan_generation)
+        ).all()
+        assert promotion.status == "failed"
+        assert promotion.last_error_code == "scan_evidence_stale"
+        assert [job.scan_generation for job in generations] == [1, 2]
+        assert generations[1].status == "queued"
+
+
+
+def test_document_promotion_rescans_when_attempt_policy_is_not_current(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_promotion_jobs import run_one_document_promotion
+
+    (
+        company_id,
+        _,
+        version_id,
+        session_id,
+        _,
+        _,
+        provider,
+    ) = _prepare_document_promotion_candidate(
+        api_context, monkeypatch, tmp_path
+    )
+
+    with SessionLocal() as db:
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.company_id == uuid.UUID(company_id),
+                DocumentScanAttempt.scan_job_id.in_(
+                    select(DocumentScanJob.id).where(
+                        DocumentScanJob.company_id == uuid.UUID(company_id),
+                        DocumentScanJob.document_version_id == uuid.UUID(version_id),
+                    )
+                ),
+            )
+        )
+        assert attempt is not None
+        db.execute(text("ALTER TABLE document_scan_attempts DISABLE TRIGGER USER"))
+        db.execute(
+            text(
+                "UPDATE document_scan_attempts "
+                "SET scanner_policy_version = 'legacy-unverified' "
+                "WHERE id = :attempt_id"
+            ),
+            {"attempt_id": attempt.id},
+        )
+        db.execute(text("ALTER TABLE document_scan_attempts ENABLE TRIGGER USER"))
+        db.commit()
+        db.expire_all()
+
+        assert run_one_document_promotion(
+            db, provider, _TestPromotionReadiness()
+        ) is True
+
+        promotion = db.scalar(
+            select(DocumentPromotionJob).where(
+                DocumentPromotionJob.company_id == uuid.UUID(company_id),
+                DocumentPromotionJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        scan_jobs = db.scalars(
+            select(DocumentScanJob)
+            .where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+            .order_by(DocumentScanJob.scan_generation)
+        ).all()
+
+        assert promotion.status == "failed"
+        assert promotion.last_error_code == "scan_evidence_stale"
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert [job.scan_generation for job in scan_jobs] == [1, 2]
+        assert scan_jobs[1].status == "queued"

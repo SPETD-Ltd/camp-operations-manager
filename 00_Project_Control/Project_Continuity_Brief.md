@@ -2377,7 +2377,7 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 - Recommends a separate durable promotion queue because filesystem writes cannot be part of a PostgreSQL transaction and a crash can occur after the primary object is written but before DB state commits.
 - Uses deterministic no-overwrite object keys, destination read-back verification, final revalidation under row locks, and one transaction to create the verified primary copy and transition version/session to verified.
 - Covers crash recovery, mismatched pre-existing destination objects, stale scan/signature policy, mount identity, encryption, health freshness, backup, infected evidence and download authorization.
-- This is architecture/design only. No promotion code, migration, route, timer or production configuration was added.
+- At this design checkpoint no promotion code, migration, route, timer or production configuration had been added. This historical status is superseded by section 23.
 - Five operational decisions remain open: scanner signature freshness/offline grace; primary storage mount/encryption/key custody; independent backup/recovery objectives; infected-file evidence retention/legal holds; and promotion retry/alert/manual-retry ownership.
 - Next: review the design against the existing security model and decide the operational gates before any D5 implementation. Do not expose downloads or enable the scan worker.
 
@@ -2404,5 +2404,30 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 - Timestamp is stored on the immutable scan attempt and included in the audit event.
 - Full backend suite after this implementation: **370 passed in 282.30 seconds**. Targeted ClamAV scanner suite: **13 passed**. Python compileall, git diff --check, Alembic current/check passed.
 - ClamAV is not installed on this development machine. Actual installed-ClamAV response/timezone integration test remains mandatory before production.
-- Production remains disabled: no storage root, promotion worker, download route or production timer enabled.
+- At this scanner-freshness checkpoint production remained disabled: no storage root, promotion worker, download route or production timer was enabled. The later D5 promotion worker status is recorded in section 23.
 - Detailed policy/architecture: 07_Implementation/Document_Promotion_Workflow_Design_20261203.md, sections 4.2 and 9.
+
+
+## 23. D5 DURABLE PRIMARY PROMOTION WORKER — 3 DECEMBER 2026
+
+**Status:** Development implementation complete and tested. Production remains disabled.
+
+- Added tenant-scoped DocumentPromotionJob with durable queue state, bounded retries, lease tokens/expiry, deterministic destination key, scanner-policy version and audit events.
+- Added scan generations to DocumentScanJob. A clean scan older than 24 hours, a signature database older than 48 hours, or a legacy scanner-policy version cannot promote. The worker creates a new scan generation while preserving the prior immutable attempt.
+- Added immutable DocumentScanAttempt.scanner_policy_version. New attempts record the exact policy used; older attempts without it are treated as stale and rescanned.
+- Added app/services/document_promotion_jobs.py: discovers only the latest clean generation, claims with SKIP LOCKED, re-verifies quarantine bytes, writes without overwrite, independently verifies the destination, revalidates all identities and freshness, then transactionally creates/updates the verified primary copy and transitions the version/session to verified.
+- Crash recovery reconciles an already-existing matching destination after a failure between filesystem write and database commit. A mismatched destination is never overwritten.
+- Promotion requires an injected PromotionReadinessAttestor. No production attestor exists yet; this deliberately prevents promotion until actual primary mount/encryption and independent backup readiness can be proven.
+- Added migrations for promotion queue, scan generations, destination-key reconciliation across rescan generations and immutable scan-policy metadata. Current Alembic head: 08413b13f276; alembic check reports no drift.
+- Full backend suite: **378 passed in 404.25 seconds**. Promotion-focused tests: **9 passed**. ClamAV scanner suite plus scan-worker policy persistence test: **14 passed**. Python compileall and git diff --check passed.
+- No promotion CLI, systemd service/timer, production storage root, backup attestor or download endpoint was created or enabled.
+
+### Still blocked before production
+
+1. Implement safe cleanup/reconciliation of temporary files left by a hard crash inside write_atomic; this is explicitly outstanding in the D5 design.
+2. Install and integration-test the real ClamAV daemon/socket and verify loaded-database timestamp/timezone behaviour on the deployment host.
+3. Configure and physically attest the primary NAS mount, encryption/key custody and independent encrypted backup.
+4. Decide infected-evidence retention/legal holds and operational retry/alert/manual-retry ownership.
+5. Only after successful promotion, implement authenticated download with current company/target/confidentiality authorization.
+
+Keep all production scanning, promotion and download services disabled until these gates are closed. The development worker is not a production deployment.

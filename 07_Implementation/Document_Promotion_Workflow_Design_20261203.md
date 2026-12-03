@@ -123,6 +123,23 @@ Before production promotion, choose and test one of these approaches:
 
 Never sweep a temporary object that may belong to a live worker. Add tests for crash leftovers, active-worker protection, bounded deletion and idempotent retry. This cleanup mechanism is not implemented today.
 
+
+### 5.3 Implemented development queue and worker
+
+The development implementation now includes:
+
+- Durable, tenant-scoped DocumentPromotionJob records with bounded attempts, lease tokens, expiry, deterministic destination keys and audit events.
+- Discovery of only the latest clean scan generation for an exact document version/digest and active primary location.
+- Separate scan generations for rescans. Prior immutable scan attempts remain intact; a stale 24-hour clean result, 48-hour signature timestamp or legacy scanner-policy version creates a new scan generation instead of weakening the policy.
+- Each immutable scan attempt records the scanner-policy version used when it was created. Promotion requires an exact match with the current policy version.
+- A worker that claims with SKIP LOCKED, verifies quarantine again, writes without overwrite, independently verifies the destination, then performs the final locked database transition.
+- Reconciliation of an already-existing matching destination after a failure between filesystem write and database commit.
+- A required PromotionReadinessAttestor interface. There is deliberately no production default: the caller must provide a trusted attestor that verifies the actual primary mount/encryption and independent backup readiness. A database status field alone is insufficient.
+- Development tests for successful promotion, duplicate enqueue, exclusive leases/expired-lease recovery/stale-lease rejection, stale signature evidence, stale clean-scan age, legacy policy rescan, rescan generation/idempotency, mismatched destination preservation, backup-not-ready retry, and recovery after destination write but before database commit.
+- Development retry default: 10 attempts with exponential delay from 60 seconds up to 6 hours. This is a provisional implementation default; production retry/alert ownership remains an operational decision.
+
+The implementation is a service layer only. No promotion CLI, systemd service/timer, production storage root, backup attestor or download endpoint has been enabled. The temporary-object crash cleanup in section 5.2 is still outstanding and remains a production blocker.
+
 ## 6. Error classification and recovery
 
 | Condition | Job handling | File handling |

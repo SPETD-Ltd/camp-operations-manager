@@ -6,7 +6,7 @@ from app.models.documents import (
     Document, DocumentVersion, DocumentStorageLocation,
     DocumentStorageCopy, DocumentAttachment,
     DocumentUploadSession, DocumentUploadChunk,
-    DocumentScanJob, DocumentScanAttempt,
+    DocumentScanJob, DocumentScanAttempt, DocumentPromotionJob,
 )
 from app.models.inventory import (
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -116,6 +116,7 @@ __all__ = [
     "DocumentUploadChunk",
     "DocumentScanJob",
     "DocumentScanAttempt",
+    "DocumentPromotionJob",
     "MachineryCategory",
     "MachineryType",
     "MachineryTypeAuthorisationRequirement",

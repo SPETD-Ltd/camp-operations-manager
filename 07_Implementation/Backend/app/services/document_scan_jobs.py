@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -32,6 +32,7 @@ from app.services.document_scanning import (
     MalwareScannerProtocolError,
     MalwareScannerTimeout,
     MalwareScannerUnavailable,
+    SCANNER_POLICY_VERSION,
 )
 from app.services.document_storage import (
     DocumentStorageProvider,
@@ -100,11 +101,14 @@ def enqueue_document_scan(
 ) -> DocumentScanJob:
     """Create or return the one durable job for this version and exact digest."""
     existing = db.scalar(
-        select(DocumentScanJob).where(
+        select(DocumentScanJob)
+        .where(
             DocumentScanJob.company_id == upload_session.company_id,
             DocumentScanJob.document_version_id == upload_session.document_version_id,
             DocumentScanJob.object_sha256 == object_sha256,
         )
+        .order_by(DocumentScanJob.scan_generation.desc())
+        .limit(1)
     )
     if existing is not None:
         if (
@@ -121,6 +125,7 @@ def enqueue_document_scan(
         upload_session_id=upload_session.id,
         object_sha256=object_sha256,
         object_size_bytes=object_size_bytes,
+        scan_generation=1,
         status="queued",
         attempt_count=0,
         max_attempts=5,
@@ -129,6 +134,88 @@ def enqueue_document_scan(
     db.add(job)
     db.flush()
     return job
+
+
+
+def enqueue_document_rescan(
+    db: Session,
+    scan_job: DocumentScanJob,
+    *,
+    now: datetime | None = None,
+) -> DocumentScanJob:
+    """Create a new scan generation while preserving all prior scan attempts."""
+    now = now or datetime.now(timezone.utc)
+    locked_job = db.scalar(
+        select(DocumentScanJob)
+        .where(
+            DocumentScanJob.id == scan_job.id,
+            DocumentScanJob.company_id == scan_job.company_id,
+        )
+        .with_for_update()
+    )
+    if locked_job is None or locked_job.status != "clean":
+        raise RuntimeError("Only a completed clean scan job can be rescanned.")
+
+    latest_generation = db.scalar(
+        select(func.max(DocumentScanJob.scan_generation)).where(
+            DocumentScanJob.company_id == locked_job.company_id,
+            DocumentScanJob.document_version_id == locked_job.document_version_id,
+            DocumentScanJob.object_sha256 == locked_job.object_sha256,
+        )
+    ) or locked_job.scan_generation
+    if latest_generation > locked_job.scan_generation:
+        already_queued = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == locked_job.company_id,
+                DocumentScanJob.document_version_id == locked_job.document_version_id,
+                DocumentScanJob.object_sha256 == locked_job.object_sha256,
+                DocumentScanJob.scan_generation == latest_generation,
+            )
+        )
+        if already_queued is not None:
+            return already_queued
+
+    next_generation = latest_generation + 1
+
+    session = db.scalar(
+        select(DocumentUploadSession).where(
+            DocumentUploadSession.id == locked_job.upload_session_id,
+            DocumentUploadSession.company_id == locked_job.company_id,
+        )
+    )
+    if session is None or session.status != "quarantined":
+        raise RuntimeError("The original quarantine session is no longer eligible for rescanning.")
+
+    new_job = DocumentScanJob(
+        company_id=locked_job.company_id,
+        document_id=locked_job.document_id,
+        document_version_id=locked_job.document_version_id,
+        upload_session_id=locked_job.upload_session_id,
+        object_sha256=locked_job.object_sha256,
+        object_size_bytes=locked_job.object_size_bytes,
+        scan_generation=next_generation,
+        status="queued",
+        attempt_count=0,
+        max_attempts=5,
+        available_at=now,
+    )
+    db.add(new_job)
+    db.flush()
+    record_audit_event(
+        db,
+        actor_user_id=None,
+        company_id=locked_job.company_id,
+        action="document.scan_generation_created",
+        entity_type="document_scan_job",
+        entity_id=new_job.id,
+        details={
+            "document_version_id": str(locked_job.document_version_id),
+            "previous_scan_job_id": str(locked_job.id),
+            "scan_generation": next_generation,
+            "reason": "promotion_requires_fresh_scan",
+        },
+    )
+    return new_job
 
 
 def claim_document_scan_job(
@@ -317,6 +404,7 @@ def _record_result(
         engine_version=engine_version[:80] if engine_version else None,
         signature_version=signature_version[:160] if signature_version else None,
         signature_database_built_at=signature_database_built_at,
+        scanner_policy_version=SCANNER_POLICY_VERSION,
         verdict=verdict,
         threat_identifier=threat_identifier[:200] if threat_identifier else None,
         started_at=claim.started_at,
@@ -359,6 +447,7 @@ def _record_result(
                 signature_database_built_at.isoformat()
                 if signature_database_built_at else None
             ),
+            "scanner_policy_version": SCANNER_POLICY_VERSION,
             "retry_scheduled": job.status == "queued",
         },
     )

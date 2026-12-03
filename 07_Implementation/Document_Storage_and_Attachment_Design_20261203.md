@@ -552,19 +552,28 @@ The durable scan-queue slice is implemented locally. It extends the transport ad
 
 ### 21.5 Remaining gates
 
-Still outstanding before production scanning:
-- Install and configure ClamAV as a local Unix-socket service.
-- Approve signature freshness thresholds, update source and offline-connectivity behaviour.
-- Configure an approved primary storage mount, encryption and independently encrypted backup.
-- Decide infected-object evidence retention and legal-hold handling.
-- Implement a separate idempotent promotion workflow that revalidates the exact clean digest, current scanner signature freshness, primary location health/encryption, independently verifies the copied primary object, then creates the verified primary copy and changes the version/session to verified.
+Still outstanding before production scanning/promotion:
+- Install and configure ClamAV as a local Unix-socket service, then integration-test the loaded database timestamp and timezone behaviour on the deployment host.
+- Configure an approved primary storage mount, physical encryption/key custody and independently encrypted backup; implement the production readiness attestor.
+- Implement safe cleanup/reconciliation for temporary files left by a hard crash inside atomic writes.
+- Decide infected-object evidence retention/legal-hold handling and promotion retry/alert/manual-retry ownership.
+- Add a production promotion runner only after the above prerequisites are verified.
 - Implement authenticated download only after successful promotion and current document/target/confidentiality authorization.
 
-The worker is a tested local foundation, not permission to enable production binary upload/download. No ClamAV daemon or storage configuration was installed or activated by this checkpoint.
+The promotion service is a tested development foundation, not permission to enable production binary upload/download. No ClamAV daemon, production storage configuration, promotion runner or download endpoint was installed or activated.
 
 
 ## 22. Next slice: verified primary-storage promotion design
 
 The proposed D5 promotion architecture is documented separately in `Document_Promotion_Workflow_Design_20261203.md`. It recommends a distinct durable promotion queue, deterministic no-overwrite destination keys, independent read-back verification, final transactional state transition and crash-safe reconciliation.
 
-This is design only. No promotion table, service, route, timer, storage configuration or download endpoint has been added. The five operational decisions in that design remain unresolved; keep the production boundary closed.
+This section records the design-only checkpoint before implementation. Section 23 supersedes its implementation status: the development queue/worker now exists, while production prerequisites remain closed.
+
+
+## 23. D5 promotion worker implementation checkpoint — 3 December 2026
+
+The development implementation now exists and is tested. See Document_Promotion_Workflow_Design_20261203.md, section 5.3, and app/services/document_promotion_jobs.py.
+
+The worker uses a separate durable promotion queue, current scan-generation/policy checks, quarantine re-verification, deterministic no-overwrite primary storage keys, destination read-back checksum verification, and a final transaction that creates the verified primary copy and transitions the version/upload session to verified. Stale clean scans and stale policy evidence create a new scan generation; existing matching destinations are reconciled after a pre-commit failure.
+
+**Production boundary remains closed.** There is no production readiness attestor, storage root, promotion CLI/systemd timer or authenticated download route. Temporary-object cleanup after a hard crash is not implemented and remains a production blocker. Real ClamAV daemon integration and physical primary/backup attestation are also outstanding.
