@@ -206,3 +206,12 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Target checks enforce company ownership and the corresponding project/task permission. Missing and out-of-scope targets return the same 404.
 - Focused document policy and catalogue tests: 6 passed.
 - This is policy infrastructure only. No document API, upload/download endpoint, binary provider or schema migration has been introduced.
+
+### 9.2 DM-014 D2 metadata API — 3 December 2026
+
+- Added company-scoped Document metadata API: create, standalone list, detail, version list/create, metadata update, confidentiality change and archive/withdraw.
+- Document creation and initial pending_upload version are atomic. Additional versions are server-numbered and remain pending_upload.
+- Direct detail/version reads enforce document confidentiality and every active attachment target's current project/task scope. Company-wide list excludes attached documents.
+- Sensitive metadata access is audited; description, actor IDs and version change reasons are independently redacted.
+- No binary upload/download or attachment mutation route is enabled. No schema migration was required.
+- Full backend suite: **330 passed**; compileall and git diff check passed; Alembic reports no drift.

@@ -14640,3 +14640,310 @@ def test_document_access_policy_separates_confidentiality_and_target_scope(api_c
                 db, auth, company_id, "project", project_id
             )
         assert project_attach_denied.value.status_code == 404
+
+
+def test_document_metadata_api_creates_versions_and_controls_lifecycle(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=headers,
+        json={
+            "title": "Camp 1 workshop inspection",
+            "description": "Initial inspection record for the workshop.",
+            "confidentiality": "internal",
+            "original_filename": "workshop-inspection.pdf",
+            "change_reason": "Initial document record created.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    document = created.json()
+    document_id = document["id"]
+    assert document["title"] == "Camp 1 workshop inspection"
+    assert document["confidentiality"] == "internal"
+    assert document["status"] == "active"
+
+    versions = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions",
+        headers=headers,
+    )
+    assert versions.status_code == 200, versions.text
+    assert len(versions.json()) == 1
+    first_version = versions.json()[0]
+    assert first_version["version_number"] == 1
+    assert first_version["upload_status"] == "pending_upload"
+    assert first_version["original_filename"] == "workshop-inspection.pdf"
+    assert first_version["file_size_bytes"] is None
+    assert first_version["sha256_checksum"] is None
+
+    second_version = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions",
+        headers=headers,
+        json={
+            "original_filename": "workshop-inspection-revised.pdf",
+            "change_reason": "Corrected the inspection date and sign-off section.",
+        },
+    )
+    assert second_version.status_code == 201, second_version.text
+    assert second_version.json()["version_number"] == 2
+    assert second_version.json()["upload_status"] == "pending_upload"
+
+    updated = client.patch(
+        f"/api/v1/companies/{company_id}/documents/{document_id}",
+        headers=headers,
+        json={
+            "title": "Camp 1 workshop inspection record",
+            "description": "Updated inspection record for the workshop.",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["title"] == "Camp 1 workshop inspection record"
+
+    classified = client.patch(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/confidentiality",
+        headers=headers,
+        json={
+            "confidentiality": "confidential",
+            "reason": "The supporting inspection contains commercially sensitive site details.",
+        },
+    )
+    assert classified.status_code == 200, classified.text
+    assert classified.json()["confidentiality"] == "confidential"
+
+    detail = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}",
+        headers=headers,
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["confidentiality"] == "confidential"
+
+    archived = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/archive",
+        headers=headers,
+        json={
+            "status": "archived",
+            "reason": "The inspection record has been superseded by the final signed copy.",
+        },
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["status"] == "archived"
+
+    standalone = client.get(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=headers,
+    )
+    assert standalone.status_code == 200, standalone.text
+    assert all(item["id"] != document_id for item in standalone.json())
+
+
+def test_document_detail_requires_access_to_at_least_one_attached_target(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"DAT-{suffix}", "name": "Document Attachment Scope Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = uuid.UUID(project.json()["id"])
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=headers,
+        json={
+            "title": "Project evidence attachment",
+            "original_filename": "project-evidence.jpg",
+            "change_reason": "Initial evidence metadata record.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    document_id = uuid.UUID(created.json()["id"])
+
+    versions = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions",
+        headers=headers,
+    )
+    assert versions.status_code == 200, versions.text
+    version_id = uuid.UUID(versions.json()[0]["id"])
+
+    with SessionLocal() as db:
+        attachment = DocumentAttachment(
+            company_id=company_id,
+            document_id=document_id,
+            document_version_id=version_id,
+            target_record_type="project",
+            target_record_id=project_id,
+            attachment_purpose="project_evidence",
+            attached_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(attachment)
+        db.commit()
+
+    visible = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}",
+        headers=headers,
+    )
+    assert visible.status_code == 200, visible.text
+
+    with SessionLocal() as db:
+        projects_read = db.scalar(
+            select(Permission.id).where(Permission.code == "projects.read")
+        )
+        assert projects_read is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == projects_read,
+            )
+        )
+        db.commit()
+
+    hidden = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}",
+        headers=headers,
+    )
+    assert hidden.status_code == 404
+
+
+def test_document_attachment_api_requires_verified_storage_and_scoped_authority(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"ATT-{suffix}", "name": "Attachment API Test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = uuid.UUID(project.json()["id"])
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/documents",
+        headers=headers,
+        json={
+            "title": "Workshop inspection photograph",
+            "original_filename": "workshop-inspection.jpg",
+            "change_reason": "Initial inspection photograph metadata.",
+        },
+    )
+    assert created.status_code == 201, created.text
+    document_id = uuid.UUID(created.json()["id"])
+
+    versions = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/versions",
+        headers=headers,
+    )
+    assert versions.status_code == 200, versions.text
+    version_id = uuid.UUID(versions.json()[0]["id"])
+
+    pending = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+        json={
+            "document_version_id": str(version_id),
+            "target_record_type": "project",
+            "target_record_id": str(project_id),
+            "attachment_purpose": "project_evidence",
+        },
+    )
+    assert pending.status_code == 409
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        version = db.get(DocumentVersion, version_id)
+        assert version is not None
+        version.mime_type = "image/jpeg"
+        version.file_size_bytes = 4096
+        version.sha256_checksum = "b" * 64
+        version.upload_status = "verified"
+        version.uploaded_by_user_id = user_id
+        version.uploaded_at = now
+
+        location = DocumentStorageLocation(
+            company_id=company_id,
+            code=f"ATTACH_{suffix}",
+            name="Verified test primary storage",
+            storage_type="local",
+            provider_code="local_filesystem",
+            encryption_status="encrypted",
+            health_status="available",
+            is_primary=True,
+            is_active=True,
+            created_by_user_id=user_id,
+        )
+        db.add(location)
+        db.flush()
+        db.add(DocumentStorageCopy(
+            company_id=company_id,
+            document_version_id=version_id,
+            storage_location_id=location.id,
+            storage_key=f"objects/test/{suffix.lower()}/inspection.jpg",
+            copy_role="primary",
+            replication_status="verified",
+            checksum_verified_at=now,
+            last_verified_at=now,
+        ))
+        db.commit()
+
+    payload = {
+        "document_version_id": str(version_id),
+        "target_record_type": "project",
+        "target_record_id": str(project_id),
+        "attachment_purpose": "inspection_evidence",
+    }
+    attached = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+        json=payload,
+    )
+    assert attached.status_code == 201, attached.text
+    attachment = attached.json()
+    assert attachment["document_version_id"] == str(version_id)
+    assert attachment["target_record_type"] == "project"
+    assert attachment["target_record_id"] == str(project_id)
+    assert attachment["attachment_purpose"] == "inspection_evidence"
+    assert "attached_by_user_id" not in attachment
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+    )
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [attachment["id"]]
+
+    duplicate = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+        json=payload,
+    )
+    assert duplicate.status_code == 409
+
+    detached = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments/{attachment['id']}/detach",
+        headers=headers,
+        json={"reason": "The evidence has been superseded by the signed inspection report."},
+    )
+    assert detached.status_code == 200, detached.text
+    assert detached.json()["id"] == attachment["id"]
+
+    after_detach = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+    )
+    assert after_detach.status_code == 200, after_detach.text
+    assert after_detach.json() == []
+
+    invalid_purpose = client.post(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=headers,
+        json={
+            **payload,
+            "attachment_purpose": "arbitrary_user_supplied_text",
+        },
+    )
+    assert invalid_purpose.status_code == 422

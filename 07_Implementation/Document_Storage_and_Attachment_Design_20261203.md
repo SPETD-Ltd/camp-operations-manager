@@ -108,7 +108,7 @@ Use an explicit allowlist of target resolvers. Each resolver must:
 
 Initial targets should be limited to records whose access rules are already implemented and tested, beginning with Project and Operational Task. Add Employee, machinery, safety, training and inventory targets only with their own privacy/scope reviews.
 
-For a Task attachment, the caller needs documents.read plus the applicable Task read permission and project scope. Upload/attach requires documents.attach plus the applicable Task mutation/attachment authority. tasks.read does not grant documents.download or override confidentiality.
+For a Task attachment, the caller needs documents.read plus the applicable Task read permission and project scope. Upload/attach requires documents.attach plus the applicable Task mutation/attachment authority. tasks.read does not grant documents.download or override confidentiality. If one document is linked to multiple active targets, direct document detail requires access to every active target; one visible link must not expose content also linked to an inaccessible project.
 
 ### 3.4 Restricted data
 
@@ -251,10 +251,9 @@ Document metadata and binary transfer are separate channels.
 
 ### D2. Metadata API
 - Create/list/detail/update/archive Document metadata.
-- Create immutable DocumentVersion metadata.
-- Add attachment/detachment APIs with controlled purposes.
+- Create immutable DocumentVersion metadata in pending_upload state.
 - Add document access/audit events.
-- Keep binary statuses non-downloadable.
+- Keep binary statuses non-downloadable and do not create attachment links before a verified version exists.
 
 ### D3. Storage provider and upload sessions
 - Add upload-session model and migration; extend the upload_status check constraint to include quarantined.
@@ -263,7 +262,8 @@ Document metadata and binary transfer are separate channels.
 - Add chunk receipt/idempotency, bounded assembly, SHA-256, MIME sniffing and atomic finalisation.
 - Add quarantine/scanner state and failure cleanup.
 
-### D4. Authenticated download and storage verification
+### D4. Attachment API, authenticated download and storage verification
+- Add attachment/detachment APIs with controlled purposes and target-specific write/read scope.
 - Implement streamed download with current permission checks.
 - Add storage health/checksum verification and safe retries.
 - Add replica/backup worker and restore verification.
@@ -324,3 +324,20 @@ The first policy slice is implemented:
 - Tests cover confidentiality separation, download separation, archived download denial, project/task target scope, cross-company/unknown targets and the company_admin permission template.
 
 This is policy infrastructure only. No document metadata API, attachment API, upload session, storage provider or binary endpoint has been enabled. No database schema migration was required. Android document/attachment delivery remains disabled.
+
+## 14. D2 implementation checkpoint — 3 December 2026
+
+The metadata-only Document API is implemented under /api/v1/companies/{company_id}/documents.
+
+- Create a Document and initial DocumentVersion atomically. The initial version remains pending_upload; no file bytes or storage copy are claimed to exist.
+- List returns active standalone documents only. Attached documents are not included in the company-wide list because target scope must be resolved independently.
+- Detail and version-list reads require document permission, confidentiality permission and access to every active attachment target. If a document is attached to multiple projects/tasks, one visible link cannot expose content also linked to a hidden target.
+- Metadata update, confidentiality change and archive/withdraw are separate operations with dedicated permissions and audit reasons where classification or lifecycle changes.
+- Additional versions are immutable metadata records with server-assigned sequential version numbers and pending_upload status.
+- Confidential/restricted metadata reads create access audit events. Actor IDs and version change reasons are hidden without documents.audit.read; document descriptions are hidden without documents.manage.
+- Original filenames are metadata only. No client-supplied path or storage key exists in the API.
+- No upload, download or attachment mutation endpoint is exposed yet. Pending versions cannot be downloaded. Attachments remain read-only through the existing metadata model until a verified binary version and D4 attachment lifecycle are available.
+- Integration tests cover create/version/update/classification/archive, pending-upload state, standalone listing and target-scope hiding.
+- Full backend suite: 330 passed. Python compileall and git diff check passed. Alembic check reported no new upgrade operations.
+
+No database schema migration or binary storage operation was performed. Android document/attachment delivery remains disabled.
