@@ -7016,6 +7016,23 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert ended_contributor.status_code == 200, ended_contributor.text
     assert ended_contributor.json()["ended_at"] is not None
 
+    with SessionLocal() as db:
+        contributor_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.entity_type == "task_contributor",
+                SyncOutboxEvent.entity_id == uuid.UUID(contributor_id),
+            ).order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        assert [event.operation_type for event in contributor_events] == ["create", "update"]
+        assert "employee_id" not in contributor_events[0].payload
+        assert contributor_events[1].payload["ended_at"] is not None
+        for event in contributor_events:
+            assert "notes" not in event.payload
+            assert "contribution_role" not in event.payload
+            assert "end_reason" not in event.payload
+            assert "added_by_user_id" not in event.payload
+            assert "ended_by_user_id" not in event.payload
+
     assigned = client.post(
         f"{tasks_url}/{task_id}/assign",
         headers=headers,

@@ -6,7 +6,11 @@ from typing import Iterable
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Employee, OperationalTask, OperationalTaskStatusHistory, Project,
+    Employee,
+    OperationalTask,
+    OperationalTaskContributor,
+    OperationalTaskStatusHistory,
+    Project,
 )
 from app.services.sync_outbox import record_sync_outbox_event
 from app.sync_policy import get_sync_entity_policy
@@ -234,6 +238,47 @@ def record_task_status_history_sync_event(
         entity_type="task_status_history",
         entity_id=history.id,
         operation_type="create",
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_task_contributor_sync_event(
+    db: Session,
+    *,
+    contributor: OperationalTaskContributor,
+    actor_user_id,
+    operation_type: str,
+):
+    """Emit contributor membership changes without notes, roles or actor IDs."""
+    policy = get_sync_entity_policy("task_contributor")
+    values = {
+        "project_id": str(contributor.project_id),
+        "task_id": str(contributor.task_id),
+        "added_at": contributor.added_at.isoformat(),
+        "ended_at": contributor.ended_at.isoformat() if contributor.ended_at else None,
+    }
+    if operation_type == "create":
+        selected_fields = set(policy.create_fields)
+    elif operation_type == "update":
+        selected_fields = {"ended_at"}
+    else:
+        raise ValueError("Task contributor sync events support create and update only.")
+    unsupported = selected_fields - (
+        policy.create_fields if operation_type == "create" else policy.update_fields
+    )
+    if unsupported:
+        raise ValueError(
+            "Task contributor sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=contributor.company_id,
+        entity_type="task_contributor",
+        entity_id=contributor.id,
+        operation_type=operation_type,
         payload=payload,
         actor_user_id=actor_user_id,
     )

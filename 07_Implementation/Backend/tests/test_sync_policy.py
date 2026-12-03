@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.access_control_catalogue import PERMISSIONS
 from app.schemas.sync import SyncChangeSubmission
-from app.models import Employee, Project, OperationalTask
+from app.models import Employee, Project, OperationalTask, OperationalTaskContributor
 from tests.test_api import api_context
 from app.services.sync_delivery import (
     SyncSerializationContext,
@@ -206,6 +206,53 @@ def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
     ) == {"status": "approved"}
 
 
+
+
+def test_task_contributor_projection_redacts_employee_without_employees_read():
+    now = datetime.now(timezone.utc)
+    employee_id = uuid.uuid4()
+    contributor = OperationalTaskContributor(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_id=uuid.uuid4(), employee_id=employee_id,
+        contribution_role="Sensitive free text must not sync",
+        notes="Private notes must not sync", added_by_user_id=uuid.uuid4(),
+        added_at=now, ended_by_user_id=uuid.uuid4(), ended_at=now,
+        end_reason="Private reason must not sync", created_at=now, updated_at=now,
+    )
+    restricted = serialize_sync_entity(
+        "task_contributor", contributor,
+        context=SyncSerializationContext(visible_employee_ids=frozenset()),
+    )
+    assert set(restricted) == SYNC_ENTITY_POLICIES["task_contributor"].delivery_fields
+    assert restricted["employee_id"] is None
+    assert restricted["employee_visibility"] == "restricted"
+    assert "notes" not in restricted
+    assert "contribution_role" not in restricted
+    assert "end_reason" not in restricted
+    assert "added_by_user_id" not in restricted
+    assert "ended_by_user_id" not in restricted
+
+    visible = serialize_sync_entity(
+        "task_contributor", contributor,
+        context=SyncSerializationContext(visible_employee_ids=frozenset({employee_id})),
+    )
+    assert visible["employee_id"] == str(employee_id)
+    assert visible["employee_visibility"] == "visible"
+
+
+def test_task_contributor_policy_is_read_only_and_android_disabled(monkeypatch):
+    from dataclasses import replace
+
+    policy = get_sync_entity_policy("task_contributor")
+    assert policy.delivery_permission == "sync.delivery.task_contributor"
+    assert policy.read_permission == "tasks.read"
+    assert policy.scope_kind == "task_contributor"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("task_contributor", "create", {"task_id": str(uuid.uuid4())})
+    with pytest.raises(HTTPException, match="Android delivery is not enabled"):
+        build_android_delivery_statement(None, None, uuid.uuid4(), "task_contributor")
 
 
 def test_task_dependency_projection_excludes_reason_and_actor_identities():
@@ -454,6 +501,86 @@ def test_task_dependency_delta_requires_both_parent_tasks_in_device_manifest(api
         result = scan_android_device_outbox(
             db, device=device, auth=auth, limit=100
         )
+        assert result["snapshot_required"] is True
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        db.rollback()
+
+
+def test_task_contributor_delta_requires_parent_task_in_device_manifest(api_context, monkeypatch):
+    from dataclasses import replace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Employee, OperationalTaskContributor, Permission, Project, RolePermission,
+    )
+    from app.services.sync_delivery_ledger import (
+        get_or_refresh_device_delivery_state, scan_android_device_outbox,
+    )
+    from app.services.sync_events import record_task_contributor_sync_event
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES, "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES, "task_contributor",
+        replace(SYNC_ENTITY_POLICIES["task_contributor"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+
+    with SessionLocal() as db:
+        role_id = uuid.UUID(api_context["role_id"])
+        for code, description in (
+            ("sync.delivery.task", "Task sync delivery"),
+            ("sync.delivery.task_contributor", "Task contributor sync delivery"),
+        ):
+            permission = db.scalar(select(Permission).where(Permission.code == code))
+            if permission is None:
+                permission = Permission(code=code, name=description, description=description)
+                db.add(permission)
+                db.flush()
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        project = Project(
+            company_id=company_id, code=f"CONTRIB-PARENT-{uuid.uuid4().hex[:8]}",
+            name="Contributor parent cache test",
+        )
+        db.add(project)
+        db.flush()
+        task = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"CONTRIB-{uuid.uuid4().hex[:8]}", title="Contributor parent",
+            category_code="TEST", issuing_authority_user_id=user_id,
+            created_by_user_id=user_id,
+        )
+        employee = Employee(
+            company_id=company_id, employee_number=f"SYNC-{uuid.uuid4().hex[:8]}",
+            first_name="Support", last_name="Worker", is_active=True,
+        )
+        db.add_all([task, employee])
+        db.flush()
+        contributor = OperationalTaskContributor(
+            company_id=company_id, project_id=project.id, task_id=task.id,
+            employee_id=employee.id, added_by_user_id=user_id,
+            added_at=datetime.now(timezone.utc),
+        )
+        db.add(contributor)
+        db.flush()
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        state.snapshot_required = False
+        state.last_scope_validation_date = db.scalar(select(func.current_date()))
+        record_task_contributor_sync_event(
+            db, contributor=contributor, actor_user_id=user_id,
+            operation_type="create",
+        )
+        db.flush()
+
+        result = scan_android_device_outbox(db, device=device, auth=auth, limit=100)
         assert result["snapshot_required"] is True
         assert state.snapshot_required is True
         assert state.policy_epoch == 2

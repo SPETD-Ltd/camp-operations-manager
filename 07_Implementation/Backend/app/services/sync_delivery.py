@@ -26,6 +26,7 @@ from app.models import (
     OperationalTask,
     OperationalTaskStatusHistory,
     OperationalTaskDependency,
+    OperationalTaskContributor,
     ProjectLocationAssignment,
     Permission,
     Project,
@@ -113,6 +114,30 @@ def build_task_serialization_context(
         location_project_ids=location_project_ids,
         visible_location_pairs=visible_location_pairs,
     )
+
+
+def build_task_contributor_serialization_context(
+    db: Session,
+    auth: CurrentAuth,
+    company_id: UUID,
+    contributors: list[OperationalTaskContributor],
+) -> SyncSerializationContext:
+    employee_ids = {
+        row.employee_id
+        for row in contributors
+        if row.employee_id is not None
+    }
+    visible_employee_ids = frozenset()
+    if employee_ids:
+        visible_employee_ids = frozenset(
+            row.id
+            for row in db.scalars(
+                get_authorized_employee_statement(
+                    auth, "employees.read", company_id
+                ).where(Employee.id.in_(employee_ids))
+            ).all()
+        )
+    return SyncSerializationContext(visible_employee_ids=visible_employee_ids)
 
 
 def build_sync_entity_scope_statement(
@@ -257,6 +282,28 @@ def build_sync_entity_scope_statement(
             )
         return statement
 
+    if policy.scope_kind == "task_contributor":
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        statement = (
+            select(OperationalTaskContributor)
+            .join(
+                OperationalTask,
+                and_(
+                    OperationalTask.id == OperationalTaskContributor.task_id,
+                    OperationalTask.company_id == OperationalTaskContributor.company_id,
+                    OperationalTask.project_id == OperationalTaskContributor.project_id,
+                ),
+            )
+            .where(OperationalTaskContributor.company_id == company_id)
+        )
+        if allowed_project_ids is not None:
+            statement = statement.where(
+                OperationalTaskContributor.project_id.in_(allowed_project_ids)
+            )
+        return statement
+
     if policy.scope_kind == "task_dependency":
         allowed_project_ids = get_authorized_project_ids(
             db, auth, company_id, policy.read_permission
@@ -312,7 +359,9 @@ def build_android_delivery_statement(
             status_code=403,
             detail=f"Android delivery is not enabled for '{policy.entity_type}'.",
         )
-    if policy.scope_kind in {"task_status_history", "task_dependency"}:
+    if policy.scope_kind in {
+        "task_status_history", "task_dependency", "task_contributor"
+    }:
         parent_policy = get_sync_entity_policy("task")
         if not parent_policy.android_enabled:
             raise HTTPException(
@@ -347,6 +396,7 @@ def resolve_sync_entity(
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
         "task_dependency": OperationalTaskDependency,
+        "task_contributor": OperationalTaskContributor,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(
@@ -373,6 +423,7 @@ def serialize_sync_entity(
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
         "task_dependency": OperationalTaskDependency,
+        "task_contributor": OperationalTaskContributor,
     }.get(policy.scope_kind)
     if expected_model is None or not isinstance(record, expected_model):
         raise ValueError(
@@ -490,6 +541,24 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat(),
             "updated_at": record.updated_at.isoformat(),
         }
+    elif policy.entity_type == "task_contributor":
+        if context is None:
+            raise ValueError(
+                "Task contributor serialization requires employee visibility context."
+            )
+        employee_visible = record.employee_id in context.visible_employee_ids
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "employee_id": str(record.employee_id) if employee_visible else None,
+            "employee_visibility": "visible" if employee_visible else "restricted",
+            "added_at": record.added_at.isoformat(),
+            "ended_at": record.ended_at.isoformat() if record.ended_at else None,
+            "created_at": record.created_at.isoformat(),
+            "updated_at": record.updated_at.isoformat(),
+        }
     elif policy.entity_type == "task_dependency":
         projection = {
             "id": str(record.id),
@@ -534,6 +603,7 @@ def resolve_android_sync_entity(
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
         "task_dependency": OperationalTaskDependency,
+        "task_contributor": OperationalTaskContributor,
     }.get(policy.scope_kind)
     if model is None:
         raise ValueError(

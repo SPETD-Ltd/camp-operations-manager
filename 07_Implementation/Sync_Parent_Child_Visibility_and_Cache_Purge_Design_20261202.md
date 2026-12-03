@@ -505,7 +505,7 @@ The first Task sync backend slice is implemented as the `task` registry entry. I
 
 Task reference visibility is resolved through a batched serialization context: employee UUIDs use the current employee API read-scope query, plan revision/stage/activity references use `operational_plans.read`, and project locations use `project_locations.read` plus a batch check that the location is assigned to the Task's project. No employee profile data or membership actor IDs enter the Task projection. The same context is required by staged snapshot generation, the legacy snapshot validator and delta ledger issuance.
 
-The Task policy is explicitly `inbound_enabled=False` and `android_enabled=False`. Outbox validation has a separate purpose flag, so the server can emit safe root events without accidentally accepting offline Task commands. Task root events are now emitted transactionally for creation, proposed edits, approval/rejection, assignment/reassignment, acknowledgement, execution status transitions, completion submission and completion verification/return. Event payloads contain only approved changed root fields; actor IDs and lifecycle free text are rejected by the Task event helper. Progress updates, contributors, dependencies, completion-report contents and other child collections remain excluded and do not emit Task delivery events.
+The Task policy is explicitly `inbound_enabled=False` and `android_enabled=False`. Outbox validation has a separate purpose flag, so the server can emit safe root events without accidentally accepting offline Task commands. Task root events are now emitted transactionally for creation, proposed edits, approval/rejection, assignment/reassignment, acknowledgement, execution status transitions, completion submission and completion verification/return. Event payloads contain only approved changed root fields; actor IDs and lifecycle free text are rejected by the Task event helper. Progress updates, contributors, dependencies, completion-report contents and other child collections remain separate entities rather than being embedded in Task root events.
 
 The date-boundary validator is prepared to include Task identities and conservatively invalidate the device feed at a date boundary whenever any currently visible Task has a responsible employee reference. This guard is dormant while Android Task delivery remains disabled.
 
@@ -544,3 +544,36 @@ Dependency creation emits an allowlisted transactional create event. Ending a de
 The delta scanner verifies that both prerequisite and dependent Task identities are already present in the device's current policy-epoch manifest before issuing a dependency edge. If either parent is missing, the feed is invalidated and a replacement snapshot is required. Snapshot ordering is stable by entity type, so Task roots precede dependency edges. The client must still install the complete snapshot atomically and enforce local foreign-key/parent integrity.
 
 No schema migration or HTTP route was required. Tests cover safe projection fields, project-scope resolution across both endpoints, hidden-edge 404 behaviour, feature gates, Android parent dependency, transactional create/end events and missing-parent cache invalidation. The new entity remains Android-disabled.
+
+
+### 13.11 Separate Task-contributor aggregate
+
+Task contributors are admitted as a separate read-only `task_contributor` child entity.
+The projection contains `id`, `company_id`, `project_id`, `task_id`, `employee_id`,
+`employee_visibility`, `added_at`, `ended_at`, `created_at` and `updated_at`. It
+excludes free-text `contribution_role`, `notes`, `end_reason`, `added_by_user_id`
+and `ended_by_user_id`. The employee UUID is returned only when the recipient
+independently has `employees.read` for that exact employee; otherwise it is `null`
+with `employee_visibility="restricted"`. Contributor records cannot exist without
+an employee, so there is no `none` visibility state.
+
+The contributor resolver joins its parent Task and applies the same company/project `tasks.read` scope. Direct lookup of a missing or inaccessible contributor returns 404. Its feature gate is `sync.delivery.task_contributor`; the Android entry point additionally requires the Task root policy and `sync.delivery.task`. Inbound changes remain disabled and Android delivery remains disabled.
+
+Contributor add and end operations now emit transactional create/update events.
+The company outbox payload contains only project/task identity and the relevant
+added/ended timestamp. It deliberately omits the employee UUID because the central
+event is only a change marker and the recipient-specific projection resolves
+employee visibility from the database. The event contains no notes, role text,
+reason or actor identity. Ended contributors remain visible as history, matching
+the online API default.
+
+Snapshot and delta serializers use the same employee-read resolver. Delta delivery
+requires the parent Task identity to be present in the device's current policy epoch
+before issuing a contributor row. Date-boundary reconciliation forces a replacement
+snapshot whenever visible contributor records contain employee references, because
+assignment date boundaries can change whether the employee UUID is visible without
+changing the contributor row. Permission changes are covered by the policy
+fingerprint, and employee assignment mutations are covered by employee scope-refresh
+events.
+
+No schema migration or new HTTP route was required. The policy is covered by projection/redaction tests, read-only and Android-disabled tests, transactional create/end event assertions, and a parent-cache invalidation regression test.

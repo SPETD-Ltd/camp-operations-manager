@@ -24,7 +24,10 @@ from app.schemas.operational_task_collaboration import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.sync_events import record_task_dependency_sync_event
+from app.services.sync_events import (
+    record_task_contributor_sync_event,
+    record_task_dependency_sync_event,
+)
 from app.request_context import get_client_ip
 
 
@@ -146,6 +149,10 @@ def add_task_contributor(
     db.add(contributor)
     try:
         db.flush()
+        record_task_contributor_sync_event(
+            db, contributor=contributor, actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, company_id,
             "operational_task_contributor", contributor.id,
@@ -202,6 +209,10 @@ def end_task_contributor(
     contributor.end_reason = payload.reason
     try:
         db.flush()
+        record_task_contributor_sync_event(
+            db, contributor=contributor, actor_user_id=auth.user.id,
+            operation_type="update",
+        )
         _audit(
             db, auth, request, company_id,
             "operational_task_contributor", contributor.id,

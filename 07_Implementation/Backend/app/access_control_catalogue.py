@@ -142,6 +142,9 @@ PERMISSIONS = {
     "sync.delivery.task": "Receive task changes on a device with approved project scope",
     "sync.delivery.task_status_history": "Receive task status history on a device with approved project scope",
     "sync.delivery.task_dependency": "Receive task dependency relationships on a device with approved project scope",
+    "sync.delivery.task_contributor": (
+        "Receive task contributors with independently authorised employee references"
+    ),
     "sync.replica.full": "Receive the complete company change stream on an authorised GM desktop replica",
     "sync.manage": "Register, inspect and revoke synchronisation devices",
 }

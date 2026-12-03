@@ -740,6 +740,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     task = get_sync_entity_policy("task")
     task_history = get_sync_entity_policy("task_status_history")
     task_dependency = get_sync_entity_policy("task_dependency")
+    task_contributor = get_sync_entity_policy("task_contributor")
 
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
@@ -764,6 +765,11 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert task_dependency.scope_kind == "task_dependency"
     assert task_dependency.android_enabled is False
     assert task_dependency.inbound_enabled is False
+    assert task_contributor.delivery_permission == "sync.delivery.task_contributor"
+    assert task_contributor.read_permission == "tasks.read"
+    assert task_contributor.scope_kind == "task_contributor"
+    assert task_contributor.android_enabled is False
+    assert task_contributor.inbound_enabled is False
     assert get_sync_write_permission("employee", "create") == "employees.create"
     assert get_sync_write_permission("project", "update") == "projects.manage"
     assert get_sync_write_permission("project", "delete") == "projects.manage"
@@ -774,7 +780,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
         get_sync_write_permission("employee", "delete")
 
     assert set(SYNC_ENTITY_POLICIES) == {
-        "employee", "project", "task", "task_status_history", "task_dependency"
+        "employee", "project", "task", "task_status_history", "task_dependency", "task_contributor"
     }
 
 

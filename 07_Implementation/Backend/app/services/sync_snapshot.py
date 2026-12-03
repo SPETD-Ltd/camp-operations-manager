@@ -24,6 +24,7 @@ from app.models import (
     OperationalTask,
     OperationalTaskStatusHistory,
     OperationalTaskDependency,
+    OperationalTaskContributor,
     SyncCompanySequence,
     SyncDevice,
     SyncDeviceDeliveryState,
@@ -37,6 +38,7 @@ from app.services.sync_delivery import (
     build_android_delivery_statement,
     serialize_sync_entity,
     build_task_serialization_context,
+    build_task_contributor_serialization_context,
 )
 from app.services.sync_delivery_ledger import (
     build_device_policy_fingerprint,
@@ -57,6 +59,7 @@ _ENTITY_MODELS = {
     "task": OperationalTask,
     "task_status_history": OperationalTaskStatusHistory,
     "task_dependency": OperationalTaskDependency,
+    "task_contributor": OperationalTaskContributor,
 }
 
 
@@ -115,8 +118,14 @@ def _current_authorised_manifest(
             db, auth, company_id, policy.entity_type
         ).order_by(model.id)
         records = db.scalars(statement).all()
-        context = (build_task_serialization_context(db, auth, company_id, records)
-                   if policy.entity_type == "task" else None)
+        if policy.entity_type == "task":
+            context = build_task_serialization_context(db, auth, company_id, records)
+        elif policy.entity_type == "task_contributor":
+            context = build_task_contributor_serialization_context(
+                db, auth, company_id, records
+            )
+        else:
+            context = None
         for record in records:
             payload = serialize_sync_entity(policy.entity_type, record, context=context)
             ordinal = len(manifest)

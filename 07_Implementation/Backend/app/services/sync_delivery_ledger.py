@@ -20,6 +20,7 @@ from app.models import (
     OperationalTask,
     OperationalTaskStatusHistory,
     OperationalTaskDependency,
+    OperationalTaskContributor,
     MembershipRole,
     Permission,
     Role,
@@ -38,6 +39,7 @@ from app.services.sync_delivery import (
     resolve_android_sync_entity,
     serialize_sync_entity,
     build_task_serialization_context,
+    build_task_contributor_serialization_context,
 )
 from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
@@ -259,6 +261,7 @@ def validate_device_scope_manifest_if_date_changed(
         "task": OperationalTask,
         "task_status_history": OperationalTaskStatusHistory,
         "task_dependency": OperationalTaskDependency,
+        "task_contributor": OperationalTaskContributor,
     }
     for policy in sorted(
         SYNC_ENTITY_POLICIES.values(), key=lambda item: item.entity_type
@@ -290,6 +293,13 @@ def validate_device_scope_manifest_if_date_changed(
             # Employee read visibility can change at assignment date boundaries
             # without a task write. The cache ledger stores identities, not
             # caller-specific reference visibility, so force a fresh snapshot.
+            task_employee_reference_reconciliation_required = True
+        if policy.entity_type == "task_contributor" and any(
+            record.employee_id is not None for record in records
+        ):
+            # Contributor employee IDs are independently redacted by employees.read.
+            # Assignment date boundaries can therefore change the serialized
+            # reference without changing the contributor row itself.
             task_employee_reference_reconciliation_required = True
         current_identities.update(
             (policy.entity_type, record.id) for record in records
@@ -499,6 +509,12 @@ def record_device_delivery(
         if auth is None:
             raise ValueError("Task delivery requires authenticated reference visibility context.")
         context = build_task_serialization_context(db, auth, state.company_id, [record])
+    elif event.entity_type == "task_contributor":
+        if auth is None:
+            raise ValueError("Task contributor delivery requires employee visibility context.")
+        context = build_task_contributor_serialization_context(
+            db, auth, state.company_id, [record]
+        )
     projection = serialize_sync_entity(event.entity_type, record, context=context)
     existing = db.scalar(
         select(SyncDeviceDeliveryEntry).where(
@@ -782,10 +798,12 @@ def scan_android_device_outbox(
                 "snapshot_required": True,
             }
 
-        if event.entity_type in {"task_status_history", "task_dependency"}:
+        if event.entity_type in {
+            "task_status_history", "task_dependency", "task_contributor"
+        }:
             parent_task_ids = (
                 (record.task_id,)
-                if event.entity_type == "task_status_history"
+                if event.entity_type in {"task_status_history", "task_contributor"}
                 else (record.prerequisite_task_id, record.dependent_task_id)
             )
             cached_parent_count = db.scalar(
