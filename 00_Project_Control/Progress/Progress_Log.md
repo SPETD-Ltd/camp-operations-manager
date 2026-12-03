@@ -2658,4 +2658,18 @@ A final authorization hardening pass was added after the initial handover comple
 - Base HEAD before this slice was 6d0106d. The implementation was committed as 1a25013 and pushed successfully to the private origin/main; local main and remote main were verified to match. Four untracked audit/reviewer files remain untouched and were not staged.
 - No production data changed. No ClamAV daemon, storage root, timer or binary delivery service was configured or enabled.
 
-**Next:** inspect/stage only intended files, commit and push this tested slice to the private repository, then verify remote alignment. Keep promotion/download blocked until ClamAV deployment and signature freshness, primary storage encryption/backup and infected-evidence retention decisions are approved.
+**Next:** D4 implementation is committed as 1a25013 and pushed; the continuity correction is committed as d3ff086 and pushed. Local main and origin/main both point to d3ff086. Preserve the four untracked audit/reviewer files. Begin with a promotion workflow design and deployment decision register, but keep production implementation blocked until ClamAV signature freshness, primary storage encryption/backup and infected-evidence retention decisions are approved.
+
+
+## 3 December 2026 — D5 verified primary promotion design
+
+**Status:** Architecture proposal written; no implementation or deployment changes.
+
+- Added `07_Implementation/Document_Promotion_Workflow_Design_20261203.md`.
+- Recommends a separate durable promotion queue, not reuse of the terminal clean scan job. Filesystem copy and PostgreSQL state cannot share a transaction, so promotion needs leases and deterministic crash recovery.
+- Defines strict preconditions for company/document/version/session/digest identity, clean scan attempt, signature freshness, active healthy encrypted primary location and independent backup.
+- Defines a no-overwrite deterministic primary key, idempotent reconciliation of an existing matching object, fail-closed handling of mismatched objects, independent read-back checksum, then a final locked transaction that creates the verified primary copy and transitions version/session to verified.
+- Documents crash/error handling, attachment/download boundary and acceptance tests.
+- Five operational decisions remain open: signature freshness and offline grace; primary mount/encryption/key custody; backup/recovery objectives; infected evidence retention/legal holds; promotion retry/alert/manual-retry ownership.
+- Updated the storage design, continuity brief and progress log with the new design pointer.
+- No source code, migration, production configuration, worker timer or download endpoint changed.

@@ -561,3 +561,10 @@ Still outstanding before production scanning:
 - Implement authenticated download only after successful promotion and current document/target/confidentiality authorization.
 
 The worker is a tested local foundation, not permission to enable production binary upload/download. No ClamAV daemon or storage configuration was installed or activated by this checkpoint.
+
+
+## 22. Next slice: verified primary-storage promotion design
+
+The proposed D5 promotion architecture is documented separately in `Document_Promotion_Workflow_Design_20261203.md`. It recommends a distinct durable promotion queue, deterministic no-overwrite destination keys, independent read-back verification, final transactional state transition and crash-safe reconciliation.
+
+This is design only. No promotion table, service, route, timer, storage configuration or download endpoint has been added. The five operational decisions in that design remain unresolved; keep the production boundary closed.

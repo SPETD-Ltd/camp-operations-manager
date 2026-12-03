@@ -2332,7 +2332,7 @@ Read this section before continuing DM-014. The detailed design is in 07_Impleme
 - Project: /mnt/DATA/Documents/Operation management software project
 - Backend: 07_Implementation/Backend
 - Git branch: main
-- D4 implementation commit: 1a25013 Add durable quarantined document scan worker. It was pushed successfully to the private origin/main and the remote branch was verified to match.
+- D4 implementation commit: 1a25013 Add durable quarantined document scan worker. Documentation/continuity follow-up commit: d3ff086 Record pushed D4 scan worker checkpoint. Both are pushed; current local main and origin/main point to d3ff086.
 - The D4 implementation, migration, tests and design/checkpoint documentation are committed. Four untracked audit/reviewer files remain intentionally untouched and must not be staged.
 - Current Alembic head and local database revision: 48ffe5c922a0.
 - The new migration is applied locally.
@@ -2366,6 +2366,17 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 
 ## Immediate next actions
 
-1. D4 scan-queue implementation is committed and pushed as 1a25013. Local main and origin/main matched after push.
+1. D4 implementation is committed as 1a25013; the checkpoint correction is committed as d3ff086. Both are pushed and local main equals origin/main.
 2. Preserve the four untracked audit/reviewer files. Do not stage or delete them unless the user specifically asks.
-3. Continue DM-014 promotion design only after the storage, ClamAV signature freshness and infected-evidence retention gates are explicitly resolved. Do not enable production scanning or downloads merely because the worker code exists.
+3. Next engineering slice: write a promotion workflow design and deployment decision register, keeping production implementation blocked until storage, ClamAV signature freshness and infected-evidence retention gates are explicitly resolved. Do not enable production scanning or downloads merely because the worker code exists.
+
+
+## 20. D5 VERIFIED PRIMARY PROMOTION DESIGN — 3 DECEMBER 2026
+
+- Added `07_Implementation/Document_Promotion_Workflow_Design_20261203.md`.
+- Recommends a separate durable promotion queue because filesystem writes cannot be part of a PostgreSQL transaction and a crash can occur after the primary object is written but before DB state commits.
+- Uses deterministic no-overwrite object keys, destination read-back verification, final revalidation under row locks, and one transaction to create the verified primary copy and transition version/session to verified.
+- Covers crash recovery, mismatched pre-existing destination objects, stale scan/signature policy, mount identity, encryption, health freshness, backup, infected evidence and download authorization.
+- This is architecture/design only. No promotion code, migration, route, timer or production configuration was added.
+- Five operational decisions remain open: scanner signature freshness/offline grace; primary storage mount/encryption/key custody; independent backup/recovery objectives; infected-file evidence retention/legal holds; and promotion retry/alert/manual-retry ownership.
+- Next: review the design against the existing security model and decide the operational gates before any D5 implementation. Do not expose downloads or enable the scan worker.
