@@ -145,6 +145,9 @@ PERMISSIONS = {
     "sync.delivery.task_contributor": (
         "Receive task contributors with independently authorised employee references"
     ),
+    "sync.delivery.task_assignment_history": (
+        "Receive task assignment history with independently authorised employee references"
+    ),
     "sync.replica.full": "Receive the complete company change stream on an authorised GM desktop replica",
     "sync.manage": "Register, inspect and revoke synchronisation devices",
 }

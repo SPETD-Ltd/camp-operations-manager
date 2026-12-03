@@ -9,6 +9,7 @@ from app.models import (
     Employee,
     OperationalTask,
     OperationalTaskContributor,
+    OperationalTaskAssignmentHistory,
     OperationalTaskStatusHistory,
     Project,
 )
@@ -236,6 +237,33 @@ def record_task_status_history_sync_event(
         db,
         company_id=history.company_id,
         entity_type="task_status_history",
+        entity_id=history.id,
+        operation_type="create",
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_task_assignment_history_sync_event(
+    db: Session,
+    *,
+    history: OperationalTaskAssignmentHistory,
+    actor_user_id,
+):
+    """Append a minimal assignment-history marker without employee or actor IDs."""
+    policy = get_sync_entity_policy("task_assignment_history")
+    if history.id is None:
+        history.id = uuid.uuid4()
+    values = {
+        "project_id": str(history.project_id),
+        "task_id": str(history.task_id),
+        "assigned_at": history.assigned_at.isoformat(),
+    }
+    payload = {field: values[field] for field in sorted(policy.create_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=history.company_id,
+        entity_type="task_assignment_history",
         entity_id=history.id,
         operation_type="create",
         payload=payload,

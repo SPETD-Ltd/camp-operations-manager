@@ -577,3 +577,38 @@ fingerprint, and employee assignment mutations are covered by employee scope-ref
 events.
 
 No schema migration or new HTTP route was required. The policy is covered by projection/redaction tests, read-only and Android-disabled tests, transactional create/end event assertions, and a parent-cache invalidation regression test.
+
+### 13.12 Separate Task-assignment-history aggregate
+
+Task assignment history is registered separately as `task_assignment_history`.
+The projection contains `id`, `company_id`, `project_id`, `task_id`,
+`previous_employee_id`, `previous_employee_visibility`, `new_employee_id`,
+`new_employee_visibility`, `assigned_at`, `created_at` and `updated_at`. It
+excludes `assigned_by_user_id` and the free-text assignment `reason`. Each
+employee reference is resolved independently through the recipient's current
+`employees.read` scope. A null previous employee is represented as `null` with
+visibility `none`; an existing but unauthorised employee reference is `null`
+with visibility `restricted`.
+
+The resolver joins the parent Task and applies the same company/project
+`tasks.read` scope. The feature gate is
+`sync.delivery.task_assignment_history`; Android delivery also requires the
+Task root policy and `sync.delivery.task`. Assignment operations now emit a
+transactional append-only create event. The central outbox event contains only
+project/task identity and `assigned_at`, not either employee UUID, actor ID or
+reason. Recipient-specific serialization reads both employee references from
+the database and applies their independent visibility checks. Inbound changes
+remain disabled and Android delivery remains disabled.
+
+Snapshot and delta delivery use the same batched employee-reference context.
+The delta scanner requires the parent Task to be in the current device cache
+before issuing assignment history. Date-boundary reconciliation forces a
+replacement snapshot whenever visible assignment-history rows contain either
+employee reference, because assignment dates can change reference visibility
+without changing the history row. Employee scope-refresh events also invalidate
+a cached Task aggregate before more child events can be issued.
+
+No schema migration or new HTTP route was required. Tests cover both employee
+reference visibility states, the null previous-owner state, omission of actor
+and reason fields, read-only/Android-disabled policy, transactional event
+production and parent-cache invalidation.

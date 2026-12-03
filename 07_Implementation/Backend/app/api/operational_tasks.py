@@ -36,6 +36,7 @@ from app.schemas.operational_tasks import (
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 from app.services.sync_events import (
+    record_task_assignment_history_sync_event,
     record_task_status_history_sync_event,
     record_task_sync_event,
 )
@@ -596,23 +597,25 @@ def assign_task(
     previous_employee_id = task.responsible_employee_id
     task.responsible_employee_id = employee.id
     now = datetime.now(timezone.utc)
-    db.add(
-        OperationalTaskAssignmentHistory(
-            company_id=company_id,
-            project_id=project_id,
-            task_id=task.id,
-            previous_employee_id=previous_employee_id,
-            new_employee_id=employee.id,
-            assigned_by_user_id=auth.user.id,
-            assigned_at=now,
-            reason=payload.reason,
-        )
+    assignment_history = OperationalTaskAssignmentHistory(
+        company_id=company_id,
+        project_id=project_id,
+        task_id=task.id,
+        previous_employee_id=previous_employee_id,
+        new_employee_id=employee.id,
+        assigned_by_user_id=auth.user.id,
+        assigned_at=now,
+        reason=payload.reason,
     )
+    db.add(assignment_history)
     if task.status == "approved":
         _record_status(db, task, auth, "assigned", payload.reason, now)
 
     try:
         db.flush()
+        record_task_assignment_history_sync_event(
+            db, history=assignment_history, actor_user_id=auth.user.id
+        )
         record_task_sync_event(
             db, task=task, actor_user_id=auth.user.id,
             operation_type="update",

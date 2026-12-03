@@ -208,6 +208,71 @@ def test_task_policy_is_read_only_and_android_delivery_remains_disabled():
 
 
 
+def test_task_assignment_history_projection_redacts_both_employee_references():
+    from app.models import OperationalTaskAssignmentHistory
+
+    now = datetime.now(timezone.utc)
+    previous_id = uuid.uuid4()
+    new_id = uuid.uuid4()
+    history = OperationalTaskAssignmentHistory(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), project_id=uuid.uuid4(),
+        task_id=uuid.uuid4(), previous_employee_id=previous_id,
+        new_employee_id=new_id, assigned_by_user_id=uuid.uuid4(),
+        assigned_at=now, reason="Private assignment reason", created_at=now,
+        updated_at=now,
+    )
+    restricted = serialize_sync_entity(
+        "task_assignment_history", history,
+        context=SyncSerializationContext(visible_employee_ids=frozenset()),
+    )
+    assert set(restricted) == SYNC_ENTITY_POLICIES["task_assignment_history"].delivery_fields
+    assert restricted["previous_employee_id"] is None
+    assert restricted["previous_employee_visibility"] == "restricted"
+    assert restricted["new_employee_id"] is None
+    assert restricted["new_employee_visibility"] == "restricted"
+    assert "reason" not in restricted
+    assert "assigned_by_user_id" not in restricted
+
+    partial = serialize_sync_entity(
+        "task_assignment_history", history,
+        context=SyncSerializationContext(visible_employee_ids=frozenset({new_id})),
+    )
+    assert partial["previous_employee_id"] is None
+    assert partial["previous_employee_visibility"] == "restricted"
+    assert partial["new_employee_id"] == str(new_id)
+    assert partial["new_employee_visibility"] == "visible"
+
+    initial = OperationalTaskAssignmentHistory(
+        id=uuid.uuid4(), company_id=history.company_id, project_id=history.project_id,
+        task_id=history.task_id, previous_employee_id=None, new_employee_id=new_id,
+        assigned_by_user_id=uuid.uuid4(), assigned_at=now, reason="Private",
+        created_at=now, updated_at=now,
+    )
+    initial_payload = serialize_sync_entity(
+        "task_assignment_history", initial,
+        context=SyncSerializationContext(visible_employee_ids=frozenset()),
+    )
+    assert initial_payload["previous_employee_id"] is None
+    assert initial_payload["previous_employee_visibility"] == "none"
+
+
+def test_task_assignment_history_policy_is_read_only_and_android_disabled():
+    policy = get_sync_entity_policy("task_assignment_history")
+    assert policy.delivery_permission == "sync.delivery.task_assignment_history"
+    assert policy.read_permission == "tasks.read"
+    assert policy.scope_kind == "task_assignment_history"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload(
+            "task_assignment_history", "create", {"task_id": str(uuid.uuid4())}
+        )
+    with pytest.raises(HTTPException, match="Android delivery is not enabled"):
+        build_android_delivery_statement(
+            None, None, uuid.uuid4(), "task_assignment_history"
+        )
+
+
 def test_task_contributor_projection_redacts_employee_without_employees_read():
     now = datetime.now(timezone.utc)
     employee_id = uuid.uuid4()
@@ -501,6 +566,86 @@ def test_task_dependency_delta_requires_both_parent_tasks_in_device_manifest(api
         result = scan_android_device_outbox(
             db, device=device, auth=auth, limit=100
         )
+        assert result["snapshot_required"] is True
+        assert state.snapshot_required is True
+        assert state.policy_epoch == 2
+        db.rollback()
+
+
+def test_task_assignment_history_delta_requires_parent_task_in_device_manifest(api_context, monkeypatch):
+    from dataclasses import replace
+
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models import (
+        Employee, OperationalTaskAssignmentHistory, Permission, Project, RolePermission,
+    )
+    from app.services.sync_delivery_ledger import (
+        get_or_refresh_device_delivery_state, scan_android_device_outbox,
+    )
+    from app.services.sync_events import record_task_assignment_history_sync_event
+
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES, "task",
+        replace(SYNC_ENTITY_POLICIES["task"], android_enabled=True),
+    )
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES, "task_assignment_history",
+        replace(SYNC_ENTITY_POLICIES["task_assignment_history"], android_enabled=True),
+    )
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+
+    with SessionLocal() as db:
+        role_id = uuid.UUID(api_context["role_id"])
+        for code, description in (
+            ("sync.delivery.task", "Task sync delivery"),
+            ("sync.delivery.task_assignment_history", "Task assignment history sync delivery"),
+        ):
+            permission = db.scalar(select(Permission).where(Permission.code == code))
+            if permission is None:
+                permission = Permission(code=code, name=description, description=description)
+                db.add(permission)
+                db.flush()
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        project = Project(
+            company_id=company_id, code=f"ASSIGN-PARENT-{uuid.uuid4().hex[:8]}",
+            name="Assignment history parent cache test",
+        )
+        db.add(project)
+        db.flush()
+        task = OperationalTask(
+            company_id=company_id, project_id=project.id,
+            task_code=f"ASSIGN-{uuid.uuid4().hex[:8]}", title="Assignment parent",
+            category_code="TEST", issuing_authority_user_id=user_id,
+            created_by_user_id=user_id,
+        )
+        employee = Employee(
+            company_id=company_id, employee_number=f"ASGN-{uuid.uuid4().hex[:8]}",
+            first_name="New", last_name="Owner", is_active=True,
+        )
+        db.add_all([task, employee])
+        db.flush()
+        history = OperationalTaskAssignmentHistory(
+            company_id=company_id, project_id=project.id, task_id=task.id,
+            previous_employee_id=None, new_employee_id=employee.id,
+            assigned_by_user_id=user_id, assigned_at=datetime.now(timezone.utc),
+            reason="Private assignment reason",
+        )
+        db.add(history)
+        db.flush()
+        device = _android_device_for_context(db, api_context)
+        state = get_or_refresh_device_delivery_state(db, device=device, auth=auth)
+        state.snapshot_required = False
+        state.last_scope_validation_date = db.scalar(select(func.current_date()))
+        record_task_assignment_history_sync_event(
+            db, history=history, actor_user_id=user_id
+        )
+        db.flush()
+
+        result = scan_android_device_outbox(db, device=device, auth=auth, limit=100)
         assert result["snapshot_required"] is True
         assert state.snapshot_required is True
         assert state.policy_epoch == 2

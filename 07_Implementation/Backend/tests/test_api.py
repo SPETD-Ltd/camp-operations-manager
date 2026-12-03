@@ -7240,6 +7240,22 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
     assert len(task_assignment_history.json()) == 1
     assert task_assignment_history.json()[0]["new_employee_id"] == employee_id
 
+    assignment_history_id = task_assignment_history.json()[0]["id"]
+    with SessionLocal() as db:
+        assignment_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.entity_type == "task_assignment_history",
+                SyncOutboxEvent.entity_id == uuid.UUID(assignment_history_id),
+            )
+        ).all()
+        assert len(assignment_events) == 1
+        assert assignment_events[0].operation_type == "create"
+        assert "employee_id" not in assignment_events[0].payload
+        assert "previous_employee_id" not in assignment_events[0].payload
+        assert "new_employee_id" not in assignment_events[0].payload
+        assert "reason" not in assignment_events[0].payload
+        assert "assigned_by_user_id" not in assignment_events[0].payload
+
     with SessionLocal() as db:
         task_events = db.scalars(
             select(SyncOutboxEvent)
