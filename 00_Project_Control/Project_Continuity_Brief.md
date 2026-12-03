@@ -2419,7 +2419,8 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 - Crash recovery reconciles an already-existing matching destination after a failure between filesystem write and database commit. A mismatched destination is never overwritten.
 - Promotion requires an injected PromotionReadinessAttestor. No production attestor exists yet; this deliberately prevents promotion until actual primary mount/encryption and independent backup readiness can be proven.
 - Added migrations for promotion queue, scan generations, destination-key reconciliation across rescan generations and immutable scan-policy metadata. Current Alembic head: 08413b13f276; alembic check reports no drift.
-- Full backend suite: **378 passed in 404.25 seconds**. Promotion-focused tests: **9 passed**. ClamAV scanner suite plus scan-worker policy persistence test: **14 passed**. Python compileall and git diff --check passed.
+- Regression verification: **379 tests passed** (199 in test_api.py and 180 across the remaining modules), run in two batches in 343.89 seconds combined. All nine promotion-focused tests passed.
+- Full backend suite: **379 passed** (199 tests in test_api.py plus 180 tests across the remaining modules), run in two batches in 343.89 seconds combined. Promotion-focused tests: **9 passed**. ClamAV scanner suite plus scan-worker policy persistence test: **14 passed**. Python compileall and git diff --check passed.
 - No promotion CLI, systemd service/timer, production storage root, backup attestor or download endpoint was created or enabled.
 
 ### Still blocked before production

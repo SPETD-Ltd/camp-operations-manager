@@ -2721,7 +2721,7 @@ A final authorization hardening pass was added after the initial handover comple
 - Added required PromotionReadinessAttestor interface. No default implementation is provided; actual primary mount/encryption and independent backup attestation remain deployment gates.
 - Added tests for successful promotion, duplicate enqueue/copy prevention, lease exclusivity and recovery, stale-lease rejection, 48-hour signature expiry, 24-hour scan expiry, legacy scanner policy, rescan generation/idempotency, mismatched destination preservation, backup-not-ready retry and post-write/pre-commit recovery.
 - Migrations added for promotion queue, scan generations, safe rescan destination reconciliation and immutable scanner-policy metadata. Alembic head 08413b13f276; alembic check clean.
-- Full backend suite: **378 passed in 404.25 seconds**. Promotion-focused tests: **9 passed**. ClamAV scanner suite plus scan-worker policy persistence: **14 passed**. Compileall and git diff --check passed.
+- Full backend suite: **379 passed** (199 tests in test_api.py plus 180 tests across the remaining modules), run in two batches in 343.89 seconds combined. Promotion-focused tests: **9 passed**. ClamAV scanner suite plus scan-worker policy persistence: **14 passed**. Compileall and git diff --check passed.
 - No production promotion CLI/service/timer, storage root, backup attestor or download endpoint was enabled.
 
 **Remaining blockers:** hard-crash temporary-file cleanup; real ClamAV daemon integration; primary NAS mount/encryption/key custody; independent backup attestation; infected-evidence retention and retry/alert ownership; authenticated download implementation. Keep production disabled.
