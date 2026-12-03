@@ -442,3 +442,71 @@ This completes the first server-side resumable quarantine intake slice, not the 
 - Staged chunk objects are removed for quarantined/verified sessions after the assembled quarantine object is authoritative, and for failed/expired sessions. Deterministic orphan quarantine objects are removed only for failed/expired sessions with no registered quarantine key. A registered quarantine object is retained even if a later scan/review marks the session failed; quarantined and verified source objects are never removed by this worker.
 - Storage deletion is idempotent. Missing objects count as already cleaned; filesystem errors do not set the marker, so the next run retries. Immutable session/chunk metadata remains for audit and recovery history. The storage provider also rechecks mount presence/root identity on every operation, failing closed if the mount disappears or the root is replaced.
 - Systemd service/timer files are installed for daily 03:15 execution, after backup and sync snapshot cleanup. The timer remains disabled because DOCUMENT_STORAGE_ROOT is not configured locally. Do not enable until storage root, mount enforcement, permissions and backup arrangements are configured.
+
+
+## 19. D4 malware scanning and verified promotion gate — planned
+
+**Status: Unix-socket adapter implemented and unit-tested only. No durable scan worker, promotion route or download route is implemented.**
+
+The current upload endpoint stops at a validated quarantine object. It verifies chunk receipts, whole-file SHA-256, supported content signatures and filename/extension consistency, but it does not establish that a file is malware-free. The development host has no ClamAV daemon/client installed or configured. A quarantined version remains unavailable for download and cannot be attached to an operational record.
+
+### 19.1 Scanner contract
+
+- Introduce a scanner protocol that accepts a stream and returns a structured result, never a bare boolean.
+- Outcomes must distinguish clean, infected, unavailable, timeout and scanner error. Only an explicit clean verdict from a healthy, sufficiently current scanner can pass the promotion gate.
+- Record scanner engine version and signature/database version with every completed attempt. Bind the result to the exact quarantine SHA-256 and byte size.
+- The first production adapter is implemented in app/services/document_scanning.py. It communicates with a local ClamAV daemon over a Unix domain socket, obtains engine/signature version information, and streams INSTREAM data using ClamAV's documented NUL-framed commands and four-byte network-order chunk lengths. It has no TCP mode. The implementation is not wired into upload finalisation or a worker.
+- Adapter tests use a local fake Unix-socket daemon; eight tests verify framing, bounded chunking, strict clean/infected/error verdicts, missing daemon, invalid endpoint/version and size-limit fail-closed behaviour. They do not replace an integration test against an installed ClamAV daemon.
+- Stream the quarantine object to the scanner in bounded chunks. Do not load a complete file into application memory or extract archives.
+- Treat scanner unavailability, stale signatures, unsupported scanner responses, timeouts and protocol errors as non-clean. They must never fall through to promotion.
+- Scanner signature freshness threshold and update/maintenance procedure are operational decisions still to be approved. Intermittent Starlink connectivity makes this an explicit availability-versus-risk decision.
+
+### 19.2 Durable scan attempts and worker
+
+- Store immutable scan-attempt records tied by company/document/version/upload-session identity.
+- Record object SHA-256, byte size, scanner provider, engine version, signature version, verdict, a sanitised threat identifier when infected, start/completion timestamps and a correlation identifier. Never store file bytes or sensitive scanner command output in audit logs.
+- Use a durable queued/leased worker model. Claim work in short database transactions with row locks and skip-locked semantics; do not hold a database transaction open while scanning a large file.
+- Persist lease expiry and reclaim abandoned work after worker crashes. Retry unavailable/error/timeout outcomes with bounded backoff. Do not retry an infected verdict automatically.
+- A scan attempt is valid only for the exact immutable quarantine object digest. If the object is missing, replaced or has a different digest, reject the attempt and keep the version unavailable.
+- Begin with low scanner concurrency to protect the modest server hardware. Make concurrency and timeouts explicit server configuration, bounded by hard limits.
+
+### 19.3 Promotion gate
+
+A clean scan does not itself make a document downloadable. Promotion must be a separate, transactional workflow:
+
+1. Re-lock and revalidate the upload session, document, version, quarantine key and current object digest.
+2. Confirm a clean scan attempt for that exact digest and a scanner signature database within the approved freshness window.
+3. Resolve the company's active primary DocumentStorageLocation. It must be healthy, have a recent successful health check, and meet the approved encryption policy.
+4. Copy the quarantined object into the primary object namespace using a server-generated key. Never accept a storage key or location from the client.
+5. Verify the primary object by independently calculating its byte size and SHA-256.
+6. In one database transaction, create the primary DocumentStorageCopy with verified replication status and checksum timestamps, then transition the version/session to verified.
+7. If the copy or verification fails, leave the quarantine object and metadata intact. The version remains quarantined and unavailable; a retry must be safe and idempotent.
+8. Record a minimal audit event for scan outcome and promotion. Do not put file content, original filename or raw scanner output in audit details.
+
+The quarantine object should remain isolated after an infected verdict. Do not automatically delete registered infected objects until a security-evidence retention and legal-hold policy is approved. The existing cleanup worker deliberately preserves registered quarantine objects.
+
+### 19.4 Required tests and deployment gates
+
+- Clean, infected, unavailable, timeout, malformed response and stale-signature scanner outcomes.
+- Scanner protocol framing, bounded streaming, disconnects and maximum-file handling.
+- Tampered/missing quarantine object between upload and scan, and between scan and promotion.
+- Scanner result bound to digest, size, upload session and company.
+- Worker crash, lease expiry, duplicate worker, retry and concurrent promotion.
+- Primary-location unavailable/unhealthy/unencrypted, copy failure, checksum mismatch and idempotent recovery.
+- No download or attachment eligibility before successful primary-copy verification.
+- Audit records contain no file bytes, original filename or raw scanner output.
+
+Do not implement the promotion worker or enable downloads until the production storage root and primary location are configured, mount/encryption/backup arrangements are verified, ClamAV deployment and signature-update policy are approved, and infected-file retention is decided. A scanner library or daemon being installed is not by itself permission to expose files.
+
+Protocol reference: ClamAV official ClamD Protocol documentation, https://docs.clamav.net/manual/Usage/ClamdProtocol.html.
+
+
+## 20. D4 ClamAV transport adapter checkpoint — 3 December 2026
+
+- Added app/services/document_scanning.py with a small scanner protocol and ClamAV Unix-domain-socket adapter. The adapter requests the daemon's engine/signature version, then streams content using NUL-framed INSTREAM commands and four-byte network-order chunk lengths.
+- The adapter supports no TCP transport. It validates the configured endpoint as a Unix socket, enforces a hard byte ceiling and bounded stream chunks, applies a timeout, limits daemon reply size, and accepts only the exact `stream: OK` clean response. Infected and scanner-error verdicts remain distinct; unknown responses are protocol errors.
+- Eight isolated tests use a fake local Unix-socket daemon to exercise command framing, chunk streaming, clean/infected/error outcomes, missing daemon, non-socket endpoint, malformed version, strict verdict parsing and size-limit disconnect behaviour.
+- Full backend suite: **358 passed** in 260.71 seconds. `compileall`, `git diff --check` and `alembic check` passed; no migration or schema change.
+- The development host still has no ClamAV daemon/client installed, and no scanner configuration exists. The adapter has not been connected to an upload worker, durable scan-attempt ledger, promotion process or download route. It is not evidence that any uploaded file has been scanned.
+
+This checkpoint provides only the transport adapter. The D4 worker, scan-attempt persistence, signature freshness policy, primary-copy promotion, and infected-object retention remain unimplemented and blocked by the deployment gates in section 19.
