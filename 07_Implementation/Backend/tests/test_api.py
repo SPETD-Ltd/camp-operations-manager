@@ -81,6 +81,7 @@ from app.models import (
     Document, DocumentVersion, DocumentStorageLocation,
     DocumentStorageCopy, DocumentAttachment,
     DocumentUploadSession, DocumentUploadChunk,
+    DocumentScanJob, DocumentScanAttempt,
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
@@ -380,6 +381,8 @@ def api_context():
         db.execute(delete(SyncEntityRevision).where(SyncEntityRevision.company_id == company_id))
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
+        delete_guarded(DocumentScanAttempt, "document_scan_attempts")
+        db.execute(delete(DocumentScanJob).where(DocumentScanJob.company_id == company_id))
         delete_guarded(DocumentUploadChunk, "document_upload_chunks")
         # Upload sessions are retained by the application; teardown alone
         # bypasses the explicit delete guard for isolated test-company cleanup.
@@ -15372,6 +15375,16 @@ def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
             )
         ).all()
         assert len(chunks) == 2
+        scan_jobs = db.scalars(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        ).all()
+        assert len(scan_jobs) == 1
+        assert scan_jobs[0].status == "queued"
+        assert scan_jobs[0].object_size_bytes == len(content)
+        assert scan_jobs[0].object_sha256 == hashlib.sha256(content).hexdigest()
 
         upload_events = db.scalars(
             select(AuditLog).where(
@@ -15412,6 +15425,13 @@ def test_document_upload_api_resumes_chunks_and_finalizes_to_quarantine(
     )
     assert retry_finalize.status_code == 200
     assert retry_finalize.json()["status"] == "quarantined"
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(func.count(DocumentScanJob.id)).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 1
 
 
 def test_document_upload_rejects_bad_chunk_and_full_file_checksums(
@@ -15892,3 +15912,365 @@ def test_document_upload_cleanup_expires_sessions_and_preserves_quarantine(
         }
         db.commit()
     assert storage.deleted == deleted_before_retry
+
+
+def _finalize_small_quarantined_upload(api_context, monkeypatch, tmp_path):
+    import hashlib
+
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    monkeypatch.setattr(
+        LocalFilesystemDocumentStorage,
+        "from_environment",
+        classmethod(lambda cls: cls(tmp_path)),
+    )
+    company_id = api_context["company"]["id"]
+    document_id, version_id = _create_document_for_upload_test(api_context, filename="upload.pdf")
+    content = b"%PDF-1.7\nSmall scan worker test document."
+    session = _start_document_upload(
+        api_context, document_id, version_id, content
+    )
+    session_id = session["id"]
+    response = client.put(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/chunks/0",
+        headers={
+            **api_context["headers"],
+            "Content-Range": f"bytes 0-{len(content) - 1}/{len(content)}",
+            "X-Chunk-SHA256": hashlib.sha256(content).hexdigest(),
+        },
+        content=content,
+    )
+    assert response.status_code == 200, response.text
+    finalized = client.post(
+        f"/api/v1/companies/{company_id}/documents/upload-sessions/{session_id}/finalize",
+        headers=api_context["headers"],
+    )
+    assert finalized.status_code == 200, finalized.text
+    return company_id, document_id, version_id, session_id, content
+
+
+def test_document_scan_worker_clean_result_keeps_document_quarantined(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, document_id, version_id, session_id, content = (
+        _finalize_small_quarantined_upload(api_context, monkeypatch, tmp_path)
+    )
+
+    class CleanScanner:
+        def scan(self, chunks):
+            assert b"".join(chunks) == content
+            return MalwareScanResult(
+                verdict=MalwareScanVerdict.CLEAN,
+                scanner_name="clamav",
+                engine_version="1.4.2",
+                signature_version="28123/Dec 03 2026",
+            )
+
+    with SessionLocal() as db:
+        assert run_one_document_scan(
+            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner()
+        ) is True
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        assert job.status == "clean"
+        assert job.attempt_count == 1
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.scan_job_id == job.id
+            )
+        )
+        assert attempt.verdict == "clean"
+        assert attempt.object_sha256 == hashlib.sha256(content).hexdigest()
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert db.scalar(
+            select(func.count(DocumentStorageCopy.id)).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 0
+
+
+def test_document_scan_worker_retries_scanner_unavailability(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScannerUnavailable
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, _, version_id, _, _ = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class UnavailableScanner:
+        def scan(self, chunks):
+            raise MalwareScannerUnavailable("scanner unavailable")
+
+    with SessionLocal() as db:
+        assert run_one_document_scan(
+            db, LocalFilesystemDocumentStorage(tmp_path), UnavailableScanner()
+        ) is True
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.scan_job_id == job.id
+            )
+        )
+        assert job.status == "queued"
+        assert job.attempt_count == 1
+        assert job.last_error_code == "scanner_unavailable"
+        assert attempt.verdict == "unavailable"
+        assert attempt.completed_at >= attempt.started_at
+
+
+def test_document_scan_claim_reaps_expired_lease_at_attempt_limit(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_scan_jobs import claim_document_scan_job
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, _, version_id, _, _ = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        job.status = "leased"
+        job.attempt_count = job.max_attempts
+        job.lease_token = uuid.uuid4()
+        job.lease_expires_at = now - timedelta(seconds=1)
+        job.leased_at = now - timedelta(minutes=20)
+        db.commit()
+
+        assert claim_document_scan_job(db, now=now) is None
+        db.commit()
+        db.refresh(job)
+        assert job.status == "failed"
+        assert job.lease_token is None
+        assert job.lease_expires_at is None
+        assert job.last_error_code == "worker_lease_expired_attempts_exhausted"
+
+
+def test_document_scan_attempt_rows_are_immutable(
+    api_context, monkeypatch, tmp_path
+):
+    from sqlalchemy.exc import DBAPIError
+
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, _, version_id, _, _ = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class CleanScanner:
+        def scan(self, chunks):
+            for _ in chunks:
+                pass
+            return MalwareScanResult(
+                verdict=MalwareScanVerdict.CLEAN,
+                scanner_name="clamav",
+                engine_version="1.4.2",
+                signature_version="28123/Dec 03 2026",
+            )
+
+    with SessionLocal() as db:
+        run_one_document_scan(
+            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner()
+        )
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.company_id == uuid.UUID(company_id),
+                DocumentScanAttempt.scan_job_id.in_(
+                    select(DocumentScanJob.id).where(
+                        DocumentScanJob.document_version_id == uuid.UUID(version_id)
+                    )
+                ),
+            )
+        )
+        assert attempt is not None
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                attempt.verdict = "infected"
+                db.flush()
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.delete(attempt)
+                db.flush()
+        db.rollback()
+
+
+def test_document_scan_worker_infected_result_never_promotes_or_deletes_quarantine(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+    from app.services.document_storage import LocalFilesystemDocumentStorage
+
+    company_id, _, version_id, session_id, _ = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class InfectedScanner:
+        def scan(self, chunks):
+            for _ in chunks:
+                pass
+            return MalwareScanResult(
+                verdict=MalwareScanVerdict.INFECTED,
+                scanner_name="clamav",
+                engine_version="1.4.2",
+                signature_version="28123/Dec 03 2026",
+                signature_name="Eicar-Test-Signature",
+            )
+
+    with SessionLocal() as db:
+        assert run_one_document_scan(
+            db, LocalFilesystemDocumentStorage(tmp_path), InfectedScanner()
+        ) is True
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.scan_job_id == job.id
+            )
+        )
+        version = db.get(DocumentVersion, uuid.UUID(version_id))
+        session = db.get(DocumentUploadSession, uuid.UUID(session_id))
+        assert job.status == "infected"
+        assert attempt.verdict == "infected"
+        assert attempt.threat_identifier == "Eicar-Test-Signature"
+        assert version.upload_status == "quarantined"
+        assert session.status == "quarantined"
+        assert db.scalar(
+            select(func.count(DocumentStorageCopy.id)).where(
+                DocumentStorageCopy.company_id == uuid.UUID(company_id),
+                DocumentStorageCopy.document_version_id == uuid.UUID(version_id),
+            )
+        ) == 0
+        assert LocalFilesystemDocumentStorage(tmp_path).verify(
+            session.quarantine_storage_key,
+            expected_size_bytes=job.object_size_bytes,
+            expected_sha256=job.object_sha256,
+        )
+
+
+def test_document_scan_worker_rejects_quarantine_integrity_mismatch(
+    api_context, monkeypatch, tmp_path
+):
+    from app.services.document_scan_jobs import run_one_document_scan
+
+    company_id, _, version_id, _, _ = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class MismatchProvider:
+        def verify(self, storage_key, *, expected_size_bytes, expected_sha256):
+            return False
+
+    class MustNotScan:
+        def scan(self, chunks):
+            raise AssertionError("Scanner must not receive an unverified object.")
+
+    with SessionLocal() as db:
+        assert run_one_document_scan(db, MismatchProvider(), MustNotScan()) is True
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.scan_job_id == job.id
+            )
+        )
+        assert job.status == "failed"
+        assert job.last_error_code == "quarantine_integrity_mismatch"
+        assert attempt.verdict == "error"
+        assert attempt.scanner_name == "storage"
+
+
+def test_document_scan_worker_hashes_the_exact_stream_consumed_by_scanner(
+    api_context, monkeypatch, tmp_path
+):
+    import hashlib
+    import io
+
+    from app.services.document_scan_jobs import run_one_document_scan
+    from app.services.document_scanning import MalwareScanResult, MalwareScanVerdict
+
+    company_id, _, version_id, _, content = _finalize_small_quarantined_upload(
+        api_context, monkeypatch, tmp_path
+    )
+
+    class ChangedAfterPrecheckProvider:
+        def verify(self, storage_key, *, expected_size_bytes, expected_sha256):
+            return True
+
+        def open_read(self, storage_key):
+            # Simulate a storage object changing after the independent precheck.
+            return io.BytesIO(b"X" + content[1:])
+
+    class CleanScanner:
+        def scan(self, chunks):
+            self.received = bytearray()
+            for chunk in chunks:
+                self.received.extend(chunk)
+            return MalwareScanResult(
+                verdict=MalwareScanVerdict.CLEAN,
+                scanner_name="clamav",
+                engine_version="1.4.2",
+                signature_version="28123/Dec 03 2026",
+            )
+
+    scanner = CleanScanner()
+    with SessionLocal() as db:
+        assert run_one_document_scan(
+            db, ChangedAfterPrecheckProvider(), scanner
+        ) is True
+        job = db.scalar(
+            select(DocumentScanJob).where(
+                DocumentScanJob.company_id == uuid.UUID(company_id),
+                DocumentScanJob.document_version_id == uuid.UUID(version_id),
+            )
+        )
+        attempt = db.scalar(
+            select(DocumentScanAttempt).where(
+                DocumentScanAttempt.scan_job_id == job.id
+            )
+        )
+        assert bytes(scanner.received) == b"X" + content[1:]
+        assert job.status == "failed"
+        assert job.last_error_code == "quarantine_integrity_mismatch"
+        assert attempt.verdict == "error"
+        assert attempt.scanner_name == "storage"
+        assert attempt.object_sha256 == hashlib.sha256(content).hexdigest()

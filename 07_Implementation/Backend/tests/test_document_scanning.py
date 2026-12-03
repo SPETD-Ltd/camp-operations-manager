@@ -10,6 +10,7 @@ from app.services.document_scanning import (
     ClamAVUnixSocketScanner,
     MalwareScanInputTooLarge,
     MalwareScannerProtocolError,
+    MalwareScannerTimeout,
     MalwareScannerUnavailable,
     MalwareScanVerdict,
 )
@@ -196,3 +197,28 @@ def test_clamav_scanner_does_not_accept_unknown_ok_response(tmp_path):
     thread.join(timeout=5)
     assert not thread.is_alive()
     assert not errors
+
+
+def test_clamav_scanner_classifies_daemon_timeout_separately(tmp_path):
+    socket_path = tmp_path / "clamd.sock"
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(socket_path))
+    listener.listen(1)
+
+    def serve():
+        connection, _ = listener.accept()
+        with connection:
+            assert _read_record(connection) == b"zVERSION\x00"
+            # Deliberately withhold the version response until the client times out.
+            connection.recv(1)
+        listener.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    scanner = ClamAVUnixSocketScanner(
+        socket_path, max_bytes=1024, timeout_seconds=1
+    )
+    with pytest.raises(MalwareScannerTimeout):
+        scanner.scan((b"content",))
+    thread.join(timeout=3)
+    assert not thread.is_alive()

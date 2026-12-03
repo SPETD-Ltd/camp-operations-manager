@@ -625,3 +625,106 @@ class DocumentUploadChunk(Base):
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class DocumentScanJob(Base):
+    """Durable work item for scanning one immutable quarantine object."""
+
+    __tablename__ = "document_scan_jobs"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_document_scan_job_id_company"),
+        UniqueConstraint(
+            "company_id", "document_version_id", "object_sha256",
+            name="uq_document_scan_job_version_digest",
+        ),
+        ForeignKeyConstraint(
+            ["document_version_id", "company_id", "document_id"],
+            ["document_versions.id", "document_versions.company_id", "document_versions.document_id"],
+            name="fk_document_scan_job_version_document",
+        ),
+        ForeignKeyConstraint(
+            ["upload_session_id", "company_id"],
+            ["document_upload_sessions.id", "document_upload_sessions.company_id"],
+            name="fk_document_scan_job_upload_session",
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'leased', 'clean', 'infected', 'failed')",
+            name="ck_document_scan_job_status",
+        ),
+        CheckConstraint("object_size_bytes > 0", name="ck_document_scan_job_object_size"),
+        CheckConstraint(
+            "length(object_sha256) = 64 AND object_sha256 ~ '^[0-9a-f]{64}$'",
+            name="ck_document_scan_job_object_sha256",
+        ),
+        CheckConstraint("attempt_count >= 0 AND max_attempts BETWEEN 1 AND 10", name="ck_document_scan_job_attempts"),
+        CheckConstraint(
+            "(status = 'leased' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL AND leased_at IS NOT NULL) OR "
+            "(status <> 'leased' AND lease_token IS NULL AND lease_expires_at IS NULL)",
+            name="ck_document_scan_job_lease_state",
+        ),
+        Index(
+            "ix_document_scan_job_queue", "available_at", "created_at", "id",
+            postgresql_where=text("status IN ('queued', 'leased')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    document_version_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    upload_session_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    object_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="queued")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lease_token: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    leased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class DocumentScanAttempt(Base):
+    """Immutable completed scanner result for one leased job attempt."""
+
+    __tablename__ = "document_scan_attempts"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_document_scan_attempt_id_company"),
+        UniqueConstraint("scan_job_id", "attempt_number", name="uq_document_scan_attempt_number"),
+        ForeignKeyConstraint(
+            ["scan_job_id", "company_id"],
+            ["document_scan_jobs.id", "document_scan_jobs.company_id"],
+            name="fk_document_scan_attempt_job_company",
+        ),
+        CheckConstraint("attempt_number >= 1", name="ck_document_scan_attempt_number"),
+        CheckConstraint("object_size_bytes > 0", name="ck_document_scan_attempt_object_size"),
+        CheckConstraint(
+            "length(object_sha256) = 64 AND object_sha256 ~ '^[0-9a-f]{64}$'",
+            name="ck_document_scan_attempt_object_sha256",
+        ),
+        CheckConstraint(
+            "verdict IN ('clean', 'infected', 'unavailable', 'timeout', 'error')",
+            name="ck_document_scan_attempt_verdict",
+        ),
+        CheckConstraint("completed_at >= started_at", name="ck_document_scan_attempt_time_order"),
+        Index("ix_document_scan_attempt_company_created", "company_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    scan_job_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    object_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    scanner_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    engine_version: Mapped[str | None] = mapped_column(String(80))
+    signature_version: Mapped[str | None] = mapped_column(String(160))
+    verdict: Mapped[str] = mapped_column(String(16), nullable=False)
+    threat_identifier: Mapped[str | None] = mapped_column(String(200))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    correlation_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

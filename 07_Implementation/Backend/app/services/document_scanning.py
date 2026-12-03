@@ -1,7 +1,7 @@
 """Fail-closed ClamAV adapter for quarantined document streams.
 
-This module deliberately does not promote documents or change upload state.
-It is an infrastructure adapter for a later durable scan worker.
+The durable scan worker consumes this adapter. It never promotes documents
+or changes upload state; promotion remains a separate verified workflow.
 """
 
 from __future__ import annotations
@@ -33,6 +33,10 @@ class MalwareScannerUnavailable(RuntimeError):
 
 class MalwareScannerProtocolError(RuntimeError):
     """The scanner returned an invalid or unsupported protocol response."""
+
+
+class MalwareScannerTimeout(RuntimeError):
+    """The scanner did not complete within its configured time limit."""
 
 
 class MalwareScanInputTooLarge(ValueError):
@@ -114,6 +118,10 @@ class ClamAVUnixSocketScanner:
         while len(response) <= MAX_SCANNER_REPLY_BYTES:
             try:
                 part = connection.recv(512)
+            except (socket.timeout, TimeoutError) as exc:
+                raise MalwareScannerTimeout(
+                    "The ClamAV daemon response exceeded its configured timeout."
+                ) from exc
             except OSError as exc:
                 raise MalwareScannerUnavailable(
                     "The ClamAV daemon did not complete its response."
@@ -178,7 +186,7 @@ class ClamAVUnixSocketScanner:
             connection.sendall(struct.pack("!I", 0))
             response = self._receive_record(connection)
         except (socket.timeout, TimeoutError) as exc:
-            raise MalwareScannerUnavailable(
+            raise MalwareScannerTimeout(
                 "The ClamAV scan exceeded its configured timeout."
             ) from exc
         except OSError as exc:

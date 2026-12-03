@@ -1,0 +1,11 @@
+[Unit]
+Description=Minute-by-minute Camp Operations Manager document scan queue trigger
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+RandomizedDelaySec=10s
+Unit=campops-document-scan.service
+
+[Install]
+WantedBy=timers.target

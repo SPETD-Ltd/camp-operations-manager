@@ -14,7 +14,7 @@ The existing database already contains a useful document foundation:
 - document_storage_copies for primary, replica, backup and device-cache copies.
 - document_attachments for auditable, soft-detachable links to operational records.
 
-The document metadata and attachment APIs, target resolver, document permission catalogue, private filesystem provider and resumable quarantine-upload API are now implemented locally. Authenticated download, malware scanning, promotion into primary storage, replication and Android delivery remain deliberately disabled or unimplemented.
+The document metadata and attachment APIs, target resolver, document permission catalogue, private filesystem provider, resumable quarantine-upload API, durable malware-scan queue and bounded worker are now implemented locally. No ClamAV daemon or production storage root is configured. Promotion into primary storage, authenticated download, replication and Android delivery remain disabled or unimplemented.
 
 The implementation must keep file bytes outside PostgreSQL. PostgreSQL owns metadata, relationships, lifecycle state, checksums, audit and replication state. A configured storage provider owns the bytes.
 
@@ -45,7 +45,7 @@ Do not enable document binary delivery to Android until upload recovery, device 
 - Sensitive metadata and upload lifecycle actions are audited. A complete access/download audit path remains outstanding until downloads exist.
 - No centrally managed attachment-purpose catalogue; the API currently enforces fixed target-specific purpose allowlists.
 - No retention hold/legal hold model or lifecycle service.
-- Quarantine state exists, but there is no malware-scanner integration, scan-result state or safe preview/derivative pipeline.
+- A ClamAV Unix-socket adapter, durable scan-job/attempt schema and bounded worker are implemented locally. No scanner daemon, signature freshness policy, verified promotion or safe preview/derivative pipeline is configured or enabled.
 - No search/index service.
 - No device-cache encryption/purge protocol.
 - No complete storage consistency/restore verification procedure.
@@ -446,22 +446,24 @@ This completes the first server-side resumable quarantine intake slice, not the 
 
 ## 19. D4 malware scanning and verified promotion gate — planned
 
-**Status: Unix-socket adapter implemented and unit-tested only. No durable scan worker, promotion route or download route is implemented.**
+**Status: Unix-socket adapter and durable scan worker implemented and tested locally. Promotion and download remain unimplemented and blocked by deployment gates.**
 
 The current upload endpoint stops at a validated quarantine object. It verifies chunk receipts, whole-file SHA-256, supported content signatures and filename/extension consistency, but it does not establish that a file is malware-free. The development host has no ClamAV daemon/client installed or configured. A quarantined version remains unavailable for download and cannot be attached to an operational record.
 
 ### 19.1 Scanner contract
 
-- Introduce a scanner protocol that accepts a stream and returns a structured result, never a bare boolean.
+- Implemented a scanner protocol that accepts a stream and returns a structured result, never a bare boolean.
 - Outcomes must distinguish clean, infected, unavailable, timeout and scanner error. Only an explicit clean verdict from a healthy, sufficiently current scanner can pass the promotion gate.
 - Record scanner engine version and signature/database version with every completed attempt. Bind the result to the exact quarantine SHA-256 and byte size.
-- The first production adapter is implemented in app/services/document_scanning.py. It communicates with a local ClamAV daemon over a Unix domain socket, obtains engine/signature version information, and streams INSTREAM data using ClamAV's documented NUL-framed commands and four-byte network-order chunk lengths. It has no TCP mode. The implementation is not wired into upload finalisation or a worker.
+- The first adapter is implemented in app/services/document_scanning.py. It communicates with a local ClamAV daemon over a Unix domain socket, obtains engine/signature version information, and streams INSTREAM data using the documented NUL-framed commands and four-byte network-order chunk lengths. It has no TCP mode. Upload finalisation enqueues a durable job; the worker invokes this adapter asynchronously. No production daemon is configured.
 - Adapter tests use a local fake Unix-socket daemon; eight tests verify framing, bounded chunking, strict clean/infected/error verdicts, missing daemon, invalid endpoint/version and size-limit fail-closed behaviour. They do not replace an integration test against an installed ClamAV daemon.
 - Stream the quarantine object to the scanner in bounded chunks. Do not load a complete file into application memory or extract archives.
 - Treat scanner unavailability, stale signatures, unsupported scanner responses, timeouts and protocol errors as non-clean. They must never fall through to promotion.
 - Scanner signature freshness threshold and update/maintenance procedure are operational decisions still to be approved. Intermittent Starlink connectivity makes this an explicit availability-versus-risk decision.
 
 ### 19.2 Durable scan attempts and worker
+
+**Status: Implemented and regression-tested locally; not production-enabled.**
 
 - Store immutable scan-attempt records tied by company/document/version/upload-session identity.
 - Record object SHA-256, byte size, scanner provider, engine version, signature version, verdict, a sanitised threat identifier when infected, start/completion timestamps and a correlation identifier. Never store file bytes or sensitive scanner command output in audit logs.
@@ -509,4 +511,53 @@ Protocol reference: ClamAV official ClamD Protocol documentation, https://docs.c
 - Full backend suite: **358 passed** in 260.71 seconds. `compileall`, `git diff --check` and `alembic check` passed; no migration or schema change.
 - The development host still has no ClamAV daemon/client installed, and no scanner configuration exists. The adapter has not been connected to an upload worker, durable scan-attempt ledger, promotion process or download route. It is not evidence that any uploaded file has been scanned.
 
-This checkpoint provides only the transport adapter. The D4 worker, scan-attempt persistence, signature freshness policy, primary-copy promotion, and infected-object retention remain unimplemented and blocked by the deployment gates in section 19.
+At the time of this historical transport-adapter checkpoint, only the adapter existed. Section 21 supersedes that implementation status with the durable queue and worker. Signature freshness policy, primary-copy promotion, and infected-object retention remain unresolved deployment gates.
+
+
+## 21. D4 durable malware-scan queue and worker checkpoint — 3 December 2026
+
+The durable scan-queue slice is implemented locally. It extends the transport adapter from section 20 without enabling promotion or downloads.
+
+### 21.1 Database and upload integration
+
+- Migration 48ffe5c922a0_add_durable_document_malware_scan_queue.py creates document_scan_jobs and document_scan_attempts. The migration is applied to the local development database; current Alembic head is 48ffe5c922a0.
+- A scan job is unique to the company, document version and exact quarantine SHA-256. Composite foreign keys bind it to the same-company document version and upload session.
+- Upload finalisation enqueues the job in the same database transaction as the quarantine state transition. Repeated finalisation returns the existing job and cannot create duplicates.
+- document_scan_attempts has a database trigger preventing UPDATE/DELETE. The production role script now grants campops_app SELECT/INSERT only for this table.
+
+### 21.2 Worker behaviour
+
+- app/services/document_scan_jobs.py claims one job with FOR UPDATE SKIP LOCKED, stores a random lease token and commits before any file I/O or scanner work.
+- Expired leases are reclaimable. A lease that expires on its final permitted attempt is explicitly marked failed and audited instead of remaining stuck forever.
+- Scanner/storage failures use bounded exponential retry. Infected results are terminal and are not automatically retried or deleted.
+- The quarantine object is independently verified against the recorded byte size and SHA-256 before scanning. The exact stream consumed by the scanner is also hashed and compared with the immutable upload digest, closing the verify-then-read gap. The scanner must consume the complete stream before its verdict can be accepted.
+- Outcomes distinguish clean, infected, unavailable, timeout and scanner/protocol error. Scanner engine and signature versions are stored with each completed attempt.
+- The worker only updates the scan job and immutable attempt history. A clean result does not change the DocumentVersion or upload-session state, create a primary DocumentStorageCopy, or permit attachment/download.
+
+### 21.3 Worker execution and deployment boundary
+
+- scripts/scan_document_quarantine.py processes a bounded batch; default batch size is five, with a hard maximum of twenty.
+- deploy/systemd/campops-document-scan.service and .timer provide a oneshot worker triggered every minute. systemd-analyze verify passes.
+- The unit/timer templates have not been installed or enabled. The development host has no configured ClamAV daemon/socket and no approved DOCUMENT_STORAGE_ROOT. The upload-cleanup timer also remains disabled.
+- scripts/production_database_roles.sql includes document_scan_attempts in the append-only privilege restrictions. Re-run that script as the database administrator after applying the migration in production.
+
+### 21.4 Verification
+
+- Added tests for upload/job atomicity and idempotency, clean/infected/unavailable results, integrity mismatch before and during streaming, lease exhaustion recovery, immutable attempt history and quarantine-only behaviour.
+- Full backend suite: 366 passed in 284.36 seconds.
+- python -m compileall -q app tests migrations scripts: passed.
+- git diff --check: passed.
+- alembic check: no new upgrade operations detected.
+- systemd service/timer verification: passed.
+
+### 21.5 Remaining gates
+
+Still outstanding before production scanning:
+- Install and configure ClamAV as a local Unix-socket service.
+- Approve signature freshness thresholds, update source and offline-connectivity behaviour.
+- Configure an approved primary storage mount, encryption and independently encrypted backup.
+- Decide infected-object evidence retention and legal-hold handling.
+- Implement a separate idempotent promotion workflow that revalidates the exact clean digest, current scanner signature freshness, primary location health/encryption, independently verifies the copied primary object, then creates the verified primary copy and changes the version/session to verified.
+- Implement authenticated download only after successful promotion and current document/target/confidentiality authorization.
+
+The worker is a tested local foundation, not permission to enable production binary upload/download. No ClamAV daemon or storage configuration was installed or activated by this checkpoint.

@@ -69,7 +69,8 @@ BEGIN
     FOREACH table_name IN ARRAY ARRAY[
         'sync_outbox_events',
         'attendance_review_events',
-        'overtime_review_events'
+        'overtime_review_events',
+        'document_scan_attempts'
     ] LOOP
         IF to_regclass('public.' || table_name) IS NOT NULL THEN
             EXECUTE format(

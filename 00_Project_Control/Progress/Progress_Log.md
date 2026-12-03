@@ -2639,3 +2639,23 @@ A final authorization hardening pass was added after the initial handover comple
 - Added policy tests for catalogue consistency, Android-disabled state, operation permissions, unknown entity types, field redaction, schema validation and invalid payload shapes.
 - This is not a complete Android feed. Executable scope resolvers, serializers, relationship/tombstone rules, policy invalidation, cache purge and per-device delivery cursors remain open.
 - Full backend suite: **274 passed in 280.15 seconds**. Python compileall passed; Alembic check clean; git diff check clean. No migration or business event producers. Android pull remains blocked.
+
+
+## 3 December 2026 — D4 durable document malware-scan queue and worker
+
+**Status:** Implemented and fully regression-tested locally. Production scanning, promotion and download remain disabled.
+
+- Added migration 48ffe5c922a0_add_durable_document_malware_scan_queue.py with document_scan_jobs and document_scan_attempts. Migration applied locally; current Alembic head is 48ffe5c922a0.
+- Added idempotent scan-job enqueue to upload finalisation in the same database transaction as the quarantine transition. Repeated finalisation returns the existing job.
+- Added lease-based worker service with FOR UPDATE SKIP LOCKED, short claim transactions, random lease tokens, bounded exponential retry, expired-lease recovery and explicit failure of expired final-attempt leases.
+- Added immutable scan-attempt records and PostgreSQL UPDATE/DELETE trigger. Production database role script revokes UPDATE/DELETE on document_scan_attempts from campops_app.
+- Worker independently verifies quarantine size/SHA-256 before scanning and hashes the exact stream consumed by the scanner. It rejects incomplete stream consumption and any mismatch; a scanner cannot return a usable clean result for bytes that differ from the upload ledger.
+- Scanner outcomes distinguish clean, infected, unavailable, timeout and protocol/error. Scanner engine/signature versions and sanitised threat identifiers are recorded.
+- Clean scan only marks the scan job clean. It does not change upload/version state, create a primary storage copy, promote bytes or enable downloads. Infected quarantine objects are preserved.
+- Added bounded worker script scripts/scan_document_quarantine.py and systemd service/timer templates under 07_Implementation/Backend/deploy/systemd/. systemd-analyze verify passes. Templates are not installed or enabled.
+- Updated .env.example, Document_Storage_and_Attachment_Design_20261203.md, Database_Completion_Audit.md, production database security notes and the primary continuity brief.
+- Full backend suite after final integrity hardening: 366 passed in 284.36 seconds. Python compileall, git diff --check, alembic check and systemd unit verification passed.
+- Current Git HEAD and origin/main remain 6d0106d; new implementation and documentation changes are uncommitted at this entry. Untracked audit/reviewer files remain untouched and must not be staged.
+- No production data changed. No ClamAV daemon, storage root, timer or binary delivery service was configured or enabled.
+
+**Next:** inspect/stage only intended files, commit and push this tested slice to the private repository, then verify remote alignment. Keep promotion/download blocked until ClamAV deployment and signature freshness, primary storage encryption/backup and infected-evidence retention decisions are approved.

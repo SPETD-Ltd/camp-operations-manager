@@ -1,0 +1,10 @@
+[Unit]
+Description=Camp Operations Manager quarantined document malware scan worker
+[Service]
+Type=oneshot
+WorkingDirectory=/mnt/DATA/Documents/Operation\x20management\x20software\x20project/07_Implementation/Backend
+ExecStart="/mnt/DATA/Documents/Operation management software project/07_Implementation/Backend/.venv/bin/python" "/mnt/DATA/Documents/Operation management software project/07_Implementation/Backend/scripts/scan_document_quarantine.py"
+TimeoutStartSec=20min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

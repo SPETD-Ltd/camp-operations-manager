@@ -45,6 +45,7 @@ from app.services.document_storage import (
     DocumentStorageUnavailable,
     LocalFilesystemDocumentStorage,
 )
+from app.services.document_scan_jobs import enqueue_document_scan
 from app.services.document_uploads import (
     complete_document_upload_session,
     get_document_upload_limits,
@@ -1178,6 +1179,13 @@ def finalize_document_upload(
             session.id,
             storage,
         )
+        if completed.session.status == "quarantined":
+            enqueue_document_scan(
+                db,
+                completed.session,
+                object_sha256=completed.stored_object.sha256,
+                object_size_bytes=completed.stored_object.size_bytes,
+            )
         if completed.completed_now:
             _audit(
                 db,

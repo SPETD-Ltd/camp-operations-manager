@@ -41,7 +41,7 @@ The current implementation is a substantial foundation, not a completed operatio
 | DM-011 | Financial management and accounting | Deliberately deferred | Do not implement the accounting ledger until the accountant's requirements and review are available; preserve future integration boundaries |
 | DM-012 | Productive operations | Not yet implemented | Initial rice-farming operational records and productive activity foundations, without duplicating specialist external systems |
 | DM-013 | Production traceability and quality | Not yet implemented | Batch/lot traceability, inspections, quality results, non-conformances and provenance |
-| DM-014 | Documents, attachments and records management | Partial: document/version, storage-location/copy and attachment metadata schema implemented | Storage provider and upload/download service, attachment API and target validation, access control, sensitive access audit, retention/holds, derived representations, search and offline transfer remain outstanding |
+| DM-014 | Documents, attachments and records management | Partial: metadata and attachment APIs, target policy, private filesystem provider, resumable quarantine upload, bounded cleanup and durable malware-scan queue implemented | Trusted promotion into verified primary storage, authenticated download, retention/holds, derived representations, search, complete backup/restore verification and offline transfer remain outstanding |
 | DM-015 | Notifications, alerts and event management | Not yet implemented as a complete domain | Durable event/notification records, recipients, acknowledgement, delivery attempts, escalation, reminders and deduplication |
 | DM-016 | User accounts, roles and permissions | Substantial foundation | Complete role templates, delegated authority, scope review and alignment of every module's permission model |
 | DM-017 | System configuration and reference data | Partial: company-scoped reference categories and effective-dated item versions implemented | Generic configuration items/business rules, scope overrides, approvals, user preferences, global categories and offline configuration distribution remain outstanding. The logical document remains a working draft |
@@ -69,7 +69,7 @@ The current schema and backend include:
 - Training programmes, sessions, participation, session attendance, supervised practical-work records and programme/participation lifecycle history.
 - Device registration and credential lifecycle plus secure inbound synchronisation batch foundations.
 - Company-scoped reference-data categories, stable value identities, effective-dated immutable versions, historical/as-of lookup, hierarchy safeguards and separate reference-data permissions.
-- Document identity/version metadata, company-scoped storage locations and copies, and auditable soft-detachable attachment relationships. Binary storage and document APIs are not yet implemented.
+- Document identity/version metadata, company-scoped storage locations/copies, auditable soft-detachable attachments, target-scoped metadata/attachment APIs, a private filesystem provider, resumable quarantine uploads, bounded cleanup and a durable malware-scan queue. No verified primary-copy promotion or authenticated download is enabled.
 - Durable synchronisation foundation: company/entity revisions, ordered outbox events, conflict records, GM device delivery/acknowledgement cursors and bounded GM desktop pull endpoint. Business-write integration and client replicas remain outstanding.
 - Machinery foundation: company-scoped categories/types/assets, type authorisation requirements, lifecycle/ownership/location/status histories, project/operator assignments, meter readings, maintenance plans/events, inspections, defects, breakdowns, repair work packages, mechanic assignments and append-only progress records. Operational APIs, due automation, inventory/fuel workflows and telematics remain outstanding.
 - DM-008 safety foundation: company-scoped hazard reports, immediate stop-work actions, typed targets and operational restrictions. Database triggers block restricted machine project/operator assignment, return-to-service and available/assigned status; machine restrictions automatically append a restricted readiness event. Incident/investigation/corrective-action/emergency workflows remain outstanding.
@@ -238,3 +238,24 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - No chunk upload API, assembly, malware scanning, or download endpoint has been enabled yet.
 - Focused D3 schema/provider/attachment suite after migration: **17 passed**.
 - Follow-up migration 131e2d142ca6 tightens complete-before-assembly, full-size non-final chunk, expiry and session-delete guards. Applied locally; upload-ledger test passes; Alembic check reports no drift.
+
+
+### 9.5 DM-014 D3 resumable quarantine intake and cleanup — 3 December 2026
+
+- Added authenticated resumable upload-session/status, bounded chunk upload and finalisation routes. Uploads are assembled from immutable chunk receipts, independently hashed, MIME-sniffed and placed only in quarantine.
+- Added database-backed sequential chunk receipts, one-way cleanup markers and bounded cleanup processing for expired/stuck sessions, staging chunks and deterministic orphan quarantine objects.
+- Registered quarantine objects are preserved by cleanup, including after a later failure state. Cleanup service/timer exists locally but remains disabled because approved storage is not configured.
+- Quarantine remains non-downloadable and cannot be attached. No primary storage copy is created.
+- The full backend suite reached 358 passed after the ClamAV Unix-socket transport adapter was added and tested. No production storage root or ClamAV daemon is configured.
+
+### 9.6 DM-014 D4 durable malware-scan queue — 3 December 2026
+
+- Migration 48ffe5c922a0 adds document_scan_jobs and immutable document_scan_attempts; it is applied to the local development database and is the current Alembic head.
+- Upload finalisation creates the idempotent scan job in the same database transaction as the quarantined upload record.
+- The worker claims jobs with FOR UPDATE SKIP LOCKED, commits the lease before scanning, reclaims expired leases, marks exhausted crashed attempts failed and uses bounded exponential retry for scanner/storage failures.
+- The worker verifies quarantine size/SHA-256 before scanning and hashes the exact stream consumed by the scanner. A mismatch cannot be recorded as clean.
+- Attempt rows are append-only by database trigger. scripts/production_database_roles.sql now revokes UPDATE/DELETE on document_scan_attempts for campops_app.
+- Clean and infected outcomes update only the scan job. They do not promote files, mark versions verified, create primary copies or enable downloads. Promotion remains a separate gated workflow.
+- Added a bounded worker script and systemd service/timer templates. They pass systemd validation but are not installed or enabled. No ClamAV daemon, scanner socket, approved storage root, signature freshness policy or production storage configuration exists.
+- Full backend suite after the stream-integrity hardening: 366 passed in 284.36 seconds. Python compileall, git diff --check, alembic check and systemd unit verification passed.
+- Current branch main and origin/main both point to 6d0106d; implementation and documentation changes remain uncommitted at this checkpoint. Untracked audit/reviewer artifacts are intentionally excluded.

@@ -2321,3 +2321,51 @@ Detailed design: 07_Implementation/Sync_Entity_Delivery_Policy_Design_20261201.m
 - sync.delivery.employee and sync.delivery.project were added to the catalogue and global company_admin template, seeded into the development database and verified.
 - This is only an initial entity/payload contract. Executable scope resolvers, serializers, parent/child visibility, tombstones, policy epochs, cache invalidation and per-device delivery cursors remain outstanding.
 - Full backend suite: **274 passed in 280.15 seconds**. Python compileall passed; Alembic check clean; git diff check clean. No schema migration and no business event producers. Android pull remains blocked.
+
+
+# 19. D4 DOCUMENT SCANNING AND QUARANTINE WORKER CHECKPOINT — 3 DECEMBER 2026
+
+Read this section before continuing DM-014. The detailed design is in 07_Implementation/Document_Storage_and_Attachment_Design_20261203.md, sections 19–21. The broader database status is in 07_Implementation/Database_Completion_Audit.md, section 9.
+
+## Current verified repository and database state
+
+- Project: /mnt/DATA/Documents/Operation management software project
+- Backend: 07_Implementation/Backend
+- Git branch: main
+- Last committed HEAD and origin/main: 6d0106d Add fail-closed ClamAV socket adapter
+- New scan-queue implementation and documentation are currently uncommitted. Do not stage untracked audit/reviewer artifacts.
+- Current Alembic head and local database revision: 48ffe5c922a0.
+- The new migration is applied locally.
+- Full backend test suite after final stream-integrity hardening: 366 passed in 284.36 seconds.
+- Python compileall passed; git diff --check passed; alembic check reports no new upgrade operations; systemd service/timer validation passed.
+
+## Implemented in this checkpoint
+
+- app/models/documents.py: durable DocumentScanJob and immutable DocumentScanAttempt models.
+- migrations/versions/48ffe5c922a0_add_durable_document_malware_scan_queue.py: queue and attempt tables, same-company composite foreign keys, status/lease/checksum constraints, queue index and append-only attempt trigger.
+- app/services/document_scan_jobs.py: idempotent enqueue, SKIP LOCKED claim, committed lease before scanning, expired-lease recovery, bounded retry/backoff, immutable attempt/audit recording, storage integrity checks and scanner outcome handling.
+- The worker verifies the quarantine object before scanning and hashes the exact byte stream consumed by the scanner. Incomplete consumption or any digest/size mismatch fails closed.
+- app/api/documents.py: finalisation enqueues the scan job in the same database transaction as the quarantine transition. Repeated finalisation does not duplicate jobs.
+- Clean scan result only marks the scan job clean. It does not promote the file, mark the version/session verified, create a primary storage copy or enable downloads. Infected quarantine objects are preserved.
+- scripts/scan_document_quarantine.py: bounded batch worker entry point.
+- deploy/systemd/campops-document-scan.service and .timer: validated unit templates; not installed or enabled.
+- scripts/production_database_roles.sql: document_scan_attempts added to append-only application-role restrictions.
+- .env.example: documented optional ClamAV and worker settings.
+
+## Deployment and security gates still closed
+
+- No ClamAV daemon/client or Unix socket is installed/configured on the development host.
+- No approved DOCUMENT_STORAGE_ROOT or production NAS/mount/encryption/backup arrangement is configured.
+- The scan timer is not installed or enabled. The existing upload-cleanup timer also remains disabled.
+- Scanner signature freshness/update policy is not approved.
+- Infected-file evidence retention/legal-hold policy is not approved.
+- Promotion into primary storage, verified-copy creation and authenticated download are not implemented.
+- Android document/binary delivery remains disabled.
+
+Never treat a clean scan job as a verified/downloadable document. Promotion must independently revalidate the exact digest, current scanner signature freshness, primary location health/encryption, copy the object, verify the primary copy, then transactionally create the verified copy and transition the version/session.
+
+## Immediate next actions
+
+1. Review the final diff and stage only the intended application, migration, tests and project-control/design documents. Exclude Ai audit.txt, Audit_System_Source_Review.txt, Backend_Review_Source_20261126.txt and Backend_Source_Code_Review_20261201.txt unless the user specifically requests them.
+2. Commit and push the tested D4 scan-queue slice to the private repository, then verify main and origin/main match.
+3. Continue DM-014 promotion design only after the storage, ClamAV signature freshness and infected-evidence retention gates are explicitly resolved. Do not enable production scanning or downloads merely because the worker code exists.
