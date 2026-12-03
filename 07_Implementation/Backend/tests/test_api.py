@@ -381,7 +381,7 @@ def api_context():
         db.execute(delete(SyncCompanySequence).where(SyncCompanySequence.company_id == company_id))
         db.execute(delete(DocumentAttachment).where(DocumentAttachment.company_id == company_id))
         delete_guarded(DocumentUploadChunk, "document_upload_chunks")
-        db.execute(delete(DocumentUploadSession).where(DocumentUploadSession.company_id == company_id))
+        delete_guarded(DocumentUploadSession, "document_upload_sessions")
         db.execute(delete(DocumentStorageCopy).where(DocumentStorageCopy.company_id == company_id))
         db.execute(delete(DocumentVersion).where(DocumentVersion.company_id == company_id))
         db.execute(delete(Document).where(Document.company_id == company_id))
@@ -15014,6 +15014,19 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
         db.commit()
         db.refresh(session)
 
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.add(DocumentUploadChunk(
+                    company_id=company_id,
+                    upload_session_id=session.id,
+                    chunk_number=0,
+                    offset_bytes=0,
+                    size_bytes=4,
+                    sha256_checksum="f" * 64,
+                    storage_key=f"staging/{session.id}/undersized.chunk",
+                ))
+                db.flush()
+
         first_chunk = DocumentUploadChunk(
             company_id=company_id,
             upload_session_id=session.id,
@@ -15028,6 +15041,13 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
         session.received_size_bytes = 5
         session.next_chunk_number = 1
         db.commit()
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                session.status = "assembling"
+                db.flush()
+        db.refresh(session)
+        assert session.status == "open"
 
         second_chunk = DocumentUploadChunk(
             company_id=company_id,
@@ -15139,3 +15159,56 @@ def test_document_upload_session_chunk_ledger_and_database_state_guards(api_cont
                 db.flush()
         db.refresh(session)
         assert session.status == "verified"
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.delete(session)
+                db.flush()
+
+        expired_document = Document(
+            company_id=company_id,
+            title="Expired upload session test document",
+            confidentiality="internal",
+            created_by_user_id=user_id,
+        )
+        db.add(expired_document)
+        db.flush()
+        expired_version = DocumentVersion(
+            company_id=company_id,
+            document_id=expired_document.id,
+            version_number=1,
+            original_filename="expired-upload.pdf",
+            upload_status="uploading",
+            change_reason="Expired upload session test version.",
+            created_by_user_id=user_id,
+        )
+        db.add(expired_version)
+        db.flush()
+        expired_session = DocumentUploadSession(
+            company_id=company_id,
+            document_id=expired_document.id,
+            document_version_id=expired_version.id,
+            created_by_user_id=user_id,
+            expected_size_bytes=1,
+            max_chunk_size_bytes=1,
+            created_at=now - timedelta(hours=2),
+            expires_at=now - timedelta(hours=1),
+        )
+        db.add(expired_session)
+        db.commit()
+        db.refresh(expired_session)
+
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.add(DocumentUploadChunk(
+                    company_id=company_id,
+                    upload_session_id=expired_session.id,
+                    chunk_number=0,
+                    offset_bytes=0,
+                    size_bytes=1,
+                    sha256_checksum="9" * 64,
+                    storage_key=f"staging/{expired_session.id}/00000000.chunk",
+                ))
+                db.flush()
+        db.refresh(expired_session)
+        assert expired_session.status == "open"

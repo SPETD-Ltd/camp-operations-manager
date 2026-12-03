@@ -237,3 +237,4 @@ A focused design baseline is recorded in Document_Storage_and_Attachment_Design_
 - Focused upload-ledger trigger/state test passes. Alembic check reports no further model/schema drift.
 - No chunk upload API, assembly, malware scanning, or download endpoint has been enabled yet.
 - Focused D3 schema/provider/attachment suite after migration: **17 passed**.
+- Follow-up migration 131e2d142ca6 tightens complete-before-assembly, full-size non-final chunk, expiry and session-delete guards. Applied locally; upload-ledger test passes; Alembic check reports no drift.

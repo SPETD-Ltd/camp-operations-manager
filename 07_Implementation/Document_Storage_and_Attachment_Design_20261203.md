@@ -396,3 +396,15 @@ This schema is not yet connected to upload routes. The API must still provide bo
 - Focused document storage, upload-ledger, metadata and attachment suite: **17 passed**.
 - The new upload-session migration is applied locally and Alembic reports no schema drift.
 - Full backend suite will be rerun after the upload-session service/API is implemented.
+
+### D3 upload-ledger hardening — migration 131e2d142ca6
+
+A second database migration tightens the upload ledger before any chunk API is exposed:
+
+- A session cannot enter assembling, quarantined or verified unless received bytes equal the expected file size.
+- Non-final chunks must exactly equal the server-configured chunk size; only the final chunk may be shorter.
+- Expired sessions cannot accept chunks, advance progress or begin assembly.
+- Assembly requires a complete non-empty chunk sequence.
+- Upload session rows are protected from deletion by an explicit database trigger. Test teardown disables user triggers only for its isolated temporary company rows.
+
+Migration 131e2d142ca6 is applied locally. Alembic reports no schema drift, and the upload-ledger state/trigger test passes.
