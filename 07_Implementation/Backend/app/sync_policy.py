@@ -26,6 +26,38 @@ class SyncEntityPolicy:
 
 
 SYNC_ENTITY_POLICIES = {
+    "site": SyncEntityPolicy(
+        entity_type="site",
+        delivery_permission="sync.delivery.site",
+        read_permission="sites.read",
+        scope_kind="site",
+        create_permission="sites.manage",
+        update_permission="sites.manage",
+        delete_permission=None,
+        create_fields=frozenset({"code", "name", "description"}),
+        update_fields=frozenset({"code", "name", "description", "is_active"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "code", "name", "description", "is_active",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
+    "department": SyncEntityPolicy(
+        entity_type="department",
+        delivery_permission="sync.delivery.department",
+        read_permission="departments.read",
+        scope_kind="department",
+        create_permission="departments.manage",
+        update_permission="departments.manage",
+        delete_permission=None,
+        create_fields=frozenset({"code", "name", "description"}),
+        update_fields=frozenset({"code", "name", "description", "is_active"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "code", "name", "description", "is_active",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "employee": SyncEntityPolicy(
         entity_type="employee",
         delivery_permission="sync.delivery.employee",

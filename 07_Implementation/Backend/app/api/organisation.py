@@ -32,7 +32,10 @@ from app.schemas.organisation import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.sync_events import record_project_sync_event
+from app.services.sync_events import (
+    record_organisation_reference_sync_event,
+    record_project_sync_event,
+)
 from app.request_context import get_client_ip
 
 
@@ -101,6 +104,14 @@ def _create(db, auth, request, company_id, resource, model, payload):
                     changed_by_user_id=auth.user.id,
                     reason="Initial project priority recorded at creation.",
                 )
+            )
+        elif isinstance(item, (Site, Department)):
+            record_organisation_reference_sync_event(
+                db,
+                record=item,
+                entity_type="site" if isinstance(item, Site) else "department",
+                actor_user_id=auth.user.id,
+                operation_type="create",
             )
         _audit(
             db, auth, request, company_id,
@@ -224,6 +235,15 @@ def _update(
             record_project_sync_event(
                 db,
                 project=item,
+                actor_user_id=auth.user.id,
+                operation_type="update",
+                changed_fields=changed.keys(),
+            )
+        elif isinstance(item, (Site, Department)):
+            record_organisation_reference_sync_event(
+                db,
+                record=item,
+                entity_type="site" if isinstance(item, Site) else "department",
                 actor_user_id=auth.user.id,
                 operation_type="update",
                 changed_fields=changed.keys(),

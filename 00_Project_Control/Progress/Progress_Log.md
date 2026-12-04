@@ -2745,3 +2745,17 @@ A final authorization hardening pass was added after the initial handover comple
 **Checkpoint:** committed as `2db9b88` (Add safe stale document temporary cleanup) and pushed to private origin/main. Local main and origin/main match; four pre-existing untracked audit/reviewer files remain untouched.
 
 **Next:** plan and validate advisory-lock behaviour against the selected NAS protocol/filesystem before any cleanup timer activation. Continue backend hardening while production services remain disabled.
+
+
+## 4 December 2026 — GM replica outbox: Site and Department
+
+- Added fail-closed Site and Department sync policies, separate delivery permission references, explicit create/update field allowlists and disabled Android/inbound flags.
+- Added `record_organisation_reference_sync_event()` with exact model/entity matching and allowlisted field serialization.
+- Integrated Site and Department create/update/deactivation events into the shared organisation API transaction. No hard-delete event is exposed; deactivation is an update.
+- Added `sync.delivery.site` and `sync.delivery.department` to the permission catalogue and company-admin template.
+- Tests verify transactional event production and exact payloads/revisions, policy registration, inbound rejection, Android fail-closed behaviour and permission catalogue membership.
+- Focused validation: 2 API tests, 1 sync policy test, 5 Android-disabled cases and 1 access-control catalogue test passed. Full backend regression: `tests/test_api.py` **201 passed**; all remaining modules **186 passed**; total **387 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No migration. Android remains disabled; no serializer/scope resolver is registered for these new types. This extends the GM outbox feed only and does not make the company change feed complete.
+- Updated SYNC-001, Sync_Entity_Delivery_Policy_Design_20261201.md, Database_Completion_Audit.md and Project_Continuity_Brief.md.
+
+**Next:** continue broadening GM outbox coverage across core reference and operational records, preserving same-transaction event writes and explicit payload allowlists. Defer webapp/finance integration until the agreed later phase.

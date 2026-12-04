@@ -2450,3 +2450,18 @@ Keep all production scanning, promotion and download services disabled until the
 **Checkpoint:** committed as `2db9b88` (Add safe stale document temporary cleanup) and pushed to private origin/main. Local main and origin/main match; four pre-existing untracked audit/reviewer files remain untouched.
 
 **Next:** plan and validate advisory-lock behaviour against the selected NAS protocol/filesystem before any cleanup timer activation. Continue backend hardening while production services remain disabled.
+
+
+## 25. GM REPLICA OUTBOX COVERAGE: SITE AND DEPARTMENT — 4 DECEMBER 2026
+
+**Status:** Site and Department create/update mutations now produce transactional GM replica outbox events. Android delivery and inbound writes remain disabled for both.
+
+- Added fail-closed `site` and `department` entity policies with separate `sync.delivery.site` / `sync.delivery.department` and existing `sites.read` / `departments.read` permission references.
+- Site and Department event allowlists contain only `code`, `name`, `description` and `is_active`. Creation emits the safe create fields; updates emit only changed approved fields. Deactivation is an update event, not a hard delete.
+- Added `record_organisation_reference_sync_event()` with explicit model/entity matching and field allowlist enforcement. The shared organisation create/update routes call it after flushing the business row and before committing, so mutation and outbox event are atomic.
+- Added both delivery permissions to the access-control catalogue and company-admin template. Site and Department inbound writes are explicitly disabled; Android delivery is explicitly disabled. No Android serializer, scope resolver or subscription is implied by this event-registry addition.
+- Added API regression tests proving create, description update and deactivation each generate exactly one event, with entity revisions 1–3, expected field payloads and actor attribution. Added policy, disabled-Android gate and permission-catalogue tests.
+- Focused validation: 2 API tests, 1 sync-policy test, 5 disabled-Android parameter cases and 1 permission-catalogue test passed. Full backend regression: `tests/test_api.py` 201 passed; remaining modules 186 passed; total **387 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No schema migration. The existing GM full-replica outbox path remains protected by `sync.replica.full`. The event feed is still incomplete across the remaining operational domains; no local client database, bootstrap, inbound business processor, two-GM conflict authority or failover was implemented in this slice.
+
+**Next:** broaden the transactional producer coverage carefully, prioritising company reference data and core operational entities. Keep Android disabled until each projection has a complete policy and end-to-end recovery tests. Keep webapp/finance integration deferred as agreed.

@@ -607,6 +607,68 @@ def test_organisation_duplicate_code_returns_conflict(
     assert second.status_code == 409
 
 
+@pytest.mark.parametrize("resource,entity_type", [
+    ("sites", "site"),
+    ("departments", "department"),
+])
+def test_organisation_reference_mutations_write_transactional_sync_events(
+    test_company, auth_headers, resource, entity_type
+):
+    base = f"/api/v1/companies/{test_company['id']}/{resource}"
+    created = client.post(
+        base,
+        headers=auth_headers,
+        json={
+            "code": f"SYNC-{entity_type.upper()}",
+            "name": f"Sync {entity_type.title()}",
+            "description": "Initial description",
+        },
+    )
+    assert created.status_code == 201, created.text
+    item_id = uuid.UUID(created.json()["id"])
+
+    updated = client.patch(
+        f"{base}/{item_id}",
+        headers=auth_headers,
+        json={"description": "Updated description"},
+    )
+    assert updated.status_code == 200, updated.text
+
+    deactivated = client.patch(
+        f"{base}/{item_id}",
+        headers=auth_headers,
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(test_company["id"]),
+                SyncOutboxEvent.entity_type == entity_type,
+                SyncOutboxEvent.entity_id == item_id,
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+
+        assert len(events) == 3
+        assert [event.operation_type for event in events] == [
+            "create", "update", "update"
+        ]
+        assert [event.entity_revision for event in events] == [1, 2, 3]
+        assert events[0].payload == {
+            "code": f"SYNC-{entity_type.upper()}",
+            "description": "Initial description",
+            "name": f"Sync {entity_type.title()}",
+        }
+        assert events[1].payload == {"description": "Updated description"}
+        assert events[2].payload == {"is_active": False}
+        assert all(event.actor_user_id is not None for event in events)
+        assert all(event.origin_device_id is None for event in events)
+        assert all(event.source_change_id is None for event in events)
+
+
 def test_project_date_update_cannot_create_invalid_range(
     test_company, auth_headers
 ):

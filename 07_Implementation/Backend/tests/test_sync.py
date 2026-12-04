@@ -735,6 +735,8 @@ def test_invalid_sync_device_credential_is_audited(api_context):
 
 
 def test_sync_entity_policy_is_registered_and_android_remains_disabled():
+    site = get_sync_entity_policy("SITE")
+    department = get_sync_entity_policy("department")
     employee = get_sync_entity_policy("EMPLOYEE")
     project = get_sync_entity_policy("project")
     task = get_sync_entity_policy("task")
@@ -743,6 +745,16 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     task_contributor = get_sync_entity_policy("task_contributor")
     task_assignment_history = get_sync_entity_policy("task_assignment_history")
 
+    assert site.delivery_permission == "sync.delivery.site"
+    assert site.read_permission == "sites.read"
+    assert site.scope_kind == "site"
+    assert site.android_enabled is False
+    assert site.inbound_enabled is False
+    assert department.delivery_permission == "sync.delivery.department"
+    assert department.read_permission == "departments.read"
+    assert department.scope_kind == "department"
+    assert department.android_enabled is False
+    assert department.inbound_enabled is False
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
     assert employee.scope_kind == "employee"
@@ -780,13 +792,18 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert get_sync_write_permission("project", "update") == "projects.manage"
     assert get_sync_write_permission("project", "delete") == "projects.manage"
 
+    for policy in (site, department):
+        with pytest.raises(ValueError, match="Inbound changes are disabled"):
+            validate_sync_payload(
+                policy.entity_type, "update", {"name": "Offline edit"}
+            )
     with pytest.raises(ValueError, match="no registered delivery policy"):
         get_sync_entity_policy("payroll_rate")
     with pytest.raises(ValueError, match="not supported"):
         get_sync_write_permission("employee", "delete")
 
     assert set(SYNC_ENTITY_POLICIES) == {
-        "employee", "project", "task", "task_status_history", "task_dependency",
+        "site", "department", "employee", "project", "task", "task_status_history", "task_dependency",
         "task_contributor", "task_assignment_history", "task_workforce_requirement",
     }
 

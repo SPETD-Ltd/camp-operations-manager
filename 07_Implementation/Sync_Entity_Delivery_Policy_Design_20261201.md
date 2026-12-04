@@ -163,7 +163,7 @@ A route-level test that merely proves sync.connect is required is not adequate e
 
 record_sync_outbox_event currently locks one SyncCompanySequence row per company to allocate commit-ordered revisions. This is a deliberate correctness trade-off.
 
-Project and employee business APIs now call this producer service transactionally. This is still too narrow to represent the eventual operational workload. Do not optimise the lock yet; benchmark after additional representative event producers and realistic concurrent write tests exist.
+Project, Employee, Site and Department business mutation paths now call this producer service transactionally, alongside the registered Task aggregate/history producers. Coverage is still too narrow to represent the eventual operational workload. Do not optimise the lock yet; benchmark after additional representative event producers and realistic concurrent write tests exist.
 
 Once representative producers are integrated, benchmark concurrent writers across one company and multiple companies. Record transaction duration, sequence-row lock wait, p50/p95/p99 latency, throughput, deadlocks, rollback behaviour and outbox backlog. Preserve commit ordering, gap-free committed revisions, idempotency and atomic business-change/outbox writes in any future optimisation.
 
@@ -172,7 +172,7 @@ Once representative producers are integrated, benchmark concurrent writers acros
 The following gates apply:
 
 1. Keep Android pull disabled.
-2. Add outbox event producers only for entities whose registry entry, serializer, scope resolver, tests and transaction integration have been reviewed. The current production producer slice is limited to Project and Employee.
+2. Add outbox event producers only for entities whose registry entry, payload allowlist, tests and transaction integration have been reviewed. The current GM outbox producer coverage includes Site, Department, Project, Employee and the registered Task aggregate/history event types. Android delivery remains disabled for all types.
 3. Preserve the current GM desktop full-replica path behind sync.replica.full.
 4. Do not interpret sync.connect as domain data permission.
 5. Do not enable broad employee, payroll, medical or security data delivery by convenience.
@@ -185,12 +185,12 @@ The following gates apply:
 
 A first fail-closed registry slice now exists in Backend:
 
-- app/sync_policy.py registers only employee and project.
+- app/sync_policy.py registers Site and Department alongside Employee, Project and the approved Task aggregate/history event types. Site and Department are company-wide reference records; Android delivery and inbound writes are explicitly disabled.
 - Each entry identifies separate delivery/read permissions, scope kind, create/update permissions, approved create/update fields and Android eligibility.
-- Both entries explicitly keep android_enabled false.
+- Site and Department explicitly keep android_enabled false and inbound_enabled false. All registered policies currently keep Android delivery disabled.
 - Unknown entity types, unsupported operations, empty create/update payloads, non-string field names, null characters, nested values and fields outside the allowlist are rejected.
 - Inbound SyncChangeSubmission validation and record_sync_outbox_event both use the registry. This prevents unregistered entity names or unapproved fields entering the inbound ledger/outbox through those paths.
-- sync.delivery.employee and sync.delivery.project are in the access-control catalogue and global company_admin template. The development catalogue was seeded and both permissions were verified in the database and system template.
+- sync.delivery.site and sync.delivery.department were added to the access-control catalogue and global company_admin template alongside the existing entity-specific delivery permissions. Catalogue and template regression tests cover the new entries.
 
 A second executable slice now exists in app/services/sync_delivery.py and is consumed by the filtered Android delta HTTP endpoint:
 - build_sync_entity_scope_statement requires the entity's company-level sync.delivery permission and then applies its separate domain read permission. The mandatory build_android_delivery_statement entry point also rejects every entity whose android_enabled flag remains false, before attempting any database query.
@@ -242,7 +242,7 @@ The route's bearer-authentication dependency may already have queried through th
 
 The first data query establishes the MVCC snapshot. A business transaction that commits before that point must be visible in both the entity rows and its outbox revision. A business transaction that commits after that point must be visible in neither; its outbox revision will be greater than the captured snapshot revision and will be eligible for later delta scanning.
 
-This guarantee depends on every supported business mutation and its `record_sync_outbox_event` call committing atomically in the same transaction. Project and Employee producers now satisfy this for the mutation paths listed in Section 15.6. Other operational tables have no producer yet, so this guarantee is not established for them. Do not use `READ COMMITTED`, fetch the revision in a separate transaction, or compute a cursor from a later `MAX(company_revision)` query.
+This guarantee depends on every supported business mutation and its `record_sync_outbox_event` call committing atomically in the same transaction. Site, Department, Project and Employee producers now satisfy this for the mutation paths listed in Section 15.6, as do the registered Task aggregate/history producers. Other operational tables have no producer yet, so this guarantee is not established for them. Do not use `READ COMMITTED`, fetch the revision in a separate transaction, or compute a cursor from a later `MAX(company_revision)` query.
 
 An internal `begin_consistent_sync_snapshot_transaction` primitive has been added to `sync_delivery_ledger.py`. The route must explicitly end its read-only preflight transaction before calling it; the helper refuses both pending ORM writes and any still-active transaction, so it cannot silently discard flushed writes. It then sets `REPEATABLE READ`. PostgreSQL MVCC regression tests prove that a business-row-plus-outbox commit made after snapshot start is absent from both the snapshot's row view and revision view, while a commit made before snapshot start appears in both. Snapshot routes must still perform all required authentication and authorisation rechecks after invoking the helper.
 
@@ -314,12 +314,13 @@ The Android filtered delta API now exposes:
 - Both routes fail closed with HTTP 403 while every registry entry has `android_enabled = false`. A device that still requires a snapshot receives HTTP 409. A scope-loss invalidation is committed before the pull returns HTTP 409.
 - Route-level tests cover the enabled-project test configuration, stable retry, safe projection delivery, stale-epoch and unissued-sequence rejection, contiguous acknowledgement, and scope-loss invalidation. A separate test verifies that both endpoints remain closed under the default all-disabled registry.
 
-The Project and Employee business mutation paths now call `record_sync_outbox_event` transactionally, as detailed in Section 15.6. The application still has no producers for other operational entities. Until each relevant supported mutation emits its event atomically, the scanner cannot reliably detect same-day record changes for that entity. The routes remain infrastructure only; no Android entity type is enabled.
+The Project and Employee business mutation paths, plus Site and Department create/update paths, now call `record_sync_outbox_event` transactionally. Task and its approved child-event producers are also integrated. The application still has no producers for many other operational entities. Until each relevant supported mutation emits its event atomically, the outbox cannot be treated as a complete company change feed. No Android entity type is enabled.
 
-### 15.6 Transactional Project and Employee event producers (implemented 2026-12-02)
+### 15.6 Transactional Project, Employee and reference-data event producers (implemented 2026-12-02; Site/Department added 2026-12-04)
 
-The first production outbox producers now cover the two registered entity types:
+The GM outbox producer slice now covers Site, Department, Project, Employee and the registered Task aggregate/history event types:
 
+- Site and Department creation, generic updates and deactivation are emitted by the shared organisation routes. Their event payloads are limited to code, name, description and active state. Each event is recorded after the business row is flushed and before the same transaction commits. Their policies are company-reference event contracts only: Android delivery and inbound writes remain disabled, and no Android serializers/scope resolvers are implied by their registration.
 - Project creation and generic updates are emitted by the shared organisation routes. Project lifecycle-status and priority changes emit updates from their dedicated routes. Project code, name, description, dates, status, priority and active state are allowlisted as appropriate. Each event is recorded after the business row is flushed and before the same transaction commits.
 - Employee creation, onboarding, delivered-field edits, activation and deactivation emit allowlisted employee events. Middle name and other non-projection fields are not copied into the outbox.
 - Employment assignment creation, scope-defining edits (site, department, project or start date), and ending emit an employee scope-refresh event in the same transaction. The event contains only the current employee active-state marker; the delta scanner resolves the full current employee projection and scope from the database. Position and notes-only changes do not emit scope-refresh events because they do not alter employee visibility.

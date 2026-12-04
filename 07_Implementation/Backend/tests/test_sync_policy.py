@@ -184,7 +184,9 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
         serialize_sync_entity("employee", SimpleNamespace(id=uuid.uuid4()))
 
 
-@pytest.mark.parametrize("entity_type", ["employee", "project", "task"])
+@pytest.mark.parametrize(
+    "entity_type", ["site", "department", "employee", "project", "task"]
+)
 def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
     entity_type,
 ):

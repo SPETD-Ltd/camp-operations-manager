@@ -6,7 +6,9 @@ from typing import Iterable
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Department,
     Employee,
+    Site,
     OperationalTask,
     OperationalTaskContributor,
     OperationalTaskAssignmentHistory,
@@ -79,6 +81,59 @@ def record_project_sync_event(
         actor_user_id=actor_user_id,
     )
 
+
+def record_organisation_reference_sync_event(
+    db: Session,
+    *,
+    record: Site | Department,
+    entity_type: str,
+    actor_user_id,
+    operation_type: str,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Record safe company reference changes for GM replica delivery.
+
+    Site and Department are company-wide operational reference records.
+    Their payloads contain only stable codes, display names, descriptions
+    and active state. No client-supplied fields or ORM serialisation is used.
+    """
+    expected_type = {"site": Site, "department": Department}.get(entity_type)
+    if expected_type is None or not isinstance(record, expected_type):
+        raise ValueError("The record does not match the registered reference entity.")
+    policy = get_sync_entity_policy(entity_type)
+    values = {
+        "code": record.code,
+        "name": record.name,
+        "description": record.description,
+        "is_active": record.is_active,
+    }
+    if operation_type == "create":
+        allowed_fields = policy.create_fields
+        selected_fields = allowed_fields
+    elif operation_type == "update":
+        allowed_fields = policy.update_fields
+        selected_fields = set(changed_fields or ())
+    else:
+        raise ValueError("Reference sync events support create and update only.")
+
+    unsupported = set(selected_fields) - allowed_fields
+    if unsupported:
+        raise ValueError(
+            f"{entity_type.title()} sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    if not payload:
+        return None
+    return record_sync_outbox_event(
+        db,
+        company_id=record.company_id,
+        entity_type=entity_type,
+        entity_id=record.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
 
 
 def record_employee_sync_event(

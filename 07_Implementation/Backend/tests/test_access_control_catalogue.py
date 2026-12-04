@@ -124,6 +124,10 @@ def test_catalogue_seed_audits_real_permission_change():
 
 
 def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
+    assert "sync.delivery.site" in PERMISSIONS
+    assert "sync.delivery.department" in PERMISSIONS
+    assert "sync.delivery.site" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.department" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.employee" in PERMISSIONS
     assert "sync.delivery.project" in PERMISSIONS
     assert "sync.delivery.task" in PERMISSIONS
