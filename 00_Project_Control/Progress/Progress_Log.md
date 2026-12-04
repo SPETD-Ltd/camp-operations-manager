@@ -2742,4 +2742,6 @@ A final authorization hardening pass was added after the initial handover comple
 
 **Deployment caveat:** flock semantics must be verified on the actual selected NAS filesystem/protocol. If reliable advisory locking cannot be guaranteed, the cleanup timer must remain disabled and a storage-specific ownership/lease mechanism will be required. No production service was enabled.
 
-**Next:** inspect final regression results and diff, then commit and push only the seven intended tracked files. Preserve the four pre-existing untracked audit/reviewer files.
+**Checkpoint:** committed as `2db9b88` (Add safe stale document temporary cleanup) and pushed to private origin/main. Local main and origin/main match; four pre-existing untracked audit/reviewer files remain untouched.
+
+**Next:** plan and validate advisory-lock behaviour against the selected NAS protocol/filesystem before any cleanup timer activation. Continue backend hardening while production services remain disabled.

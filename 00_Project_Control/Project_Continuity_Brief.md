@@ -2447,4 +2447,6 @@ Keep all production scanning, promotion and download services disabled until the
 
 **Production caveat:** verify flock semantics on the actual NAS filesystem/protocol before enabling the existing cleanup timer. If advisory locking is not reliable, use a storage-specific ownership/lease cleanup mechanism instead. No production promotion runner, backup attestor, storage root or download endpoint exists.
 
-**Next:** review the final diff and test output, commit and push only intended files, then continue backend hardening. Keep production services disabled.
+**Checkpoint:** committed as `2db9b88` (Add safe stale document temporary cleanup) and pushed to private origin/main. Local main and origin/main match; four pre-existing untracked audit/reviewer files remain untouched.
+
+**Next:** plan and validate advisory-lock behaviour against the selected NAS protocol/filesystem before any cleanup timer activation. Continue backend hardening while production services remain disabled.
