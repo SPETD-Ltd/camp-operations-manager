@@ -2490,3 +2490,16 @@ Keep all production scanning, promotion and download services disabled until the
 - Added three entity-specific delivery permissions to the access-control catalogue and company-admin template. All three policies have Android delivery and inbound writes disabled; no Android serializer/scope resolver was registered.
 - Focused regression: reference-data API event test **1 passed**; sync policy/model-identity tests **2 passed**; Android-disabled gate **9 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **191 passed**; total **394 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No schema migration. This adds reference-data events to the GM outbox feed only; local full-replica bootstrap, inbound business processing, conflict resolution and two-GM authority/failover remain outstanding.
+
+
+## 28. GM REPLICA OUTBOX COVERAGE: EMPLOYMENT ASSIGNMENTS — 4 DECEMBER 2026
+
+**Status:** EmploymentAssignment create/update/end mutations now emit their own transactional GM replica events. Android delivery and inbound writes remain disabled.
+
+- Added `employment_assignment` policy with `sync.delivery.employment_assignment`, `assignments.read`, `assignments.manage` and explicit create/update/delivery field allowlists.
+- Assignment event payloads contain stable employee/site/department/project/position IDs and start/end dates. Free-text `notes` are intentionally excluded because they may contain private details. Employee identity/visibility refresh markers remain separate events for assignment creation and site/department/project/start-date changes.
+- Position-only changes now emit assignment events even though they do not change employee visibility. Notes-only changes emit no replica event. Assignment end emits an update event with the final end date.
+- `record_employment_assignment_sync_event()` enforces exact model identity and the policy allowlist. Assignment create/update/end routes append events after flush and in the same transaction as the business change.
+- Added `sync.delivery.employment_assignment` to the access-control catalogue and company-admin template. Android delivery and inbound writes remain explicitly disabled; no Android serializer/scope resolver was registered.
+- Focused validation: assignment lifecycle/event test **1 passed**; sync policy/model-identity tests **2 passed**; Android-disabled gate **10 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **192 passed**; total **395 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No schema migration. This extends GM outbox coverage only; local full-replica bootstrap, inbound business processing, conflict resolution and two-GM authority/failover remain outstanding.

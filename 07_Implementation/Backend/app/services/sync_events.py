@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Department,
     Employee,
+    EmploymentAssignment,
     Site,
     OperationalTask,
     OperationalTaskContributor,
@@ -222,6 +223,78 @@ def record_reference_data_sync_event(
         company_id=record.company_id,
         entity_type=entity_type,
         entity_id=record.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_employment_assignment_sync_event(
+    db: Session,
+    *,
+    assignment: EmploymentAssignment,
+    actor_user_id,
+    operation_type: str,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Record operational assignment fields, excluding free-text notes.
+
+    Assignment identity and scope are required by the two full GM replicas.
+    Notes remain outside the sync payload because they are unstructured and
+    may contain private details. Employee visibility refresh events remain a
+    separate marker for changes to site/department/project/start-date scope.
+    """
+    if type(assignment) is not EmploymentAssignment:
+        raise ValueError(
+            "The record does not match the registered employment assignment entity."
+        )
+    policy = get_sync_entity_policy("employment_assignment")
+    values = {
+        "employee_id": str(assignment.employee_id),
+        "site_id": str(assignment.site_id),
+        "department_id": (
+            str(assignment.department_id) if assignment.department_id else None
+        ),
+        "project_id": (
+            str(assignment.project_id) if assignment.project_id else None
+        ),
+        "position_id": str(assignment.position_id),
+        "start_date": assignment.start_date.isoformat(),
+        "end_date": assignment.end_date.isoformat() if assignment.end_date else None,
+    }
+    if operation_type == "create":
+        allowed_fields = policy.create_fields
+        selected_fields = set(allowed_fields)
+    elif operation_type == "update":
+        allowed_fields = policy.update_fields
+        selected_fields = set(changed_fields or ())
+        excluded_fields = selected_fields - allowed_fields
+        unexpected_fields = excluded_fields - {"notes"}
+        if unexpected_fields:
+            raise ValueError(
+                "Employment assignment sync event contains fields outside the registry: "
+                + ", ".join(sorted(unexpected_fields))
+            )
+        selected_fields &= allowed_fields
+    else:
+        raise ValueError(
+            "Employment assignment sync events support create and update only."
+        )
+
+    unsupported = selected_fields - allowed_fields
+    if unsupported:
+        raise ValueError(
+            "Employment assignment sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    if not payload:
+        return None
+    return record_sync_outbox_event(
+        db,
+        company_id=assignment.company_id,
+        entity_type="employment_assignment",
+        entity_id=assignment.id,
         operation_type=operation_type,
         payload=payload,
         actor_user_id=actor_user_id,

@@ -26,7 +26,10 @@ from app.schemas.assignment import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.sync_events import record_employee_scope_refresh_event
+from app.services.sync_events import (
+    record_employee_scope_refresh_event,
+    record_employment_assignment_sync_event,
+)
 from app.request_context import get_client_ip
 
 
@@ -183,6 +186,12 @@ def create_assignment(
 
     try:
         db.flush()
+        record_employment_assignment_sync_event(
+            db,
+            assignment=assignment,
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         record_employee_scope_refresh_event(
             db,
             employee=employee,
@@ -353,6 +362,13 @@ def update_assignment(
 
     try:
         db.flush()
+        record_employment_assignment_sync_event(
+            db,
+            assignment=assignment,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields=changed.keys(),
+        )
         if scope_fields.intersection(changed):
             record_employee_scope_refresh_event(
                 db,
@@ -415,6 +431,13 @@ def end_assignment(
 
     try:
         db.flush()
+        record_employment_assignment_sync_event(
+            db,
+            assignment=assignment,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"end_date"},
+        )
         record_employee_scope_refresh_event(
             db,
             employee=employee,

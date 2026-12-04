@@ -138,6 +138,29 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "employment_assignment": SyncEntityPolicy(
+        entity_type="employment_assignment",
+        delivery_permission="sync.delivery.employment_assignment",
+        read_permission="assignments.read",
+        scope_kind="employment_assignment",
+        create_permission="assignments.manage",
+        update_permission="assignments.manage",
+        delete_permission=None,
+        create_fields=frozenset({
+            "employee_id", "site_id", "department_id", "project_id",
+            "position_id", "start_date", "end_date",
+        }),
+        update_fields=frozenset({
+            "site_id", "department_id", "project_id", "position_id",
+            "start_date", "end_date",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "employee_id", "site_id", "department_id",
+            "project_id", "position_id", "start_date", "end_date",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "employee": SyncEntityPolicy(
         entity_type="employee",
         delivery_permission="sync.delivery.employee",

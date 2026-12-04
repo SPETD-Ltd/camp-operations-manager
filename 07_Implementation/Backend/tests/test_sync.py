@@ -764,6 +764,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     reference_category = get_sync_entity_policy("reference_category")
     reference_item = get_sync_entity_policy("reference_item")
     reference_item_version = get_sync_entity_policy("reference_item_version")
+    employment_assignment = get_sync_entity_policy("employment_assignment")
     employee = get_sync_entity_policy("EMPLOYEE")
     project = get_sync_entity_policy("project")
     task = get_sync_entity_policy("task")
@@ -806,6 +807,15 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert reference_item_version.delivery_permission == "sync.delivery.reference_item_version"
     assert reference_item_version.update_permission is None
     assert "change_reason" in reference_item_version.create_fields
+    assert employment_assignment.delivery_permission == "sync.delivery.employment_assignment"
+    assert employment_assignment.read_permission == "assignments.read"
+    assert employment_assignment.create_fields == frozenset({
+        "employee_id", "site_id", "department_id", "project_id",
+        "position_id", "start_date", "end_date",
+    })
+    assert "notes" not in employment_assignment.create_fields
+    assert employment_assignment.android_enabled is False
+    assert employment_assignment.inbound_enabled is False
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
     assert employee.scope_kind == "employee"
@@ -846,6 +856,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     for policy in (
         site, department, position,
         reference_category, reference_item, reference_item_version,
+        employment_assignment,
     ):
         with pytest.raises(ValueError, match="Inbound changes are disabled"):
             validate_sync_payload(
@@ -858,7 +869,8 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "site", "department", "position", "reference_category", "reference_item",
-        "reference_item_version", "employee", "project", "task", "task_status_history",
+        "reference_item_version", "employment_assignment", "employee", "project",
+        "task", "task_status_history",
         "task_dependency",
         "task_contributor", "task_assignment_history", "task_workforce_requirement",
     }

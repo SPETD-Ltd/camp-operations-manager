@@ -157,6 +157,7 @@ PERMISSIONS = {
     "sync.delivery.reference_category": "Receive controlled reference category changes on an approved device",
     "sync.delivery.reference_item": "Receive controlled reference value identities on an approved device",
     "sync.delivery.reference_item_version": "Receive effective-dated reference value versions on an approved device",
+    "sync.delivery.employment_assignment": "Receive employment assignment changes on an approved device",
     "sync.delivery.employee": "Receive employee profile changes on a device with approved employee scope",
     "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.delivery.task": "Receive task changes on a device with approved project scope",

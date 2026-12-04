@@ -2778,3 +2778,12 @@ A final authorization hardening pass was added after the initial handover comple
 - Version payloads include stable parent/category/item IDs, version number, display name, description, effective date, active state and change reason. No hard deletes or version updates are exposed.
 - Added access-control catalogue, policy, Android-gate and API event tests. Focused results: 1 reference-data API test, 2 sync policy/model-identity tests, 9 Android-disabled cases and 1 permission catalogue test passed. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **191 passed**; total **394 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No migration. No Android serializer/scope resolver or inbound business processor was added.
+
+
+## 4 December 2026 — GM replica outbox: Employment assignments
+
+- Added fail-closed `employment_assignment` policy and entity-specific delivery permission. Android and inbound writes remain disabled.
+- Added exact-model, explicit-field `record_employment_assignment_sync_event()`. Create/update/end mutations now append events in the same DB transaction as the assignment change.
+- Payload contains employee/site/department/project/position IDs and effective dates. Free-text notes are excluded. Existing employee visibility refresh markers remain separate for assignment create and site/department/project/start-date scope changes; position changes still sync the assignment but do not trigger a visibility refresh.
+- Added permission catalogue, policy, Android gate and assignment lifecycle assertions. Focused results: 1 assignment API test, 2 sync policy/model-identity tests, 10 Android-disabled cases and 1 permission catalogue test passed. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **192 passed**; total **395 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No schema migration. No Android serializer/scope resolver or inbound business processor was added.

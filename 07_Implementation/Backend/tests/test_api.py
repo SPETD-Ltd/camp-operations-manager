@@ -2347,6 +2347,46 @@ def test_employment_assignment_lifecycle_and_audit(
                 )
             ).all()
         )
+        assignment_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(
+                    api_context["company"]["id"]
+                ),
+                SyncOutboxEvent.entity_type == "employment_assignment",
+                SyncOutboxEvent.entity_id == uuid.UUID(assignment_id),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        employee_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(
+                    api_context["company"]["id"]
+                ),
+                SyncOutboxEvent.entity_type == "employee",
+                SyncOutboxEvent.entity_id == uuid.UUID(records["employee_id"]),
+            )
+        ).all()
+
+    assert len(assignment_events) == 3
+    assert [event.operation_type for event in assignment_events] == [
+        "create", "update", "update"
+    ]
+    assert [event.entity_revision for event in assignment_events] == [1, 2, 3]
+    assert assignment_events[0].payload == {
+        "employee_id": records["employee_id"],
+        "site_id": records["site_id"],
+        "department_id": records["department_id"],
+        "project_id": records["project_id"],
+        "position_id": records["position_id"],
+        "start_date": "2026-01-01",
+        "end_date": None,
+    }
+    assert assignment_events[1].payload == {"project_id": None}
+    assert assignment_events[2].payload == {"end_date": "2026-01-10"}
+    assert all("notes" not in event.payload for event in assignment_events)
+    assert len(employee_events) == 3
+    assert all(event.payload == {"is_active": True} for event in employee_events)
 
     assert "assignment.created" in actions
     assert "assignment.updated" in actions
