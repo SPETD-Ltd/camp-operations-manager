@@ -900,7 +900,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "site", "department", "position", "reference_category", "reference_item",
-        "reference_item_version", "employment_assignment", "inventory_item", "inventory_location", "inventory_stock_transaction", "project_site_assignment",
+        "reference_item_version", "employment_assignment", "inventory_item", "inventory_location", "inventory_stock_transaction", "inventory_tool_asset", "inventory_tool_event",
+        "inventory_tool_custody_handover", "inventory_tool_missing_investigation",
+        "project_site_assignment",
         "project_department_assignment", "project_team_appointment", "employee",
         "project", "task", "task_status_history",
         "task_dependency",

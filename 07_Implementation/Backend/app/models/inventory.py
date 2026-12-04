@@ -1156,6 +1156,12 @@ class InventoryToolCustodyHandover(TimestampMixin, Base):
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
 
+    lines: Mapped[list["InventoryToolCustodyHandoverLine"]] = relationship(
+        "InventoryToolCustodyHandoverLine",
+        order_by="InventoryToolCustodyHandoverLine.asset_tag",
+        viewonly=True,
+    )
+
 
 class InventoryToolCustodyHandoverLine(Base):
     """Immutable snapshot of one outstanding tool included in a custody handover."""

@@ -2862,3 +2862,23 @@ A final authorization hardening pass was added after the initial handover comple
 
 
 **Final verification rerun after the outbox nested-payload and unsupported-delete guards:** full backend suite **409 passed in 332.69 seconds**. This is the final result for the stock transaction aggregate slice.
+
+
+## 5 December 2026 — Reusable tool custody and missing-tool replica events
+
+**Status:** Development implementation and full regression validation complete for the currently supported reusable-tool lifecycle. Android delivery and inbound writes remain disabled.
+
+- Registered four fail-closed GM replica entities: `inventory_tool_asset`, `inventory_tool_event`, `inventory_tool_custody_handover` and `inventory_tool_missing_investigation`. Each has its own `sync.delivery.*` permission and uses the existing `inventory.tools.read` domain permission.
+- Added explicit, privacy-filtered serializers. Tool asset payloads include stable item/asset identity, serial number, current location or project/custodian, condition/status and lifecycle timestamps. Append-only tool events include custody/location transitions and source references. Handover payloads include the complete ordered tool snapshot. Missing-investigation payloads include current case state and stable custody references.
+- Excluded asset notes, tool-event notes and actor IDs, handover notes/acknowledgement/cancellation text, and missing-investigation report/reason/resolution free text and reporter/resolver identities. The authenticated actor remains in outbox metadata.
+- Tool asset and event delivery follows current custody scope: exact authorised physical-location scope when stored, exact project scope while issued/missing, and company scope for unlocated/retired assets. Handover and missing-investigation records follow their project scope. Historical tool events follow the current tool asset visibility rule, matching the existing API's access boundary.
+- Registration, issue, return, handover acknowledgement, missing report and missing-investigation resolution now publish both the DB-generated append-only tool event and resulting current asset state. Handover create/acknowledge/cancel and investigation create/resolve also publish their parent lifecycle records. Every outbox write occurs before the same business transaction commits.
+- Added explicit aggregate serializers and exact nested line allowlists for custody handovers. Inbound writes remain disabled; Android delivery remains disabled.
+- Updated access-control seeding so existing company-owned `company_admin` roles that retain the full administrator boundary and `sync.connect` receive the new `sync.delivery.*` feature grants. Ordinary/custom roles are not widened. The global company-admin template already includes the catalogue permissions.
+- Regression coverage verifies exact serializer fields and privacy exclusions, location/project/company scope query construction, policy registration and gates, handover nested-field validation, lifecycle/outbox event correspondence and existing-admin grant propagation.
+
+**Validation:** Focused access-control, sync-policy and sync suites: **117 passed**. Full backend suite: **413 passed in 367.66 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No schema migration was required.
+
+**Boundary:** This covers the currently implemented tool lifecycle producers only. No repair/retirement API workflow was added. Tool custody event notes and separate investigation progress notes are intentionally not replicated. No Android entity delivery, inbound writes, local replica client or two-GM conflict/failover implementation was enabled.
+
+**Next:** Continue with inventory source documents and control records (stock requests, issues, returns, transfers, reservations, counts/adjustments and reorder alerts) where they carry operational meaning beyond the immutable posted stock journal. Keep each parent/child workflow atomic and privacy-filtered. Then proceed to the inbound business-rule processor and the two-GM local replica bootstrap/apply/recovery design. Preserve the two-GM-only full-replica boundary.

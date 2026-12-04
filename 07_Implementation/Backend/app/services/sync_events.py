@@ -3,6 +3,7 @@
 import uuid
 from typing import Iterable
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -13,6 +14,11 @@ from app.models import (
     InventoryLocation,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
+    InventoryToolAsset,
+    InventoryToolEvent,
+    InventoryToolCustodyHandover,
+    InventoryToolCustodyHandoverLine,
+    InventoryToolMissingInvestigation,
     Site,
     OperationalTask,
     OperationalTaskContributor,
@@ -30,6 +36,12 @@ from app.models import (
 )
 from app.services.sync_outbox import record_sync_outbox_event
 from app.services.inventory_sync_projection import inventory_stock_transaction_projection
+from app.services.inventory_tool_sync_projection import (
+    inventory_tool_asset_projection,
+    inventory_tool_event_projection,
+    inventory_tool_custody_handover_projection,
+    inventory_tool_missing_investigation_projection,
+)
 from app.sync_policy import get_sync_entity_policy
 
 
@@ -702,6 +714,118 @@ def record_task_workforce_requirement_sync_event(
         entity_id=requirement.id,
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_tool_event_sync_events(
+    db: Session,
+    *,
+    event: InventoryToolEvent,
+):
+    """Publish a DB-generated append-only event and its resulting asset state."""
+    if type(event) is not InventoryToolEvent:
+        raise ValueError("The record does not match the registered tool event entity.")
+    asset = db.scalar(
+        select(InventoryToolAsset).where(
+            InventoryToolAsset.id == event.tool_asset_id,
+            InventoryToolAsset.company_id == event.company_id,
+        )
+    )
+    if asset is None:
+        raise ValueError("A tool custody event must reference an existing company tool asset.")
+
+    asset_policy = get_sync_entity_policy("inventory_tool_asset")
+    asset_projection = inventory_tool_asset_projection(asset)
+    asset_operation = "create" if event.event_type == "registered" else "update"
+    asset_fields = (
+        asset_policy.create_fields if asset_operation == "create"
+        else asset_policy.update_fields
+    )
+    asset_payload = {
+        field: asset_projection[field] for field in sorted(asset_fields)
+    }
+    record_sync_outbox_event(
+        db,
+        company_id=asset.company_id,
+        entity_type="inventory_tool_asset",
+        entity_id=asset.id,
+        operation_type=asset_operation,
+        payload=asset_payload,
+        actor_user_id=event.actor_user_id,
+    )
+
+    event_policy = get_sync_entity_policy("inventory_tool_event")
+    event_projection = inventory_tool_event_projection(event)
+    event_payload = {
+        field: event_projection[field]
+        for field in sorted(event_policy.create_fields)
+    }
+    return record_sync_outbox_event(
+        db,
+        company_id=event.company_id,
+        entity_type="inventory_tool_event",
+        entity_id=event.id,
+        operation_type="create",
+        payload=event_payload,
+        actor_user_id=event.actor_user_id,
+    )
+
+
+def record_inventory_tool_custody_handover_sync_event(
+    db: Session,
+    *,
+    handover: InventoryToolCustodyHandover,
+    operation_type: str,
+    actor_user_id,
+):
+    if type(handover) is not InventoryToolCustodyHandover:
+        raise ValueError("The record does not match the registered tool custody handover entity.")
+    if operation_type not in {"create", "update"}:
+        raise ValueError("Only create and update handover events are supported.")
+    lines = db.query(InventoryToolCustodyHandoverLine).filter(
+        InventoryToolCustodyHandoverLine.company_id == handover.company_id,
+        InventoryToolCustodyHandoverLine.handover_id == handover.id,
+    ).order_by(InventoryToolCustodyHandoverLine.asset_tag).all()
+    if not lines:
+        raise ValueError("A tool custody handover must contain at least one asset line.")
+    policy = get_sync_entity_policy("inventory_tool_custody_handover")
+    projection = inventory_tool_custody_handover_projection(handover, lines)
+    fields = policy.create_fields if operation_type == "create" else policy.update_fields
+    payload = {field: projection[field] for field in sorted(fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=handover.company_id,
+        entity_type="inventory_tool_custody_handover",
+        entity_id=handover.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_tool_missing_investigation_sync_event(
+    db: Session,
+    *,
+    investigation: InventoryToolMissingInvestigation,
+    operation_type: str,
+    actor_user_id,
+):
+    if type(investigation) is not InventoryToolMissingInvestigation:
+        raise ValueError("The record does not match the registered tool missing investigation entity.")
+    if operation_type not in {"create", "update"}:
+        raise ValueError("Only create and update missing-investigation events are supported.")
+    policy = get_sync_entity_policy("inventory_tool_missing_investigation")
+    projection = inventory_tool_missing_investigation_projection(investigation)
+    fields = policy.create_fields if operation_type == "create" else policy.update_fields
+    payload = {field: projection[field] for field in sorted(fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=investigation.company_id,
+        entity_type="inventory_tool_missing_investigation",
+        entity_id=investigation.id,
+        operation_type=operation_type,
+        payload=payload,
         actor_user_id=actor_user_id,
     )
 

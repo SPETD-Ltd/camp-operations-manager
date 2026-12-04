@@ -14043,6 +14043,97 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         assert "anonymous aggregate movement is blocked" in str(rejected_adjustment.value.orig)
         db.rollback()
 
+    # Tool identity, event history, handover aggregates and missing investigations
+    # all have transactional outbox coverage without syncing private free text.
+    with SessionLocal() as db:
+        assets = db.scalars(
+            select(InventoryToolAsset).where(
+                InventoryToolAsset.company_id == uuid.UUID(company_id)
+            )
+        ).all()
+        tool_events = db.scalars(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == uuid.UUID(company_id)
+            )
+        ).all()
+        asset_outbox = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_tool_asset",
+            )
+        ).all()
+        tool_event_outbox = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_tool_event",
+            )
+        ).all()
+        registered_count = sum(event.event_type == "registered" for event in tool_events)
+        assert {event.entity_id for event in asset_outbox if event.operation_type == "create"} == {asset.id for asset in assets}
+        assert sum(event.operation_type == "update" for event in asset_outbox) == len(tool_events) - registered_count
+        assert {event.entity_id for event in tool_event_outbox} == {event.id for event in tool_events}
+        for event in tool_event_outbox:
+            assert "actor_user_id" not in event.payload
+            assert "notes" not in event.payload
+            assert event.payload["event_type"] in {
+                "registered", "issued", "returned", "handed_over",
+                "missing_reported", "recovered", "missing_confirmed_lost",
+            }
+        for event in asset_outbox:
+            assert "registered_by_user_id" not in event.payload
+            assert "notes" not in event.payload
+
+        handovers = db.scalars(
+            select(InventoryToolCustodyHandover).where(
+                InventoryToolCustodyHandover.company_id == uuid.UUID(company_id)
+            )
+        ).all()
+        handover_outbox = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_tool_custody_handover",
+            )
+        ).all()
+        assert {event.entity_id for event in handover_outbox} == {handover.id for handover in handovers}
+        for handover in handovers:
+            events_for_handover = [event for event in handover_outbox if event.entity_id == handover.id]
+            assert [event.operation_type for event in events_for_handover].count("create") == 1
+            assert [event.operation_type for event in events_for_handover].count("update") == 1
+            create_event = next(event for event in events_for_handover if event.operation_type == "create")
+            persisted_line_count = db.scalar(
+                select(func.count()).select_from(InventoryToolCustodyHandoverLine).where(
+                    InventoryToolCustodyHandoverLine.company_id == uuid.UUID(company_id),
+                    InventoryToolCustodyHandoverLine.handover_id == handover.id,
+                )
+            )
+            assert len(create_event.payload["lines"]) == persisted_line_count
+            assert "notes" not in create_event.payload
+            assert "acknowledgement_notes" not in create_event.payload
+            assert "cancellation_reason" not in create_event.payload
+
+        investigations = db.scalars(
+            select(InventoryToolMissingInvestigation).where(
+                InventoryToolMissingInvestigation.company_id == uuid.UUID(company_id)
+            )
+        ).all()
+        missing_outbox = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_tool_missing_investigation",
+            )
+        ).all()
+        assert {event.entity_id for event in missing_outbox} == {record.id for record in investigations}
+        for investigation in investigations:
+            events_for_investigation = [event for event in missing_outbox if event.entity_id == investigation.id]
+            assert [event.operation_type for event in events_for_investigation].count("create") == 1
+            assert [event.operation_type for event in events_for_investigation].count("update") == 1
+        for event in missing_outbox:
+            assert "report_reason" not in event.payload
+            assert "report_notes" not in event.payload
+            assert "resolution_notes" not in event.payload
+            assert "reported_by_user_id" not in event.payload
+            assert "resolved_by_user_id" not in event.payload
+
 
 def test_inventory_location_mutations_require_their_action_permissions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])

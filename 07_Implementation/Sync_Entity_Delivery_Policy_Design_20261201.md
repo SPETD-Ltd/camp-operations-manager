@@ -395,3 +395,25 @@ A read-only ORM relationship exposes ordered transaction lines for projection. N
 Regression coverage includes serializer shape, exact nested outbox allowlist, location-scope query construction and an API workflow assertion that the set of events exactly matches every posted transaction created by the API workflow, with each event containing the complete persisted line count. Focused stock-transaction policy tests: **3 passed**; full backend regression: **409 passed in 332.69 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed.
 
 This completes the immutable stock movement journal producer only. It does not yet synchronise goods receipt/request/issue/return/transfer source documents, reservations, reorder thresholds/alerts, individual tool asset records or custody investigations. Those entities need their own visibility and lifecycle contracts. Android delivery remains disabled.
+
+
+### 15.11 Individually tracked tools, custody handovers and missing investigations (implemented 2026-12-05)
+
+Four tool entities now have explicit GM replica policies and serializers:
+
+- `inventory_tool_asset`: stable item/asset identity, serial number, current physical location or project/custodian, condition/status and timestamps.
+- `inventory_tool_event`: append-only custody/condition transition, with source references to stock transaction lines, handover lines or missing investigations.
+- `inventory_tool_custody_handover`: project-level outgoing/incoming Team Clerk handover, including the complete ordered snapshot of tools included in the handover.
+- `inventory_tool_missing_investigation`: project-scoped missing-tool case state and stable links to the last issue/custodian, including recovered or confirmed-lost outcome.
+
+The DB remains authoritative for tool custody transitions. Existing PostgreSQL triggers create immutable `InventoryToolEvent` rows and project the corresponding current asset state. After those trigger effects are flushed, the API appends the resulting asset and event records to the GM outbox in the same transaction. Current producer coverage includes tool registration, stock issue, stock return, handover acknowledgement, missing report and missing-investigation resolution. Handover create/acknowledge/cancel and investigation create/resolve also emit parent lifecycle events. A failure to append any required event rolls back the originating business operation.
+
+Visibility follows the current API boundary. A tool at a physical location is delivered only when the receiver has `inventory.tools.read` at that location's company/site/project scope. An issued or missing tool without a current location follows its exact project scope. A tool with neither location nor project (including retired assets) requires company scope. Historical tool events follow the current visibility of their parent asset. Handover and missing-investigation records follow exact project scope. Each entity also requires its own `sync.delivery.*` feature permission.
+
+The allowlists exclude asset notes, tool-event notes and actor IDs; handover notes, acknowledgement notes and cancellation reason; missing-investigation report/reason/resolution free text and reporter/resolver identities. Handover lines have an exact nested allowlist; arbitrary nested payloads remain rejected. Outbox actor metadata retains the authenticated actor separately.
+
+The access-control seeder now adds new `sync.delivery.*` grants to existing company-owned `company_admin` roles only when the role retains the full admin boundary (`users.manage`, `roles.manage`, `sync.connect`). Custom/ordinary roles are not widened. The global company-admin template includes the new permissions.
+
+Validation: focused access-control, sync-policy and sync suites **117 passed**; full backend suite **413 passed in 367.66 seconds**; Python compileall passed; Alembic check reported no schema drift; `git diff --check` passed. No migration was required.
+
+The policy covers only currently implemented producers. No repair/retirement API routes were added. Investigation progress notes are not replicated. Android delivery and inbound writes remain disabled; this does not implement the local GM replica client, inbound business-rule processor, two-GM conflict authority or failover.

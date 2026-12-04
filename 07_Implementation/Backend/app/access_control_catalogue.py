@@ -165,6 +165,10 @@ PERMISSIONS = {
     "sync.delivery.inventory_item": "Receive the company inventory item catalogue on an approved GM replica",
     "sync.delivery.inventory_location": "Receive authorised inventory storage locations on an approved GM replica",
     "sync.delivery.inventory_stock_transaction": "Receive immutable posted stock movement aggregates on an approved GM replica",
+    "sync.delivery.inventory_tool_asset": "Receive authorised reusable tool identities and current custody state on an approved GM replica",
+    "sync.delivery.inventory_tool_event": "Receive authorised append-only reusable tool custody events on an approved GM replica",
+    "sync.delivery.inventory_tool_custody_handover": "Receive authorised project tool custody handover aggregates on an approved GM replica",
+    "sync.delivery.inventory_tool_missing_investigation": "Receive authorised project missing-tool investigation state on an approved GM replica",
     "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.delivery.task": "Receive task changes on a device with approved project scope",
     "sync.delivery.task_status_history": "Receive task status history on a device with approved project scope",
@@ -303,11 +307,15 @@ def seed_access_control(db, *, audit_changes=False):
         templates[code] = role
 
     # Existing company administrators are company-owned copies of the global
-    # template. Add the explicit full-replica capability to those copies that
-    # still have the complete administrator boundary and existing sync access.
-    # Do not modify ordinary/custom roles or overwrite their permission choices.
-    replica_permission = permission_records.get("sync.replica.full")
-    if replica_permission is not None:
+    # template. Bring forward the full-replica feature gate and the entity-level
+    # delivery gates for roles that still have the complete administrator
+    # boundary and existing sync access. Do not widen ordinary/custom roles.
+    company_admin_replica_grants = {
+        code: permission
+        for code, permission in permission_records.items()
+        if code == "sync.replica.full" or code.startswith("sync.delivery.")
+    }
+    if company_admin_replica_grants:
         company_admin_roles = db.scalars(
             select(Role).where(
                 Role.company_id.is_not(None),
@@ -323,13 +331,14 @@ def seed_access_control(db, *, audit_changes=False):
             ).all())
             if not {"users.manage", "roles.manage", "sync.connect"}.issubset(existing_codes):
                 continue
-            if "sync.replica.full" in existing_codes:
-                continue
-            db.add(RolePermission(
-                role_id=company_role.id,
-                permission_id=replica_permission.id,
-            ))
-            changes["company_admin_replica_grants_added"] += 1
+            for code, permission in company_admin_replica_grants.items():
+                if code in existing_codes:
+                    continue
+                db.add(RolePermission(
+                    role_id=company_role.id,
+                    permission_id=permission.id,
+                ))
+                changes["company_admin_replica_grants_added"] += 1
 
     db.flush()
 

@@ -53,6 +53,9 @@ from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_inventory_location_sync_event,
     record_inventory_stock_transaction_sync_event,
+    record_inventory_tool_event_sync_events,
+    record_inventory_tool_custody_handover_sync_event,
+    record_inventory_tool_missing_investigation_sync_event,
 )
 from app.schemas.inventory import (
     InventoryAvailabilityRead,
@@ -453,6 +456,16 @@ def register_inventory_tool_asset(
         )
         db.add(asset)
         db.flush()
+        registration_event = db.scalar(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.tool_asset_id == asset.id,
+                InventoryToolEvent.event_type == "registered",
+            )
+        )
+        if registration_event is None:
+            raise RuntimeError("The database did not create the required tool registration event.")
+        record_inventory_tool_event_sync_events(db, event=registration_event)
         _audit(
             db, auth, request, company_id, "inventory.tool_asset_registered",
             "inventory_tool_asset", asset.id,
@@ -677,6 +690,10 @@ def create_inventory_tool_custody_handover(
                 to_employee_id=payload.incoming_employee_id,
             ))
         db.flush()
+        record_inventory_tool_custody_handover_sync_event(
+            db, handover=handover, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id, "inventory.tool_custody_handover_created",
             "inventory_tool_custody_handover", handover.id,
@@ -805,6 +822,18 @@ def acknowledge_inventory_tool_custody_handover(
     handover.acknowledgement_notes = payload.acknowledgement_notes
     try:
         db.flush()
+        record_inventory_tool_custody_handover_sync_event(
+            db, handover=handover, operation_type="update",
+            actor_user_id=auth.user.id,
+        )
+        handover_tool_events = db.scalars(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.custody_handover_line_id.in_([line.id for line in lines]),
+            ).order_by(InventoryToolEvent.id)
+        ).all()
+        for tool_event in handover_tool_events:
+            record_inventory_tool_event_sync_events(db, event=tool_event)
         _audit(
             db, auth, request, company_id, "inventory.tool_custody_handover_acknowledged",
             "inventory_tool_custody_handover", handover.id,
@@ -861,6 +890,10 @@ def cancel_inventory_tool_custody_handover(
     handover.cancellation_reason = payload.cancellation_reason
     try:
         db.flush()
+        record_inventory_tool_custody_handover_sync_event(
+            db, handover=handover, operation_type="update",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id, "inventory.tool_custody_handover_cancelled",
             "inventory_tool_custody_handover", handover.id,
@@ -958,6 +991,20 @@ def report_inventory_tool_missing(
     try:
         db.add(investigation)
         db.flush()  # PostgreSQL records the missing_reported event and marks the asset missing.
+        missing_event = db.scalar(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.missing_investigation_id == investigation.id,
+                InventoryToolEvent.event_type == "missing_reported",
+            )
+        )
+        if missing_event is None:
+            raise RuntimeError("The database did not create the required missing-tool event.")
+        record_inventory_tool_missing_investigation_sync_event(
+            db, investigation=investigation, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
+        record_inventory_tool_event_sync_events(db, event=missing_event)
         _audit(
             db, auth, request, company_id, "inventory.tool_missing_reported",
             "inventory_tool_missing_investigation", investigation.id,
@@ -1119,6 +1166,24 @@ def resolve_inventory_tool_missing_investigation(
     investigation.found_by_employee_id = payload.found_by_employee_id
     try:
         db.flush()  # PostgreSQL records recovered / missing_confirmed_lost and projects custody state.
+        resolved_event_type = (
+            "recovered" if payload.outcome == "recovered"
+            else "missing_confirmed_lost"
+        )
+        resolved_tool_event = db.scalar(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.missing_investigation_id == investigation.id,
+                InventoryToolEvent.event_type == resolved_event_type,
+            )
+        )
+        if resolved_tool_event is None:
+            raise RuntimeError("The database did not create the required tool investigation resolution event.")
+        record_inventory_tool_missing_investigation_sync_event(
+            db, investigation=investigation, operation_type="update",
+            actor_user_id=auth.user.id,
+        )
+        record_inventory_tool_event_sync_events(db, event=resolved_tool_event)
         _audit(
             db, auth, request, company_id,
             "inventory.tool_missing_recovered" if payload.outcome == "recovered" else "inventory.tool_missing_confirmed_lost",
@@ -1997,6 +2062,20 @@ def create_inventory_stock_issue(
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
         )
+        issue_tool_events = db.scalars(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.stock_transaction_line_id.in_(
+                    select(InventoryStockTransactionLine.id).where(
+                        InventoryStockTransactionLine.company_id == company_id,
+                        InventoryStockTransactionLine.transaction_id == transaction.id,
+                        InventoryStockTransactionLine.tool_asset_id.is_not(None),
+                    )
+                ),
+            ).order_by(InventoryToolEvent.id)
+        ).all()
+        for tool_event in issue_tool_events:
+            record_inventory_tool_event_sync_events(db, event=tool_event)
         _audit(
             db, auth, request, company_id, "inventory.stock_issued",
             "inventory_stock_issue", issue.id,
@@ -2586,6 +2665,20 @@ def post_inventory_stock_return(
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
         )
+        return_tool_events = db.scalars(
+            select(InventoryToolEvent).where(
+                InventoryToolEvent.company_id == company_id,
+                InventoryToolEvent.stock_transaction_line_id.in_(
+                    select(InventoryStockTransactionLine.id).where(
+                        InventoryStockTransactionLine.company_id == company_id,
+                        InventoryStockTransactionLine.transaction_id == transaction.id,
+                        InventoryStockTransactionLine.tool_asset_id.is_not(None),
+                    )
+                ),
+            ).order_by(InventoryToolEvent.id)
+        ).all()
+        for tool_event in return_tool_events:
+            record_inventory_tool_event_sync_events(db, event=tool_event)
         _audit(
             db, auth, request, company_id, "inventory.stock_return_posted",
             "inventory_stock_return", stock_return.id,

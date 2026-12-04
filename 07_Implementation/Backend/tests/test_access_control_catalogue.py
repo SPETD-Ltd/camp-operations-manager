@@ -132,6 +132,10 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item_version" in PERMISSIONS
     assert "sync.delivery.employment_assignment" in PERMISSIONS
     assert "sync.delivery.inventory_item" in PERMISSIONS
+    assert "sync.delivery.inventory_tool_asset" in PERMISSIONS
+    assert "sync.delivery.inventory_tool_event" in PERMISSIONS
+    assert "sync.delivery.inventory_tool_custody_handover" in PERMISSIONS
+    assert "sync.delivery.inventory_tool_missing_investigation" in PERMISSIONS
     assert "sync.delivery.project_site_assignment" in PERMISSIONS
     assert "sync.delivery.project_department_assignment" in PERMISSIONS
     assert "sync.delivery.project_team_appointment" in PERMISSIONS
@@ -143,6 +147,10 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item_version" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.employment_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.inventory_item" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_tool_asset" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_tool_event" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_tool_custody_handover" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_tool_missing_investigation" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_site_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_department_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_team_appointment" in ROLE_TEMPLATES["company_admin"]["permissions"]
@@ -183,3 +191,74 @@ def test_document_permissions_are_separate_and_present_in_admin_template():
     assert expected.issubset(
         set(ROLE_TEMPLATES["company_admin"]["permissions"])
     )
+
+
+def test_catalogue_seed_adds_replica_delivery_gates_to_existing_company_admin_only():
+    from uuid import uuid4
+
+    from app.models import Company, Permission
+
+    with SessionLocal() as db:
+        try:
+            with db.begin_nested():
+                seed_access_control(db)
+                company = Company(
+                    code=f"SYNC-SEED-{uuid4().hex[:10].upper()}",
+                    name="Replica Grant Seed Test",
+                )
+                db.add(company)
+                db.flush()
+                role = Role(
+                    company_id=company.id,
+                    code="company_admin",
+                    name="Company Administrator",
+                    description="Existing administrator copy.",
+                    is_system_role=False,
+                )
+                db.add(role)
+                db.flush()
+                base_codes = ("users.manage", "roles.manage", "sync.connect")
+                base_permissions = db.scalars(
+                    select(Permission).where(Permission.code.in_(base_codes))
+                ).all()
+                db.add_all([
+                    RolePermission(role_id=role.id, permission_id=item.id)
+                    for item in base_permissions
+                ])
+                db.flush()
+
+                custom = Role(
+                    company_id=company.id, code="custom_reader", name="Custom Reader",
+                    description="Must not be widened.", is_system_role=False,
+                )
+                db.add(custom)
+                db.flush()
+                sync_connect = db.scalar(
+                    select(Permission).where(Permission.code == "sync.connect")
+                )
+                db.add(RolePermission(
+                    role_id=custom.id, permission_id=sync_connect.id
+                ))
+                db.flush()
+
+                seed_access_control(db)
+                granted_codes = set(db.scalars(
+                    select(Permission.code)
+                    .join(RolePermission, RolePermission.permission_id == Permission.id)
+                    .where(RolePermission.role_id == role.id)
+                ).all())
+                assert "sync.replica.full" in granted_codes
+                assert "sync.delivery.inventory_tool_asset" in granted_codes
+                assert "sync.delivery.inventory_tool_event" in granted_codes
+                assert "sync.delivery.inventory_tool_custody_handover" in granted_codes
+                assert "sync.delivery.inventory_tool_missing_investigation" in granted_codes
+
+                custom_codes = set(db.scalars(
+                    select(Permission.code)
+                    .join(RolePermission, RolePermission.permission_id == Permission.id)
+                    .where(RolePermission.role_id == custom.id)
+                ).all())
+                assert "sync.connect" in custom_codes
+                assert "sync.delivery.inventory_tool_asset" not in custom_codes
+        finally:
+            db.rollback()

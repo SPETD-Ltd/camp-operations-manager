@@ -25,6 +25,11 @@ from app.models import (
     InventoryLocation,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
+    InventoryToolAsset,
+    InventoryToolEvent,
+    InventoryToolCustodyHandover,
+    InventoryToolCustodyHandoverLine,
+    InventoryToolMissingInvestigation,
     EmploymentAssignment,
     MembershipRole,
     OperationalTask,
@@ -45,6 +50,12 @@ from app.models import (
 from app.security import CurrentAuth
 from app.sync_policy import get_sync_entity_policy
 from app.services.inventory_sync_projection import inventory_stock_transaction_projection
+from app.services.inventory_tool_sync_projection import (
+    inventory_tool_asset_projection,
+    inventory_tool_event_projection,
+    inventory_tool_custody_handover_projection,
+    inventory_tool_missing_investigation_projection,
+)
 
 
 @dataclass(frozen=True)
@@ -106,6 +117,92 @@ def _inventory_location_id_visible(auth, company_id, location_id_column, permiss
             location.company_id == company_id,
             _inventory_location_scope_grant(auth, company_id, location, permission_code),
         )
+    )
+
+
+
+def _company_permission_scope_grant(auth, company_id, permission_code):
+    return exists(
+        select(1)
+        .select_from(MembershipRole)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .join(CompanyMembership, CompanyMembership.id == MembershipRole.membership_id)
+        .where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            MembershipRole.scope_type == "company",
+        )
+    )
+
+
+def _project_scope_grant(auth, company_id, project, permission_code):
+    return exists(
+        select(1)
+        .select_from(MembershipRole)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .join(CompanyMembership, CompanyMembership.id == MembershipRole.membership_id)
+        .where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(
+                MembershipRole.scope_type == "company",
+                and_(
+                    MembershipRole.scope_type == "project",
+                    MembershipRole.project_id == project.id,
+                ),
+            ),
+        )
+    )
+
+
+def _project_id_visible(auth, company_id, project_id_column, permission_code):
+    project = aliased(Project)
+    return exists(
+        select(1).select_from(project).where(
+            project.id == project_id_column,
+            project.company_id == company_id,
+            _project_scope_grant(auth, company_id, project, permission_code),
+        )
+    )
+
+
+def _tool_asset_visibility(auth, company_id, asset):
+    permission = "inventory.tools.read"
+    return or_(
+        and_(
+            asset.current_location_id.is_not(None),
+            _inventory_location_id_visible(
+                auth, company_id, asset.current_location_id, permission
+            ),
+        ),
+        and_(
+            asset.current_location_id.is_(None),
+            asset.current_project_id.is_not(None),
+            _project_id_visible(
+                auth, company_id, asset.current_project_id, permission
+            ),
+        ),
+        and_(
+            asset.current_location_id.is_(None),
+            asset.current_project_id.is_(None),
+            _company_permission_scope_grant(auth, company_id, permission),
+        ),
     )
 
 
@@ -356,6 +453,46 @@ def build_sync_entity_scope_statement(
                     )
                 ),
             )
+        )
+
+    if policy.scope_kind == "inventory_tool_asset":
+        return select(InventoryToolAsset).where(
+            InventoryToolAsset.company_id == company_id,
+            _tool_asset_visibility(auth, company_id, InventoryToolAsset),
+        )
+
+    if policy.scope_kind == "inventory_tool_event":
+        asset = aliased(InventoryToolAsset)
+        visible_asset = exists(
+            select(1).select_from(asset).where(
+                asset.id == InventoryToolEvent.tool_asset_id,
+                asset.company_id == company_id,
+                _tool_asset_visibility(auth, company_id, asset),
+            )
+        )
+        return select(InventoryToolEvent).where(
+            InventoryToolEvent.company_id == company_id,
+            visible_asset,
+        )
+
+    if policy.scope_kind == "inventory_tool_custody_handover":
+        return select(InventoryToolCustodyHandover).options(
+            selectinload(InventoryToolCustodyHandover.lines)
+        ).where(
+            InventoryToolCustodyHandover.company_id == company_id,
+            _project_id_visible(
+                auth, company_id, InventoryToolCustodyHandover.project_id,
+                policy.read_permission,
+            ),
+        )
+
+    if policy.scope_kind == "inventory_tool_missing_investigation":
+        return select(InventoryToolMissingInvestigation).where(
+            InventoryToolMissingInvestigation.company_id == company_id,
+            _project_id_visible(
+                auth, company_id, InventoryToolMissingInvestigation.project_id,
+                policy.read_permission,
+            ),
         )
 
     if policy.scope_kind == "employee":
@@ -641,6 +778,10 @@ def resolve_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_tool_asset": InventoryToolAsset,
+        "inventory_tool_event": InventoryToolEvent,
+        "inventory_tool_custody_handover": InventoryToolCustodyHandover,
+        "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -673,6 +814,10 @@ def serialize_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_tool_asset": InventoryToolAsset,
+        "inventory_tool_event": InventoryToolEvent,
+        "inventory_tool_custody_handover": InventoryToolCustodyHandover,
+        "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -713,6 +858,14 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,
         }
+    elif policy.entity_type == "inventory_tool_asset":
+        projection = inventory_tool_asset_projection(record)
+    elif policy.entity_type == "inventory_tool_event":
+        projection = inventory_tool_event_projection(record)
+    elif policy.entity_type == "inventory_tool_custody_handover":
+        projection = inventory_tool_custody_handover_projection(record, record.lines)
+    elif policy.entity_type == "inventory_tool_missing_investigation":
+        projection = inventory_tool_missing_investigation_projection(record)
     elif policy.entity_type == "inventory_stock_transaction":
         if record.status != "posted" or record.posted_at is None:
             raise ValueError("Only fully posted stock transactions can be serialised.")

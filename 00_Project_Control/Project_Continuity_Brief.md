@@ -2544,3 +2544,20 @@ The outbox validator now allows one explicitly registered nested field, `invento
 Delivery requires the dedicated transaction delivery feature gate, company-level `inventory.items.read`, and `inventory.stock.read` at every non-null source/destination location on every line. A transaction is withheld as a whole if any endpoint is outside the receiver's current company/site/project scope. Only posted transactions with at least one line are selectable.
 
 Validation: focused stock transaction policy tests 3 passed; full backend suite 409 passed in 332.69 seconds; Python compileall passed; Alembic check clean; `git diff --check` passed. No migration required. Android delivery remains disabled. Source workflow documents, reservations, reorder alerts, tool asset records and custody investigations still require separate event contracts.
+
+
+## 20.5 Reusable tool custody and missing-tool replica coverage — 5 December 2026
+
+The GM replica registry now includes four tool entities: `inventory_tool_asset`, `inventory_tool_event`, `inventory_tool_custody_handover` and `inventory_tool_missing_investigation`. Each has a separate `sync.delivery.*` gate; all remain `android_enabled=False` and `inbound_enabled=False`.
+
+The explicit asset projection contains stable item/asset identity, serial number, current location or project/custodian, condition/status and timestamps. Append-only event projections preserve issue/return/handover/missing/recovery/loss history and stable source IDs. Handover records carry the complete ordered tool-line snapshot. Missing investigations carry lifecycle state and stable custody references. Free-text notes/reasons/resolution text and actor/reporter/resolver identities are excluded from business payloads; the authenticated actor remains in outbox metadata.
+
+Tool assets follow the current API visibility boundary: location scope while physically stored, project scope while issued/missing, and company scope when neither location nor project is set (including retired assets). Historical tool events follow the current asset's visibility. Handovers and missing investigations follow exact project scope. Delivery requires both the entity-specific feature permission and `inventory.tools.read`.
+
+The existing database triggers remain the authority for tool custody state and append-only event creation. The API now captures the resulting DB-generated event and asset snapshot into the outbox in the same transaction for registration, issue, return, handover acknowledgement, missing report and investigation resolution. Handover create/acknowledge/cancel and investigation create/resolve also emit parent lifecycle events. The outbox does not commit independently.
+
+Existing company-owned `company_admin` roles are granted the new sync delivery feature gates only when they still possess `users.manage`, `roles.manage` and `sync.connect`; ordinary/custom roles are not widened. The global admin template contains all entity-specific delivery permissions.
+
+Focused access-control, policy and sync regression: **117 passed**. Full backend regression: **413 passed in 367.66 seconds**. Compileall passed; Alembic check clean; `git diff --check` clean. No migration was required.
+
+This covers only the currently implemented tool lifecycle. No repair/retirement route was added, and separate investigation progress notes are not replicated. Android delivery, inbound writes, local desktop replica installation and two-GM conflict/failover remain disabled/unimplemented. The full database replica remains exclusive to the two GMs.

@@ -179,6 +179,181 @@ def test_project_delivery_serializer_is_explicit_and_json_compatible():
     assert isinstance(payload["id"], str)
 
 
+def test_inventory_tool_serializers_are_explicit_and_privacy_filtered():
+    from app.models import (
+        InventoryToolAsset, InventoryToolEvent, InventoryToolCustodyHandover,
+        InventoryToolCustodyHandoverLine, InventoryToolMissingInvestigation,
+    )
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    asset_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    project_id = uuid.uuid4()
+    employee_a = uuid.uuid4()
+    employee_b = uuid.uuid4()
+    user_id = uuid.uuid4()
+
+    asset = InventoryToolAsset(
+        id=asset_id, company_id=company_id, item_id=item_id,
+        asset_tag="DRILL-SYNC-01", serial_number="SERIAL-001",
+        current_location_id=location_id, stock_condition="available",
+        status="in_stock", current_custodian_employee_id=None,
+        current_project_id=None, registered_at=now,
+        registered_by_user_id=user_id, notes="private asset note",
+        created_at=now, updated_at=now,
+    )
+    asset_payload = serialize_sync_entity("inventory_tool_asset", asset)
+    assert set(asset_payload) == SYNC_ENTITY_POLICIES["inventory_tool_asset"].delivery_fields
+    assert asset_payload["asset_tag"] == "DRILL-SYNC-01"
+    assert "registered_by_user_id" not in asset_payload
+    assert "notes" not in asset_payload
+
+    event = InventoryToolEvent(
+        id=uuid.uuid4(), company_id=company_id, tool_asset_id=asset_id,
+        event_type="issued", occurred_at=now, from_location_id=location_id,
+        to_location_id=None, from_employee_id=None, to_employee_id=employee_a,
+        project_id=project_id, stock_transaction_line_id=uuid.uuid4(),
+        custody_handover_line_id=None, missing_investigation_id=None,
+        actor_user_id=user_id, notes="private event note", created_at=now,
+    )
+    event_payload = serialize_sync_entity("inventory_tool_event", event)
+    assert set(event_payload) == SYNC_ENTITY_POLICIES["inventory_tool_event"].delivery_fields
+    assert event_payload["event_type"] == "issued"
+    assert event_payload["to_employee_id"] == str(employee_a)
+    assert "actor_user_id" not in event_payload
+    assert "notes" not in event_payload
+
+    handover = InventoryToolCustodyHandover(
+        id=uuid.uuid4(), company_id=company_id, handover_code="HAND-SYNC-01",
+        project_id=project_id, outgoing_employee_id=employee_a,
+        incoming_employee_id=employee_b, status="pending",
+        created_by_user_id=user_id, acknowledged_at=None,
+        acknowledged_by_user_id=None, acknowledgement_notes="private ack",
+        cancelled_at=None, cancelled_by_user_id=None,
+        cancellation_reason=None, notes="private handover note",
+        created_at=now, updated_at=now,
+    )
+    handover_line = InventoryToolCustodyHandoverLine(
+        id=uuid.uuid4(), company_id=company_id, handover_id=handover.id,
+        tool_asset_id=asset_id, asset_tag="DRILL-SYNC-01",
+        from_employee_id=employee_a, to_employee_id=employee_b,
+    )
+    handover.lines = [handover_line]
+    handover_payload = serialize_sync_entity("inventory_tool_custody_handover", handover)
+    assert set(handover_payload) == SYNC_ENTITY_POLICIES["inventory_tool_custody_handover"].delivery_fields
+    assert len(handover_payload["lines"]) == 1
+    assert handover_payload["lines"][0]["asset_tag"] == "DRILL-SYNC-01"
+    assert "notes" not in handover_payload
+    assert "acknowledgement_notes" not in handover_payload
+    assert "cancellation_reason" not in handover_payload
+    assert "created_by_user_id" not in handover_payload
+
+    investigation = InventoryToolMissingInvestigation(
+        id=uuid.uuid4(), company_id=company_id,
+        investigation_code="MISS-SYNC-01", tool_asset_id=asset_id,
+        project_id=project_id, last_issue_transaction_line_id=uuid.uuid4(),
+        last_known_custodian_employee_id=employee_a, reported_at=now,
+        reported_by_user_id=user_id, report_reason="private report reason",
+        report_notes="private report note", status="open",
+        resolved_at=None, resolved_by_user_id=None,
+        resolution_notes=None, found_by_employee_id=None,
+        created_at=now, updated_at=now,
+    )
+    missing_payload = serialize_sync_entity("inventory_tool_missing_investigation", investigation)
+    assert set(missing_payload) == SYNC_ENTITY_POLICIES["inventory_tool_missing_investigation"].delivery_fields
+    assert missing_payload["status"] == "open"
+    assert "report_reason" not in missing_payload
+    assert "report_notes" not in missing_payload
+    assert "reported_by_user_id" not in missing_payload
+    assert "resolution_notes" not in missing_payload
+
+
+def test_inventory_tool_scope_resolvers_follow_current_asset_and_project_scope(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import (
+        InventoryToolAsset, InventoryToolEvent, InventoryToolCustodyHandover,
+        InventoryToolMissingInvestigation,
+    )
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company_id, permission: calls.append((company_id, permission)),
+    )
+    company_id = uuid.uuid4()
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    expected = {
+        "inventory_tool_asset": InventoryToolAsset,
+        "inventory_tool_event": InventoryToolEvent,
+        "inventory_tool_custody_handover": InventoryToolCustodyHandover,
+        "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
+    }
+    for entity_type, model in expected.items():
+        statement = sync_delivery.build_sync_entity_scope_statement(
+            None, auth, company_id, entity_type
+        )
+        assert statement.column_descriptions[0]["entity"] is model
+        assert "inventory.tools.read" in statement.compile().params.values()
+        assert calls[-1] == (
+            company_id, SYNC_ENTITY_POLICIES[entity_type].delivery_permission
+        )
+    assert "current_location_id" in str(
+        sync_delivery.build_sync_entity_scope_statement(
+            None, auth, company_id, "inventory_tool_asset"
+        )
+    )
+    assert "current_project_id" in str(
+        sync_delivery.build_sync_entity_scope_statement(
+            None, auth, company_id, "inventory_tool_asset"
+        )
+    )
+
+
+def test_inventory_tool_policies_are_gm_only_and_outbox_updates_are_supported():
+    for entity_type in (
+        "inventory_tool_asset", "inventory_tool_event",
+        "inventory_tool_custody_handover",
+        "inventory_tool_missing_investigation",
+    ):
+        policy = get_sync_entity_policy(entity_type)
+        assert policy.delivery_permission in PERMISSIONS
+        assert policy.read_permission == "inventory.tools.read"
+        assert policy.android_enabled is False
+        assert policy.inbound_enabled is False
+        with pytest.raises(ValueError, match="Inbound changes are disabled"):
+            validate_sync_payload(entity_type, "create", {})
+
+    handover_line = {
+        "id": str(uuid.uuid4()), "tool_asset_id": str(uuid.uuid4()),
+        "asset_tag": "DRILL-001", "from_employee_id": str(uuid.uuid4()),
+        "to_employee_id": str(uuid.uuid4()),
+    }
+    handover_create = {
+        "handover_code": "HAND-001", "project_id": str(uuid.uuid4()),
+        "outgoing_employee_id": str(uuid.uuid4()),
+        "incoming_employee_id": str(uuid.uuid4()), "status": "pending",
+        "acknowledged_at": None, "cancelled_at": None,
+        "lines": [handover_line],
+    }
+    assert validate_sync_payload(
+        "inventory_tool_custody_handover", "create", handover_create,
+        purpose="outbox",
+    ) == handover_create
+    handover_update = {"status": "acknowledged", "acknowledged_at": datetime.now(timezone.utc).isoformat(), "cancelled_at": None, "updated_at": datetime.now(timezone.utc).isoformat()}
+    assert validate_sync_payload(
+        "inventory_tool_custody_handover", "update", handover_update,
+        purpose="outbox",
+    ) == handover_update
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_tool_custody_handover", "create",
+            {**handover_create, "lines": [{**handover_line, "notes": "private"}]},
+            purpose="outbox",
+        )
+
+
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
     from app.models import InventoryStockTransaction, InventoryStockTransactionLine
 

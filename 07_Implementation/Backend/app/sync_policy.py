@@ -68,6 +68,106 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_tool_asset": SyncEntityPolicy(
+        entity_type="inventory_tool_asset",
+        delivery_permission="sync.delivery.inventory_tool_asset",
+        read_permission="inventory.tools.read",
+        scope_kind="inventory_tool_asset",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "item_id", "asset_tag", "serial_number", "current_location_id",
+            "stock_condition", "status", "current_custodian_employee_id",
+            "current_project_id", "registered_at",
+        }),
+        update_fields=frozenset({
+            "current_location_id", "stock_condition", "status",
+            "current_custodian_employee_id", "current_project_id", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "item_id", "asset_tag", "serial_number",
+            "current_location_id", "stock_condition", "status",
+            "current_custodian_employee_id", "current_project_id",
+            "registered_at", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
+    "inventory_tool_event": SyncEntityPolicy(
+        entity_type="inventory_tool_event",
+        delivery_permission="sync.delivery.inventory_tool_event",
+        read_permission="inventory.tools.read",
+        scope_kind="inventory_tool_event",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "tool_asset_id", "event_type", "occurred_at", "from_location_id",
+            "to_location_id", "from_employee_id", "to_employee_id", "project_id",
+            "stock_transaction_line_id", "custody_handover_line_id",
+            "missing_investigation_id", "created_at",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "tool_asset_id", "event_type", "occurred_at",
+            "from_location_id", "to_location_id", "from_employee_id",
+            "to_employee_id", "project_id", "stock_transaction_line_id",
+            "custody_handover_line_id", "missing_investigation_id", "created_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
+    "inventory_tool_custody_handover": SyncEntityPolicy(
+        entity_type="inventory_tool_custody_handover",
+        delivery_permission="sync.delivery.inventory_tool_custody_handover",
+        read_permission="inventory.tools.read",
+        scope_kind="inventory_tool_custody_handover",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "handover_code", "project_id", "outgoing_employee_id",
+            "incoming_employee_id", "status", "acknowledged_at",
+            "cancelled_at", "lines",
+        }),
+        update_fields=frozenset({
+            "status", "acknowledged_at", "cancelled_at", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "handover_code", "project_id",
+            "outgoing_employee_id", "incoming_employee_id", "status",
+            "acknowledged_at", "cancelled_at", "created_at", "updated_at",
+            "lines",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
+    "inventory_tool_missing_investigation": SyncEntityPolicy(
+        entity_type="inventory_tool_missing_investigation",
+        delivery_permission="sync.delivery.inventory_tool_missing_investigation",
+        read_permission="inventory.tools.read",
+        scope_kind="inventory_tool_missing_investigation",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "investigation_code", "tool_asset_id", "project_id",
+            "last_issue_transaction_line_id", "last_known_custodian_employee_id",
+            "reported_at", "status", "resolved_at", "found_by_employee_id",
+        }),
+        update_fields=frozenset({
+            "status", "resolved_at", "found_by_employee_id", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "investigation_code", "tool_asset_id",
+            "project_id", "last_issue_transaction_line_id",
+            "last_known_custodian_employee_id", "reported_at", "status",
+            "resolved_at", "found_by_employee_id", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "inventory_item": SyncEntityPolicy(
         entity_type="inventory_item",
         delivery_permission="sync.delivery.inventory_item",
@@ -543,6 +643,11 @@ def _contains_null_character(value) -> bool:
 
 
 OUTBOX_NESTED_FIELD_ALLOWLISTS = {
+    "inventory_tool_custody_handover": {
+        "lines": frozenset({
+            "id", "tool_asset_id", "asset_tag", "from_employee_id", "to_employee_id",
+        }),
+    },
     "inventory_stock_transaction": {
         "lines": frozenset({
             "id", "line_number", "item_id", "movement_type",
@@ -617,7 +722,7 @@ def validate_sync_payload(
 
     nested_allowlists = (
         OUTBOX_NESTED_FIELD_ALLOWLISTS.get(policy.entity_type, {})
-        if purpose == "outbox" else {}
+        if purpose == "outbox" and operation_type == "create" else {}
     )
     for field, allowed_line_fields in nested_allowlists.items():
         if field not in payload:
