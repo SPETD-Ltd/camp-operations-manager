@@ -2522,3 +2522,12 @@ Inbound writes and Android delivery remain disabled. Item update/deactivation ev
 
 
 Final verification for the inventory item catalogue sync slice: **403 backend tests passed in 310.48 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration required.
+
+
+## 20.3 Inventory location catalogue sync — 5 December 2026
+
+The GM replica policy registry now includes `inventory_location`, separate from the company-wide `inventory_item` catalogue. The location resolver requires `sync.delivery.inventory_location` and then applies the existing `inventory.locations.read` company/site/project scope rules. Company grants expose all company locations; site/project grants expose only locations linked to the exact authorised site or project; locations with neither association require company scope. If both associations exist, either matching scope is sufficient, consistent with the inventory API's existing OR semantics.
+
+Location creation appends an explicit allowlisted outbox event after flush and before commit. The projection includes stable IDs for parent/site/project relationships, code/name/type, description, active state and timestamps. Creator identity remains outbox actor metadata; stock balances and quantities are excluded. This policy covers create events only. Android delivery and inbound writes remain disabled.
+
+Focused sync, sync-policy and access-control catalogue regression: 110 passed. Full backend regression: 406 passed in 290.06 seconds. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was required. Next work should introduce immutable stock transaction headers and lines as coherent aggregates, not loose row-level events.

@@ -22,6 +22,7 @@ from app.models import (
     CompanyMembership,
     Employee,
     InventoryItem,
+    InventoryLocation,
     EmploymentAssignment,
     MembershipRole,
     OperationalTask,
@@ -249,6 +250,49 @@ def build_sync_entity_scope_statement(
         require_company_permission(db, auth, company_id, policy.read_permission)
         return select(InventoryItem).where(
             InventoryItem.company_id == company_id
+        )
+
+    if policy.scope_kind == "inventory_location":
+        # Match the inventory API's location visibility rule: company grants
+        # see all locations; site/project grants see locations attached to
+        # that exact site or project. Unassigned locations require company scope.
+        location_read_grant = exists(
+            select(1)
+            .select_from(MembershipRole)
+            .join(Role, Role.id == MembershipRole.role_id)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .join(
+                CompanyMembership,
+                CompanyMembership.id == MembershipRole.membership_id,
+            )
+            .where(
+                CompanyMembership.user_id == auth.user.id,
+                CompanyMembership.company_id == company_id,
+                CompanyMembership.is_active.is_(True),
+                MembershipRole.company_id == company_id,
+                MembershipRole.is_active.is_(True),
+                Role.company_id == company_id,
+                Role.is_system_role.is_(False),
+                Permission.code == policy.read_permission,
+                or_(
+                    MembershipRole.scope_type == "company",
+                    and_(
+                        MembershipRole.scope_type == "site",
+                        InventoryLocation.site_id.is_not(None),
+                        MembershipRole.site_id == InventoryLocation.site_id,
+                    ),
+                    and_(
+                        MembershipRole.scope_type == "project",
+                        InventoryLocation.project_id.is_not(None),
+                        MembershipRole.project_id == InventoryLocation.project_id,
+                    ),
+                ),
+            )
+        )
+        return select(InventoryLocation).where(
+            InventoryLocation.company_id == company_id,
+            location_read_grant,
         )
 
     if policy.scope_kind == "employee":
@@ -532,6 +576,7 @@ def resolve_sync_entity(
     )
     model = {
         "inventory_item": InventoryItem,
+        "inventory_location": InventoryLocation,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -562,6 +607,7 @@ def serialize_sync_entity(
     policy = get_sync_entity_policy(entity_type)
     expected_model = {
         "inventory_item": InventoryItem,
+        "inventory_location": InventoryLocation,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -598,6 +644,21 @@ def serialize_sync_entity(
                 format(record.minimum_stock_threshold, ".3f")
                 if record.minimum_stock_threshold is not None else None
             ),
+            "is_active": record.is_active,
+            "created_at": record.created_at.isoformat() if record.created_at else None,
+            "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+        }
+    elif policy.entity_type == "inventory_location":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "location_code": record.location_code,
+            "name": record.name,
+            "location_type": record.location_type,
+            "parent_location_id": str(record.parent_location_id) if record.parent_location_id else None,
+            "site_id": str(record.site_id) if record.site_id else None,
+            "project_id": str(record.project_id) if record.project_id else None,
+            "description": record.description,
             "is_active": record.is_active,
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,

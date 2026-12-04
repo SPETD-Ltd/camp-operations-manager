@@ -26,6 +26,27 @@ class SyncEntityPolicy:
 
 
 SYNC_ENTITY_POLICIES = {
+    "inventory_location": SyncEntityPolicy(
+        entity_type="inventory_location",
+        delivery_permission="sync.delivery.inventory_location",
+        read_permission="inventory.locations.read",
+        scope_kind="inventory_location",
+        create_permission="inventory.locations.manage",
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "location_code", "name", "location_type", "parent_location_id",
+            "site_id", "project_id", "description", "is_active",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "location_code", "name", "location_type",
+            "parent_location_id", "site_id", "project_id", "description",
+            "is_active", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "inventory_item": SyncEntityPolicy(
         entity_type="inventory_item",
         delivery_permission="sync.delivery.inventory_item",

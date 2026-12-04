@@ -355,3 +355,21 @@ The inventory item create API now writes an outbox event after flushing the item
 The policy is read-only from the inbound synchronisation perspective (`inbound_enabled=False`) and remains unavailable to Android (`android_enabled=False`). It supports only the create producer currently implemented; item update/deactivation events are not yet implemented and no update permission is exposed through this sync policy.
 
 This is not yet an inventory replica feed. Location scope/visibility, stock transactions and lines, goods receipts, requests, issues, reservations, returns, transfers, counts, adjustments, container reclassifications, reorder alerts and tool custody remain outside the registered delivery feed. These should be introduced as coherent parent/child aggregates, with immutable posted stock movement evidence, not as loosely ordered individual row changes.
+
+### 15.9 Inventory location catalogue producer and scoped GM projection (implemented 2026-12-05)
+
+The GM replica registry now includes `inventory_location`, separate from the company-wide inventory item catalogue. A location is not universally visible merely because it belongs to the company. The delivery resolver requires the dedicated `sync.delivery.inventory_location` company-level feature grant and then applies the existing `inventory.locations.read` scope semantics:
+
+- A company-scoped inventory-location read grant can see every location in the company.
+- A site-scoped grant can see locations attached to that exact site.
+- A project-scoped grant can see locations attached to that exact project.
+- A location with neither a site nor project association requires a company-scoped read grant.
+- If a location has both site and project associations, either matching site or matching project grant is sufficient, matching the inventory API's existing OR-based location visibility rule.
+
+The serializer is an explicit allowlist containing stable location identity, code/name/type, parent ID, site/project IDs, description, active state and timestamps. Creator identity remains only in outbox actor metadata. No stock quantities, balances, reorder settings, supplier data or arbitrary ORM fields are included.
+
+The location creation API appends its create event after flushing the location and before committing the location and audit record. The event and business record are therefore atomic. The policy has no update/delete event contract because no corresponding location mutation path has been added to this slice. Inbound writes and Android delivery remain disabled.
+
+Regression coverage includes explicit serializer shape, company/site/project scope query construction, policy gates, permission catalogue registration and the API transaction/event assertion. Focused sync, sync-policy and access-control catalogue suite: **110 passed**. Full backend regression: **406 passed in 290.06 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was needed because this slice adds policy, permissions, resolver, serializer and event producer over the existing location table.
+
+This remains a GM replica producer/projection milestone only. It does not enable Android location delivery, local replica installation, inbound edits or stock transaction synchronisation. Stock transactions and their lines must be introduced as coherent immutable movement aggregates before receipt/issue/transfer workflows are added to the feed.

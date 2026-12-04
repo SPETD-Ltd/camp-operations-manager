@@ -179,6 +179,64 @@ def test_project_delivery_serializer_is_explicit_and_json_compatible():
     assert isinstance(payload["id"], str)
 
 
+def test_inventory_location_delivery_serializer_is_explicit_and_json_compatible():
+    from app.models import InventoryLocation
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    site_id = uuid.uuid4()
+    parent_id = uuid.uuid4()
+    location = InventoryLocation(
+        id=uuid.uuid4(), company_id=company_id, location_code="C1-WH",
+        name="Camp 1 Warehouse", location_type="warehouse",
+        parent_location_id=parent_id, site_id=site_id, project_id=None,
+        description="Main store", is_active=True, created_by_user_id=uuid.uuid4(),
+        created_at=now, updated_at=now,
+    )
+    payload = serialize_sync_entity("inventory_location", location)
+    assert set(payload) == SYNC_ENTITY_POLICIES["inventory_location"].delivery_fields
+    assert payload["location_code"] == "C1-WH"
+    assert payload["site_id"] == str(site_id)
+    assert payload["parent_location_id"] == str(parent_id)
+    assert "created_by_user_id" not in payload
+
+
+def test_inventory_location_scope_resolver_preserves_site_and_project_visibility(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import InventoryLocation
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company_id, permission: calls.append((company_id, permission)),
+    )
+    company_id = uuid.uuid4()
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_location"
+    )
+    sql = str(statement)
+    assert statement.column_descriptions[0]["entity"] is InventoryLocation
+    assert calls == [(company_id, "sync.delivery.inventory_location")]
+    assert "inventory_locations.company_id" in sql
+    assert "inventory_locations.site_id" in sql
+    assert "inventory_locations.project_id" in sql
+    assert "inventory.locations.read" in statement.compile().params.values()
+
+
+def test_inventory_location_policy_is_scoped_and_inbound_disabled():
+    policy = get_sync_entity_policy("inventory_location")
+    assert policy.delivery_permission == "sync.delivery.inventory_location"
+    assert policy.read_permission == "inventory.locations.read"
+    assert policy.scope_kind == "inventory_location"
+    assert policy.create_permission == "inventory.locations.manage"
+    assert policy.update_permission is None
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_location", "create", {"location_code": "C1"})
+
+
 def test_inventory_item_delivery_serializer_is_explicit_and_json_compatible():
     from app.models import InventoryItem
 

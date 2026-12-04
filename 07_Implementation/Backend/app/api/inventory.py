@@ -49,7 +49,10 @@ from app.models import (
     ProjectTeamAppointment,
 )
 from app.request_context import get_client_ip
-from app.services.sync_events import record_inventory_item_sync_event
+from app.services.sync_events import (
+    record_inventory_item_sync_event,
+    record_inventory_location_sync_event,
+)
 from app.schemas.inventory import (
     InventoryAvailabilityRead,
     InventoryGoodsReceiptCreate,
@@ -1176,6 +1179,9 @@ def create_inventory_location(
     db.add(location)
     try:
         db.flush()
+        record_inventory_location_sync_event(
+            db, location=location, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.location_created", "inventory_location", location.id,
                {"location_code": location.location_code, "name": location.name, "location_type": location.location_type})
         db.commit()

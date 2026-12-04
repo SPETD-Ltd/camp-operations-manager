@@ -10,6 +10,7 @@ from app.models import (
     Employee,
     EmploymentAssignment,
     InventoryItem,
+    InventoryLocation,
     Site,
     OperationalTask,
     OperationalTaskContributor,
@@ -698,6 +699,42 @@ def record_task_workforce_requirement_sync_event(
         entity_id=requirement.id,
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_location_sync_event(
+    db: Session,
+    *,
+    location: InventoryLocation,
+    actor_user_id,
+):
+    """Record a new physical stock location using its explicit safe projection.
+
+    Site and project IDs are retained because they determine location visibility
+    on the receiving GM replica. Creator identity remains outbox actor metadata.
+    """
+    if type(location) is not InventoryLocation:
+        raise ValueError("The record does not match the registered inventory location entity.")
+    policy = get_sync_entity_policy("inventory_location")
+    values = {
+        "location_code": location.location_code,
+        "name": location.name,
+        "location_type": location.location_type,
+        "parent_location_id": str(location.parent_location_id) if location.parent_location_id else None,
+        "site_id": str(location.site_id) if location.site_id else None,
+        "project_id": str(location.project_id) if location.project_id else None,
+        "description": location.description,
+        "is_active": location.is_active,
+    }
+    payload = {field: values[field] for field in sorted(policy.create_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=location.company_id,
+        entity_type="inventory_location",
+        entity_id=location.id,
+        operation_type="create",
+        payload=payload,
         actor_user_id=actor_user_id,
     )
 

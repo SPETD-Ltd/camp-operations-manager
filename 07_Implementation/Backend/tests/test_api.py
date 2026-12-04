@@ -11517,6 +11517,18 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
     )
     assert location_response.status_code == 201, location_response.text
     location = location_response.json()
+    with SessionLocal() as db:
+        location_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_location",
+                SyncOutboxEvent.entity_id == uuid.UUID(location["id"]),
+            )
+        ).all()
+    assert len(location_events) == 1
+    assert location_events[0].operation_type == "create"
+    assert location_events[0].payload["location_code"] == "CAMP1-WAREHOUSE"
+    assert "created_by_user_id" not in location_events[0].payload
 
     threshold_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/reorder-thresholds",

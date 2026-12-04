@@ -2824,3 +2824,19 @@ A final authorization hardening pass was added after the initial handover comple
 
 
 **Final verification for the 5 December inventory item slice:** Full backend suite **403 passed in 310.48 seconds**. Python compileall passed; Alembic reported no new upgrade operations; `git diff --check` passed. The earlier note that the suite was running is superseded by this successful result.
+
+
+## 5 December 2026 — Inventory location catalogue replica event
+
+**Implementation:** Added `inventory_location` to the GM replica policy registry with a separate delivery gate and scope-aware read resolver.
+
+- Delivery requires `sync.delivery.inventory_location` plus `inventory.locations.read`. The resolver mirrors the inventory API's company/site/project visibility: company grants see all company locations; site and project grants see records attached to the exact authorised site or project; unassigned locations require company scope.
+- Added an explicit serializer for location identity, code/name/type, parent/site/project relationships, description, active state and timestamps. Creator identity remains in outbox actor metadata. No stock balances or quantities are included.
+- Location creation now appends an allowlisted outbox event after the location row is flushed and before the same transaction commits. Event and location creation are atomic.
+- The policy currently covers create events only. No location update/deactivation event producer is added. Android delivery and inbound writes remain disabled.
+- Focused validation: sync, sync-policy and access-control catalogue suites **110 passed**; the full backend suite is running. No migration is expected because the existing inventory-location table is reused.
+
+**Next:** once full-suite validation is complete, continue with stock movement documents and lines as coherent immutable aggregates. Do not emit partial parent/child stock events or enable handheld delivery before the complete policy, cache invalidation and recovery contract exists.
+
+
+**Final verification for the 5 December inventory location slice:** Full backend suite **406 passed in 290.06 seconds**. Python compileall passed; Alembic reported no new upgrade operations; `git diff --check` passed. No migration required.
