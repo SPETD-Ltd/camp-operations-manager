@@ -2425,10 +2425,26 @@ Never treat a clean scan job as a verified/downloadable document. Promotion must
 
 ### Still blocked before production
 
-1. Implement safe cleanup/reconciliation of temporary files left by a hard crash inside write_atomic; this is explicitly outstanding in the D5 design.
+1. Verify advisory `flock` lock behaviour on the selected production NAS filesystem/protocol. The provider now locks each active temporary write and the existing disabled daily upload-cleanup job removes only exact-pattern, unlocked temporary files older than 24 hours, using bounded descriptor-relative traversal and symlink/inode checks. Do not enable cleanup until NAS lock semantics are proven.
 2. Install and integration-test the real ClamAV daemon/socket and verify loaded-database timestamp/timezone behaviour on the deployment host.
 3. Configure and physically attest the primary NAS mount, encryption/key custody and independent encrypted backup.
 4. Decide infected-evidence retention/legal holds and operational retry/alert/manual-retry ownership.
 5. Only after successful promotion, implement authenticated download with current company/target/confidentiality authorization.
 
 Keep all production scanning, promotion and download services disabled until these gates are closed. The development worker is not a production deployment.
+
+
+## 24. D5 HARD-CRASH TEMPORARY-OBJECT CLEANUP — 4 DECEMBER 2026
+
+**Status:** Development implementation complete. Production cleanup remains disabled pending NAS advisory-lock verification.
+
+- LocalFilesystemDocumentStorage.write_atomic() now holds an exclusive advisory flock on each temporary file descriptor throughout the write and atomic finalisation.
+- cleanup_stale_temporary_objects() performs bounded descriptor-relative traversal and only considers exact provider temp names (.upload- plus 32 lowercase hex characters plus .tmp), regular non-symlink files older than 24 hours. It opens candidates with O_NOFOLLOW, obtains the same exclusive lock non-blockingly, rechecks device/inode identity and age, unlinks relative to the directory descriptor and fsyncs the directory.
+- The existing daily upload-cleanup script calls the sweeper with a 10,000-entry scan bound and maximum depth 16. Its systemd timer remains disabled. No production storage root or service was configured.
+- Tests cover crash leftovers, exact-name filtering, symlink preservation, active locks, a genuinely paused write_atomic() call, bounded cleanup and idempotency.
+- Focused storage suite: 16 passed. Full backend regression: test_api.py 199 passed; remaining modules 184 passed; total 383 passed. Compileall, git diff --check and Alembic check passed. Alembic head remains 08413b13f276.
+- Seven intended tracked files changed for this slice: provider, cleanup script, storage tests, promotion design, storage design, continuity brief and progress log. Four existing untracked audit/reviewer files remain untouched and must not be staged.
+
+**Production caveat:** verify flock semantics on the actual NAS filesystem/protocol before enabling the existing cleanup timer. If advisory locking is not reliable, use a storage-specific ownership/lease cleanup mechanism instead. No production promotion runner, backup attestor, storage root or download endpoint exists.
+
+**Next:** review the final diff and test output, commit and push only intended files, then continue backend hardening. Keep production services disabled.

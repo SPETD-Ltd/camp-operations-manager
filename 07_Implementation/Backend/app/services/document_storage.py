@@ -6,10 +6,13 @@ creates the configured storage root, or serves files through a public web root.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
+import re
 import secrets
 import stat
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Iterable, Protocol
@@ -70,6 +73,8 @@ class LocalFilesystemDocumentStorage:
     O_NOFOLLOW. This prevents a symlink inserted beneath the storage root from
     redirecting an object operation outside the configured root.
     """
+
+    _TEMPORARY_NAME = re.compile(r"^\.upload-[0-9a-f]{32}\.tmp$")
 
     def __init__(self, root: str | Path, *, require_mount: bool = False):
         configured_root = Path(root).expanduser()
@@ -226,6 +231,10 @@ class LocalFilesystemDocumentStorage:
                 0o600,
                 dir_fd=directory_fd,
             )
+            # Keep an advisory lock for the entire lifetime of the temporary
+            # object. The stale-object sweeper must acquire the same lock before
+            # it can unlink a candidate, so an active writer is never reaped.
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
             with os.fdopen(descriptor, "wb", closefd=True) as stream:
                 descriptor = None
                 for chunk in chunks:
@@ -264,6 +273,122 @@ class LocalFilesystemDocumentStorage:
             raise
         finally:
             os.close(directory_fd)
+
+    def cleanup_stale_temporary_objects(
+        self,
+        *,
+        older_than_seconds: int = 24 * 60 * 60,
+        max_objects: int = 10_000,
+        max_depth: int = 16,
+    ) -> int:
+        """Remove only old, unlocked provider temporary files.
+
+        Candidates must match the provider's exact random temporary-name
+        pattern, be regular files, exceed the age threshold, and permit a
+        non-blocking exclusive advisory lock. Writers hold that lock from file
+        creation until the temporary name is removed. This protects long-running
+        active writes regardless of their duration. Traversal is descriptor-
+        relative and refuses symlinked directories and files.
+
+        The bounded scan can be run repeatedly; it never touches final object
+        names or files outside this provider's exact temporary-name namespace.
+        """
+        if older_than_seconds < 1:
+            raise ValueError("older_than_seconds must be positive.")
+        if max_objects < 1 or max_depth < 0:
+            raise ValueError("Cleanup bounds must be positive (depth may be zero).")
+
+        cutoff_ns = time.time_ns() - older_than_seconds * 1_000_000_000
+        root_fd = os.open(self.root, self._directory_flags)
+        deleted = 0
+        visited = 0
+        stack: list[tuple[int, int]] = [(root_fd, 0)]
+        try:
+            root_stat = os.fstat(root_fd)
+            if (root_stat.st_dev, root_stat.st_ino) != self._root_identity:
+                raise DocumentStorageUnavailable(
+                    "Configured document storage root changed before temporary cleanup."
+                )
+            if self.require_mount and not os.path.ismount(self.root):
+                raise DocumentStorageUnavailable(
+                    "Configured document storage mount is no longer available."
+                )
+
+            while stack and visited < max_objects:
+                directory_fd, depth = stack.pop()
+                try:
+                    for name in os.listdir(directory_fd):
+                        if visited >= max_objects:
+                            break
+                        visited += 1
+                        try:
+                            item_stat = os.stat(
+                                name, dir_fd=directory_fd, follow_symlinks=False
+                            )
+                        except FileNotFoundError:
+                            continue
+
+                        if stat.S_ISDIR(item_stat.st_mode):
+                            if depth >= max_depth:
+                                continue
+                            try:
+                                child_fd = os.open(
+                                    name, self._directory_flags, dir_fd=directory_fd
+                                )
+                            except (FileNotFoundError, NotADirectoryError, OSError):
+                                continue
+                            stack.append((child_fd, depth + 1))
+                            continue
+
+                        if (
+                            not self._TEMPORARY_NAME.fullmatch(name)
+                            or not stat.S_ISREG(item_stat.st_mode)
+                            or item_stat.st_mtime_ns > cutoff_ns
+                        ):
+                            continue
+
+                        descriptor = None
+                        try:
+                            descriptor = os.open(
+                                name,
+                                os.O_RDONLY | self._nofollow_flag,
+                                dir_fd=directory_fd,
+                            )
+                            try:
+                                fcntl.flock(
+                                    descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB
+                                )
+                            except BlockingIOError:
+                                continue
+                            opened_stat = os.fstat(descriptor)
+                            current_stat = os.stat(
+                                name, dir_fd=directory_fd, follow_symlinks=False
+                            )
+                            if (
+                                not stat.S_ISREG(opened_stat.st_mode)
+                                or opened_stat.st_dev != item_stat.st_dev
+                                or opened_stat.st_ino != item_stat.st_ino
+                                or current_stat.st_dev != opened_stat.st_dev
+                                or current_stat.st_ino != opened_stat.st_ino
+                                or current_stat.st_mtime_ns > cutoff_ns
+                            ):
+                                continue
+                            os.unlink(name, dir_fd=directory_fd)
+                            os.fsync(directory_fd)
+                            deleted += 1
+                        except (FileNotFoundError, PermissionError, OSError):
+                            # A concurrently removed, replaced, or inaccessible
+                            # candidate is left for a later bounded pass.
+                            continue
+                        finally:
+                            if descriptor is not None:
+                                os.close(descriptor)
+                finally:
+                    os.close(directory_fd)
+            return deleted
+        finally:
+            for directory_fd, _ in stack:
+                os.close(directory_fd)
 
     def open_read(self, storage_key: str) -> BinaryIO:
         directory_fd, object_name = self._open_parent(storage_key)

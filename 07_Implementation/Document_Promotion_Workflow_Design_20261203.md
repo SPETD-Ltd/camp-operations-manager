@@ -115,13 +115,13 @@ A database row marked encrypted is not sufficient evidence by itself. The deploy
 
 ### 5.2 Temporary-object crash cleanup
 
-The current filesystem provider uses a random temporary name before atomically linking the final destination. It removes that temporary object on ordinary exceptions, but a hard process or machine crash can leave a temporary file behind.
+The filesystem provider uses a random temporary name before atomically linking the final destination. It removes that temporary object on ordinary exceptions, but a hard process or machine crash can leave a temporary file behind.
 
-Before production promotion, choose and test one of these approaches:
-- use promotion-job-owned temporary keys with a durable owner/lease record, then safely reconcile or remove only expired job-owned temporary objects; or
-- add a bounded stale-temporary sweeper that recognises only the provider's exact temporary-name pattern and removes objects only after an age threshold greater than the maximum worker runtime, lease and recovery grace.
+**Implemented development approach:** the writer holds an exclusive advisory `flock` on its temporary file descriptor for the entire write/finalisation lifetime. The bounded sweeper recognises only the exact `.upload-<32 lowercase hex characters>.tmp` name, requires a regular non-symlink file older than 24 hours, opens it with `O_NOFOLLOW`, and must acquire the same exclusive lock non-blockingly before unlinking it. It then rechecks device/inode identity and age before deletion. An active writer is therefore protected by its lock regardless of how long the write takes; the age threshold is an additional recovery grace, not the active-worker safety mechanism. Traversal is descriptor-relative, refuses symlinked directories, is bounded by entry count/depth, fsyncs the containing directory after deletion and is idempotent.
 
-Never sweep a temporary object that may belong to a live worker. Add tests for crash leftovers, active-worker protection, bounded deletion and idempotent retry. This cleanup mechanism is not implemented today.
+The existing daily upload-cleanup script invokes this sweeper with a 24-hour age threshold, 10,000-entry scan bound and depth 16. Its existing systemd timer remains disabled until production storage is deliberately configured. The filesystem used in production must support the advisory-lock semantics required by `flock`; this must be verified on the selected NAS protocol/filesystem before enabling the timer. If lock semantics cannot be guaranteed, production cleanup must remain disabled until a storage-specific ownership/lease mechanism is implemented.
+
+Tests cover simulated hard-crash leftovers, active-lock protection, exact-name and regular-file filtering, symlink preservation, bounded deletion and idempotency. This is a development implementation, not permission to enable production cleanup.
 
 
 ### 5.3 Implemented development queue and worker
@@ -138,7 +138,7 @@ The development implementation now includes:
 - Development tests for successful promotion, duplicate enqueue, exclusive leases/expired-lease recovery/stale-lease rejection, stale signature evidence, stale clean-scan age, legacy policy rescan, rescan generation/idempotency, mismatched destination preservation, backup-not-ready retry, and recovery after destination write but before database commit.
 - Development retry default: 10 attempts with exponential delay from 60 seconds up to 6 hours. This is a provisional implementation default; production retry/alert ownership remains an operational decision.
 
-The implementation is a service layer only. No promotion CLI, systemd service/timer, production storage root, backup attestor or download endpoint has been enabled. The temporary-object crash cleanup in section 5.2 is still outstanding and remains a production blocker.
+The promotion implementation remains a service layer only. No promotion CLI, systemd service/timer, production storage root, backup attestor or download endpoint has been enabled. Temporary-object cleanup is now implemented in the private filesystem provider and called by the existing disabled upload-cleanup maintenance job. Production use remains gated on verifying `flock` behaviour on the actual NAS filesystem/protocol, as well as the other deployment prerequisites.
 
 ## 6. Error classification and recovery
 

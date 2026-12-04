@@ -1,5 +1,8 @@
+import fcntl
 import hashlib
 import os
+import time
+from threading import Event, Thread
 
 import pytest
 
@@ -80,6 +83,112 @@ def test_local_storage_enforces_size_limit_and_cleans_temporary_file(tmp_path):
 
     assert not (tmp_path / "objects" / "too-large.bin").exists()
     assert list((tmp_path / "objects").iterdir()) == []
+
+
+def test_stale_temporary_cleanup_removes_only_old_matching_regular_files(tmp_path):
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    nested = tmp_path / "objects" / "nested"
+    nested.mkdir(parents=True)
+    stale = nested / (".upload-" + "a" * 32 + ".tmp")
+    stale.write_bytes(b"crash leftover")
+    old_time = time.time() - 48 * 60 * 60
+    os.utime(stale, (old_time, old_time))
+
+    unrelated = nested / ".upload-not-a-valid-token.tmp"
+    unrelated.write_bytes(b"keep")
+    symlink_target = nested / "target.bin"
+    symlink_target.write_bytes(b"keep target")
+    symlink = nested / (".upload-" + "b" * 32 + ".tmp")
+    symlink.symlink_to(symlink_target)
+
+    assert storage.cleanup_stale_temporary_objects(older_than_seconds=3600) == 1
+    assert not stale.exists()
+    assert unrelated.read_bytes() == b"keep"
+    assert symlink.is_symlink()
+    assert symlink_target.read_bytes() == b"keep target"
+
+
+def test_stale_temporary_cleanup_never_removes_an_active_locked_writer(tmp_path):
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    temporary = tmp_path / (".upload-" + "c" * 32 + ".tmp")
+    descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+    try:
+        os.write(descriptor, b"active writer")
+        old_time = time.time() - 48 * 60 * 60
+        os.utime(temporary, (old_time, old_time))
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        assert storage.cleanup_stale_temporary_objects(older_than_seconds=3600) == 0
+        assert temporary.exists()
+    finally:
+        os.close(descriptor)
+
+    assert storage.cleanup_stale_temporary_objects(older_than_seconds=3600) == 1
+    assert not temporary.exists()
+
+
+def test_stale_temporary_cleanup_protects_a_live_write_atomic_call(tmp_path):
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    writer_paused = Event()
+    resume_writer = Event()
+    results = []
+    errors = []
+
+    def chunks():
+        yield b"first part"
+        writer_paused.set()
+        assert resume_writer.wait(timeout=5)
+        yield b"second part"
+
+    def write():
+        try:
+            results.append(
+                storage.write_atomic("objects/live.bin", chunks(), max_bytes=100)
+            )
+        except Exception as exc:  # surfaced in the main test thread
+            errors.append(exc)
+
+    worker = Thread(target=write)
+    worker.start()
+    try:
+        assert writer_paused.wait(timeout=2)
+        temporary_files = list(tmp_path.rglob(".upload-*.tmp"))
+        assert len(temporary_files) == 1
+        old_time = time.time() - 48 * 60 * 60
+        os.utime(temporary_files[0], (old_time, old_time))
+
+        assert storage.cleanup_stale_temporary_objects(older_than_seconds=3600) == 0
+        assert temporary_files[0].exists()
+    finally:
+        resume_writer.set()
+        worker.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert errors == []
+    assert len(results) == 1
+    assert storage.verify(
+        "objects/live.bin",
+        expected_size_bytes=results[0].size_bytes,
+        expected_sha256=results[0].sha256,
+    )
+
+
+def test_stale_temporary_cleanup_is_bounded_and_idempotent(tmp_path):
+    storage = LocalFilesystemDocumentStorage(tmp_path)
+    for index in range(3):
+        candidate = tmp_path / (f".upload-{index:032x}.tmp")
+        candidate.write_bytes(b"orphan")
+        old_time = time.time() - 48 * 60 * 60
+        os.utime(candidate, (old_time, old_time))
+
+    assert storage.cleanup_stale_temporary_objects(
+        older_than_seconds=3600, max_objects=2
+    ) == 2
+    assert storage.cleanup_stale_temporary_objects(
+        older_than_seconds=3600, max_objects=10
+    ) == 1
+    assert storage.cleanup_stale_temporary_objects(
+        older_than_seconds=3600, max_objects=10
+    ) == 0
 
 
 def test_local_storage_health_check_and_delete(tmp_path):

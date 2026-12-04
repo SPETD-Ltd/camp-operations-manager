@@ -2725,3 +2725,21 @@ A final authorization hardening pass was added after the initial handover comple
 - No production promotion CLI/service/timer, storage root, backup attestor or download endpoint was enabled.
 
 **Remaining blockers:** hard-crash temporary-file cleanup; real ClamAV daemon integration; primary NAS mount/encryption/key custody; independent backup attestation; infected-evidence retention and retry/alert ownership; authenticated download implementation. Keep production disabled.
+
+
+## 4 December 2026 — D5 hard-crash temporary-object cleanup
+
+**Status:** Development implementation and regression validation complete. Production cleanup remains disabled pending NAS lock-semantics verification.
+
+- Hardened LocalFilesystemDocumentStorage.write_atomic() to hold an exclusive advisory flock on its temporary file descriptor for the complete write/finalisation lifetime.
+- Added cleanup_stale_temporary_objects(): bounded descriptor-relative traversal; exact .upload-<32 lowercase hex>.tmp matching; 24-hour minimum age; O_NOFOLLOW; regular-file checks; non-blocking exclusive lock acquisition; device/inode and age revalidation; directory fsync; idempotent deletion.
+- Integrated the sweep into the existing daily scripts/cleanup_document_uploads.py maintenance job, with a 10,000-entry and depth-16 bound. The existing systemd timer remains disabled; no storage root or production configuration was added.
+- Added tests for simulated crash leftovers, unrelated-name preservation, symlink preservation, active lock protection, a genuinely paused write_atomic() call, bounded cleanup and idempotency.
+- Focused storage suite: 16 passed. Focused storage plus promotion regression selection: 18 passed.
+- Full regression suite was rerun in two batches after the active-writer test was added: test_api.py 199 passed; all remaining test modules 184 passed. Total 383 passed. Python compileall and git diff --check passed; Alembic reports no new upgrade operations. Migration head remains 08413b13f276.
+- No schema migration, production storage root, service/timer activation, promotion runner, backup attestor or download endpoint was added.
+- Updated Document_Promotion_Workflow_Design_20261203.md, Document_Storage_and_Attachment_Design_20261203.md and Project_Continuity_Brief.md.
+
+**Deployment caveat:** flock semantics must be verified on the actual selected NAS filesystem/protocol. If reliable advisory locking cannot be guaranteed, the cleanup timer must remain disabled and a storage-specific ownership/lease mechanism will be required. No production service was enabled.
+
+**Next:** inspect final regression results and diff, then commit and push only the seven intended tracked files. Preserve the four pre-existing untracked audit/reviewer files.
