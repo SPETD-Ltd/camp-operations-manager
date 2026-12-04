@@ -24,6 +24,7 @@ from app.schemas.project_relationships import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_project_relationship_sync_event
 from app.request_context import get_client_ip
 
 
@@ -191,6 +192,13 @@ def assign_project_site(
     db.add(assignment)
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=assignment,
+            entity_type="project_site_assignment",
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, company_id,
             "project_site_assignment", assignment.id,
@@ -263,6 +271,14 @@ def end_project_site_assignment(
     site = db.get(Site, assignment.site_id)
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=assignment,
+            entity_type="project_site_assignment",
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"end_date"},
+        )
         _audit(
             db, auth, request, company_id,
             "project_site_assignment", assignment.id,
@@ -409,6 +425,13 @@ def assign_project_department(
     db.add(assignment)
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=assignment,
+            entity_type="project_department_assignment",
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, company_id,
             "project_department_assignment", assignment.id,
@@ -481,6 +504,14 @@ def end_project_department_assignment(
     department = db.get(Department, assignment.department_id)
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=assignment,
+            entity_type="project_department_assignment",
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"end_date"},
+        )
         _audit(
             db, auth, request, company_id,
             "project_department_assignment", assignment.id,

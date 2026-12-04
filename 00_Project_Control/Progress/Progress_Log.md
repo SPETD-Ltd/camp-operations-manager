@@ -2787,3 +2787,21 @@ A final authorization hardening pass was added after the initial handover comple
 - Payload contains employee/site/department/project/position IDs and effective dates. Free-text notes are excluded. Existing employee visibility refresh markers remain separate for assignment create and site/department/project/start-date scope changes; position changes still sync the assignment but do not trigger a visibility refresh.
 - Added permission catalogue, policy, Android gate and assignment lifecycle assertions. Focused results: 1 assignment API test, 2 sync policy/model-identity tests, 10 Android-disabled cases and 1 permission catalogue test passed. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **192 passed**; total **395 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No schema migration. No Android serializer/scope resolver or inbound business processor was added.
+
+
+## 4 December 2026 — GM replica outbox: Project relationships and team appointments
+
+**Status:** Development implementation and regression validation complete for this producer slice. Android delivery and inbound writes remain disabled.
+
+- Added explicit fail-closed policies and distinct delivery permissions for `project_site_assignment`, `project_department_assignment` and `project_team_appointment`.
+- Project/site and project/department assignment create/end mutations now emit transactional outbox events. Payloads preserve project and related-record IDs, relationship type and effective dates.
+- Project team appointment create/end mutations now emit transactional outbox events. Payloads preserve project/employee IDs, responsibility, effective dates and scope of responsibility. Free-text notes and assigning-user identity are excluded from payloads; the authenticated actor remains in outbox metadata.
+- Added exact-model/entity checks and explicit payload allowlists in `record_project_relationship_sync_event()`. Event writes occur after the business row is flushed and before the same transaction commits.
+- Added access-control catalogue entries, policy registration checks, model/entity mismatch checks, inbound-denial checks and API transaction/event assertions.
+- Focused regression selection: **15 passed**. Full backend suite: **398 passed in 295.26 seconds**. Python compileall passed; Alembic check reports no new upgrade operations; `git diff --check` passed.
+- No schema migration. No Android serializer/scope resolver, Android enablement, inbound business processor, desktop local replica client, or conflict/failover implementation was added in this slice.
+- Four pre-existing untracked audit/reviewer files remain untouched.
+
+**Current boundary:** GM desktop outbox producer coverage now includes Site, Department, Position, controlled reference-data categories/items/versions, EmploymentAssignment, Project, ProjectSiteAssignment, ProjectDepartmentAssignment, ProjectTeamAppointment, Employee and the registered Task aggregate/history event types. This is still not a complete company operational change feed; other operational domains and mutation paths must be added before a full replica can be trusted.
+
+**Next:** continue producer coverage across the remaining core operational modules, then implement and test the inbound business-rule processor and GM local replica bootstrap/apply/recovery client. Define explicit two-GM conflict authority and failover rules before enabling independent offline writes. Android remains closed by default.

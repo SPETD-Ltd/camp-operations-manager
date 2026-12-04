@@ -16,6 +16,7 @@ from app.schemas.project_team import (
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_project_relationship_sync_event
 from app.request_context import get_client_ip
 
 
@@ -215,6 +216,13 @@ def create_project_team_appointment(
 
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=appointment,
+            entity_type="project_team_appointment",
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
         _audit(
             db, auth, request, appointment, "project_team_appointment.created",
             {
@@ -295,6 +303,14 @@ def end_project_team_appointment(
     appointment.end_date = payload.end_date
     try:
         db.flush()
+        record_project_relationship_sync_event(
+            db,
+            record=appointment,
+            entity_type="project_team_appointment",
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"end_date"},
+        )
         _audit(
             db, auth, request, appointment, "project_team_appointment.ended",
             {"end_date": payload.end_date.isoformat()},

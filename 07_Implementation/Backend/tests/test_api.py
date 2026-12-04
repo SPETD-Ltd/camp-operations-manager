@@ -6425,6 +6425,73 @@ def test_project_camp_and_department_relationships_are_dated_and_controlled(api_
     )
     assert deactivated_department.status_code == 200, deactivated_department.text
 
+    with SessionLocal() as db:
+        site_assignment_ids = [
+            uuid.UUID(primary_camp.json()["id"]),
+            uuid.UUID(supporting_camp.json()["id"]),
+            uuid.UUID(second_primary.json()["id"]),
+        ]
+        department_assignment_ids = [
+            uuid.UUID(responsible_department.json()["id"]),
+            uuid.UUID(supporting_department.json()["id"]),
+            uuid.UUID(second_responsible.json()["id"]),
+        ]
+        site_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "project_site_assignment",
+                SyncOutboxEvent.entity_id.in_(site_assignment_ids),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        department_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "project_department_assignment",
+                SyncOutboxEvent.entity_id.in_(department_assignment_ids),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+
+    assert len(site_events) == 4
+    site_event_map = {
+        (str(event.entity_id), event.operation_type): event.payload
+        for event in site_events
+    }
+    assert site_event_map[(primary_camp.json()["id"], "create")] == {
+        "project_id": project_id,
+        "site_id": sites[0]["id"],
+        "relationship_type": "primary",
+        "start_date": yesterday.isoformat(),
+        "end_date": None,
+    }
+    assert site_event_map[(primary_camp.json()["id"], "update")] == {
+        "end_date": yesterday.isoformat()
+    }
+    assert site_event_map[(supporting_camp.json()["id"], "create")]["site_id"] == sites[1]["id"]
+    assert site_event_map[(second_primary.json()["id"], "create")]["site_id"] == sites[2]["id"]
+    assert len(department_events) == 4
+    department_event_map = {
+        (str(event.entity_id), event.operation_type): event.payload
+        for event in department_events
+    }
+    assert department_event_map[(responsible_department.json()["id"], "create")] == {
+        "project_id": project_id,
+        "department_id": departments[0]["id"],
+        "relationship_type": "responsible",
+        "start_date": yesterday.isoformat(),
+        "end_date": None,
+    }
+    assert department_event_map[(responsible_department.json()["id"], "update")] == {
+        "end_date": yesterday.isoformat()
+    }
+    assert department_event_map[(supporting_department.json()["id"], "create")]["department_id"] == departments[1]["id"]
+    assert department_event_map[(second_responsible.json()["id"], "create")]["department_id"] == departments[2]["id"]
+    assert all(event.actor_user_id is not None for event in site_events + department_events)
+    assert all("notes" not in event.payload for event in site_events + department_events)
+
     camp_history = client.get(
         f"{base}/sites",
         headers=headers,

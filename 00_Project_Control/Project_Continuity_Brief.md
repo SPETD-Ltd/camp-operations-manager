@@ -2503,3 +2503,12 @@ Keep all production scanning, promotion and download services disabled until the
 - Added `sync.delivery.employment_assignment` to the access-control catalogue and company-admin template. Android delivery and inbound writes remain explicitly disabled; no Android serializer/scope resolver was registered.
 - Focused validation: assignment lifecycle/event test **1 passed**; sync policy/model-identity tests **2 passed**; Android-disabled gate **10 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **192 passed**; total **395 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No schema migration. This extends GM outbox coverage only; local full-replica bootstrap, inbound business processing, conflict resolution and two-GM authority/failover remain outstanding.
+
+
+## 20.1 GM replica outbox producer coverage — 4 December 2026
+
+The GM desktop change journal now has transactional producers for Site, Department, Position, controlled reference-data categories/items/versions, EmploymentAssignment, Project, ProjectSiteAssignment, ProjectDepartmentAssignment, ProjectTeamAppointment, Employee and the registered Task aggregate/history event types. Project relationship and team appointment records use explicit field allowlists; notes and assigning-user identity are excluded from payloads.
+
+Latest producer slice validation: focused sync/policy/catalogue/API tests 15 passed; full backend suite 398 passed in 295.26 seconds; Python compileall passed; Alembic check clean; git diff check clean. No schema migration was needed.
+
+This remains a server-side GM outbox producer milestone, not a completed offline replica engine. Remaining major work includes coverage for other operational domains and every supported mutation path, inbound business-rule processing, desktop local replica bootstrap and apply/recovery, two-GM conflict authority/failover, and eventual Android entity-by-entity delivery/client implementation. Android delivery and inbound writes remain disabled by default.

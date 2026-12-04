@@ -329,3 +329,18 @@ The GM outbox producer slice now covers Site, Department, Position, controlled r
 - The date-boundary identity reconciliation uses the current authorised manifest for every Android-enabled entity policy, not only employees. It is performed once per device per database-local date, and a mismatch invalidates the old epoch before any further delta is returned or acknowledged. The new nullable date column is migration `d3c4b9e7a12f`.
 
 The current event-producer slice is intentionally narrow. No Android entity policy has been enabled. Other operational entities, child/parent relationships, tombstones and inbound offline writes remain outside the delivery contract.
+
+
+### 15.7 Project relationship and team appointment event producers (implemented 2026-12-04)
+
+The GM replica outbox producer set now also covers three project relationship entities:
+
+- `ProjectSiteAssignment`: creation and end-date changes emit explicit events containing project/site IDs, relationship type and effective dates.
+- `ProjectDepartmentAssignment`: creation and end-date changes emit explicit events containing project/department IDs, relationship type and effective dates.
+- `ProjectTeamAppointment`: creation and end-date changes emit explicit events containing project/employee IDs, responsibility, scope of responsibility and effective dates. Free-text notes and assigning-user identity are excluded from the business payload; the authenticated actor is preserved in outbox metadata.
+
+Each entity has its own fail-closed policy and delivery permission. The event helper checks the exact ORM model/entity pairing and serializes only registry-approved fields. The API mutations flush the business row and append the outbox event before the same transaction commits. No hard-delete operation is exposed for these relationship records; ending an assignment/appointment is represented as an update.
+
+Regression validation after this slice: focused sync/policy/catalogue/API selection **15 passed**; full backend suite **398 passed in 295.26 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was required.
+
+These are GM outbox producers only. Android delivery and inbound writes remain disabled. No Android serializer/scope resolver, local desktop replica client, inbound business processor, two-GM conflict authority or failover behaviour is implied by this work.

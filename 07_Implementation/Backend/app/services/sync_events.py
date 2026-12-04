@@ -17,6 +17,9 @@ from app.models import (
     OperationalTaskStatusHistory,
     Position,
     Project,
+    ProjectDepartmentAssignment,
+    ProjectSiteAssignment,
+    ProjectTeamAppointment,
     ReferenceDataCategory,
     ReferenceDataItem,
     ReferenceDataItemVersion,
@@ -295,6 +298,85 @@ def record_employment_assignment_sync_event(
         company_id=assignment.company_id,
         entity_type="employment_assignment",
         entity_id=assignment.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+def record_project_relationship_sync_event(
+    db: Session,
+    *,
+    record: ProjectSiteAssignment | ProjectDepartmentAssignment | ProjectTeamAppointment,
+    entity_type: str,
+    actor_user_id,
+    operation_type: str,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Record date-ranged project/site/department/team relationships.
+
+    Free-text notes and assigning-user IDs are deliberately excluded. The
+    authenticated actor is preserved in outbox metadata. Team appointment
+    scope-of-responsibility is retained as operational role information.
+    """
+    expected_types = {
+        "project_site_assignment": ProjectSiteAssignment,
+        "project_department_assignment": ProjectDepartmentAssignment,
+        "project_team_appointment": ProjectTeamAppointment,
+    }
+    expected_type = expected_types.get(entity_type)
+    if expected_type is None or type(record) is not expected_type:
+        raise ValueError("The record does not match the registered project relationship entity.")
+
+    if isinstance(record, ProjectSiteAssignment):
+        values = {
+            "project_id": str(record.project_id),
+            "site_id": str(record.site_id),
+            "relationship_type": record.relationship_type,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+        }
+    elif isinstance(record, ProjectDepartmentAssignment):
+        values = {
+            "project_id": str(record.project_id),
+            "department_id": str(record.department_id),
+            "relationship_type": record.relationship_type,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+        }
+    else:
+        values = {
+            "project_id": str(record.project_id),
+            "employee_id": str(record.employee_id),
+            "responsibility": record.responsibility,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+            "scope_of_responsibility": record.scope_of_responsibility,
+        }
+
+    policy = get_sync_entity_policy(entity_type)
+    if operation_type == "create":
+        allowed_fields = policy.create_fields
+        selected_fields = set(allowed_fields)
+    elif operation_type == "update":
+        allowed_fields = policy.update_fields
+        selected_fields = set(changed_fields or ())
+    else:
+        raise ValueError("Project relationship sync events support create and update only.")
+
+    unsupported = selected_fields - allowed_fields
+    if unsupported:
+        raise ValueError(
+            f"{entity_type} sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
+    if not payload:
+        return None
+    return record_sync_outbox_event(
+        db,
+        company_id=record.company_id,
+        entity_type=entity_type,
+        entity_id=record.id,
         operation_type=operation_type,
         payload=payload,
         actor_user_id=actor_user_id,

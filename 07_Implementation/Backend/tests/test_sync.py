@@ -15,6 +15,7 @@ from app.models import (
 from app.models.audit import AuditLog
 from app.services.sync_events import (
     record_organisation_reference_sync_event,
+    record_project_relationship_sync_event,
     record_reference_data_sync_event,
 )
 from app.sync_policy import (
@@ -755,6 +756,14 @@ def test_reference_sync_event_helpers_reject_model_entity_mismatches():
             entity_type="reference_item",
             actor_user_id=uuid.uuid4(),
         )
+    with pytest.raises(ValueError, match="registered project relationship entity"):
+        record_project_relationship_sync_event(
+            None,
+            record=SimpleNamespace(),
+            entity_type="project_site_assignment",
+            actor_user_id=uuid.uuid4(),
+            operation_type="create",
+        )
 
 
 def test_sync_entity_policy_is_registered_and_android_remains_disabled():
@@ -765,6 +774,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     reference_item = get_sync_entity_policy("reference_item")
     reference_item_version = get_sync_entity_policy("reference_item_version")
     employment_assignment = get_sync_entity_policy("employment_assignment")
+    project_site_assignment = get_sync_entity_policy("project_site_assignment")
+    project_department_assignment = get_sync_entity_policy("project_department_assignment")
+    project_team_appointment = get_sync_entity_policy("project_team_appointment")
     employee = get_sync_entity_policy("EMPLOYEE")
     project = get_sync_entity_policy("project")
     task = get_sync_entity_policy("task")
@@ -816,6 +828,20 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert "notes" not in employment_assignment.create_fields
     assert employment_assignment.android_enabled is False
     assert employment_assignment.inbound_enabled is False
+    for policy in (
+        project_site_assignment,
+        project_department_assignment,
+        project_team_appointment,
+    ):
+        assert policy.android_enabled is False
+        assert policy.inbound_enabled is False
+    assert project_site_assignment.read_permission == "projects.read"
+    assert "site_id" in project_site_assignment.create_fields
+    assert project_department_assignment.read_permission == "projects.read"
+    assert "department_id" in project_department_assignment.create_fields
+    assert project_team_appointment.read_permission == "project_teams.read"
+    assert "scope_of_responsibility" in project_team_appointment.create_fields
+    assert "notes" not in project_team_appointment.create_fields
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
     assert employee.scope_kind == "employee"
@@ -857,6 +883,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
         site, department, position,
         reference_category, reference_item, reference_item_version,
         employment_assignment,
+        project_site_assignment,
+        project_department_assignment,
+        project_team_appointment,
     ):
         with pytest.raises(ValueError, match="Inbound changes are disabled"):
             validate_sync_payload(
@@ -869,8 +898,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "site", "department", "position", "reference_category", "reference_item",
-        "reference_item_version", "employment_assignment", "employee", "project",
-        "task", "task_status_history",
+        "reference_item_version", "employment_assignment", "project_site_assignment",
+        "project_department_assignment", "project_team_appointment", "employee",
+        "project", "task", "task_status_history",
         "task_dependency",
         "task_contributor", "task_assignment_history", "task_workforce_requirement",
     }

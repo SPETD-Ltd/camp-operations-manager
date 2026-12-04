@@ -188,7 +188,8 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
     "entity_type", [
         "site", "department", "position", "reference_category",
         "reference_item", "reference_item_version", "employment_assignment",
-        "employee", "project", "task",
+        "project_site_assignment", "project_department_assignment",
+        "project_team_appointment", "employee", "project", "task",
     ]
 )
 def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
