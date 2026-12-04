@@ -2531,3 +2531,16 @@ The GM replica policy registry now includes `inventory_location`, separate from 
 Location creation appends an explicit allowlisted outbox event after flush and before commit. The projection includes stable IDs for parent/site/project relationships, code/name/type, description, active state and timestamps. Creator identity remains outbox actor metadata; stock balances and quantities are excluded. This policy covers create events only. Android delivery and inbound writes remain disabled.
 
 Focused sync, sync-policy and access-control catalogue regression: 110 passed. Full backend regression: 406 passed in 290.06 seconds. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was required. Next work should introduce immutable stock transaction headers and lines as coherent aggregates, not loose row-level events.
+
+
+## 20.4 Immutable stock movement aggregate sync — 5 December 2026
+
+The GM replica registry now includes `inventory_stock_transaction` as a single posted header-plus-lines aggregate. All eight existing posting workflows append one event after every line is flushed and the transaction is marked posted, before the enclosing database transaction commits: goods receipt, issue, return, transfer dispatch, transfer receipt, stock-count reconciliation, stock adjustment and container reclassification. A zero-variance count with no movement transaction emits no stock event.
+
+The exact header/line projection includes transaction code/type/status and timestamps, plus stable line IDs, item/location IDs, movement type, quantity (three decimals), unit, condition, container-state transitions and optional tool asset ID. It excludes free-text notes, supplier/source references, actor identities, source workflow document IDs and arbitrary ORM fields. A read-only ordered line relationship and shared projection helper keep snapshot/delta representation aligned.
+
+The outbox validator now allows one explicitly registered nested field, `inventory_stock_transaction.lines`, only for trusted outbox serialization. It requires a non-empty array of line objects with the exact approved field set. Other nested values remain prohibited. Inbound writes remain disabled.
+
+Delivery requires the dedicated transaction delivery feature gate, company-level `inventory.items.read`, and `inventory.stock.read` at every non-null source/destination location on every line. A transaction is withheld as a whole if any endpoint is outside the receiver's current company/site/project scope. Only posted transactions with at least one line are selectable.
+
+Validation: focused stock transaction policy tests 3 passed; full backend suite 409 passed in 332.69 seconds; Python compileall passed; Alembic check clean; `git diff --check` passed. No migration required. Android delivery remains disabled. Source workflow documents, reservations, reorder alerts, tool asset records and custody investigations still require separate event contracts.

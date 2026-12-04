@@ -164,6 +164,7 @@ PERMISSIONS = {
     "sync.delivery.employee": "Receive employee profile changes on a device with approved employee scope",
     "sync.delivery.inventory_item": "Receive the company inventory item catalogue on an approved GM replica",
     "sync.delivery.inventory_location": "Receive authorised inventory storage locations on an approved GM replica",
+    "sync.delivery.inventory_stock_transaction": "Receive immutable posted stock movement aggregates on an approved GM replica",
     "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.delivery.task": "Receive task changes on a device with approved project scope",
     "sync.delivery.task_status_history": "Receive task status history on a device with approved project scope",

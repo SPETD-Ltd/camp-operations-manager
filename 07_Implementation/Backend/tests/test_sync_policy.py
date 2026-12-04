@@ -179,6 +179,107 @@ def test_project_delivery_serializer_is_explicit_and_json_compatible():
     assert isinstance(payload["id"], str)
 
 
+def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
+    from app.models import InventoryStockTransaction, InventoryStockTransactionLine
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    transaction = InventoryStockTransaction(
+        id=uuid.uuid4(), company_id=company_id,
+        transaction_code="RCV-SYNC-001", transaction_type="receipt",
+        status="posted", occurred_at=now, created_by_user_id=uuid.uuid4(),
+        posted_at=now, posted_by_user_id=uuid.uuid4(),
+        created_at=now, updated_at=now,
+    )
+    line = InventoryStockTransactionLine(
+        id=uuid.uuid4(), company_id=company_id, transaction_id=transaction.id,
+        line_number=1, item_id=item_id, movement_type="receipt",
+        to_location_id=location_id, quantity=Decimal("4.25"), unit="pcs",
+        stock_condition="available",
+    )
+    transaction.lines = [line]
+    payload = serialize_sync_entity("inventory_stock_transaction", transaction)
+
+    assert set(payload) == SYNC_ENTITY_POLICIES["inventory_stock_transaction"].delivery_fields
+    assert payload["status"] == "posted"
+    assert payload["transaction_type"] == "receipt"
+    assert len(payload["lines"]) == 1
+    assert payload["lines"][0]["quantity"] == "4.250"
+    assert payload["lines"][0]["item_id"] == str(item_id)
+    assert payload["lines"][0]["to_location_id"] == str(location_id)
+    assert "source_reference" not in payload
+    assert "notes" not in payload
+    assert "created_by_user_id" not in payload
+    assert "posted_by_user_id" not in payload
+
+
+def test_inventory_stock_transaction_scope_requires_complete_location_visibility(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import InventoryStockTransaction
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company_id, permission: calls.append((company_id, permission)),
+    )
+    company_id = uuid.uuid4()
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_transaction"
+    )
+    sql = str(statement)
+    assert statement.column_descriptions[0]["entity"] is InventoryStockTransaction
+    assert calls == [
+        (company_id, "sync.delivery.inventory_stock_transaction"),
+        (company_id, "inventory.items.read"),
+    ]
+    assert "inventory_stock_transactions.company_id" in sql
+    assert "from_location_id" in sql
+    assert "to_location_id" in sql
+    assert "inventory.stock.read" in statement.compile().params.values()
+
+
+def test_inventory_stock_transaction_policy_is_posted_aggregate_only():
+    policy = get_sync_entity_policy("inventory_stock_transaction")
+    assert policy.delivery_permission == "sync.delivery.inventory_stock_transaction"
+    assert policy.read_permission == "inventory.stock.read"
+    assert policy.scope_kind == "inventory_stock_transaction"
+    assert policy.create_permission is None
+    assert policy.update_permission is None
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    assert "lines" in policy.create_fields
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload(
+            "inventory_stock_transaction", "create",
+            {"transaction_type": "receipt", "lines": []},
+        )
+    line = {
+        "id": str(uuid.uuid4()), "line_number": 1, "item_id": str(uuid.uuid4()),
+        "movement_type": "receipt", "from_location_id": None,
+        "to_location_id": str(uuid.uuid4()), "quantity": "4.000", "unit": "pcs",
+        "stock_condition": "available", "from_container_state": None,
+        "to_container_state": None, "tool_asset_id": None,
+    }
+    payload = {"transaction_type": "receipt", "lines": [line]}
+    assert validate_sync_payload(
+        "inventory_stock_transaction", "create", payload, purpose="outbox"
+    ) == payload
+    invalid_line = {**line, "notes": "unexpected"}
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_stock_transaction", "create",
+            {"transaction_type": "receipt", "lines": [invalid_line]},
+            purpose="outbox",
+        )
+    with pytest.raises(ValueError, match="Operation 'delete' is not supported"):
+        validate_sync_payload(
+            "inventory_stock_transaction", "delete", {}, purpose="outbox"
+        )
+
+
 def test_inventory_location_delivery_serializer_is_explicit_and_json_compatible():
     from app.models import InventoryLocation
 

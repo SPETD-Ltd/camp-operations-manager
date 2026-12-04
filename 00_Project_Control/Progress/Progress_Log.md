@@ -2840,3 +2840,25 @@ A final authorization hardening pass was added after the initial handover comple
 
 
 **Final verification for the 5 December inventory location slice:** Full backend suite **406 passed in 290.06 seconds**. Python compileall passed; Alembic reported no new upgrade operations; `git diff --check` passed. No migration required.
+
+
+## 5 December 2026 — Immutable stock transaction aggregate replica events
+
+**Implementation:** Added `inventory_stock_transaction` as a coherent posted header-plus-lines aggregate in the GM replica feed.
+
+- Added a dedicated `sync.delivery.inventory_stock_transaction` permission and `inventory.stock.read` scope resolver. Delivery additionally requires company-level `inventory.items.read`.
+- The resolver checks every non-null source and destination location on every line. If any endpoint is outside the receiver's current company/site/project stock-read scope, the complete transaction is withheld rather than leaking a partial movement.
+- Added a read-only ordered ORM relationship for movement lines and a shared canonical projection used by both outbox event creation and delivery serialization.
+- One aggregate event contains the posted header and all ordered lines. It includes stable item/location/tool IDs, movement type, quantity, unit, condition and container-state transitions. It excludes notes, supplier/source references, actor IDs and source workflow document IDs. Quantities use three-decimal canonical formatting.
+- Added an exact nested outbox schema for `lines`. It accepts only a non-empty list of line objects with the registered exact field set. This exception is for trusted outbox serialization only; inbound writes remain disabled.
+- Transactional event producers now cover all eight stock posting paths: goods receipts, issues, returns, transfer dispatch, transfer receipts, count reconciliation, adjustments and container reclassification. Each event is appended after the complete movement is posted and before the source transaction commits. Zero-variance counts create no movement and no transaction event.
+- The API workflow regression asserts that every posted transaction created by the workflow has exactly one aggregate outbox event and that each event line count matches the persisted transaction line count.
+
+**Validation:** Focused stock-transaction policy tests **3 passed**; full backend suite **409 passed in 332.69 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration required.
+
+**Boundary:** The posted stock journal now has a complete aggregate producer for the currently implemented posting paths. Source documents, reservations, reorder thresholds/alerts, tool asset records and custody investigations remain separate entities and are not implied to be synchronised. Android delivery and inbound writes remain disabled.
+
+**Next:** add individual tool asset identity and custody handover/missing-investigation events with similarly complete parent/child and actor-privacy rules, then continue the remaining stock source documents and inventory control records.
+
+
+**Final verification rerun after the outbox nested-payload and unsupported-delete guards:** full backend suite **409 passed in 332.69 seconds**. This is the final result for the stock transaction aggregate slice.

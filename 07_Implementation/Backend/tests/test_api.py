@@ -12943,6 +12943,40 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert cross_company.status_code == 404
 
+    # Every successfully posted API movement is represented by exactly one
+    # complete header-plus-lines outbox aggregate in the same transaction.
+    with SessionLocal() as db:
+        posted_transactions = db.scalars(
+            select(InventoryStockTransaction).where(
+                InventoryStockTransaction.company_id == uuid.UUID(company_id),
+                InventoryStockTransaction.status == "posted",
+            )
+        ).all()
+        transaction_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            )
+        ).all()
+        posted_ids = {transaction.id for transaction in posted_transactions}
+        event_ids = {event.entity_id for event in transaction_events}
+        assert event_ids == posted_ids
+        for event in transaction_events:
+            assert event.operation_type == "create"
+            assert event.payload["status"] == "posted"
+            assert event.payload["lines"]
+            assert "notes" not in event.payload
+            assert "source_reference" not in event.payload
+            assert "created_by_user_id" not in event.payload
+            assert "posted_by_user_id" not in event.payload
+            line_count = db.scalar(
+                select(func.count()).select_from(InventoryStockTransactionLine).where(
+                    InventoryStockTransactionLine.company_id == uuid.UUID(company_id),
+                    InventoryStockTransactionLine.transaction_id == event.entity_id,
+                )
+            )
+            assert len(event.payload["lines"]) == line_count
+
 def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api_context):
     """Granular inventory capabilities must be independently enforced."""
     company_id = api_context["company"]["id"]

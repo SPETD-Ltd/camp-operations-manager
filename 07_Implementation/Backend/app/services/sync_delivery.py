@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import and_, exists, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.authorization import (
     get_authorized_employee_statement,
@@ -23,6 +23,8 @@ from app.models import (
     Employee,
     InventoryItem,
     InventoryLocation,
+    InventoryStockTransaction,
+    InventoryStockTransactionLine,
     EmploymentAssignment,
     MembershipRole,
     OperationalTask,
@@ -42,6 +44,7 @@ from app.models import (
 )
 from app.security import CurrentAuth
 from app.sync_policy import get_sync_entity_policy
+from app.services.inventory_sync_projection import inventory_stock_transaction_projection
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,55 @@ class SyncSerializationContext:
     visible_position_ids: frozenset[UUID] = frozenset()
     visible_competency_ids: frozenset[UUID] = frozenset()
     visible_authorisation_ids: frozenset[UUID] = frozenset()
+
+
+def _inventory_location_scope_grant(auth, company_id, location, permission_code):
+    """Correlated grant matching the inventory API's company/site/project rule."""
+    return exists(
+        select(1)
+        .select_from(MembershipRole)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .join(
+            CompanyMembership,
+            CompanyMembership.id == MembershipRole.membership_id,
+        )
+        .where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(
+                MembershipRole.scope_type == "company",
+                and_(
+                    MembershipRole.scope_type == "site",
+                    location.site_id.is_not(None),
+                    MembershipRole.site_id == location.site_id,
+                ),
+                and_(
+                    MembershipRole.scope_type == "project",
+                    location.project_id.is_not(None),
+                    MembershipRole.project_id == location.project_id,
+                ),
+            ),
+        )
+    )
+
+
+def _inventory_location_id_visible(auth, company_id, location_id_column, permission_code):
+    location = aliased(InventoryLocation)
+    return exists(
+        select(1).select_from(location).where(
+            location.id == location_id_column,
+            location.company_id == company_id,
+            _inventory_location_scope_grant(auth, company_id, location, permission_code),
+        )
+    )
 
 
 def build_task_serialization_context(
@@ -253,46 +305,57 @@ def build_sync_entity_scope_statement(
         )
 
     if policy.scope_kind == "inventory_location":
-        # Match the inventory API's location visibility rule: company grants
-        # see all locations; site/project grants see locations attached to
-        # that exact site or project. Unassigned locations require company scope.
-        location_read_grant = exists(
-            select(1)
-            .select_from(MembershipRole)
-            .join(Role, Role.id == MembershipRole.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .join(
-                CompanyMembership,
-                CompanyMembership.id == MembershipRole.membership_id,
-            )
-            .where(
-                CompanyMembership.user_id == auth.user.id,
-                CompanyMembership.company_id == company_id,
-                CompanyMembership.is_active.is_(True),
-                MembershipRole.company_id == company_id,
-                MembershipRole.is_active.is_(True),
-                Role.company_id == company_id,
-                Role.is_system_role.is_(False),
-                Permission.code == policy.read_permission,
-                or_(
-                    MembershipRole.scope_type == "company",
-                    and_(
-                        MembershipRole.scope_type == "site",
-                        InventoryLocation.site_id.is_not(None),
-                        MembershipRole.site_id == InventoryLocation.site_id,
-                    ),
-                    and_(
-                        MembershipRole.scope_type == "project",
-                        InventoryLocation.project_id.is_not(None),
-                        MembershipRole.project_id == InventoryLocation.project_id,
-                    ),
-                ),
-            )
+        # Company, exact-site and exact-project visibility mirrors the API.
+        location_read_grant = _inventory_location_scope_grant(
+            auth, company_id, InventoryLocation, policy.read_permission
         )
         return select(InventoryLocation).where(
             InventoryLocation.company_id == company_id,
             location_read_grant,
+        )
+
+    if policy.scope_kind == "inventory_stock_transaction":
+        # Item identity is company-wide; each physical endpoint must be inside
+        # the caller's stock-read scope or the entire transaction is withheld.
+        require_company_permission(db, auth, company_id, "inventory.items.read")
+        any_line = aliased(InventoryStockTransactionLine)
+        line_with_hidden_location = aliased(InventoryStockTransactionLine)
+        hidden_endpoint = or_(
+            and_(
+                line_with_hidden_location.from_location_id.is_not(None),
+                ~_inventory_location_id_visible(
+                    auth, company_id, line_with_hidden_location.from_location_id,
+                    policy.read_permission,
+                ),
+            ),
+            and_(
+                line_with_hidden_location.to_location_id.is_not(None),
+                ~_inventory_location_id_visible(
+                    auth, company_id, line_with_hidden_location.to_location_id,
+                    policy.read_permission,
+                ),
+            ),
+        )
+        return (
+            select(InventoryStockTransaction)
+            .options(selectinload(InventoryStockTransaction.lines))
+            .where(
+                InventoryStockTransaction.company_id == company_id,
+                InventoryStockTransaction.status == "posted",
+                exists(
+                    select(1).select_from(any_line).where(
+                        any_line.company_id == company_id,
+                        any_line.transaction_id == InventoryStockTransaction.id,
+                    )
+                ),
+                ~exists(
+                    select(1).select_from(line_with_hidden_location).where(
+                        line_with_hidden_location.company_id == company_id,
+                        line_with_hidden_location.transaction_id == InventoryStockTransaction.id,
+                        hidden_endpoint,
+                    )
+                ),
+            )
         )
 
     if policy.scope_kind == "employee":
@@ -577,6 +640,7 @@ def resolve_sync_entity(
     model = {
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
+        "inventory_stock_transaction": InventoryStockTransaction,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -608,6 +672,7 @@ def serialize_sync_entity(
     expected_model = {
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
+        "inventory_stock_transaction": InventoryStockTransaction,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -648,6 +713,12 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,
         }
+    elif policy.entity_type == "inventory_stock_transaction":
+        if record.status != "posted" or record.posted_at is None:
+            raise ValueError("Only fully posted stock transactions can be serialised.")
+        if not record.lines:
+            raise ValueError("A stock transaction projection must include its complete line aggregate.")
+        projection = inventory_stock_transaction_projection(record, record.lines)
     elif policy.entity_type == "inventory_location":
         projection = {
             "id": str(record.id),

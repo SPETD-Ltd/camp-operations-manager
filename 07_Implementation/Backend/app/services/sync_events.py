@@ -11,6 +11,8 @@ from app.models import (
     EmploymentAssignment,
     InventoryItem,
     InventoryLocation,
+    InventoryStockTransaction,
+    InventoryStockTransactionLine,
     Site,
     OperationalTask,
     OperationalTaskContributor,
@@ -27,6 +29,7 @@ from app.models import (
     ReferenceDataItemVersion,
 )
 from app.services.sync_outbox import record_sync_outbox_event
+from app.services.inventory_sync_projection import inventory_stock_transaction_projection
 from app.sync_policy import get_sync_entity_policy
 
 
@@ -699,6 +702,37 @@ def record_task_workforce_requirement_sync_event(
         entity_id=requirement.id,
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_transaction_sync_event(
+    db: Session,
+    *,
+    transaction: InventoryStockTransaction,
+    actor_user_id,
+):
+    """Append one complete posted stock movement aggregate, including every line."""
+    if type(transaction) is not InventoryStockTransaction:
+        raise ValueError("The record does not match the registered stock transaction entity.")
+    if transaction.status != "posted" or transaction.posted_at is None:
+        raise ValueError("Only a fully posted stock transaction can enter the replica feed.")
+    lines = db.query(InventoryStockTransactionLine).filter(
+        InventoryStockTransactionLine.company_id == transaction.company_id,
+        InventoryStockTransactionLine.transaction_id == transaction.id,
+    ).order_by(InventoryStockTransactionLine.line_number).all()
+    if not lines:
+        raise ValueError("A posted stock transaction must contain at least one movement line.")
+    policy = get_sync_entity_policy("inventory_stock_transaction")
+    projection = inventory_stock_transaction_projection(transaction, lines)
+    payload = {field: projection[field] for field in sorted(policy.create_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=transaction.company_id,
+        entity_type="inventory_stock_transaction",
+        entity_id=transaction.id,
+        operation_type="create",
+        payload=payload,
         actor_user_id=actor_user_id,
     )
 

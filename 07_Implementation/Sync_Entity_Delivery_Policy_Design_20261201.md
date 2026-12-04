@@ -373,3 +373,25 @@ The location creation API appends its create event after flushing the location a
 Regression coverage includes explicit serializer shape, company/site/project scope query construction, policy gates, permission catalogue registration and the API transaction/event assertion. Focused sync, sync-policy and access-control catalogue suite: **110 passed**. Full backend regression: **406 passed in 290.06 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was needed because this slice adds policy, permissions, resolver, serializer and event producer over the existing location table.
 
 This remains a GM replica producer/projection milestone only. It does not enable Android location delivery, local replica installation, inbound edits or stock transaction synchronisation. Stock transactions and their lines must be introduced as coherent immutable movement aggregates before receipt/issue/transfer workflows are added to the feed.
+
+### 15.10 Immutable posted stock transaction aggregate producer and GM projection (implemented 2026-12-05)
+
+The GM replica registry now includes `inventory_stock_transaction`. A stock transaction is emitted as one aggregate event containing its posted header and complete ordered movement-line set. Individual lines are never emitted as independent events, so a replica cannot observe a partial receipt, issue, transfer or adjustment.
+
+The create producer is called after all lines have been flushed and the transaction has reached `posted`, but before the enclosing business transaction commits. It is wired into all eight posting paths: goods receipt, stock issue, stock return, transfer dispatch, transfer receipt, stock-count reconciliation, stock adjustment and container reclassification. A failed event append rolls back the stock ledger mutation and its source workflow together. The count workflow emits no stock transaction event when there is no variance and therefore no movement transaction.
+
+The aggregate payload is deliberately narrow:
+
+- Header: transaction code/type, posted status, occurrence time, posting time and the complete `lines` array.
+- Each line: stable line ID/number, item ID, movement type, source/destination location IDs, quantity at three-decimal database precision, unit, stock condition, source/destination container states and optional individual tool asset ID.
+- Excluded: free-text notes, supplier/source reference strings, creator/poster identities, source workflow document IDs and arbitrary ORM fields.
+
+The outbox validator now has a narrowly registered nested-field contract for `inventory_stock_transaction.lines`. It requires a non-empty array of objects whose keys exactly match the line allowlist; unknown line keys, additional nested values and other unregistered nested payloads remain rejected. This exception applies only to trusted outbox serialization. Inbound writes remain disabled.
+
+Delivery requires `sync.delivery.inventory_stock_transaction`, company-level `inventory.items.read`, and `inventory.stock.read` at every non-null physical endpoint on every line. If any source or destination location falls outside the receiver's current company/site/project stock-read scope, the entire transaction aggregate is withheld. The resolver returns posted transactions only and requires at least one line. The serializer uses the same canonical line projection as the outbox helper, preserving exact event/snapshot representation.
+
+A read-only ORM relationship exposes ordered transaction lines for projection. No schema migration was needed. Android delivery and inbound writes remain disabled. Voiding/update events are not part of this policy; no supported void route currently exists, and a future void workflow must add an explicit update event and cache semantics before being exposed.
+
+Regression coverage includes serializer shape, exact nested outbox allowlist, location-scope query construction and an API workflow assertion that the set of events exactly matches every posted transaction created by the API workflow, with each event containing the complete persisted line count. Focused stock-transaction policy tests: **3 passed**; full backend regression: **409 passed in 332.69 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed.
+
+This completes the immutable stock movement journal producer only. It does not yet synchronise goods receipt/request/issue/return/transfer source documents, reservations, reorder thresholds/alerts, individual tool asset records or custody investigations. Those entities need their own visibility and lifecycle contracts. Android delivery remains disabled.

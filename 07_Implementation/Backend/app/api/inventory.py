@@ -52,6 +52,7 @@ from app.request_context import get_client_ip
 from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_inventory_location_sync_event,
+    record_inventory_stock_transaction_sync_event,
 )
 from app.schemas.inventory import (
     InventoryAvailabilityRead,
@@ -1527,6 +1528,9 @@ def post_inventory_goods_receipt(
         receipt.posted_at = now
         receipt.posted_by_user_id = auth.user.id
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.goods_receipt_posted", "inventory_goods_receipt", receipt.id,
                {"receipt_code": receipt.receipt_code, "stock_transaction_id": str(transaction.id),
                 "accepted_quantity_total": str(accepted_total), "line_count": len(lines)})
@@ -1990,6 +1994,9 @@ def create_inventory_stock_issue(
         )
         db.add(issue)
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_issued",
             "inventory_stock_issue", issue.id,
@@ -2576,6 +2583,9 @@ def post_inventory_stock_return(
         stock_return.posted_at = now
         stock_return.posted_by_user_id = auth.user.id
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_return_posted",
             "inventory_stock_return", stock_return.id,
@@ -3073,6 +3083,9 @@ def dispatch_inventory_stock_transfer(
         transfer.dispatched_by_user_id = auth.user.id
         transfer.dispatch_transaction_id = transaction.id
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_dispatched",
                "inventory_stock_transfer", transfer.id,
                {"transfer_code": transfer.transfer_code,
@@ -3235,6 +3248,9 @@ def receive_inventory_stock_transfer(
             transfer.status = "closed_with_discrepancy" if lost_total > 0 else "received"
         else:
             transfer.status = "partially_received" if received_total > 0 else "in_transit"
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_received",
                "inventory_stock_transfer_receipt", receipt.id,
                {"transfer_id": str(transfer.id), "receipt_code": receipt.receipt_code,
@@ -3661,6 +3677,10 @@ def post_inventory_stock_count(
         count.posted_at = datetime.now(timezone.utc)
         count.posted_by_user_id = auth.user.id
         db.flush()
+        if transaction is not None:
+            record_inventory_stock_transaction_sync_event(
+                db, transaction=transaction, actor_user_id=auth.user.id
+            )
         _audit(db, auth, request, company_id, "inventory.stock_count_posted",
                "inventory_stock_count", count.id,
                {"count_code": count.count_code,
@@ -3987,6 +4007,9 @@ def post_inventory_stock_adjustment(
         adjustment.posted_by_user_id = auth.user.id
         adjustment.status = "posted"
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.stock_adjustment_posted",
                "inventory_stock_adjustment", adjustment.id,
                {"adjustment_code": adjustment.adjustment_code,
@@ -4280,6 +4303,9 @@ def post_inventory_container_reclassification(
         record.posted_at = datetime.now(timezone.utc)
         record.posted_by_user_id = auth.user.id
         db.flush()
+        record_inventory_stock_transaction_sync_event(
+            db, transaction=transaction, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.container_reclassification_posted",
                "inventory_container_reclassification", record.id,
                {"reclassification_code": record.reclassification_code,

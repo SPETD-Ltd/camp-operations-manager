@@ -47,6 +47,27 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_stock_transaction": SyncEntityPolicy(
+        entity_type="inventory_stock_transaction",
+        delivery_permission="sync.delivery.inventory_stock_transaction",
+        read_permission="inventory.stock.read",
+        scope_kind="inventory_stock_transaction",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "transaction_code", "transaction_type", "status", "occurred_at",
+            "posted_at", "lines",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "transaction_code", "transaction_type",
+            "status", "occurred_at", "posted_at", "created_at", "updated_at",
+            "lines",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "inventory_item": SyncEntityPolicy(
         entity_type="inventory_item",
         delivery_permission="sync.delivery.inventory_item",
@@ -521,6 +542,18 @@ def _contains_null_character(value) -> bool:
     return False
 
 
+OUTBOX_NESTED_FIELD_ALLOWLISTS = {
+    "inventory_stock_transaction": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "movement_type",
+            "from_location_id", "to_location_id", "quantity", "unit",
+            "stock_condition", "from_container_state", "to_container_state",
+            "tool_asset_id",
+        }),
+    },
+}
+
+
 def validate_sync_payload(
     entity_type: str,
     operation_type: str,
@@ -541,7 +574,21 @@ def validate_sync_payload(
         raise ValueError("Synchronisation payload field names must be strings.")
     if _contains_null_character(payload):
         raise ValueError("Synchronisation payload cannot contain null characters.")
-    get_sync_write_permission(entity_type, operation_type)
+    if purpose == "inbound":
+        # Inbound writes require an explicit user-delegable domain permission.
+        get_sync_write_permission(entity_type, operation_type)
+    elif operation_type == "create" and not policy.create_fields:
+        raise ValueError(
+            f"Operation '{operation_type}' is not supported for sync entity '{policy.entity_type}'."
+        )
+    elif operation_type == "update" and not policy.update_fields:
+        raise ValueError(
+            f"Operation '{operation_type}' is not supported for sync entity '{policy.entity_type}'."
+        )
+    elif operation_type == "delete" and policy.delete_permission is None:
+        raise ValueError(
+            f"Operation '{operation_type}' is not supported for sync entity '{policy.entity_type}'."
+        )
     if operation_type == "create":
         allowed_fields = policy.create_fields
     elif operation_type == "update":
@@ -568,7 +615,35 @@ def validate_sync_payload(
             f"'{policy.entity_type}': {names}."
         )
 
-    if any(isinstance(value, (dict, list)) for value in payload.values()):
+    nested_allowlists = (
+        OUTBOX_NESTED_FIELD_ALLOWLISTS.get(policy.entity_type, {})
+        if purpose == "outbox" else {}
+    )
+    for field, allowed_line_fields in nested_allowlists.items():
+        if field not in payload:
+            raise ValueError(
+                f"Outbox aggregate '{policy.entity_type}' must include '{field}'."
+            )
+        rows = payload[field]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(
+                f"Outbox aggregate field '{field}' must be a non-empty list."
+            )
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != allowed_line_fields:
+                raise ValueError(
+                    f"Outbox aggregate field '{field}' contains a line outside its exact allowlist."
+                )
+            if any(isinstance(value, (dict, list)) for value in row.values()):
+                raise ValueError(
+                    f"Outbox aggregate field '{field}' cannot contain nested line values."
+                )
+
+    if any(
+        isinstance(value, (dict, list))
+        for field, value in payload.items()
+        if field not in nested_allowlists
+    ):
         raise ValueError(
             f"Nested payload fields are not approved for sync entity '{policy.entity_type}'."
         )

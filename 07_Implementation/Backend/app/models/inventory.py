@@ -17,7 +17,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db_base import Base
 from app.models.core import TimestampMixin
@@ -126,6 +126,13 @@ class InventoryStockTransaction(TimestampMixin, Base):
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     voided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     void_reason: Mapped[str | None] = mapped_column(Text)
+
+    # Read-only aggregate navigation for the immutable posted movement feed.
+    lines: Mapped[list["InventoryStockTransactionLine"]] = relationship(
+        "InventoryStockTransactionLine",
+        order_by="InventoryStockTransactionLine.line_number",
+        viewonly=True,
+    )
 
 
 class InventoryStockTransactionLine(Base):
