@@ -14,6 +14,7 @@ from app.models import (
     OperationalTaskAssignmentHistory,
     OperationalTaskWorkforceRequirement,
     OperationalTaskStatusHistory,
+    Position,
     Project,
 )
 from app.services.sync_outbox import record_sync_outbox_event
@@ -85,7 +86,7 @@ def record_project_sync_event(
 def record_organisation_reference_sync_event(
     db: Session,
     *,
-    record: Site | Department,
+    record: Site | Department | Position,
     entity_type: str,
     actor_user_id,
     operation_type: str,
@@ -93,11 +94,16 @@ def record_organisation_reference_sync_event(
 ):
     """Record safe company reference changes for GM replica delivery.
 
-    Site and Department are company-wide operational reference records.
-    Their payloads contain only stable codes, display names, descriptions
-    and active state. No client-supplied fields or ORM serialisation is used.
+    Site, Department and Position are company-wide operational reference records.
+    Their payloads contain only stable codes, display names, descriptions,
+    active state and the Position rain-day eligibility flag. No client-supplied
+    fields or ORM serialisation is used.
     """
-    expected_type = {"site": Site, "department": Department}.get(entity_type)
+    expected_type = {
+        "site": Site,
+        "department": Department,
+        "position": Position,
+    }.get(entity_type)
     if expected_type is None or not isinstance(record, expected_type):
         raise ValueError("The record does not match the registered reference entity.")
     policy = get_sync_entity_policy(entity_type)
@@ -107,6 +113,8 @@ def record_organisation_reference_sync_event(
         "description": record.description,
         "is_active": record.is_active,
     }
+    if isinstance(record, Position):
+        values["rain_day_eligible"] = record.rain_day_eligible
     if operation_type == "create":
         allowed_fields = policy.create_fields
         selected_fields = allowed_fields

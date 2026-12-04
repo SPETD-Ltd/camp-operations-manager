@@ -105,11 +105,15 @@ def _create(db, auth, request, company_id, resource, model, payload):
                     reason="Initial project priority recorded at creation.",
                 )
             )
-        elif isinstance(item, (Site, Department)):
+        elif isinstance(item, (Site, Department, Position)):
             record_organisation_reference_sync_event(
                 db,
                 record=item,
-                entity_type="site" if isinstance(item, Site) else "department",
+                entity_type=(
+                    "site" if isinstance(item, Site)
+                    else "department" if isinstance(item, Department)
+                    else "position"
+                ),
                 actor_user_id=auth.user.id,
                 operation_type="create",
             )
@@ -239,11 +243,15 @@ def _update(
                 operation_type="update",
                 changed_fields=changed.keys(),
             )
-        elif isinstance(item, (Site, Department)):
+        elif isinstance(item, (Site, Department, Position)):
             record_organisation_reference_sync_event(
                 db,
                 record=item,
-                entity_type="site" if isinstance(item, Site) else "department",
+                entity_type=(
+                    "site" if isinstance(item, Site)
+                    else "department" if isinstance(item, Department)
+                    else "position"
+                ),
                 actor_user_id=auth.user.id,
                 operation_type="update",
                 changed_fields=changed.keys(),

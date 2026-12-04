@@ -2465,3 +2465,15 @@ Keep all production scanning, promotion and download services disabled until the
 - No schema migration. The existing GM full-replica outbox path remains protected by `sync.replica.full`. The event feed is still incomplete across the remaining operational domains; no local client database, bootstrap, inbound business processor, two-GM conflict authority or failover was implemented in this slice.
 
 **Next:** broaden the transactional producer coverage carefully, prioritising company reference data and core operational entities. Keep Android disabled until each projection has a complete policy and end-to-end recovery tests. Keep webapp/finance integration deferred as agreed.
+
+
+## 26. GM REPLICA OUTBOX COVERAGE: POSITION — 4 DECEMBER 2026
+
+**Status:** Position create/update/deactivation mutations now produce transactional GM replica outbox events. Android delivery and inbound writes remain disabled.
+
+- Added fail-closed `position` policy with `sync.delivery.position`, `positions.read`, and `positions.manage` references.
+- The allowlist includes code, name, description, active state and `rain_day_eligible`. That flag is included because it is a position-level operational/pay-eligibility rule needed by the GM operational replica; no employee pay rates or compensation records are included.
+- Extended the company-reference event helper to require an exact Site/Department/Position model match and serialize only policy-approved fields. Shared organisation create/update routes now emit Position events in the same transaction.
+- Added the delivery permission to the access-control catalogue and company-admin template. Android delivery and inbound writes remain explicitly disabled; no Android serializer or scope resolver was registered.
+- Focused tests: Site, Department and Position API event workflows **3 passed**; policy registry **1 passed**; Android-disabled gate **6 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **202 passed**; remaining modules **187 passed**; total **389 passed**. Compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No migration. This extends GM outbox coverage only. Full local replica bootstrap and inbound/conflict/failover paths remain unimplemented.

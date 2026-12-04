@@ -58,6 +58,27 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "position": SyncEntityPolicy(
+        entity_type="position",
+        delivery_permission="sync.delivery.position",
+        read_permission="positions.read",
+        scope_kind="position",
+        create_permission="positions.manage",
+        update_permission="positions.manage",
+        delete_permission=None,
+        create_fields=frozenset({
+            "code", "name", "description", "rain_day_eligible",
+        }),
+        update_fields=frozenset({
+            "code", "name", "description", "rain_day_eligible", "is_active",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "code", "name", "description",
+            "rain_day_eligible", "is_active",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "employee": SyncEntityPolicy(
         entity_type="employee",
         delivery_permission="sync.delivery.employee",

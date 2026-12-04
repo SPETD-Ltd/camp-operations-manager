@@ -153,6 +153,7 @@ PERMISSIONS = {
     "sync.connect": "Connect registered devices and submit synchronisation changes",
     "sync.delivery.site": "Receive site reference changes on a device with approved site scope",
     "sync.delivery.department": "Receive department reference changes on a device with approved department scope",
+    "sync.delivery.position": "Receive position reference changes on a device with approved position scope",
     "sync.delivery.employee": "Receive employee profile changes on a device with approved employee scope",
     "sync.delivery.project": "Receive project changes on a device with approved project scope",
     "sync.delivery.task": "Receive task changes on a device with approved project scope",

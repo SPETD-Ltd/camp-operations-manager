@@ -2759,3 +2759,12 @@ A final authorization hardening pass was added after the initial handover comple
 - Updated SYNC-001, Sync_Entity_Delivery_Policy_Design_20261201.md, Database_Completion_Audit.md and Project_Continuity_Brief.md.
 
 **Next:** continue broadening GM outbox coverage across core reference and operational records, preserving same-transaction event writes and explicit payload allowlists. Defer webapp/finance integration until the agreed later phase.
+
+
+## 4 December 2026 — GM replica outbox: Position reference data
+
+- Added fail-closed Position sync policy with `sync.delivery.position`, `positions.read`, `positions.manage`, explicit field allowlists and Android/inbound disabled.
+- Position create/update/deactivation now emits transactional outbox events through the shared organisation API. The allowlist includes `rain_day_eligible`, required for the GM replica's operational/pay-eligibility rule; no employee pay rates or compensation records are replicated.
+- Extended the safe company-reference event helper to Site, Department and Position with exact model/entity matching.
+- Added permission catalogue, policy and endpoint regression coverage. Focused tests: 3 reference API cases, 1 policy registry, 6 Android-disabled cases and 1 permission-catalogue test passed. Full backend regression: `tests/test_api.py` **202 passed**; remaining modules **187 passed**; total **389 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No migration. Android delivery and inbound writes remain disabled.
