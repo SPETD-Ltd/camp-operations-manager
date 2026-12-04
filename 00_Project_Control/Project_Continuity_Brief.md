@@ -2477,3 +2477,16 @@ Keep all production scanning, promotion and download services disabled until the
 - Added the delivery permission to the access-control catalogue and company-admin template. Android delivery and inbound writes remain explicitly disabled; no Android serializer or scope resolver was registered.
 - Focused tests: Site, Department and Position API event workflows **3 passed**; policy registry **1 passed**; Android-disabled gate **6 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **202 passed**; remaining modules **187 passed**; total **389 passed**. Compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No migration. This extends GM outbox coverage only. Full local replica bootstrap and inbound/conflict/failover paths remain unimplemented.
+
+
+## 27. GM REPLICA OUTBOX COVERAGE: CONTROLLED REFERENCE DATA — 4 DECEMBER 2026
+
+**Status:** Reference category, stable item identity and effective-dated item-version mutations now emit transactional GM replica events. Android delivery and inbound writes remain disabled.
+
+- Added fail-closed policies for `reference_category`, `reference_item` and `reference_item_version`, each with its own `sync.delivery.*` permission reference and `reference_data.read` / `reference_data.manage` policy.
+- Category creation emits an allowlisted create event; category active-state changes emit an update event. Stable item identity creation emits a separate item event. Item versions emit append-only create events, including category/item IDs, version number, display name, description, parent ID, effective date, active state and change reason.
+- Creator identity is recorded in the outbox actor metadata rather than copied into the business payload. No hard-delete or item/version update event exists. Item versions remain immutable.
+- `record_reference_data_sync_event()` checks exact model/entity matching and serializes explicit fields only. Reference-data API mutations write their outbox events after flush and before the same transaction commits; item and initial version events are emitted in the same transaction as each other and the item identity.
+- Added three entity-specific delivery permissions to the access-control catalogue and company-admin template. All three policies have Android delivery and inbound writes disabled; no Android serializer/scope resolver was registered.
+- Focused regression: reference-data API event test **1 passed**; sync policy/model-identity tests **2 passed**; Android-disabled gate **9 passed**; permission catalogue **1 passed**. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **191 passed**; total **394 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No schema migration. This adds reference-data events to the GM outbox feed only; local full-replica bootstrap, inbound business processing, conflict resolution and two-GM authority/failover remain outstanding.

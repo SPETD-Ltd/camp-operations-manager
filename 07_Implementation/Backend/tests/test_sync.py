@@ -2,6 +2,7 @@ import secrets
 import uuid
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,10 @@ from app.models import (
     CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User
 )
 from app.models.audit import AuditLog
+from app.services.sync_events import (
+    record_organisation_reference_sync_event,
+    record_reference_data_sync_event,
+)
 from app.sync_policy import (
     SYNC_ENTITY_POLICIES,
     get_sync_entity_policy,
@@ -734,10 +739,31 @@ def test_invalid_sync_device_credential_is_audited(api_context):
 
 
 
+def test_reference_sync_event_helpers_reject_model_entity_mismatches():
+    with pytest.raises(ValueError, match="registered reference entity"):
+        record_organisation_reference_sync_event(
+            None,
+            record=SimpleNamespace(),
+            entity_type="site",
+            actor_user_id=uuid.uuid4(),
+            operation_type="create",
+        )
+    with pytest.raises(ValueError, match="registered reference-data entity"):
+        record_reference_data_sync_event(
+            None,
+            record=SimpleNamespace(),
+            entity_type="reference_item",
+            actor_user_id=uuid.uuid4(),
+        )
+
+
 def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     site = get_sync_entity_policy("SITE")
     department = get_sync_entity_policy("department")
     position = get_sync_entity_policy("position")
+    reference_category = get_sync_entity_policy("reference_category")
+    reference_item = get_sync_entity_policy("reference_item")
+    reference_item_version = get_sync_entity_policy("reference_item_version")
     employee = get_sync_entity_policy("EMPLOYEE")
     project = get_sync_entity_policy("project")
     task = get_sync_entity_policy("task")
@@ -767,6 +793,19 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert position.update_fields == frozenset({
         "code", "name", "description", "rain_day_eligible", "is_active",
     })
+    for policy in (
+        reference_category, reference_item, reference_item_version
+    ):
+        assert policy.read_permission == "reference_data.read"
+        assert policy.android_enabled is False
+        assert policy.inbound_enabled is False
+    assert reference_category.delivery_permission == "sync.delivery.reference_category"
+    assert reference_category.update_fields == frozenset({"is_active"})
+    assert reference_item.delivery_permission == "sync.delivery.reference_item"
+    assert reference_item.update_permission is None
+    assert reference_item_version.delivery_permission == "sync.delivery.reference_item_version"
+    assert reference_item_version.update_permission is None
+    assert "change_reason" in reference_item_version.create_fields
     assert employee.delivery_permission == "sync.delivery.employee"
     assert employee.read_permission == "employees.read"
     assert employee.scope_kind == "employee"
@@ -804,7 +843,10 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
     assert get_sync_write_permission("project", "update") == "projects.manage"
     assert get_sync_write_permission("project", "delete") == "projects.manage"
 
-    for policy in (site, department, position):
+    for policy in (
+        site, department, position,
+        reference_category, reference_item, reference_item_version,
+    ):
         with pytest.raises(ValueError, match="Inbound changes are disabled"):
             validate_sync_payload(
                 policy.entity_type, "update", {"name": "Offline edit"}
@@ -815,7 +857,9 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
         get_sync_write_permission("employee", "delete")
 
     assert set(SYNC_ENTITY_POLICIES) == {
-        "site", "department", "position", "employee", "project", "task", "task_status_history", "task_dependency",
+        "site", "department", "position", "reference_category", "reference_item",
+        "reference_item_version", "employee", "project", "task", "task_status_history",
+        "task_dependency",
         "task_contributor", "task_assignment_history", "task_workforce_requirement",
     }
 

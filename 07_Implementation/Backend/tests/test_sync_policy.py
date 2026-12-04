@@ -185,7 +185,10 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
 
 
 @pytest.mark.parametrize(
-    "entity_type", ["site", "department", "position", "employee", "project", "task"]
+    "entity_type", [
+        "site", "department", "position", "reference_category",
+        "reference_item", "reference_item_version", "employee", "project", "task",
+    ]
 )
 def test_android_delivery_entry_point_fails_closed_while_policy_disabled(
     entity_type,

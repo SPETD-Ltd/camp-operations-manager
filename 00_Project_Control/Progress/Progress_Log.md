@@ -2768,3 +2768,13 @@ A final authorization hardening pass was added after the initial handover comple
 - Extended the safe company-reference event helper to Site, Department and Position with exact model/entity matching.
 - Added permission catalogue, policy and endpoint regression coverage. Focused tests: 3 reference API cases, 1 policy registry, 6 Android-disabled cases and 1 permission-catalogue test passed. Full backend regression: `tests/test_api.py` **202 passed**; remaining modules **187 passed**; total **389 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
 - No migration. Android delivery and inbound writes remain disabled.
+
+
+## 4 December 2026 — GM replica outbox: Controlled reference data
+
+- Added fail-closed policies for reference categories, stable item identities and effective-dated item versions. Each has a separate delivery permission; all Android and inbound paths remain disabled.
+- Added safe `record_reference_data_sync_event()` with exact model/entity checks and explicit payload allowlists. Creator identity stays in outbox actor metadata; no generic ORM serialization.
+- Integrated category create/active-state update, item create and immutable version-create events into reference-data API transactions. Creating an item and its initial version emits both events in the same transaction.
+- Version payloads include stable parent/category/item IDs, version number, display name, description, effective date, active state and change reason. No hard deletes or version updates are exposed.
+- Added access-control catalogue, policy, Android-gate and API event tests. Focused results: 1 reference-data API test, 2 sync policy/model-identity tests, 9 Android-disabled cases and 1 permission catalogue test passed. Full backend regression: `tests/test_api.py` **203 passed**; remaining modules **191 passed**; total **394 passed**. Python compileall, `git diff --check` and Alembic check passed; no schema drift. Alembic head remains `08413b13f276`.
+- No migration. No Android serializer/scope resolver or inbound business processor was added.

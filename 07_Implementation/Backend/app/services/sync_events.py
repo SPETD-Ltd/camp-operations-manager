@@ -16,6 +16,9 @@ from app.models import (
     OperationalTaskStatusHistory,
     Position,
     Project,
+    ReferenceDataCategory,
+    ReferenceDataItem,
+    ReferenceDataItemVersion,
 )
 from app.services.sync_outbox import record_sync_outbox_event
 from app.sync_policy import get_sync_entity_policy
@@ -104,7 +107,7 @@ def record_organisation_reference_sync_event(
         "department": Department,
         "position": Position,
     }.get(entity_type)
-    if expected_type is None or not isinstance(record, expected_type):
+    if expected_type is None or type(record) is not expected_type:
         raise ValueError("The record does not match the registered reference entity.")
     policy = get_sync_entity_policy(entity_type)
     values = {
@@ -133,6 +136,87 @@ def record_organisation_reference_sync_event(
     payload = {field: values[field] for field in sorted(selected_fields)}
     if not payload:
         return None
+    return record_sync_outbox_event(
+        db,
+        company_id=record.company_id,
+        entity_type=entity_type,
+        entity_id=record.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_reference_data_sync_event(
+    db: Session,
+    *,
+    record: ReferenceDataCategory | ReferenceDataItem | ReferenceDataItemVersion,
+    entity_type: str,
+    actor_user_id,
+    operation_type: str = "create",
+):
+    """Append a safe event for immutable/effective-dated company reference data.
+
+    Creator IDs are retained in the outbox actor metadata, not duplicated in
+    payloads. Item versions remain append-only create events; category active
+    state is the only mutable category field represented here.
+    """
+    expected_types = {
+        "reference_category": ReferenceDataCategory,
+        "reference_item": ReferenceDataItem,
+        "reference_item_version": ReferenceDataItemVersion,
+    }
+    expected_type = expected_types.get(entity_type)
+    if expected_type is None or type(record) is not expected_type:
+        raise ValueError("The record does not match the registered reference-data entity.")
+
+    if isinstance(record, ReferenceDataCategory):
+        values = {
+            "code": record.code,
+            "name": record.name,
+            "description": record.description,
+            "owner_module": record.owner_module,
+            "allow_custom_values": record.allow_custom_values,
+            "is_hierarchical": record.is_hierarchical,
+            "is_active": record.is_active,
+        }
+    elif isinstance(record, ReferenceDataItem):
+        values = {
+            "category_id": str(record.category_id),
+            "code": record.code,
+        }
+    else:
+        values = {
+            "category_id": str(record.category_id),
+            "item_id": str(record.item_id),
+            "version_number": record.version_number,
+            "display_name": record.display_name,
+            "description": record.description,
+            "parent_item_id": (
+                str(record.parent_item_id) if record.parent_item_id else None
+            ),
+            "effective_from": record.effective_from.isoformat(),
+            "is_active": record.is_active,
+            "change_reason": record.change_reason,
+        }
+
+    policy = get_sync_entity_policy(entity_type)
+    if operation_type == "create":
+        allowed_fields = policy.create_fields
+        selected_fields = allowed_fields
+    elif operation_type == "update":
+        allowed_fields = policy.update_fields
+        selected_fields = {"is_active"}
+    else:
+        raise ValueError("Reference-data sync supports create and approved update events only.")
+
+    unsupported = set(selected_fields) - allowed_fields
+    if unsupported:
+        raise ValueError(
+            f"{entity_type} sync event contains fields outside the registry: "
+            + ", ".join(sorted(unsupported))
+        )
+    payload = {field: values[field] for field in sorted(selected_fields)}
     return record_sync_outbox_event(
         db,
         company_id=record.company_id,

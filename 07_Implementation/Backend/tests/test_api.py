@@ -9166,6 +9166,145 @@ def test_reference_data_versioning_and_effective_dates(api_context):
     assert retired_child["current_version"]["is_active"] is False
 
 
+def test_reference_data_mutations_write_transactional_sync_events(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    base = f"/api/v1/companies/{company_id}/reference-data"
+    today = date.today()
+    future = today + timedelta(days=10)
+
+    category_response = client.post(
+        f"{base}/categories",
+        headers=headers,
+        json={
+            "code": "SYNC_REFERENCE",
+            "name": "Sync reference category",
+            "description": "Company reference data for sync testing.",
+            "owner_module": "operations",
+            "allow_custom_values": True,
+            "is_hierarchical": True,
+        },
+    )
+    assert category_response.status_code == 201, category_response.text
+    category_id = uuid.UUID(category_response.json()["id"])
+
+    item_response = client.post(
+        f"{base}/categories/{category_id}/items",
+        headers=headers,
+        json={
+            "code": "SYNC_VALUE",
+            "display_name": "Initial value",
+            "effective_from": today.isoformat(),
+            "change_reason": "Initial value for sync test.",
+        },
+    )
+    assert item_response.status_code == 201, item_response.text
+    item = item_response.json()
+    item_id = uuid.UUID(item["id"])
+    first_version_id = uuid.UUID(item["current_version"]["id"])
+
+    version_response = client.post(
+        f"{base}/items/{item_id}/versions",
+        headers=headers,
+        json={
+            "description": "Second effective version.",
+            "effective_from": future.isoformat(),
+            "change_reason": "Add description to the reference value.",
+        },
+    )
+    assert version_response.status_code == 201, version_response.text
+    second_version_id = uuid.UUID(version_response.json()["id"])
+
+    category_retired = client.patch(
+        f"{base}/categories/{category_id}/active",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert category_retired.status_code == 200, category_retired.text
+
+    with SessionLocal() as db:
+        category_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "reference_category",
+                SyncOutboxEvent.entity_id == category_id,
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+        item_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "reference_item",
+                SyncOutboxEvent.entity_id == item_id,
+            )
+        ).all()
+        version_events = db.scalars(
+            select(SyncOutboxEvent)
+            .where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "reference_item_version",
+                SyncOutboxEvent.entity_id.in_(
+                    [first_version_id, second_version_id]
+                ),
+            )
+            .order_by(SyncOutboxEvent.company_revision)
+        ).all()
+
+        assert len(category_events) == 2
+        assert [event.operation_type for event in category_events] == [
+            "create", "update"
+        ]
+        assert category_events[0].payload == {
+            "allow_custom_values": True,
+            "code": "SYNC_REFERENCE",
+            "description": "Company reference data for sync testing.",
+            "is_hierarchical": True,
+            "name": "Sync reference category",
+            "owner_module": "operations",
+        }
+        assert category_events[1].payload == {"is_active": False}
+
+        assert len(item_events) == 1
+        assert item_events[0].payload == {
+            "category_id": str(category_id),
+            "code": "SYNC_VALUE",
+        }
+        assert len(version_events) == 2
+        assert [event.entity_revision for event in version_events] == [1, 1]
+        assert [event.entity_id for event in version_events] == [
+            first_version_id, second_version_id
+        ]
+        assert version_events[0].company_revision < version_events[1].company_revision
+        assert version_events[0].payload == {
+            "category_id": str(category_id),
+            "change_reason": "Initial value for sync test.",
+            "description": None,
+            "display_name": "Initial value",
+            "effective_from": today.isoformat(),
+            "is_active": True,
+            "item_id": str(item_id),
+            "parent_item_id": None,
+            "version_number": 1,
+        }
+        assert version_events[1].payload == {
+            "category_id": str(category_id),
+            "change_reason": "Add description to the reference value.",
+            "description": "Second effective version.",
+            "display_name": "Initial value",
+            "effective_from": future.isoformat(),
+            "is_active": True,
+            "item_id": str(item_id),
+            "parent_item_id": None,
+            "version_number": 2,
+        }
+        all_events = category_events + item_events + version_events
+        assert all(event.actor_user_id == uuid.UUID(api_context["user_id"])
+                   for event in all_events)
+        assert all(event.origin_device_id is None for event in all_events)
+        assert all(event.source_change_id is None for event in all_events)
+
+
 def test_reference_data_rejects_hierarchy_cycles_and_parent_retirement(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]

@@ -25,6 +25,7 @@ from app.schemas.reference_data import (
 from app.security import CurrentAuth, get_current_auth
 from app.request_context import get_client_ip
 from app.services.audit import record_audit_event
+from app.services.sync_events import record_reference_data_sync_event
 
 
 router = APIRouter(prefix="/companies/{company_id}/reference-data", tags=["Reference Data"])
@@ -181,6 +182,12 @@ def create_category(
     db.add(category)
     try:
         db.flush()
+        record_reference_data_sync_event(
+            db,
+            record=category,
+            entity_type="reference_category",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id,
             "reference_data.category_created", "reference_data_category",
@@ -220,6 +227,13 @@ def set_category_active(
     category.is_active = payload.is_active
     try:
         db.flush()
+        record_reference_data_sync_event(
+            db,
+            record=category,
+            entity_type="reference_category",
+            actor_user_id=auth.user.id,
+            operation_type="update",
+        )
         _audit(
             db, auth, request, company_id,
             "reference_data.category_active_changed",
@@ -329,6 +343,18 @@ def create_item(
         )
         db.add(version)
         db.flush()
+        record_reference_data_sync_event(
+            db,
+            record=item,
+            entity_type="reference_item",
+            actor_user_id=auth.user.id,
+        )
+        record_reference_data_sync_event(
+            db,
+            record=version,
+            entity_type="reference_item_version",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id,
             "reference_data.item_created", "reference_data_item", item.id,
@@ -439,6 +465,12 @@ def create_item_version(
     db.add(version)
     try:
         db.flush()
+        record_reference_data_sync_event(
+            db,
+            record=version,
+            entity_type="reference_item_version",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id,
             "reference_data.item_version_created",
