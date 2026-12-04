@@ -179,6 +179,66 @@ def test_project_delivery_serializer_is_explicit_and_json_compatible():
     assert isinstance(payload["id"], str)
 
 
+def test_inventory_item_delivery_serializer_is_explicit_and_json_compatible():
+    from app.models import InventoryItem
+
+    now = datetime.now(timezone.utc)
+    item = InventoryItem(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), item_code="DIESEL-200L",
+        name="Diesel 200 L Drum", description="Bulk fuel container",
+        category="fuel", manufacturer="Example", manufacturer_part_number="D200",
+        barcode="123456", stock_method="full_empty_containers", base_unit="drum",
+        package_description="200 litre drum", container_capacity_litres=Decimal("200"),
+        minimum_stock_threshold=Decimal("2"), is_active=True,
+        created_by_user_id=uuid.uuid4(), created_at=now, updated_at=now,
+    )
+    payload = serialize_sync_entity("inventory_item", item)
+    assert set(payload) == SYNC_ENTITY_POLICIES["inventory_item"].delivery_fields
+    assert payload["item_code"] == "DIESEL-200L"
+    assert payload["container_capacity_litres"] == "200.000"
+    assert payload["minimum_stock_threshold"] == "2.000"
+    assert "created_by_user_id" not in payload
+
+
+def test_inventory_item_scope_resolver_is_company_bound_and_permission_gated(monkeypatch):
+    from app.models import InventoryItem
+    import app.services.sync_delivery as sync_delivery
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery,
+        "require_company_permission",
+        lambda db, auth, company_id, permission: calls.append(
+            (company_id, permission)
+        ),
+    )
+    company_id = uuid.uuid4()
+    statement = sync_delivery.build_sync_entity_scope_statement(
+        None, None, company_id, "inventory_item"
+    )
+    assert statement.column_descriptions[0]["entity"] is InventoryItem
+    assert calls == [
+        (company_id, "sync.delivery.inventory_item"),
+        (company_id, "inventory.items.read"),
+    ]
+    assert "inventory_items.company_id" in str(statement)
+
+
+def test_inventory_item_policy_is_catalogue_only_and_inbound_disabled():
+    policy = get_sync_entity_policy("inventory_item")
+    assert policy.delivery_permission == "sync.delivery.inventory_item"
+    assert policy.read_permission == "inventory.items.read"
+    assert policy.scope_kind == "inventory_item"
+    assert policy.create_permission == "inventory.items.manage"
+    assert policy.update_permission is None
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_item", "create", {"item_code": "DIESEL"})
+    with pytest.raises(HTTPException, match="Android delivery is not enabled"):
+        build_android_delivery_statement(None, None, uuid.uuid4(), "inventory_item")
+
+
 def test_delivery_serializer_rejects_model_entity_mismatch():
     with pytest.raises(ValueError, match="No delivery serializer"):
         serialize_sync_entity("employee", SimpleNamespace(id=uuid.uuid4()))
@@ -186,7 +246,7 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
 
 @pytest.mark.parametrize(
     "entity_type", [
-        "site", "department", "position", "reference_category",
+        "site", "department", "position", "reference_category", "inventory_item",
         "reference_item", "reference_item_version", "employment_assignment",
         "project_site_assignment", "project_department_assignment",
         "project_team_appointment", "employee", "project", "task",

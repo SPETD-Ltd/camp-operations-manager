@@ -131,6 +131,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item" in PERMISSIONS
     assert "sync.delivery.reference_item_version" in PERMISSIONS
     assert "sync.delivery.employment_assignment" in PERMISSIONS
+    assert "sync.delivery.inventory_item" in PERMISSIONS
     assert "sync.delivery.project_site_assignment" in PERMISSIONS
     assert "sync.delivery.project_department_assignment" in PERMISSIONS
     assert "sync.delivery.project_team_appointment" in PERMISSIONS
@@ -141,6 +142,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.reference_item_version" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.employment_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_item" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_site_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_department_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project_team_appointment" in ROLE_TEMPLATES["company_admin"]["permissions"]

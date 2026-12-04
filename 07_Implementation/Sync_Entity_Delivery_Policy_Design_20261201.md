@@ -344,3 +344,14 @@ Each entity has its own fail-closed policy and delivery permission. The event he
 Regression validation after this slice: focused sync/policy/catalogue/API selection **15 passed**; full backend suite **398 passed in 295.26 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration was required.
 
 These are GM outbox producers only. Android delivery and inbound writes remain disabled. No Android serializer/scope resolver, local desktop replica client, inbound business processor, two-GM conflict authority or failover behaviour is implied by this work.
+
+
+### 15.8 Inventory item catalogue producer and GM delivery projection (implemented 2026-12-05)
+
+The first inventory-domain entity is registered as `inventory_item`. It has a dedicated `sync.delivery.inventory_item` feature permission and additionally requires the existing `inventory.items.read` domain permission. The resolver is company-bound because the inventory item catalogue is company-wide; it does not expose stock balances or location-scoped quantities.
+
+The inventory item create API now writes an outbox event after flushing the item and before the transaction commits. The helper requires the exact `InventoryItem` model and uses the policy's create-field allowlist. The creator membership is represented only by the outbox actor metadata. The projection excludes `created_by_user_id` and all fields not explicitly registered. Decimal values for container capacity and minimum stock threshold are serialised at the database's three-decimal precision in both event payload and snapshot projection.
+
+The policy is read-only from the inbound synchronisation perspective (`inbound_enabled=False`) and remains unavailable to Android (`android_enabled=False`). It supports only the create producer currently implemented; item update/deactivation events are not yet implemented and no update permission is exposed through this sync policy.
+
+This is not yet an inventory replica feed. Location scope/visibility, stock transactions and lines, goods receipts, requests, issues, reservations, returns, transfers, counts, adjustments, container reclassifications, reorder alerts and tool custody remain outside the registered delivery feed. These should be introduced as coherent parent/child aggregates, with immutable posted stock movement evidence, not as loosely ordered individual row changes.

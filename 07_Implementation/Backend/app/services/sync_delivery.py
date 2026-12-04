@@ -21,6 +21,7 @@ from app.authorization import (
 from app.models import (
     CompanyMembership,
     Employee,
+    InventoryItem,
     EmploymentAssignment,
     MembershipRole,
     OperationalTask,
@@ -243,6 +244,12 @@ def build_sync_entity_scope_statement(
     require_company_permission(
         db, auth, company_id, policy.delivery_permission
     )
+
+    if policy.scope_kind == "inventory_item":
+        require_company_permission(db, auth, company_id, policy.read_permission)
+        return select(InventoryItem).where(
+            InventoryItem.company_id == company_id
+        )
 
     if policy.scope_kind == "employee":
         membership = aliased(CompanyMembership)
@@ -524,6 +531,7 @@ def resolve_sync_entity(
         db, auth, company_id, entity_type
     )
     model = {
+        "inventory_item": InventoryItem,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -553,6 +561,7 @@ def serialize_sync_entity(
     """Return a deliberately small JSON-compatible entity projection."""
     policy = get_sync_entity_policy(entity_type)
     expected_model = {
+        "inventory_item": InventoryItem,
         "employee": Employee,
         "project": Project,
         "task": OperationalTask,
@@ -567,7 +576,33 @@ def serialize_sync_entity(
             f"No delivery serializer is registered for '{policy.entity_type}'."
         )
 
-    if policy.entity_type == "employee":
+    if policy.entity_type == "inventory_item":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "item_code": record.item_code,
+            "name": record.name,
+            "description": record.description,
+            "category": record.category,
+            "manufacturer": record.manufacturer,
+            "manufacturer_part_number": record.manufacturer_part_number,
+            "barcode": record.barcode,
+            "stock_method": record.stock_method,
+            "base_unit": record.base_unit,
+            "package_description": record.package_description,
+            "container_capacity_litres": (
+                format(record.container_capacity_litres, ".3f")
+                if record.container_capacity_litres is not None else None
+            ),
+            "minimum_stock_threshold": (
+                format(record.minimum_stock_threshold, ".3f")
+                if record.minimum_stock_threshold is not None else None
+            ),
+            "is_active": record.is_active,
+            "created_at": record.created_at.isoformat() if record.created_at else None,
+            "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+        }
+    elif policy.entity_type == "employee":
         projection = {
             "id": str(record.id),
             "company_id": str(record.company_id),

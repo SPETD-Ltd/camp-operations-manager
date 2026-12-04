@@ -9,6 +9,7 @@ from app.models import (
     Department,
     Employee,
     EmploymentAssignment,
+    InventoryItem,
     Site,
     OperationalTask,
     OperationalTaskContributor,
@@ -697,5 +698,53 @@ def record_task_workforce_requirement_sync_event(
         entity_id=requirement.id,
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_item_sync_event(
+    db: Session,
+    *,
+    item: InventoryItem,
+    actor_user_id,
+):
+    """Record a newly created inventory item using the approved catalogue projection.
+
+    Inventory item definitions are company-wide reference data. The creator
+    membership ID is retained only in outbox actor metadata; stock balances,
+    supplier/payment data and arbitrary ORM fields are never serialized here.
+    """
+    if type(item) is not InventoryItem:
+        raise ValueError("The record does not match the registered inventory item entity.")
+    policy = get_sync_entity_policy("inventory_item")
+    values = {
+        "item_code": item.item_code,
+        "name": item.name,
+        "description": item.description,
+        "category": item.category,
+        "manufacturer": item.manufacturer,
+        "manufacturer_part_number": item.manufacturer_part_number,
+        "barcode": item.barcode,
+        "stock_method": item.stock_method,
+        "base_unit": item.base_unit,
+        "package_description": item.package_description,
+        "container_capacity_litres": (
+            format(item.container_capacity_litres, ".3f")
+            if item.container_capacity_litres is not None else None
+        ),
+        "minimum_stock_threshold": (
+            format(item.minimum_stock_threshold, ".3f")
+            if item.minimum_stock_threshold is not None else None
+        ),
+        "is_active": item.is_active,
+    }
+    payload = {field: values[field] for field in sorted(policy.create_fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=item.company_id,
+        entity_type="inventory_item",
+        entity_id=item.id,
+        operation_type="create",
+        payload=payload,
         actor_user_id=actor_user_id,
     )

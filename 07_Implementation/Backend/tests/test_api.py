@@ -11492,6 +11492,20 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
     assert item["item_code"] == "DIESEL-200L"
     assert item["container_capacity_litres"] == "200.000"
 
+    with SessionLocal() as db:
+        item_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_item",
+                SyncOutboxEvent.entity_id == uuid.UUID(item["id"]),
+            )
+        ).all()
+    assert len(item_events) == 1
+    assert item_events[0].operation_type == "create"
+    assert item_events[0].payload["item_code"] == "DIESEL-200L"
+    assert item_events[0].payload["container_capacity_litres"] == "200.000"
+    assert "created_by_user_id" not in item_events[0].payload
+
     location_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/locations",
         headers=headers,

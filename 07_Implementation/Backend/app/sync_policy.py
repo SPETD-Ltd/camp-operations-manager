@@ -26,6 +26,30 @@ class SyncEntityPolicy:
 
 
 SYNC_ENTITY_POLICIES = {
+    "inventory_item": SyncEntityPolicy(
+        entity_type="inventory_item",
+        delivery_permission="sync.delivery.inventory_item",
+        read_permission="inventory.items.read",
+        scope_kind="inventory_item",
+        create_permission="inventory.items.manage",
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "item_code", "name", "description", "category", "manufacturer",
+            "manufacturer_part_number", "barcode", "stock_method", "base_unit",
+            "package_description", "container_capacity_litres",
+            "minimum_stock_threshold", "is_active",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "item_code", "name", "description", "category",
+            "manufacturer", "manufacturer_part_number", "barcode", "stock_method",
+            "base_unit", "package_description", "container_capacity_litres",
+            "minimum_stock_threshold", "is_active", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "site": SyncEntityPolicy(
         entity_type="site",
         delivery_permission="sync.delivery.site",

@@ -2,6 +2,7 @@ import secrets
 import uuid
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,7 @@ from app.models import (
 )
 from app.models.audit import AuditLog
 from app.services.sync_events import (
+    record_inventory_item_sync_event,
     record_organisation_reference_sync_event,
     record_project_relationship_sync_event,
     record_reference_data_sync_event,
@@ -898,7 +900,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "site", "department", "position", "reference_category", "reference_item",
-        "reference_item_version", "employment_assignment", "project_site_assignment",
+        "reference_item_version", "employment_assignment", "inventory_item", "project_site_assignment",
         "project_department_assignment", "project_team_appointment", "employee",
         "project", "task", "task_status_history",
         "task_dependency",
@@ -956,3 +958,36 @@ def test_sync_change_rejects_sensitive_employee_payload_fields(api_context):
         json={"changes": [change]},
     )
     assert response.status_code == 422, response.text
+
+
+def test_inventory_item_sync_event_uses_exact_allowlist_and_excludes_creator(monkeypatch):
+    from app.models import InventoryItem
+    import app.services.sync_events as sync_events
+
+    item = InventoryItem(
+        id=uuid.uuid4(), company_id=uuid.uuid4(), item_code="DIESEL-200L",
+        name="Diesel 200 L Drum", description="Bulk fuel",
+        category="fuel", manufacturer=None, manufacturer_part_number=None,
+        barcode=None, stock_method="full_empty_containers", base_unit="drum",
+        package_description=None, container_capacity_litres=Decimal("200"),
+        minimum_stock_threshold=Decimal("2"), is_active=True,
+        created_by_user_id=uuid.uuid4(),
+    )
+    captured = {}
+
+    def capture(db, **kwargs):
+        captured.update(kwargs)
+        return kwargs
+
+    monkeypatch.setattr(sync_events, "record_sync_outbox_event", capture)
+    actor_id = uuid.uuid4()
+    result = record_inventory_item_sync_event(None, item=item, actor_user_id=actor_id)
+
+    assert result["entity_type"] == "inventory_item"
+    assert result["entity_id"] == item.id
+    assert result["operation_type"] == "create"
+    assert result["actor_user_id"] == actor_id
+    assert result["payload"]["item_code"] == "DIESEL-200L"
+    assert result["payload"]["container_capacity_litres"] == "200.000"
+    assert "created_by_user_id" not in result["payload"]
+    assert "minimum_stock_threshold" in result["payload"]

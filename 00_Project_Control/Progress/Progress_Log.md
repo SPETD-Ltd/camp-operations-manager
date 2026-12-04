@@ -2805,3 +2805,22 @@ A final authorization hardening pass was added after the initial handover comple
 **Current boundary:** GM desktop outbox producer coverage now includes Site, Department, Position, controlled reference-data categories/items/versions, EmploymentAssignment, Project, ProjectSiteAssignment, ProjectDepartmentAssignment, ProjectTeamAppointment, Employee and the registered Task aggregate/history event types. This is still not a complete company operational change feed; other operational domains and mutation paths must be added before a full replica can be trusted.
 
 **Next:** continue producer coverage across the remaining core operational modules, then implement and test the inbound business-rule processor and GM local replica bootstrap/apply/recovery client. Define explicit two-GM conflict authority and failover rules before enabling independent offline writes. Android remains closed by default.
+
+
+## 5 December 2026 — Inventory item catalogue replica event
+
+**Implementation:** Added the first inventory-domain entity to the GM replica registry.
+
+- Registered `inventory_item` with its own delivery permission, `inventory.items.read` domain read gate, company-bound scope resolver, exact model resolver and explicit delivery serializer.
+- New inventory item creation now appends an outbox event in the same database transaction as the item and audit record. A failed event append therefore prevents the catalogue record from committing without its corresponding sync event.
+- Payload is restricted to the inventory item catalogue fields. Creator membership identity is retained only in outbox actor metadata. No stock balances, supplier/payment information or arbitrary ORM fields are included.
+- Numeric litre capacity and minimum-stock threshold values are canonicalised to three decimal places in both outbox and snapshot serialization, so delta and snapshot representations agree.
+- Inbound writes remain disabled; Android delivery remains disabled. This policy covers the catalogue create event only. There is no item update/deactivation API event producer in this slice.
+- Location records, stock movements, receipts, requests, issues, returns, transfers, counts, adjustments, reorder alerts and tool custody workflows are not yet covered by the replica feed.
+
+**Validation:** Focused inventory event, serializer, scope, policy, access-catalogue and API tests passed after fixing a decimal canonicalisation assertion. Full backend regression suite is running; results to be recorded after completion. No migration is expected because this is a registry/producer/serializer extension over existing tables.
+
+**Next:** inventory location visibility and scope semantics need their own resolver before adding location delivery. Then implement immutable stock transaction document/line event groups and the higher-level request/issue/return/transfer workflows as coherent aggregates; do not emit stock events from a partial parent/child write.
+
+
+**Final verification for the 5 December inventory item slice:** Full backend suite **403 passed in 310.48 seconds**. Python compileall passed; Alembic reported no new upgrade operations; `git diff --check` passed. The earlier note that the suite was running is superseded by this successful result.

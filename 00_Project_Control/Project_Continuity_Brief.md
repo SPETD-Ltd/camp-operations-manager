@@ -2512,3 +2512,13 @@ The GM desktop change journal now has transactional producers for Site, Departme
 Latest producer slice validation: focused sync/policy/catalogue/API tests 15 passed; full backend suite 398 passed in 295.26 seconds; Python compileall passed; Alembic check clean; git diff check clean. No schema migration was needed.
 
 This remains a server-side GM outbox producer milestone, not a completed offline replica engine. Remaining major work includes coverage for other operational domains and every supported mutation path, inbound business-rule processing, desktop local replica bootstrap and apply/recovery, two-GM conflict authority/failover, and eventual Android entity-by-entity delivery/client implementation. Android delivery and inbound writes remain disabled by default.
+
+
+## 20.2 Inventory item catalogue sync — 5 December 2026
+
+The GM replica registry now includes a company-wide `inventory_item` catalogue projection. Item creation appends an explicit allowlisted outbox event in the same transaction as the item and audit record. Delivery requires both `sync.delivery.inventory_item` and `inventory.items.read`; the serializer excludes creator identity and non-catalogue data. Decimal capacity/threshold values use canonical three-decimal formatting in both delta events and snapshots.
+
+Inbound writes and Android delivery remain disabled. Item update/deactivation events are not yet covered. This does not yet synchronise locations, stock balances or movements, warehouse workflows, tool custody or reorder alerts. Full backend regression validation was running at the time this note was written; final results must be confirmed before treating the code as a verified checkpoint.
+
+
+Final verification for the inventory item catalogue sync slice: **403 backend tests passed in 310.48 seconds**; Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No migration required.
