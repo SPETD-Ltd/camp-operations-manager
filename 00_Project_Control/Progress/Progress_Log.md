@@ -2882,3 +2882,19 @@ A final authorization hardening pass was added after the initial handover comple
 **Boundary:** This covers the currently implemented tool lifecycle producers only. No repair/retirement API workflow was added. Tool custody event notes and separate investigation progress notes are intentionally not replicated. No Android entity delivery, inbound writes, local replica client or two-GM conflict/failover implementation was enabled.
 
 **Next:** Continue with inventory source documents and control records (stock requests, issues, returns, transfers, reservations, counts/adjustments and reorder alerts) where they carry operational meaning beyond the immutable posted stock journal. Keep each parent/child workflow atomic and privacy-filtered. Then proceed to the inbound business-rule processor and the two-GM local replica bootstrap/apply/recovery design. Preserve the two-GM-only full-replica boundary.
+
+
+## 5 December 2026 — Internal stock request aggregate and approval lifecycle
+
+**Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
+
+- Added the `inventory_stock_request` GM replica entity with an ordered header/line aggregate. Create events include the complete request line set; lifecycle deltas cover submission, approval/rejection/partial approval and full fulfilment.
+- Request visibility follows the existing API boundary: project-scoped requests require `inventory.requests.read` for that exact project; requests without a project require the company-scoped permission. Each record also requires the entity-specific `sync.delivery.inventory_stock_request` feature gate.
+- Safe projection includes request code, requester employee reference, project/project-location references, requested/needed dates, status, approval timestamp and line item/quantity/unit/container state. It excludes purpose, technical specification, approval notes and creator/approver user IDs. Actor identity remains only in outbox metadata.
+- Decision deltas carry the full approved line quantities using the exact nested line allowlist. The outbox validator now applies exact nested allowlists to both create and update events; update events may omit unchanged nested collections.
+- Stock transaction lines now carry `stock_request_line_id` as a stable cross-reference. This lets a GM replica calculate partial fulfilment from the immutable posted stock journal without inventing mutable request-line counters. When a request becomes fully fulfilled, its status delta is appended after the stock transaction and any resulting tool custody events in the same transaction.
+- No cancellation endpoint was introduced. No direct stock-request line edits or inbound request writes were enabled. Android delivery remains disabled.
+
+**Validation:** Focused access-control, policy, sync and end-to-end stock/tool workflow suite: **119 passed**. Full backend suite: **414 passed in 377.79 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No schema migration was required.
+
+**Next:** Continue with reservation lifecycle and stock issue/return source documents. Preserve immutable stock-journal linkage and keep source-document notes, approval text and private employee/payroll information out of replica payloads. After source-document coverage, design the GM local replica apply/recovery protocol and only then enable any client sync behavior.

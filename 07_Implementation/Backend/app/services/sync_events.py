@@ -14,6 +14,8 @@ from app.models import (
     InventoryLocation,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
+    InventoryStockRequest,
+    InventoryStockRequestLine,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -36,6 +38,9 @@ from app.models import (
 )
 from app.services.sync_outbox import record_sync_outbox_event
 from app.services.inventory_sync_projection import inventory_stock_transaction_projection
+from app.services.inventory_stock_request_sync_projection import (
+    inventory_stock_request_projection,
+)
 from app.services.inventory_tool_sync_projection import (
     inventory_tool_asset_projection,
     inventory_tool_event_projection,
@@ -714,6 +719,51 @@ def record_task_workforce_requirement_sync_event(
         entity_id=requirement.id,
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_request_sync_event(
+    db: Session,
+    *,
+    stock_request: InventoryStockRequest,
+    operation_type: str,
+    actor_user_id,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Append a complete safe request aggregate or an approved lifecycle delta."""
+    if type(stock_request) is not InventoryStockRequest:
+        raise ValueError("The record does not match the registered stock request entity.")
+    lines = db.query(InventoryStockRequestLine).filter(
+        InventoryStockRequestLine.company_id == stock_request.company_id,
+        InventoryStockRequestLine.request_id == stock_request.id,
+    ).order_by(InventoryStockRequestLine.line_number).all()
+    if not lines:
+        raise ValueError("A stock request replica aggregate must contain at least one line.")
+    policy = get_sync_entity_policy("inventory_stock_request")
+    projection = inventory_stock_request_projection(stock_request, lines)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError(
+                "Stock request sync event contains fields outside the registry: "
+                + ", ".join(sorted(unsupported))
+            )
+    else:
+        raise ValueError("Stock request sync events support create and update only.")
+    if not fields:
+        raise ValueError("A stock request sync event must contain approved fields.")
+    payload = {field: projection[field] for field in sorted(fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=stock_request.company_id,
+        entity_type="inventory_stock_request",
+        entity_id=stock_request.id,
+        operation_type=operation_type,
+        payload=payload,
         actor_user_id=actor_user_id,
     )
 

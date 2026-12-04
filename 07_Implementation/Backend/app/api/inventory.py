@@ -53,6 +53,7 @@ from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_inventory_location_sync_event,
     record_inventory_stock_transaction_sync_event,
+    record_inventory_stock_request_sync_event,
     record_inventory_tool_event_sync_events,
     record_inventory_tool_custody_handover_sync_event,
     record_inventory_tool_missing_investigation_sync_event,
@@ -1668,6 +1669,10 @@ def create_inventory_stock_request(
                 **line.model_dump(),
             ))
         db.flush()
+        record_inventory_stock_request_sync_event(
+            db, stock_request=stock_request, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
         _audit(db, auth, request, company_id, "inventory.stock_request_created", "inventory_stock_request", stock_request.id,
                {"request_code": stock_request.request_code, "line_count": len(payload.lines),
                 "requested_by_employee_id": str(stock_request.requested_by_employee_id)})
@@ -1702,6 +1707,10 @@ def submit_inventory_stock_request(
     stock_request.status = "submitted"
     try:
         db.flush()
+        record_inventory_stock_request_sync_event(
+            db, stock_request=stock_request, operation_type="update",
+            actor_user_id=auth.user.id, changed_fields={"status"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_request_submitted", "inventory_stock_request", stock_request.id,
                {"request_code": stock_request.request_code})
         db.commit()
@@ -1761,6 +1770,11 @@ def decide_inventory_stock_request(
     stock_request.approval_notes = payload.approval_notes.strip() if payload.approval_notes else None
     try:
         db.flush()
+        record_inventory_stock_request_sync_event(
+            db, stock_request=stock_request, operation_type="update",
+            actor_user_id=auth.user.id,
+            changed_fields={"status", "approved_at", "lines"},
+        )
         _audit(db, auth, request, company_id, f"inventory.stock_request_{payload.decision}", "inventory_stock_request", stock_request.id,
                {"request_code": stock_request.request_code, "line_count": len(lines),
                 "decision": payload.decision, "approval_notes": stock_request.approval_notes})
@@ -2076,6 +2090,11 @@ def create_inventory_stock_issue(
         ).all()
         for tool_event in issue_tool_events:
             record_inventory_tool_event_sync_events(db, event=tool_event)
+        if stock_request.status == "fulfilled":
+            record_inventory_stock_request_sync_event(
+                db, stock_request=stock_request, operation_type="update",
+                actor_user_id=auth.user.id, changed_fields={"status"},
+            )
         _audit(
             db, auth, request, company_id, "inventory.stock_issued",
             "inventory_stock_issue", issue.id,

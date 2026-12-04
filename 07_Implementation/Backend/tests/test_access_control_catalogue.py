@@ -132,6 +132,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item_version" in PERMISSIONS
     assert "sync.delivery.employment_assignment" in PERMISSIONS
     assert "sync.delivery.inventory_item" in PERMISSIONS
+    assert "sync.delivery.inventory_stock_request" in PERMISSIONS
     assert "sync.delivery.inventory_tool_asset" in PERMISSIONS
     assert "sync.delivery.inventory_tool_event" in PERMISSIONS
     assert "sync.delivery.inventory_tool_custody_handover" in PERMISSIONS
@@ -147,6 +148,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.reference_item_version" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.employment_assignment" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.inventory_item" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.inventory_stock_request" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.inventory_tool_asset" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.inventory_tool_event" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.inventory_tool_custody_handover" in ROLE_TEMPLATES["company_admin"]["permissions"]

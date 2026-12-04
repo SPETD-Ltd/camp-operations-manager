@@ -14134,6 +14134,35 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             assert "reported_by_user_id" not in event.payload
             assert "resolved_by_user_id" not in event.payload
 
+        request_events = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_stock_request",
+                SyncOutboxEvent.entity_id == uuid.UUID(request_id),
+            ).order_by(SyncOutboxEvent.entity_revision)
+        ).all()
+        assert [event.operation_type for event in request_events] == [
+            "create", "update", "update", "update"
+        ]
+        assert request_events[0].payload["lines"][0]["quantity_requested"] == "3.000"
+        assert "purpose" not in request_events[0].payload
+        assert "created_by_user_id" not in request_events[0].payload
+        assert "technical_specification" not in request_events[0].payload["lines"][0]
+        assert request_events[1].payload == {"status": "submitted"}
+        assert request_events[2].payload["status"] == "approved"
+        assert request_events[2].payload["lines"][0]["quantity_approved"] == "3.000"
+        assert request_events[3].payload == {"status": "fulfilled"}
+
+        issue_transaction_event = db.scalar(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+                SyncOutboxEvent.entity_id == uuid.UUID(issue_response.json()["stock_transaction_id"]),
+            )
+        )
+        assert issue_transaction_event is not None
+        assert {line["stock_request_line_id"] for line in issue_transaction_event.payload["lines"]} == {request_line_id}
+
 
 def test_inventory_location_mutations_require_their_action_permissions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
@@ -16445,7 +16474,8 @@ def test_document_scan_worker_clean_result_keeps_document_quarantined(
 
     with SessionLocal() as db:
         assert run_one_document_scan(
-            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner()
+            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner(),
+            company_id=uuid.UUID(company_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16493,7 +16523,8 @@ def test_document_scan_worker_retries_scanner_unavailability(
 
     with SessionLocal() as db:
         assert run_one_document_scan(
-            db, LocalFilesystemDocumentStorage(tmp_path), UnavailableScanner()
+            db, LocalFilesystemDocumentStorage(tmp_path), UnavailableScanner(),
+            company_id=uuid.UUID(company_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16538,7 +16569,9 @@ def test_document_scan_claim_reaps_expired_lease_at_attempt_limit(
         job.leased_at = now - timedelta(minutes=20)
         db.commit()
 
-        assert claim_document_scan_job(db, now=now) is None
+        assert claim_document_scan_job(
+            db, now=now, company_id=uuid.UUID(company_id)
+        ) is None
         db.commit()
         db.refresh(job)
         assert job.status == "failed"
@@ -16573,7 +16606,8 @@ def test_document_scan_attempt_rows_are_immutable(
 
     with SessionLocal() as db:
         run_one_document_scan(
-            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner()
+            db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner(),
+            company_id=uuid.UUID(company_id),
         )
         attempt = db.scalar(
             select(DocumentScanAttempt).where(
@@ -16623,7 +16657,8 @@ def test_document_scan_worker_infected_result_never_promotes_or_deletes_quaranti
 
     with SessionLocal() as db:
         assert run_one_document_scan(
-            db, LocalFilesystemDocumentStorage(tmp_path), InfectedScanner()
+            db, LocalFilesystemDocumentStorage(tmp_path), InfectedScanner(),
+            company_id=uuid.UUID(company_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16674,7 +16709,10 @@ def test_document_scan_worker_rejects_quarantine_integrity_mismatch(
             raise AssertionError("Scanner must not receive an unverified object.")
 
     with SessionLocal() as db:
-        assert run_one_document_scan(db, MismatchProvider(), MustNotScan()) is True
+        assert run_one_document_scan(
+            db, MismatchProvider(), MustNotScan(),
+            company_id=uuid.UUID(company_id),
+        ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
                 DocumentScanJob.company_id == uuid.UUID(company_id),
@@ -16728,7 +16766,8 @@ def test_document_scan_worker_hashes_the_exact_stream_consumed_by_scanner(
     scanner = CleanScanner()
     with SessionLocal() as db:
         assert run_one_document_scan(
-            db, ChangedAfterPrecheckProvider(), scanner
+            db, ChangedAfterPrecheckProvider(), scanner,
+            company_id=uuid.UUID(company_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16781,7 +16820,9 @@ def _prepare_document_promotion_candidate(
 
     provider = LocalFilesystemDocumentStorage(tmp_path)
     with SessionLocal() as db:
-        assert run_one_document_scan(db, provider, CleanScanner()) is True
+        assert run_one_document_scan(
+            db, provider, CleanScanner(), company_id=uuid.UUID(company_id)
+        ) is True
         target_scan_job = db.scalar(
             select(DocumentScanJob).where(
                 DocumentScanJob.company_id == uuid.UUID(company_id),
@@ -17014,7 +17055,9 @@ def test_document_promotion_stale_signature_creates_new_scan_generation(
                     signature_database_built_at=datetime.now(timezone.utc) - timedelta(minutes=5),
                 )
 
-        assert run_one_document_scan(db, provider, FreshScanner()) is True
+        assert run_one_document_scan(
+            db, provider, FreshScanner(), company_id=uuid.UUID(company_id)
+        ) is True
         assert run_one_document_promotion(
             db, provider, _TestPromotionReadiness()
         ) is True

@@ -2561,3 +2561,16 @@ Existing company-owned `company_admin` roles are granted the new sync delivery f
 Focused access-control, policy and sync regression: **117 passed**. Full backend regression: **413 passed in 367.66 seconds**. Compileall passed; Alembic check clean; `git diff --check` clean. No migration was required.
 
 This covers only the currently implemented tool lifecycle. No repair/retirement route was added, and separate investigation progress notes are not replicated. Android delivery, inbound writes, local desktop replica installation and two-GM conflict/failover remain disabled/unimplemented. The full database replica remains exclusive to the two GMs.
+
+
+## 20.6 Internal stock request aggregate and approval lifecycle — 5 December 2026
+
+The GM replica registry now includes `inventory_stock_request`, delivered as an ordered header/line aggregate. The entity has its own `sync.delivery.inventory_stock_request` feature gate and uses `inventory.requests.read` for record scope. Requests with `project_id` follow exact project permission; requests without a project require company-scoped permission, matching the existing stock-request API helper.
+
+The safe projection includes request code, requester employee ID, project/project-location IDs, requested/needed timestamps, status, approval timestamp and ordered lines containing item ID, requested/approved quantity, unit and container state. It deliberately excludes free-text purpose, line technical specification, approval notes, creator user ID and approver user ID. The actor remains in outbox metadata.
+
+The event lifecycle is create, submit, decision (approved/partially approved/rejected), and full fulfilment. Decision events carry the complete approved line set under an exact nested allowlist. The outbox validator now applies exact nested allowlists to create and update events; update events may omit an unchanged nested collection. Stock transaction lines now carry `stock_request_line_id`, allowing the two GM replicas to derive partial fulfilment from the immutable posted stock journal. When all approved quantities are fulfilled, the request's `fulfilled` status event is appended after its stock transaction and any related tool custody events in the same transaction.
+
+No cancellation route, direct request-line edit route, inbound request writes or Android delivery was added. The entity remains GM-only. No migration was required.
+
+Focused access-control, policy, sync and stock/tool API workflow: **119 passed**. Full backend suite: **414 passed in 377.79 seconds**. Compileall, Alembic check and diff check clean.

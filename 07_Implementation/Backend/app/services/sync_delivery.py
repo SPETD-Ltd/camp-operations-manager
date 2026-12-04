@@ -25,6 +25,7 @@ from app.models import (
     InventoryLocation,
     InventoryStockTransaction,
     InventoryStockTransactionLine,
+    InventoryStockRequest,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -50,6 +51,9 @@ from app.models import (
 from app.security import CurrentAuth
 from app.sync_policy import get_sync_entity_policy
 from app.services.inventory_sync_projection import inventory_stock_transaction_projection
+from app.services.inventory_stock_request_sync_projection import (
+    inventory_stock_request_projection,
+)
 from app.services.inventory_tool_sync_projection import (
     inventory_tool_asset_projection,
     inventory_tool_event_projection,
@@ -455,6 +459,28 @@ def build_sync_entity_scope_statement(
             )
         )
 
+    if policy.scope_kind == "inventory_stock_request":
+        return select(InventoryStockRequest).options(
+            selectinload(InventoryStockRequest.lines)
+        ).where(
+            InventoryStockRequest.company_id == company_id,
+            or_(
+                and_(
+                    InventoryStockRequest.project_id.is_not(None),
+                    _project_id_visible(
+                        auth, company_id, InventoryStockRequest.project_id,
+                        policy.read_permission,
+                    ),
+                ),
+                and_(
+                    InventoryStockRequest.project_id.is_(None),
+                    _company_permission_scope_grant(
+                        auth, company_id, policy.read_permission
+                    ),
+                ),
+            ),
+        )
+
     if policy.scope_kind == "inventory_tool_asset":
         return select(InventoryToolAsset).where(
             InventoryToolAsset.company_id == company_id,
@@ -778,6 +804,7 @@ def resolve_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_stock_request": InventoryStockRequest,
         "inventory_tool_asset": InventoryToolAsset,
         "inventory_tool_event": InventoryToolEvent,
         "inventory_tool_custody_handover": InventoryToolCustodyHandover,
@@ -814,6 +841,7 @@ def serialize_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_stock_request": InventoryStockRequest,
         "inventory_tool_asset": InventoryToolAsset,
         "inventory_tool_event": InventoryToolEvent,
         "inventory_tool_custody_handover": InventoryToolCustodyHandover,
@@ -858,6 +886,8 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,
         }
+    elif policy.entity_type == "inventory_stock_request":
+        projection = inventory_stock_request_projection(record, record.lines)
     elif policy.entity_type == "inventory_tool_asset":
         projection = inventory_tool_asset_projection(record)
     elif policy.entity_type == "inventory_tool_event":

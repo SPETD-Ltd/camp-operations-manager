@@ -47,6 +47,27 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_stock_request": SyncEntityPolicy(
+        entity_type="inventory_stock_request",
+        delivery_permission="sync.delivery.inventory_stock_request",
+        read_permission="inventory.requests.read",
+        scope_kind="inventory_stock_request",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "request_code", "requested_by_employee_id", "project_id",
+            "project_location_id", "requested_at", "needed_by", "lines",
+        }),
+        update_fields=frozenset({"status", "approved_at", "lines"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "request_code", "requested_by_employee_id",
+            "project_id", "project_location_id", "requested_at", "needed_by",
+            "status", "approved_at", "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "inventory_stock_transaction": SyncEntityPolicy(
         entity_type="inventory_stock_transaction",
         delivery_permission="sync.delivery.inventory_stock_transaction",
@@ -643,6 +664,12 @@ def _contains_null_character(value) -> bool:
 
 
 OUTBOX_NESTED_FIELD_ALLOWLISTS = {
+    "inventory_stock_request": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "quantity_requested",
+            "quantity_approved", "unit", "container_state",
+        }),
+    },
     "inventory_tool_custody_handover": {
         "lines": frozenset({
             "id", "tool_asset_id", "asset_tag", "from_employee_id", "to_employee_id",
@@ -653,7 +680,7 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
             "id", "line_number", "item_id", "movement_type",
             "from_location_id", "to_location_id", "quantity", "unit",
             "stock_condition", "from_container_state", "to_container_state",
-            "tool_asset_id",
+            "tool_asset_id", "stock_request_line_id",
         }),
     },
 }
@@ -722,13 +749,15 @@ def validate_sync_payload(
 
     nested_allowlists = (
         OUTBOX_NESTED_FIELD_ALLOWLISTS.get(policy.entity_type, {})
-        if purpose == "outbox" and operation_type == "create" else {}
+        if purpose == "outbox" and operation_type in {"create", "update"} else {}
     )
     for field, allowed_line_fields in nested_allowlists.items():
         if field not in payload:
-            raise ValueError(
-                f"Outbox aggregate '{policy.entity_type}' must include '{field}'."
-            )
+            if operation_type == "create":
+                raise ValueError(
+                    f"Outbox aggregate '{policy.entity_type}' must include '{field}'."
+                )
+            continue
         rows = payload[field]
         if not isinstance(rows, list) or not rows:
             raise ValueError(

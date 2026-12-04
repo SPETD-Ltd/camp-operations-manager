@@ -417,3 +417,16 @@ The access-control seeder now adds new `sync.delivery.*` grants to existing comp
 Validation: focused access-control, sync-policy and sync suites **117 passed**; full backend suite **413 passed in 367.66 seconds**; Python compileall passed; Alembic check reported no schema drift; `git diff --check` passed. No migration was required.
 
 The policy covers only currently implemented producers. No repair/retirement API routes were added. Investigation progress notes are not replicated. Android delivery and inbound writes remain disabled; this does not implement the local GM replica client, inbound business-rule processor, two-GM conflict authority or failover.
+
+
+### 15.12 Internal stock requests and approval lifecycle (implemented 2026-12-05)
+
+`inventory_stock_request` is now a GM-only aggregate entity. The ordered header/line snapshot contains request code, requester employee reference, project/project-location references, requested/needed timestamps, lifecycle status, approval timestamp and line item/quantity/unit/container state. The projection excludes free-text purpose, technical specification, approval notes and creator/approver user IDs. Authenticated actor identity remains in outbox metadata.
+
+Record visibility follows the existing API: exact project-scoped `inventory.requests.read` when `project_id` is set, otherwise company-scoped `inventory.requests.read`. The separate entity feature gate is `sync.delivery.inventory_stock_request`. Android delivery and inbound writes remain disabled.
+
+Transactional events cover create, submit, approval/partial approval/rejection and full fulfilment. Decision deltas include the complete ordered approved line set under an exact nested allowlist. Outbox validation now permits exact allowlisted nested collections on both create and update; an update may omit a nested collection when it has not changed.
+
+`stock_request_line_id` is now included in the stock transaction line projection. This stable reference lets the GM replica derive partial issue/fulfilment totals from immutable posted stock transactions. The request header emits a `fulfilled` status delta only after the posted stock transaction and related tool custody events have been appended in the same database transaction. No mutable fulfilled-quantity counter is introduced.
+
+Validation: focused access-control, sync-policy, sync and stock/tool API workflow tests **119 passed**; full backend suite **414 passed in 377.79 seconds**; compileall passed; Alembic check clean; diff check clean. No migration was required.

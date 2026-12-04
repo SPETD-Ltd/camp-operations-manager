@@ -16,6 +16,9 @@ def inventory_stock_transaction_line_projection(line) -> dict:
         "from_container_state": line.from_container_state,
         "to_container_state": line.to_container_state,
         "tool_asset_id": str(line.tool_asset_id) if line.tool_asset_id else None,
+        "stock_request_line_id": (
+            str(line.stock_request_line_id) if line.stock_request_line_id else None
+        ),
     }
 
 

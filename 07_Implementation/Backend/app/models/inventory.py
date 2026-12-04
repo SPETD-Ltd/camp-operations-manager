@@ -379,6 +379,13 @@ class InventoryStockRequest(TimestampMixin, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approval_notes: Mapped[str | None] = mapped_column(Text)
 
+    # Read-only ordered aggregate navigation for GM replica snapshots.
+    lines: Mapped[list["InventoryStockRequestLine"]] = relationship(
+        "InventoryStockRequestLine",
+        order_by="InventoryStockRequestLine.line_number",
+        viewonly=True,
+    )
+
 
 class InventoryStockRequestLine(Base):
     """Requested and approved quantities for one inventory item."""

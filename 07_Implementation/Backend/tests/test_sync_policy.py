@@ -354,6 +354,109 @@ def test_inventory_tool_policies_are_gm_only_and_outbox_updates_are_supported():
         )
 
 
+def test_inventory_stock_request_projection_policy_and_scope_are_explicit():
+    import app.services.sync_delivery as sync_delivery
+    from app.models import InventoryStockRequest, InventoryStockRequestLine
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+    project_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    request = InventoryStockRequest(
+        id=uuid.uuid4(), company_id=company_id, request_code="REQ-SYNC-01",
+        requested_by_employee_id=employee_id, project_id=project_id,
+        project_location_id=uuid.uuid4(), requested_at=now, needed_by=now,
+        purpose="private operational purpose", status="approved",
+        created_by_user_id=uuid.uuid4(), approved_by_user_id=uuid.uuid4(),
+        approved_at=now, approval_notes="private approval note",
+        created_at=now, updated_at=now,
+    )
+    line = InventoryStockRequestLine(
+        id=uuid.uuid4(), company_id=company_id, request_id=request.id,
+        line_number=1, item_id=item_id, quantity_requested=Decimal("5"),
+        quantity_approved=Decimal("4.5"), unit="pcs", container_state=None,
+        technical_specification="private technical specification",
+    )
+    request.lines = [line]
+    payload = serialize_sync_entity("inventory_stock_request", request)
+    policy = get_sync_entity_policy("inventory_stock_request")
+    assert set(payload) == policy.delivery_fields
+    assert payload["status"] == "approved"
+    assert payload["lines"][0]["quantity_requested"] == "5.000"
+    assert payload["lines"][0]["quantity_approved"] == "4.500"
+    assert "purpose" not in payload
+    assert "approval_notes" not in payload
+    assert "created_by_user_id" not in payload
+    assert "approved_by_user_id" not in payload
+    assert "technical_specification" not in payload["lines"][0]
+
+    assert policy.delivery_permission == "sync.delivery.inventory_stock_request"
+    assert policy.read_permission == "inventory.requests.read"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+
+    request_line = {
+        "id": str(uuid.uuid4()), "line_number": 1,
+        "item_id": str(uuid.uuid4()), "quantity_requested": "5.000",
+        "quantity_approved": None, "unit": "pcs", "container_state": None,
+    }
+    create_payload = {
+        "request_code": "REQ-001",
+        "requested_by_employee_id": str(uuid.uuid4()),
+        "project_id": str(uuid.uuid4()), "project_location_id": None,
+        "requested_at": now.isoformat(), "needed_by": None,
+        "lines": [request_line],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_request", "create", create_payload, purpose="outbox"
+    ) == create_payload
+    update_payload = {"status": "submitted"}
+    assert validate_sync_payload(
+        "inventory_stock_request", "update", update_payload, purpose="outbox"
+    ) == update_payload
+    decision_update = {
+        "status": "approved", "approved_at": now.isoformat(),
+        "lines": [{**request_line, "quantity_approved": "4.000"}],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_request", "update", decision_update, purpose="outbox"
+    ) == decision_update
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_stock_request", "update",
+            {**decision_update, "lines": [{**request_line, "notes": "private"}]},
+            purpose="outbox",
+        )
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_stock_request", "create",
+            {**create_payload, "lines": [{**request_line, "technical_specification": "private"}]},
+            purpose="outbox",
+        )
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_stock_request", "create", {})
+
+    calls = []
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company, permission: calls.append((company, permission)),
+    )
+    try:
+        auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+        statement = sync_delivery.build_sync_entity_scope_statement(
+            None, auth, company_id, "inventory_stock_request"
+        )
+        sql = str(statement)
+        assert statement.column_descriptions[0]["entity"] is InventoryStockRequest
+        assert calls == [(company_id, "sync.delivery.inventory_stock_request")]
+        assert "inventory_stock_requests.project_id" in sql
+        assert "inventory.requests.read" in statement.compile().params.values()
+    finally:
+        monkeypatch.undo()
+
+
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
     from app.models import InventoryStockTransaction, InventoryStockTransactionLine
 
@@ -373,6 +476,7 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
         line_number=1, item_id=item_id, movement_type="receipt",
         to_location_id=location_id, quantity=Decimal("4.25"), unit="pcs",
         stock_condition="available",
+        stock_request_line_id=uuid.uuid4(),
     )
     transaction.lines = [line]
     payload = serialize_sync_entity("inventory_stock_transaction", transaction)
@@ -384,6 +488,7 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
     assert payload["lines"][0]["quantity"] == "4.250"
     assert payload["lines"][0]["item_id"] == str(item_id)
     assert payload["lines"][0]["to_location_id"] == str(location_id)
+    assert payload["lines"][0]["stock_request_line_id"] == str(line.stock_request_line_id)
     assert "source_reference" not in payload
     assert "notes" not in payload
     assert "created_by_user_id" not in payload
@@ -437,6 +542,7 @@ def test_inventory_stock_transaction_policy_is_posted_aggregate_only():
         "to_location_id": str(uuid.uuid4()), "quantity": "4.000", "unit": "pcs",
         "stock_condition": "available", "from_container_state": None,
         "to_container_state": None, "tool_asset_id": None,
+        "stock_request_line_id": str(uuid.uuid4()),
     }
     payload = {"transaction_type": "receipt", "lines": [line]}
     assert validate_sync_payload(
