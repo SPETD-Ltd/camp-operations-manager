@@ -2574,3 +2574,10 @@ The event lifecycle is create, submit, decision (approved/partially approved/rej
 No cancellation route, direct request-line edit route, inbound request writes or Android delivery was added. The entity remains GM-only. No migration was required.
 
 Focused access-control, policy, sync and stock/tool API workflow: **119 passed**. Full backend suite: **414 passed in 377.79 seconds**. Compileall, Alembic check and diff check clean.
+
+
+## 20.7 Document scan queue test isolation — 7 December 2026
+
+The durable malware scan worker still operates across the shared company queue by default. `claim_document_scan_job()` and `run_one_document_scan()` now accept an optional `company_id` for bounded administrative/test execution. When supplied, the same company predicate applies to both exhausted expired-lease reaping and normal eligible-job claiming; when omitted, the production worker retains its existing global queue behavior. API scan-worker tests now pass their own fixture company explicitly, preventing cross-company job theft/reaping in the shared API test database.
+
+Validation: API suite **203 passed**; remaining backend suites **211 passed**; combined **414 passed**. Python compileall and `git diff --check` passed. Alembic check found no schema drift. No migration required. Follow-up scan-worker correction is separate from the committed stock-request event slice (`ad77942`).

@@ -2898,3 +2898,12 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** Focused access-control, policy, sync and end-to-end stock/tool workflow suite: **119 passed**. Full backend suite: **414 passed in 377.79 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; `git diff --check` passed. No schema migration was required.
 
 **Next:** Continue with reservation lifecycle and stock issue/return source documents. Preserve immutable stock-journal linkage and keep source-document notes, approval text and private employee/payroll information out of replica payloads. After source-document coverage, design the GM local replica apply/recovery protocol and only then enable any client sync behavior.
+
+
+## 7 December 2026 — Document scan queue test isolation
+
+**Implementation:** Added an optional company boundary to document scan job claiming and one-job scan execution. The normal background worker omits the argument and continues to drain the shared company-wide queue. Company-bounded administrative/test runs now constrain both expired-lease reaping and eligible-job claiming to the selected company. This prevents a test for one company from consuming or reaping another company's queued scan job when the API test database is shared.
+
+**Validation:** API regression suite **203 passed in 265.70 seconds**; remaining backend modules **211 passed in 92.72 seconds**; combined **414 passed**. Python compileall and `git diff --check` passed. Alembic check reported no new upgrade operations. No schema migration required. The preceding inventory stock-request aggregate is committed as `ad77942` and pushed to `origin/main`; this scan-worker correction is a separate follow-up change.
+
+**Boundary:** The production worker remains global by default. The optional company filter is an explicit bounded-run facility, not a change to production queue ownership or company data access policy. No production worker configuration or service was enabled.

@@ -223,11 +223,21 @@ def claim_document_scan_job(
     *,
     now: datetime | None = None,
     lease_seconds: int = DEFAULT_SCAN_LEASE_SECONDS,
+    company_id: uuid.UUID | None = None,
 ) -> DocumentScanClaim | None:
-    """Claim one job with SKIP LOCKED; caller must commit before scanning."""
+    """Claim one job with SKIP LOCKED; caller must commit before scanning.
+
+    An optional company filter supports isolated administrative runs and tests;
+    the normal background worker omits it and drains the shared queue.
+    """
     if not 1 <= lease_seconds <= MAX_SCAN_LEASE_SECONDS:
         raise ValueError("Document scan lease is outside the allowed range.")
     now = now or datetime.now(timezone.utc)
+    company_scope = (
+        (DocumentScanJob.company_id == company_id,)
+        if company_id is not None
+        else ()
+    )
 
     # A worker may disappear while holding its final lease. Reap those jobs
     # explicitly; otherwise they would remain leased forever because their
@@ -238,6 +248,7 @@ def claim_document_scan_job(
             DocumentScanJob.status == "leased",
             DocumentScanJob.lease_expires_at <= now,
             DocumentScanJob.attempt_count >= DocumentScanJob.max_attempts,
+            *company_scope,
         )
         .order_by(DocumentScanJob.lease_expires_at, DocumentScanJob.id)
         .limit(100)
@@ -279,6 +290,7 @@ def claim_document_scan_job(
             DocumentScanJob.attempt_count < DocumentScanJob.max_attempts,
             DocumentUploadSession.status == "quarantined",
             DocumentUploadSession.quarantine_storage_key.is_not(None),
+            *company_scope,
         )
         .order_by(DocumentScanJob.available_at, DocumentScanJob.created_at, DocumentScanJob.id)
         .with_for_update(of=DocumentScanJob, skip_locked=True)
@@ -460,9 +472,16 @@ def run_one_document_scan(
     scanner: DocumentMalwareScanner,
     *,
     lease_seconds: int = DEFAULT_SCAN_LEASE_SECONDS,
+    company_id: uuid.UUID | None = None,
 ) -> bool:
-    """Claim, commit, stream-scan and persist one job without holding a DB lock."""
-    claim = claim_document_scan_job(db, lease_seconds=lease_seconds)
+    """Claim, commit, stream-scan and persist one job without holding a DB lock.
+
+    The normal worker processes the shared queue. Callers that need a bounded
+    company-specific run may provide ``company_id``.
+    """
+    claim = claim_document_scan_job(
+        db, lease_seconds=lease_seconds, company_id=company_id
+    )
     if claim is None:
         db.commit()
         return False
