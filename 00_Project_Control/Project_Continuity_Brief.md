@@ -2594,3 +2594,21 @@ The entity remains `android_enabled=False` and `inbound_enabled=False`. Existing
 Validation: focused access-control/sync-policy/sync suites **119 passed**; API suite **203 passed**; remaining backend suite **212 passed**; combined **415 passed**. The final reservation workflow rerun passed **1 test**. Compileall, Alembic check and diff check passed.
 
 Next: add stock issue and return source-document lifecycle projections/events, retaining the immutable posted stock transaction as quantity authority. Keep source-document notes and actor identities out of the replica payload. Android delivery and inbound writes remain disabled; desktop replica bootstrap/apply/recovery and two-GM conflict/failover are still unimplemented.
+
+
+
+## 20.9 Stock issue and return source-document replica coverage — 7 December 2026
+
+The GM replica registry now includes inventory_stock_issue and inventory_stock_return, each with a separate delivery feature gate and the existing location-scoped inventory.issues.read / inventory.returns.read permission boundary.
+
+Issue creation publishes the issue identity, request/location/recipient references, issue timestamp, linked posted stock transaction and status in the same transaction as the business workflow. Employee acknowledgement publishes a status/timestamp delta. Return creation publishes the complete ordered header/line aggregate, followed by posted and acknowledged lifecycle deltas. Return lines preserve the original issue transaction-line reference, item, quantity, unit, return condition, resulting stock condition and container state.
+
+The issue and return projections exclude free-text notes, acknowledgement text and actor user IDs. Stable employee references required to identify the issue recipient and return parties remain. Return delivery is location-scoped and loads the complete line aggregate. Exact nested outbox allowlists prevent arbitrary line data from entering the event payload.
+
+Reservation, issue and return update events include updated_at. The immutable posted stock journal remains the physical quantity authority. Stock transaction lines link to reservation IDs; return lines link to the original issue movement lines. Each source-document event is appended before its enclosing transaction commits.
+
+All three entities remain android_enabled=False and inbound_enabled=False. No schema migration was required.
+
+Validation: full backend suite **415 passed in 374.70 seconds**; post-review focused sync-policy and stock/request/reservation/issue/return API regression **92 passed in 60.22 seconds**; compileall, Alembic check and git diff --check passed.
+
+Still outstanding: stock transfer source-document lifecycle coverage, reorder threshold/alert sync, GM desktop replica bootstrap/apply/recovery, and two-GM conflict/failover authority. Android delivery and inbound writes remain disabled.

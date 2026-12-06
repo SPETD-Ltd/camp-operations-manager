@@ -166,6 +166,8 @@ PERMISSIONS = {
     "sync.delivery.inventory_location": "Receive authorised inventory storage locations on an approved GM replica",
     "sync.delivery.inventory_stock_request": "Receive internal stock request aggregates and approval state on an approved GM replica",
     "sync.delivery.inventory_stock_reservation": "Receive authorised stock reservation state and fulfilment links on an approved GM replica",
+    "sync.delivery.inventory_stock_issue": "Receive authorised stock issue records and acknowledgement state on an approved GM replica",
+    "sync.delivery.inventory_stock_return": "Receive authorised stock return aggregates and disposition state on an approved GM replica",
     "sync.delivery.inventory_stock_transaction": "Receive immutable posted stock movement aggregates on an approved GM replica",
     "sync.delivery.inventory_tool_asset": "Receive authorised reusable tool identities and current custody state on an approved GM replica",
     "sync.delivery.inventory_tool_event": "Receive authorised append-only reusable tool custody events on an approved GM replica",

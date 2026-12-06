@@ -661,6 +661,13 @@ class InventoryStockReturn(TimestampMixin, Base):
     acknowledged_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     acknowledgement_notes: Mapped[str | None] = mapped_column(Text)
 
+    # Return lines are immutable after creation and delivered as one source-document aggregate.
+    lines: Mapped[list["InventoryStockReturnLine"]] = relationship(
+        "InventoryStockReturnLine",
+        order_by="InventoryStockReturnLine.original_issue_transaction_line_id",
+        viewonly=True,
+    )
+
 
 class InventoryStockReturnLine(Base):
     """Returned quantity and condition, linked to the exact original issue movement."""

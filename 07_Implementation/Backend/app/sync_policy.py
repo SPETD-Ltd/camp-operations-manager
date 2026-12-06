@@ -68,6 +68,44 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_stock_issue": SyncEntityPolicy(
+        entity_type="inventory_stock_issue",
+        delivery_permission="sync.delivery.inventory_stock_issue",
+        read_permission="inventory.issues.read",
+        scope_kind="inventory_stock_issue",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "issue_code", "request_id", "location_id", "issued_at",
+            "issued_to_employee_id", "stock_transaction_id", "status",
+        }),
+        update_fields=frozenset({"status", "acknowledged_at", "updated_at"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "issue_code", "request_id", "location_id",
+            "issued_at", "issued_to_employee_id", "stock_transaction_id",
+            "status", "acknowledged_at", "created_at", "updated_at",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_stock_return": SyncEntityPolicy(
+        entity_type="inventory_stock_return",
+        delivery_permission="sync.delivery.inventory_stock_return",
+        read_permission="inventory.returns.read",
+        scope_kind="inventory_stock_return",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "return_code", "original_issue_id", "location_id",
+            "returned_by_employee_id", "received_by_employee_id", "returned_at",
+            "stock_transaction_id", "status", "lines",
+        }),
+        update_fields=frozenset({"status", "posted_at", "acknowledged_at", "updated_at"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "return_code", "original_issue_id", "location_id",
+            "returned_by_employee_id", "received_by_employee_id", "returned_at",
+            "stock_transaction_id", "status", "posted_at", "acknowledged_at",
+            "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
     "inventory_stock_reservation": SyncEntityPolicy(
         entity_type="inventory_stock_reservation",
         delivery_permission="sync.delivery.inventory_stock_reservation",
@@ -81,7 +119,7 @@ SYNC_ENTITY_POLICIES = {
             "project_id", "quantity_reserved", "unit", "stock_condition",
             "container_state", "status", "reserved_at",
         }),
-        update_fields=frozenset({"status", "released_at"}),
+        update_fields=frozenset({"status", "released_at", "updated_at"}),
         delivery_fields=frozenset({
             "id", "company_id", "reservation_code", "request_line_id",
             "item_id", "location_id", "project_id", "quantity_reserved",
@@ -691,6 +729,13 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
         "lines": frozenset({
             "id", "line_number", "item_id", "quantity_requested",
             "quantity_approved", "unit", "container_state",
+        }),
+    },
+    "inventory_stock_return": {
+        "lines": frozenset({
+            "id", "original_issue_transaction_line_id", "item_id",
+            "quantity_returned", "unit", "return_condition",
+            "stock_condition", "container_state",
         }),
     },
     "inventory_tool_custody_handover": {

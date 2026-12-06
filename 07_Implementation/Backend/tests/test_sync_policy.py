@@ -500,7 +500,7 @@ def test_inventory_stock_reservation_delivery_policy_projection_and_scope(monkey
     assert validate_sync_payload(
         "inventory_stock_reservation", "create", create_payload, purpose="outbox"
     ) == create_payload
-    update_payload = {"status": "released", "released_at": now.isoformat()}
+    update_payload = {"status": "released", "released_at": now.isoformat(), "updated_at": now.isoformat()}
     assert validate_sync_payload(
         "inventory_stock_reservation", "update", update_payload, purpose="outbox"
     ) == update_payload
@@ -526,6 +526,119 @@ def test_inventory_stock_reservation_delivery_policy_projection_and_scope(monkey
     assert calls == [(company_id, "sync.delivery.inventory_stock_reservation")]
     assert "inventory_stock_reservations.location_id" in sql
     assert "inventory.reservations.read" in statement.compile().params.values()
+
+
+def test_inventory_stock_issue_and_return_source_document_policies_are_explicit(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import (
+        InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine,
+    )
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    issue = InventoryStockIssue(
+        id=uuid.uuid4(), company_id=company_id, issue_code="ISS-SYNC-01",
+        request_id=uuid.uuid4(), location_id=location_id, issued_at=now,
+        issued_to_employee_id=uuid.uuid4(), stock_transaction_id=uuid.uuid4(),
+        status="acknowledged", notes="private issue note",
+        created_by_user_id=uuid.uuid4(), issued_by_user_id=uuid.uuid4(),
+        acknowledged_at=now, acknowledged_by_user_id=uuid.uuid4(),
+        acknowledgement_notes="private acknowledgement",
+        created_at=now, updated_at=now,
+    )
+    issue_payload = serialize_sync_entity("inventory_stock_issue", issue)
+    issue_policy = get_sync_entity_policy("inventory_stock_issue")
+    assert set(issue_payload) == issue_policy.delivery_fields
+    assert issue_payload["status"] == "acknowledged"
+    assert issue_payload["location_id"] == str(location_id)
+    assert "notes" not in issue_payload
+    assert "acknowledgement_notes" not in issue_payload
+    assert "issued_by_user_id" not in issue_payload
+    assert "acknowledged_by_user_id" not in issue_payload
+    assert issue_policy.read_permission == "inventory.issues.read"
+    assert issue_policy.android_enabled is False and issue_policy.inbound_enabled is False
+
+    stock_return = InventoryStockReturn(
+        id=uuid.uuid4(), company_id=company_id, return_code="RET-SYNC-01",
+        original_issue_id=issue.id, location_id=location_id,
+        returned_by_employee_id=uuid.uuid4(), received_by_employee_id=uuid.uuid4(),
+        returned_at=now, stock_transaction_id=uuid.uuid4(), status="posted",
+        notes="private return note", created_by_user_id=uuid.uuid4(),
+        received_by_user_id=uuid.uuid4(), posted_at=now, posted_by_user_id=uuid.uuid4(),
+        acknowledgement_notes="private acknowledgement", created_at=now, updated_at=now,
+    )
+    line = InventoryStockReturnLine(
+        id=uuid.uuid4(), company_id=company_id, return_id=stock_return.id,
+        original_issue_transaction_line_id=uuid.uuid4(), item_id=uuid.uuid4(),
+        quantity_returned=Decimal("1.25"), unit="pcs", return_condition="damaged",
+        stock_condition="damaged", container_state=None, notes="private line note",
+    )
+    stock_return.lines = [line]
+    return_payload = serialize_sync_entity("inventory_stock_return", stock_return)
+    return_policy = get_sync_entity_policy("inventory_stock_return")
+    assert set(return_payload) == return_policy.delivery_fields
+    assert return_payload["status"] == "posted"
+    assert return_payload["lines"][0]["quantity_returned"] == "1.250"
+    assert return_payload["lines"][0]["return_condition"] == "damaged"
+    assert "notes" not in return_payload
+    assert "acknowledgement_notes" not in return_payload
+    assert "created_by_user_id" not in return_payload
+    assert "posted_by_user_id" not in return_payload
+    assert "notes" not in return_payload["lines"][0]
+    assert return_policy.read_permission == "inventory.returns.read"
+    assert return_policy.android_enabled is False and return_policy.inbound_enabled is False
+
+    line_payload = {
+        "id": str(line.id),
+        "original_issue_transaction_line_id": str(line.original_issue_transaction_line_id),
+        "item_id": str(line.item_id), "quantity_returned": "1.250",
+        "unit": "pcs", "return_condition": "damaged",
+        "stock_condition": "damaged", "container_state": None,
+    }
+    create_payload = {
+        "return_code": "RET-001", "original_issue_id": str(issue.id),
+        "location_id": str(location_id), "returned_by_employee_id": str(uuid.uuid4()),
+        "received_by_employee_id": str(uuid.uuid4()), "returned_at": now.isoformat(),
+        "stock_transaction_id": str(uuid.uuid4()), "status": "draft",
+        "lines": [line_payload],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_return", "create", create_payload, purpose="outbox"
+    ) == create_payload
+    update_payload = {"status": "posted", "posted_at": now.isoformat(), "updated_at": now.isoformat()}
+    assert validate_sync_payload(
+        "inventory_stock_return", "update", update_payload, purpose="outbox"
+    ) == update_payload
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_stock_return", "create",
+            {**create_payload, "lines": [{**line_payload, "notes": "private"}]},
+            purpose="outbox",
+        )
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_stock_return", "create", {})
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company, permission: calls.append((company, permission)),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    issue_statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_issue"
+    )
+    return_statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_return"
+    )
+    assert issue_statement.column_descriptions[0]["entity"] is InventoryStockIssue
+    assert return_statement.column_descriptions[0]["entity"] is InventoryStockReturn
+    assert "inventory_stock_issues.location_id" in str(issue_statement)
+    assert "inventory_stock_returns.location_id" in str(return_statement)
+    assert calls == [
+        (company_id, "sync.delivery.inventory_stock_issue"),
+        (company_id, "sync.delivery.inventory_stock_return"),
+    ]
 
 
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():

@@ -11861,6 +11861,16 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert reserved_issue.json()["issued_by_user_id"] == storekeeper_user_id
     assert reserved_issue.json()["issued_by_user_id"] != str(user_id)
     with SessionLocal() as db:
+        issue_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_issue",
+            SyncOutboxEvent.entity_id == uuid.UUID(issue_id),
+        ))
+        assert issue_create_event is not None
+        assert issue_create_event.operation_type == "create"
+        assert issue_create_event.payload["status"] == "posted"
+        assert "notes" not in issue_create_event.payload
+        assert "issued_by_user_id" not in issue_create_event.payload
         issue_transaction_event = db.scalar(select(SyncOutboxEvent).where(
             SyncOutboxEvent.company_id == uuid.UUID(company_id),
             SyncOutboxEvent.entity_type == "inventory_stock_transaction",
@@ -11882,7 +11892,9 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             SyncOutboxEvent.entity_id == uuid.UUID(reservation_id),
         ).order_by(SyncOutboxEvent.entity_revision)).all()
         assert [event.operation_type for event in reservation_events] == ["create", "update"]
-        assert reservation_events[-1].payload == {"status": "fulfilled"}
+        assert reservation_events[-1].payload["status"] == "fulfilled"
+        assert reservation_events[-1].payload["updated_at"] is not None
+        assert set(reservation_events[-1].payload) == {"status", "updated_at"}
 
     second_reservation = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-reservations",
@@ -11916,6 +11928,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         assert [event.operation_type for event in released_events] == ["create", "update"]
         assert released_events[-1].payload["status"] == "released"
         assert "released_at" in released_events[-1].payload
+        assert "updated_at" in released_events[-1].payload
         assert "release_reason" not in released_events[-1].payload
         assert "released_by_user_id" not in released_events[-1].payload
 
@@ -11975,6 +11988,15 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert acknowledgement.status_code == 200, acknowledgement.text
     assert acknowledgement.json()["status"] == "acknowledged"
     assert acknowledgement.json()["acknowledged_by_user_id"] == str(user_id)
+    with SessionLocal() as db:
+        issue_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_issue",
+            SyncOutboxEvent.entity_id == uuid.UUID(issue_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in issue_events] == ["create", "update"]
+        assert issue_events[-1].payload["status"] == "acknowledged"
+        assert "acknowledgement_notes" not in issue_events[-1].payload
 
     duplicate_acknowledgement = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues/{issue_id}/acknowledge",
@@ -12066,12 +12088,32 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert usable_return.status_code == 201, usable_return.text
     assert usable_return.json()["status"] == "draft"
     usable_return_id = usable_return.json()["id"]
+    with SessionLocal() as db:
+        return_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_return",
+            SyncOutboxEvent.entity_id == uuid.UUID(usable_return_id),
+        ))
+        assert return_create_event is not None
+        assert return_create_event.operation_type == "create"
+        assert len(return_create_event.payload["lines"]) == 1
+        assert return_create_event.payload["lines"][0]["quantity_returned"] == "1.000"
+        assert "notes" not in return_create_event.payload
+        assert "notes" not in return_create_event.payload["lines"][0]
     posted_usable_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns/{usable_return_id}/post",
         headers=storekeeper_headers,
     )
     assert posted_usable_return.status_code == 200, posted_usable_return.text
     assert posted_usable_return.json()["status"] == "posted"
+    with SessionLocal() as db:
+        return_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_return",
+            SyncOutboxEvent.entity_id == uuid.UUID(usable_return_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in return_events] == ["create", "update"]
+        assert return_events[-1].payload["status"] == "posted"
 
     damaged_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
@@ -13943,6 +13985,17 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert return_response.status_code == 201, return_response.text
     return_id = return_response.json()["id"]
+    with SessionLocal() as db:
+        return_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_return",
+            SyncOutboxEvent.entity_id == uuid.UUID(return_id),
+        ))
+        assert return_create_event is not None
+        assert return_create_event.operation_type == "create"
+        assert len(return_create_event.payload["lines"]) == 2
+        assert all("notes" not in line for line in return_create_event.payload["lines"])
+        assert "notes" not in return_create_event.payload
     posted_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns/{return_id}/post",
         headers=clerk_headers,
@@ -13966,6 +14019,15 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     assert acknowledged_return.status_code == 200, acknowledged_return.text
     assert acknowledged_return.json()["status"] == "acknowledged"
     assert acknowledged_return.json()["acknowledged_by_user_id"] == api_context["user_id"]
+    with SessionLocal() as db:
+        return_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_return",
+            SyncOutboxEvent.entity_id == uuid.UUID(return_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in return_events] == ["create", "update", "update"]
+        assert [event.payload["status"] for event in return_events[1:]] == ["posted", "acknowledged"]
+        assert "acknowledgement_notes" not in return_events[-1].payload
 
     acknowledged_list = client.get(
         f"/api/v1/companies/{company_id}/inventory/stock-returns?status=acknowledged",

@@ -55,6 +55,8 @@ from app.services.sync_events import (
     record_inventory_stock_transaction_sync_event,
     record_inventory_stock_request_sync_event,
     record_inventory_stock_reservation_sync_event,
+    record_inventory_stock_issue_sync_event,
+    record_inventory_stock_return_sync_event,
     record_inventory_tool_event_sync_events,
     record_inventory_tool_custody_handover_sync_event,
     record_inventory_tool_missing_investigation_sync_event,
@@ -2082,7 +2084,7 @@ def create_inventory_stock_issue(
         for reservation in fulfilled_reservations:
             record_inventory_stock_reservation_sync_event(
                 db, reservation=reservation, operation_type="update",
-                actor_user_id=auth.user.id, changed_fields={"status"},
+                actor_user_id=auth.user.id, changed_fields={"status", "updated_at"},
             )
         issue_tool_events = db.scalars(
             select(InventoryToolEvent).where(
@@ -2103,6 +2105,9 @@ def create_inventory_stock_issue(
                 db, stock_request=stock_request, operation_type="update",
                 actor_user_id=auth.user.id, changed_fields={"status"},
             )
+        record_inventory_stock_issue_sync_event(
+            db, issue=issue, operation_type="create", actor_user_id=auth.user.id
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_issued",
             "inventory_stock_issue", issue.id,
@@ -2173,6 +2178,10 @@ def acknowledge_inventory_stock_issue(
     )
     try:
         db.flush()
+        record_inventory_stock_issue_sync_event(
+            db, issue=issue, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "acknowledged_at", "updated_at"},
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_issue_acknowledged",
             "inventory_stock_issue", issue.id,
@@ -2369,7 +2378,8 @@ def release_inventory_stock_reservation(
         db.flush()
         record_inventory_stock_reservation_sync_event(
             db, reservation=reservation, operation_type="update",
-            actor_user_id=auth.user.id, changed_fields={"status", "released_at"},
+            actor_user_id=auth.user.id,
+            changed_fields={"status", "released_at", "updated_at"},
         )
         _audit(
             db, auth, request, company_id, "inventory.stock_reservation_released",
@@ -2615,6 +2625,10 @@ def create_inventory_stock_return(
             ))
 
         db.flush()
+        record_inventory_stock_return_sync_event(
+            db, stock_return=stock_return, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_return_created",
             "inventory_stock_return", stock_return.id,
@@ -2714,6 +2728,11 @@ def post_inventory_stock_return(
         ).all()
         for tool_event in return_tool_events:
             record_inventory_tool_event_sync_events(db, event=tool_event)
+        record_inventory_stock_return_sync_event(
+            db, stock_return=stock_return, operation_type="update",
+            actor_user_id=auth.user.id,
+            changed_fields={"status", "posted_at", "updated_at"},
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_return_posted",
             "inventory_stock_return", stock_return.id,
@@ -2803,6 +2822,11 @@ def acknowledge_inventory_stock_return(
     stock_return.acknowledgement_notes = payload.acknowledgement_notes.strip() if payload.acknowledgement_notes else None
     try:
         db.flush()
+        record_inventory_stock_return_sync_event(
+            db, stock_return=stock_return, operation_type="update",
+            actor_user_id=auth.user.id,
+            changed_fields={"status", "acknowledged_at", "updated_at"},
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_return_acknowledged",
             "inventory_stock_return", stock_return.id,

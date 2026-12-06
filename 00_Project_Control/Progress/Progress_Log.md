@@ -2924,3 +2924,22 @@ A final authorization hardening pass was added after the initial handover comple
 **Boundary:** Reservation create/release/fulfilled state is covered. Partial fulfilment is derived from posted stock movement lines carrying `reservation_id`; there is no separate partial-quantity counter event. Inbound writes and Android delivery remain disabled. Stock issue and return source-document lifecycle entities still need their own privacy-filtered replica contracts.
 
 **Next:** Add stock issue and return source-document lifecycle events, preserving the immutable stock transaction as the quantity authority and excluding notes/actor identities. Then cover transfer/reservation-adjacent control records and reorder alerts before designing the GM local replica apply/recovery protocol.
+
+
+
+## 7 December 2026 — Stock issue and return source-document replica lifecycle
+
+**Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
+
+- Added inventory_stock_issue and inventory_stock_return to the GM replica registry, each with a distinct sync.delivery feature gate and the existing inventory.issues.read / inventory.returns.read location-scope permission. Delivery is withheld when the receiving GM lacks visibility of the document's physical stock location.
+- Stock issues publish a create event after the issue and posted stock transaction are persisted in the same transaction. A separate acknowledgement delta is emitted when the receiving employee acknowledges the issue.
+- Stock returns publish a complete ordered header/line aggregate at creation, followed by posted and acknowledged lifecycle deltas. The return lines retain the exact original issue transaction-line reference, item, quantity, unit, return condition, resulting stock condition and container state.
+- The explicit projections exclude issue/return free-text notes, acknowledgement notes, and creator/issuer/receiver/acknowledger user identities. Employee references needed to identify the issue recipient and return parties remain stable employee IDs; the authenticated actor remains in outbox metadata.
+- Return aggregate delivery uses the same location visibility boundary as the API and eagerly loads the complete line set. Exact nested outbox allowlists reject unapproved line fields. Inbound writes and Android delivery remain disabled.
+- Reservation, issue and return lifecycle deltas now include updated_at, keeping the replica's entity timestamp current as status transitions are applied. The immutable posted stock transaction remains the authority for physical quantities; issue lines link to reservations, and return lines link to original issue movement lines.
+
+**Validation:** Full backend suite **415 passed in 374.70 seconds**. Post-review focused regression covering sync policies and the stock/request/reservation/issue/return API workflows **92 passed in 60.22 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff --check passed. No schema migration was required.
+
+**Boundary:** This covers the currently implemented issue and return source-document lifecycles, not stock transfers, stock counts/adjustments as source documents, reorder thresholds/alerts, or a local replica client. Android delivery and inbound writes remain disabled. Desktop replica bootstrap/apply/recovery and explicit two-GM conflict/failover authority are still outstanding.
+
+**Next:** Continue with transfer source-document lifecycles and reorder control records, then design and implement the GM local replica bootstrap/apply/recovery protocol before enabling any client sync behavior.

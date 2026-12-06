@@ -17,6 +17,9 @@ from app.models import (
     InventoryStockRequest,
     InventoryStockRequestLine,
     InventoryStockReservation,
+    InventoryStockIssue,
+    InventoryStockReturn,
+    InventoryStockReturnLine,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -44,6 +47,10 @@ from app.services.inventory_sync_projection import (
 )
 from app.services.inventory_stock_request_sync_projection import (
     inventory_stock_request_projection,
+)
+from app.services.inventory_source_document_sync_projection import (
+    inventory_stock_issue_projection,
+    inventory_stock_return_projection,
 )
 from app.services.inventory_tool_sync_projection import (
     inventory_tool_asset_projection,
@@ -807,6 +814,68 @@ def record_inventory_stock_reservation_sync_event(
         entity_id=reservation.id,
         operation_type=operation_type,
         payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_issue_sync_event(
+    db: Session, *, issue: InventoryStockIssue, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    """Append a safe issue create event or acknowledgement delta."""
+    if type(issue) is not InventoryStockIssue:
+        raise ValueError("The record does not match the registered stock issue entity.")
+    policy = get_sync_entity_policy("inventory_stock_issue")
+    projection = inventory_stock_issue_projection(issue)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError("Stock issue sync event contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    else:
+        raise ValueError("Stock issue sync events support create and update only.")
+    if not fields:
+        raise ValueError("A stock issue sync event must contain approved fields.")
+    return record_sync_outbox_event(
+        db, company_id=issue.company_id, entity_type="inventory_stock_issue",
+        entity_id=issue.id, operation_type=operation_type,
+        payload={field: projection[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_return_sync_event(
+    db: Session, *, stock_return: InventoryStockReturn, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    """Append the complete immutable return-line aggregate or a lifecycle delta."""
+    if type(stock_return) is not InventoryStockReturn:
+        raise ValueError("The record does not match the registered stock return entity.")
+    lines = db.query(InventoryStockReturnLine).filter(
+        InventoryStockReturnLine.company_id == stock_return.company_id,
+        InventoryStockReturnLine.return_id == stock_return.id,
+    ).order_by(InventoryStockReturnLine.original_issue_transaction_line_id, InventoryStockReturnLine.id).all()
+    if not lines:
+        raise ValueError("A stock return replica aggregate must contain at least one line.")
+    policy = get_sync_entity_policy("inventory_stock_return")
+    projection = inventory_stock_return_projection(stock_return, lines)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError("Stock return sync event contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    else:
+        raise ValueError("Stock return sync events support create and update only.")
+    if not fields:
+        raise ValueError("A stock return sync event must contain approved fields.")
+    return record_sync_outbox_event(
+        db, company_id=stock_return.company_id, entity_type="inventory_stock_return",
+        entity_id=stock_return.id, operation_type=operation_type,
+        payload={field: projection[field] for field in sorted(fields)},
         actor_user_id=actor_user_id,
     )
 
