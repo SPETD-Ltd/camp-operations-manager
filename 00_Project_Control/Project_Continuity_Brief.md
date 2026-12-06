@@ -2660,4 +2660,4 @@ Document scan test/administrative runs can be bounded by company and document ve
 
 Validation: focused sync/policy/access-control regression **122 passed**; goods receipt/request and stock transfer/count/adjustment API workflows passed; full backend suite **418 passed in 329.91 seconds**; separate API suite **203 passed**; compileall, Alembic check and git diff --check passed.
 
-Remaining inventory control work: reorder thresholds and low-stock alerts. GM desktop replica bootstrap/apply/recovery and two-GM conflict/failover authority remain unimplemented. Android delivery and inbound writes remain disabled.
+Location/item reorder thresholds and human alert-acknowledgement events are included in the server-side GM feed. Automatic low-stock opening, reconfirmation and resolution are intended to be calculated locally from the synced thresholds and stock balances, not replicated as server alert events. GM desktop replica bootstrap/apply/recovery and two-GM conflict/failover authority remain unimplemented. Android delivery and inbound writes remain disabled.
