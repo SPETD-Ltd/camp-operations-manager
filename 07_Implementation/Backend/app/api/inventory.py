@@ -53,6 +53,12 @@ from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_inventory_location_sync_event,
     record_inventory_stock_transaction_sync_event,
+    record_inventory_reorder_threshold_sync_event,
+    record_inventory_reorder_alert_ack_sync_event,
+    record_inventory_goods_receipt_sync_event,
+    record_inventory_stock_count_sync_event,
+    record_inventory_stock_adjustment_sync_event,
+    record_inventory_container_reclassification_sync_event,
     record_inventory_stock_request_sync_event,
     record_inventory_stock_reservation_sync_event,
     record_inventory_stock_issue_sync_event,
@@ -1348,6 +1354,9 @@ def create_inventory_reorder_threshold(
     db.add(threshold)
     try:
         db.flush()
+        record_inventory_reorder_threshold_sync_event(
+            db, threshold=threshold, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.reorder_threshold_created", "inventory_reorder_threshold", threshold.id,
                {"item_id": str(threshold.item_id), "location_id": str(threshold.location_id),
                 "minimum_quantity": str(threshold.minimum_quantity), "unit": threshold.unit})
@@ -1430,6 +1439,9 @@ def acknowledge_inventory_reorder_alert(
     alert.acknowledged_by_user_id = auth.user.id
     try:
         db.flush()
+        record_inventory_reorder_alert_ack_sync_event(
+            db, alert=alert, actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.reorder_alert_acknowledged", "inventory_reorder_alert", alert.id,
                {"threshold_id": str(alert.threshold_id), "quantity_available": str(alert.quantity_available_at_last_detection),
                 "minimum_quantity": str(alert.minimum_quantity)})
@@ -1503,6 +1515,9 @@ def create_inventory_goods_receipt(
                 **line.model_dump(),
             ))
         db.flush()
+        record_inventory_goods_receipt_sync_event(
+            db, receipt=receipt, operation_type="create", actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.goods_receipt_created", "inventory_goods_receipt", receipt.id,
                {"receipt_code": receipt.receipt_code, "line_count": len(payload.lines),
                 "received_by_employee_id": str(receipt.received_by_employee_id)})
@@ -1552,6 +1567,11 @@ def post_inventory_goods_receipt(
         if accepted_total == 0:
             receipt.status = "rejected"
             receipt.rejection_reason = "All delivered quantities were rejected during inspection."
+            db.flush()
+            record_inventory_goods_receipt_sync_event(
+                db, receipt=receipt, operation_type="update", actor_user_id=auth.user.id,
+                changed_fields={"status", "updated_at"},
+            )
             _audit(db, auth, request, company_id, "inventory.goods_receipt_rejected", "inventory_goods_receipt", receipt.id,
                    {"receipt_code": receipt.receipt_code, "reason": receipt.rejection_reason})
             db.commit()
@@ -1602,6 +1622,10 @@ def post_inventory_goods_receipt(
         db.flush()
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
+        )
+        record_inventory_goods_receipt_sync_event(
+            db, receipt=receipt, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "stock_transaction_id", "posted_at", "updated_at"},
         )
         _audit(db, auth, request, company_id, "inventory.goods_receipt_posted", "inventory_goods_receipt", receipt.id,
                {"receipt_code": receipt.receipt_code, "stock_transaction_id": str(transaction.id),
@@ -3618,6 +3642,9 @@ def create_inventory_stock_count(
                 container_state=line.container_state,
             ))
         db.flush()
+        record_inventory_stock_count_sync_event(
+            db, count=count, operation_type="create", actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.stock_count_created",
                "inventory_stock_count", count.id,
                {"count_code": count.count_code, "location_id": str(location.id),
@@ -3706,6 +3733,12 @@ def update_inventory_stock_count_line(
                     "variance_after": str(payload.counted_quantity - line.system_quantity),
                 },
             )
+            count.updated_at = datetime.now(timezone.utc)
+            db.flush()
+            record_inventory_stock_count_sync_event(
+                db, count=count, operation_type="update", actor_user_id=auth.user.id,
+                changed_fields={"lines", "updated_at"},
+            )
         db.commit()
         db.refresh(line)
         return {
@@ -3762,6 +3795,10 @@ def review_inventory_stock_count(
     count.status = "reviewed"
     try:
         db.flush()
+        record_inventory_stock_count_sync_event(
+            db, count=count, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "reviewed_at", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_count_reviewed",
                "inventory_stock_count", count.id,
                {"count_code": count.count_code, "line_count": db.scalar(select(func.count()).select_from(InventoryStockCountLine).where(
@@ -3854,6 +3891,10 @@ def post_inventory_stock_count(
             record_inventory_stock_transaction_sync_event(
                 db, transaction=transaction, actor_user_id=auth.user.id
             )
+        record_inventory_stock_count_sync_event(
+            db, count=count, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "posted_transaction_id", "posted_at", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_count_posted",
                "inventory_stock_count", count.id,
                {"count_code": count.count_code,
@@ -3898,6 +3939,11 @@ def cancel_inventory_stock_count(
     _require_inventory_location_permission(db, auth, company_id, location, permission)
     count.status = "cancelled"
     count.notes = f"{count.notes or ''}\nCancellation reason: {payload.reason}".strip()
+    db.flush()
+    record_inventory_stock_count_sync_event(
+        db, count=count, operation_type="update", actor_user_id=auth.user.id,
+        changed_fields={"status", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.stock_count_cancelled",
            "inventory_stock_count", count.id,
            {"count_code": count.count_code, "reason": payload.reason})
@@ -4043,6 +4089,9 @@ def create_inventory_stock_adjustment(
                 notes=line.notes,
             ))
         db.flush()
+        record_inventory_stock_adjustment_sync_event(
+            db, adjustment=adjustment, operation_type="create", actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.stock_adjustment_created",
                "inventory_stock_adjustment", adjustment.id,
                {"adjustment_code": adjustment.adjustment_code,
@@ -4094,6 +4143,10 @@ def review_inventory_stock_adjustment(
     adjustment.status = "reviewed"
     try:
         db.flush()
+        record_inventory_stock_adjustment_sync_event(
+            db, adjustment=adjustment, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "reviewed_at", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_adjustment_reviewed",
                "inventory_stock_adjustment", adjustment.id,
                {"adjustment_code": adjustment.adjustment_code,
@@ -4183,6 +4236,10 @@ def post_inventory_stock_adjustment(
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
         )
+        record_inventory_stock_adjustment_sync_event(
+            db, adjustment=adjustment, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "posted_transaction_id", "posted_at", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_adjustment_posted",
                "inventory_stock_adjustment", adjustment.id,
                {"adjustment_code": adjustment.adjustment_code,
@@ -4227,6 +4284,11 @@ def cancel_inventory_stock_adjustment(
     _require_inventory_location_permission(db, auth, company_id, location, permission)
     adjustment.status = "cancelled"
     adjustment.notes = f"{adjustment.notes or ''}\nCancellation reason: {payload.reason}".strip()
+    db.flush()
+    record_inventory_stock_adjustment_sync_event(
+        db, adjustment=adjustment, operation_type="update", actor_user_id=auth.user.id,
+        changed_fields={"status", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.stock_adjustment_cancelled",
            "inventory_stock_adjustment", adjustment.id,
            {"adjustment_code": adjustment.adjustment_code, "reason": payload.reason})
@@ -4342,6 +4404,9 @@ def create_inventory_container_reclassification(
                 notes=line.notes,
             ))
         db.flush()
+        record_inventory_container_reclassification_sync_event(
+            db, record=record, operation_type="create", actor_user_id=auth.user.id
+        )
         _audit(db, auth, request, company_id, "inventory.container_reclassification_created",
                "inventory_container_reclassification", record.id,
                {"reclassification_code": record.reclassification_code,
@@ -4396,6 +4461,11 @@ def review_inventory_container_reclassification(
     record.status = "reviewed"
     record.reviewed_at = datetime.now(timezone.utc)
     record.reviewed_by_user_id = auth.user.id
+    db.flush()
+    record_inventory_container_reclassification_sync_event(
+        db, record=record, operation_type="update", actor_user_id=auth.user.id,
+        changed_fields={"status", "reviewed_at", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.container_reclassification_reviewed",
            "inventory_container_reclassification", record.id,
            {"reclassification_code": record.reclassification_code, "line_count": len(lines)})
@@ -4479,6 +4549,10 @@ def post_inventory_container_reclassification(
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
         )
+        record_inventory_container_reclassification_sync_event(
+            db, record=record, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "posted_transaction_id", "posted_at", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.container_reclassification_posted",
                "inventory_container_reclassification", record.id,
                {"reclassification_code": record.reclassification_code,
@@ -4524,6 +4598,11 @@ def cancel_inventory_container_reclassification(
     record.cancelled_at = datetime.now(timezone.utc)
     record.cancelled_by_user_id = auth.user.id
     record.cancellation_reason = payload.reason
+    db.flush()
+    record_inventory_container_reclassification_sync_event(
+        db, record=record, operation_type="update", actor_user_id=auth.user.id,
+        changed_fields={"status", "cancelled_at", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.container_reclassification_cancelled",
            "inventory_container_reclassification", record.id,
            {"reclassification_code": record.reclassification_code, "reason": payload.reason})

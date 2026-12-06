@@ -2625,3 +2625,39 @@ The stock movement projection now carries source-document line links for reserva
 Android delivery and inbound writes remain disabled. No schema migration was required. Validation: full backend suite **416 passed** (203 API + 213 other); after the final cross-reference adjustment, sync-policy **90 passed** and the two complete inventory API workflows **2 passed**. Compileall, Alembic check and diff check passed.
 
 Next: stock counts/adjustments and reorder thresholds/alerts. The GM desktop replica client, bootstrap/apply journal, snapshot/delta recovery and two-GM offline conflict/failover protocol remain future work.
+
+
+
+## 20.10 Stock transfer and discrepancy replica coverage — 7 December 2026
+
+The GM replica registry now includes inventory_stock_transfer, inventory_stock_transfer_receipt and inventory_stock_transfer_discrepancy. Each entity has its own delivery feature gate and uses inventory.transfers.read. Transfer, receipt and discrepancy resolvers require current visibility of both the parent transfer's source and destination locations.
+
+Transfer creation publishes the complete ordered line plan and draft status. Dispatch publishes the posted immutable stock transaction and then the transfer dispatch-state delta. Each physical arrival is a separate posted receipt aggregate, followed by the parent transfer's updated status. Partial receipts remain distinct records. Independently reviewed discrepancies publish their line-level quantity-lost evidence and status transitions; closure also publishes the resulting transfer status. No transfer cancellation route exists.
+
+Projections exclude free-text transfer/receipt/discrepancy notes, discrepancy reason details, cancellation reason and actor user IDs. Stable employee references required for dispatch/receipt/reporting remain. Transfer, receipt and discrepancy nested line schemas use exact outbox allowlists.
+
+The immutable stock transaction line projection and nested allowlist now include transfer_line_id and transfer_receipt_line_id. This preserves exact links from dispatch movements to transfer lines and from receipt movements to the physical receipt lines. Posted stock transactions remain the quantity authority.
+
+All source-document outbox events are appended before the corresponding business transaction commits. The transfer and discrepancy resolvers withhold the complete record if either physical endpoint is outside the receiving GM's current location scope. All three policies remain android_enabled=False and inbound_enabled=False. No schema migration was required.
+
+Validation: focused access-control/sync-policy/sync registry and end-to-end transfer regression **122 passed**; full backend suite **417 passed in 434.57 seconds**; compileall, Alembic check and git diff --check passed.
+
+Remaining inventory replica work includes stock counts, adjustments, container reclassification and reorder thresholds/alerts. The GM desktop replica bootstrap/apply/recovery engine and two-GM conflict/failover authority remain unimplemented. Android delivery and inbound writes remain disabled.
+
+
+
+## 20.11 Goods receipt and stock control replica coverage — 7 December 2026
+
+The GM replica registry now includes inventory_goods_receipt, inventory_stock_count, inventory_stock_adjustment and inventory_container_reclassification. Each has a distinct delivery feature gate and its existing location-scoped read permission.
+
+Goods receipts publish their complete ordered header/line aggregate and posting lifecycle. The projection retains supplier/delivery references needed for management but excludes notes and discrepancy notes. Stock counts publish captured system and physical quantities; line corrections publish the complete revised line set; review, post and cancel publish status/timestamp deltas. Stock adjustments publish coded reason and directional quantity lines with independent review/post/cancel transitions. Container reclassification publishes whole-drum full-to-empty state changes and review/post/cancel transitions, without implying any measured residual fuel volume.
+
+The immutable stock transaction line projection and exact nested allowlist now include goods_receipt_line_id, stock_count_line_id, stock_adjustment_line_id and container_reclassification_line_id, in addition to the existing stock request, reservation, return and transfer references. The posted stock journal remains the quantity authority.
+
+All four entities are location-scoped and use complete ordered line aggregates. Projections exclude free-text receipt discrepancies, count notes, adjustment reason details, container reclassification reason details, notes and actor user IDs. Outbox events are appended in the same transaction as the underlying business operation. No schema migration was required.
+
+Document scan test/administrative runs can be bounded by company and document version. The normal worker leaves both filters unset and retains its shared-queue behavior.
+
+Validation: focused sync/policy/access-control regression **122 passed**; goods receipt/request and stock transfer/count/adjustment API workflows passed; full backend suite **418 passed in 329.91 seconds**; separate API suite **203 passed**; compileall, Alembic check and git diff --check passed.
+
+Remaining inventory control work: reorder thresholds and low-stock alerts. GM desktop replica bootstrap/apply/recovery and two-GM conflict/failover authority remain unimplemented. Android delivery and inbound writes remain disabled.

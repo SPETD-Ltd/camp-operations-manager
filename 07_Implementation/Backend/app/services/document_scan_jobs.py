@@ -224,11 +224,13 @@ def claim_document_scan_job(
     now: datetime | None = None,
     lease_seconds: int = DEFAULT_SCAN_LEASE_SECONDS,
     company_id: uuid.UUID | None = None,
+    document_version_id: uuid.UUID | None = None,
 ) -> DocumentScanClaim | None:
     """Claim one job with SKIP LOCKED; caller must commit before scanning.
 
-    An optional company filter supports isolated administrative runs and tests;
-    the normal background worker omits it and drains the shared queue.
+    Optional company and document-version filters support bounded administrative
+    runs and isolated tests; the normal background worker omits both and drains
+    the shared queue.
     """
     if not 1 <= lease_seconds <= MAX_SCAN_LEASE_SECONDS:
         raise ValueError("Document scan lease is outside the allowed range.")
@@ -236,6 +238,11 @@ def claim_document_scan_job(
     company_scope = (
         (DocumentScanJob.company_id == company_id,)
         if company_id is not None
+        else ()
+    )
+    version_scope = (
+        (DocumentScanJob.document_version_id == document_version_id,)
+        if document_version_id is not None
         else ()
     )
 
@@ -249,6 +256,7 @@ def claim_document_scan_job(
             DocumentScanJob.lease_expires_at <= now,
             DocumentScanJob.attempt_count >= DocumentScanJob.max_attempts,
             *company_scope,
+            *version_scope,
         )
         .order_by(DocumentScanJob.lease_expires_at, DocumentScanJob.id)
         .limit(100)
@@ -291,6 +299,7 @@ def claim_document_scan_job(
             DocumentUploadSession.status == "quarantined",
             DocumentUploadSession.quarantine_storage_key.is_not(None),
             *company_scope,
+            *version_scope,
         )
         .order_by(DocumentScanJob.available_at, DocumentScanJob.created_at, DocumentScanJob.id)
         .with_for_update(of=DocumentScanJob, skip_locked=True)
@@ -473,14 +482,16 @@ def run_one_document_scan(
     *,
     lease_seconds: int = DEFAULT_SCAN_LEASE_SECONDS,
     company_id: uuid.UUID | None = None,
+    document_version_id: uuid.UUID | None = None,
 ) -> bool:
     """Claim, commit, stream-scan and persist one job without holding a DB lock.
 
-    The normal worker processes the shared queue. Callers that need a bounded
-    company-specific run may provide ``company_id``.
+    The normal worker processes the shared queue. Bounded administrative/test
+    runs may provide a company and/or document-version filter.
     """
     claim = claim_document_scan_job(
-        db, lease_seconds=lease_seconds, company_id=company_id
+        db, lease_seconds=lease_seconds, company_id=company_id,
+        document_version_id=document_version_id,
     )
     if claim is None:
         db.commit()

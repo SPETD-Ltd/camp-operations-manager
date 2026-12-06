@@ -11543,6 +11543,16 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
         },
     )
     assert threshold_response.status_code == 201, threshold_response.text
+    with SessionLocal() as db:
+        threshold_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_reorder_threshold",
+            SyncOutboxEvent.entity_id == uuid.UUID(threshold_response.json()["id"]),
+        ))
+        assert threshold_event is not None
+        assert threshold_event.operation_type == "create"
+        assert threshold_event.payload["minimum_quantity"] == "2.000"
+        assert "created_by_user_id" not in threshold_event.payload
 
     availability_response = client.get(
         f"/api/v1/companies/{company_id}/inventory/availability?below_minimum_only=true",
@@ -11570,6 +11580,19 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
     )
     assert acknowledge_response.status_code == 200, acknowledge_response.text
     assert acknowledge_response.json()["status"] == "acknowledged"
+    with SessionLocal() as db:
+        acknowledgement_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_reorder_alert_acknowledgement",
+        )).all()
+        acknowledgement_event = next(
+            (event for event in acknowledgement_events if event.payload["alert_id"] == alert_id), None
+        )
+        assert acknowledgement_event is not None
+        assert acknowledgement_event.operation_type == "create"
+        assert acknowledgement_event.payload["event_type"] == "acknowledged"
+        assert "actor_user_id" not in acknowledgement_event.payload
+        assert "notes" not in acknowledgement_event.payload
 
     events_response = client.get(
         f"/api/v1/companies/{company_id}/inventory/reorder-alerts/{alert_id}/events",
@@ -11732,6 +11755,19 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert post_receipt.status_code == 200, post_receipt.text
     assert post_receipt.json()["status"] == "posted"
     assert post_receipt.json()["stock_transaction_id"] is not None
+    with SessionLocal() as db:
+        receipt_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_goods_receipt",
+            SyncOutboxEvent.entity_id == uuid.UUID(receipt_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in receipt_events] == ["create", "update"]
+        assert receipt_events[0].payload["status"] == "draft"
+        assert receipt_events[-1].payload["status"] == "posted"
+        assert receipt_events[-1].payload["stock_transaction_id"] == post_receipt.json()["stock_transaction_id"]
+        assert "notes" not in receipt_events[0].payload
+        assert "discrepancy_notes" not in receipt_events[0].payload["lines"][0]
+        assert "created_by_user_id" not in receipt_events[0].payload
 
     availability = client.get(
         f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
@@ -13147,6 +13183,67 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
                 )
             )
             assert len(event.payload["lines"]) == line_count
+            for source_link in (
+                "goods_receipt_line_id", "stock_count_line_id",
+                "stock_adjustment_line_id", "container_reclassification_line_id",
+                "transfer_line_id", "transfer_receipt_line_id",
+            ):
+                assert source_link in event.payload["lines"][0]
+
+        def entity_events(entity_type, entity_id):
+            return db.scalars(
+                select(SyncOutboxEvent).where(
+                    SyncOutboxEvent.company_id == uuid.UUID(company_id),
+                    SyncOutboxEvent.entity_type == entity_type,
+                    SyncOutboxEvent.entity_id == uuid.UUID(entity_id),
+                ).order_by(SyncOutboxEvent.entity_revision)
+            ).all()
+
+        count_events = entity_events("inventory_stock_count", reconciled_count_id)
+        assert [event.operation_type for event in count_events] == [
+            "create", "update", "update", "update",
+        ]
+        assert count_events[0].payload["status"] == "draft"
+        assert count_events[1].payload["lines"]
+        assert count_events[2].payload["status"] == "reviewed"
+        assert count_events[3].payload["status"] == "posted"
+        assert "notes" not in count_events[0].payload
+        stale_count_events = entity_events("inventory_stock_count", stale_count_id)
+        assert [event.payload["status"] for event in stale_count_events] == ["draft", "cancelled"]
+
+        zero_count_events = entity_events("inventory_stock_count", zero_count_id)
+        assert [event.payload["status"] for event in zero_count_events] == [
+            "draft", "reviewed", "posted",
+        ]
+
+        for adjustment_id, final_status in (
+            (found_adjustment_id, "posted"),
+            (loss_adjustment_id, "posted"),
+            (overdraw_id, "cancelled"),
+        ):
+            adjustment_events = entity_events("inventory_stock_adjustment", adjustment_id)
+            assert [event.operation_type for event in adjustment_events] == [
+                "create", "update", "update",
+            ]
+            assert adjustment_events[0].payload["status"] == "draft"
+            assert adjustment_events[-1].payload["status"] == final_status
+            assert "reason_details" not in adjustment_events[0].payload
+            assert "notes" not in adjustment_events[0].payload
+
+        for record_id, final_status in (
+            (reclassification_id, "posted"),
+            (excessive_id, "cancelled"),
+        ):
+            reclassification_events = entity_events(
+                "inventory_container_reclassification", record_id
+            )
+            assert [event.operation_type for event in reclassification_events] == [
+                "create", "update", "update",
+            ]
+            assert reclassification_events[0].payload["status"] == "draft"
+            assert reclassification_events[-1].payload["status"] == final_status
+            assert "reason_details" not in reclassification_events[0].payload
+            assert "cancellation_reason" not in reclassification_events[-1].payload
 
 def test_inventory_permissions_are_separated_and_legacy_grants_do_not_bypass(api_context):
     """Granular inventory capabilities must be independently enforced."""
@@ -16682,6 +16779,7 @@ def test_document_scan_worker_clean_result_keeps_document_quarantined(
         assert run_one_document_scan(
             db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner(),
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16731,6 +16829,7 @@ def test_document_scan_worker_retries_scanner_unavailability(
         assert run_one_document_scan(
             db, LocalFilesystemDocumentStorage(tmp_path), UnavailableScanner(),
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16814,6 +16913,7 @@ def test_document_scan_attempt_rows_are_immutable(
         run_one_document_scan(
             db, LocalFilesystemDocumentStorage(tmp_path), CleanScanner(),
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         )
         attempt = db.scalar(
             select(DocumentScanAttempt).where(
@@ -16865,6 +16965,7 @@ def test_document_scan_worker_infected_result_never_promotes_or_deletes_quaranti
         assert run_one_document_scan(
             db, LocalFilesystemDocumentStorage(tmp_path), InfectedScanner(),
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16918,6 +17019,7 @@ def test_document_scan_worker_rejects_quarantine_integrity_mismatch(
         assert run_one_document_scan(
             db, MismatchProvider(), MustNotScan(),
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -16974,6 +17076,7 @@ def test_document_scan_worker_hashes_the_exact_stream_consumed_by_scanner(
         assert run_one_document_scan(
             db, ChangedAfterPrecheckProvider(), scanner,
             company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         job = db.scalar(
             select(DocumentScanJob).where(
@@ -17027,7 +17130,8 @@ def _prepare_document_promotion_candidate(
     provider = LocalFilesystemDocumentStorage(tmp_path)
     with SessionLocal() as db:
         assert run_one_document_scan(
-            db, provider, CleanScanner(), company_id=uuid.UUID(company_id)
+            db, provider, CleanScanner(), company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         target_scan_job = db.scalar(
             select(DocumentScanJob).where(
@@ -17262,7 +17366,8 @@ def test_document_promotion_stale_signature_creates_new_scan_generation(
                 )
 
         assert run_one_document_scan(
-            db, provider, FreshScanner(), company_id=uuid.UUID(company_id)
+            db, provider, FreshScanner(), company_id=uuid.UUID(company_id),
+            document_version_id=uuid.UUID(version_id),
         ) is True
         assert run_one_document_promotion(
             db, provider, _TestPromotionReadiness()

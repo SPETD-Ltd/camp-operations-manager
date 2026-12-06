@@ -47,6 +47,112 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_reorder_threshold": SyncEntityPolicy(
+        entity_type="inventory_reorder_threshold",
+        delivery_permission="sync.delivery.inventory_reorder_threshold",
+        read_permission="inventory.alerts.read", scope_kind="inventory_reorder_threshold",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "item_id", "location_id", "minimum_quantity", "unit",
+            "stock_condition", "container_state", "is_active",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "item_id", "location_id", "minimum_quantity",
+            "unit", "stock_condition", "container_state", "is_active",
+            "created_at", "updated_at",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_reorder_alert_acknowledgement": SyncEntityPolicy(
+        entity_type="inventory_reorder_alert_acknowledgement",
+        delivery_permission="sync.delivery.inventory_reorder_alert_acknowledgement",
+        read_permission="inventory.alerts.read", scope_kind="inventory_reorder_alert_acknowledgement",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "alert_id", "threshold_id", "item_id", "location_id", "event_type",
+            "occurred_at", "quantity_available", "minimum_quantity",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "alert_id", "threshold_id", "item_id", "location_id",
+            "event_type", "occurred_at", "quantity_available", "minimum_quantity",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_goods_receipt": SyncEntityPolicy(
+        entity_type="inventory_goods_receipt",
+        delivery_permission="sync.delivery.inventory_goods_receipt",
+        read_permission="inventory.receipts.read", scope_kind="inventory_goods_receipt",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "receipt_code", "location_id", "received_at", "received_by_employee_id",
+            "supplier_name", "supplier_delivery_reference", "purchase_order_reference",
+            "status", "lines",
+        }),
+        update_fields=frozenset({"status", "stock_transaction_id", "posted_at", "updated_at"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "receipt_code", "location_id", "received_at",
+            "received_by_employee_id", "supplier_name", "supplier_delivery_reference",
+            "purchase_order_reference", "status", "stock_transaction_id", "posted_at",
+            "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_stock_count": SyncEntityPolicy(
+        entity_type="inventory_stock_count",
+        delivery_permission="sync.delivery.inventory_stock_count",
+        read_permission="inventory.counts.read", scope_kind="inventory_stock_count",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "count_code", "location_id", "counted_at", "counted_by_employee_id",
+            "status", "lines",
+        }),
+        update_fields=frozenset({
+            "lines", "status", "reviewed_at", "posted_transaction_id", "posted_at", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "count_code", "location_id", "counted_at",
+            "counted_by_employee_id", "status", "reviewed_at", "posted_transaction_id",
+            "posted_at", "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_stock_adjustment": SyncEntityPolicy(
+        entity_type="inventory_stock_adjustment",
+        delivery_permission="sync.delivery.inventory_stock_adjustment",
+        read_permission="inventory.adjustments.read", scope_kind="inventory_stock_adjustment",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "adjustment_code", "location_id", "adjusted_at", "requested_by_employee_id",
+            "reason_code", "status", "lines",
+        }),
+        update_fields=frozenset({
+            "status", "reviewed_at", "posted_transaction_id", "posted_at", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "adjustment_code", "location_id", "adjusted_at",
+            "requested_by_employee_id", "reason_code", "status", "reviewed_at",
+            "posted_transaction_id", "posted_at", "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_container_reclassification": SyncEntityPolicy(
+        entity_type="inventory_container_reclassification",
+        delivery_permission="sync.delivery.inventory_container_reclassification",
+        read_permission="inventory.containers.read", scope_kind="inventory_container_reclassification",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({"reclassification_code", "location_id", "reclassified_at", "status", "lines"}),
+        update_fields=frozenset({
+            "status", "reviewed_at", "posted_transaction_id", "posted_at", "cancelled_at", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "reclassification_code", "location_id", "reclassified_at",
+            "status", "reviewed_at", "posted_transaction_id", "posted_at", "cancelled_at",
+            "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
     "inventory_stock_request": SyncEntityPolicy(
         entity_type="inventory_stock_request",
         delivery_permission="sync.delivery.inventory_stock_request",
@@ -785,6 +891,30 @@ def _contains_null_character(value) -> bool:
 
 
 OUTBOX_NESTED_FIELD_ALLOWLISTS = {
+    "inventory_goods_receipt": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "quantity_expected", "quantity_received",
+            "quantity_accepted", "quantity_rejected", "unit", "stock_condition", "container_state",
+        }),
+    },
+    "inventory_stock_count": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "system_quantity", "counted_quantity",
+            "unit", "stock_condition", "container_state",
+        }),
+    },
+    "inventory_stock_adjustment": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "direction", "quantity", "unit",
+            "stock_condition", "container_state",
+        }),
+    },
+    "inventory_container_reclassification": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "quantity", "unit",
+            "from_container_state", "to_container_state",
+        }),
+    },
     "inventory_stock_request": {
         "lines": frozenset({
             "id", "line_number", "item_id", "quantity_requested",
@@ -825,7 +955,9 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
             "id", "line_number", "item_id", "movement_type",
             "from_location_id", "to_location_id", "quantity", "unit",
             "stock_condition", "from_container_state", "to_container_state",
-            "tool_asset_id", "reservation_id", "return_line_id", "stock_request_line_id",
+            "tool_asset_id", "goods_receipt_line_id", "stock_count_line_id",
+            "stock_adjustment_line_id", "container_reclassification_line_id",
+            "reservation_id", "return_line_id", "stock_request_line_id",
             "transfer_line_id", "transfer_receipt_line_id",
         }),
     },

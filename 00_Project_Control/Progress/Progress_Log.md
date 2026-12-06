@@ -2961,3 +2961,44 @@ A final authorization hardening pass was added after the initial handover comple
 **Boundary:** Transfer receipts are emitted only after posting and are immutable. Draft transfer and discrepancy records are delivered as controlled source documents; only allowlisted lifecycle fields can subsequently change. Android delivery and inbound writes remain disabled.
 
 **Next:** Cover stock counts and adjustments as source-document aggregates, then reorder thresholds/alerts. Keep posted stock transactions as the physical quantity authority. After remaining inventory source documents are covered, design GM desktop replica bootstrap, durable apply journal, snapshot/delta recovery and two-GM conflict/failover behavior.
+
+
+
+## 7 December 2026 — Stock transfer, receipt and discrepancy replica lifecycles
+
+**Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
+
+- Added three GM replica entities: inventory_stock_transfer, inventory_stock_transfer_receipt and inventory_stock_transfer_discrepancy. Each has its own sync.delivery feature gate and uses inventory.transfers.read.
+- Transfer visibility requires the receiving GM to have current read access to both the source and destination locations. Receipt and discrepancy visibility is resolved through the parent transfer and applies the same two-endpoint rule; no partial one-location disclosure is allowed.
+- Transfer creation publishes the complete ordered dispatch plan and draft status. Dispatch publishes the immutable stock transaction first, then the transfer's in_transit state and dispatch references. Each physical receipt publishes a separate complete posted receipt aggregate; the parent transfer publishes its updated partially_received/received state.
+- Transfer discrepancies publish a complete loss-report aggregate with controlled reason code and quantity-lost lines. Review, posting/closure and cancellation publish status/timestamp deltas. Closing a discrepancy also publishes the parent transfer's resulting status in the same transaction.
+- The explicit projections exclude free-text transfer/receipt/discrepancy notes, discrepancy reason details, cancellation reason and actor user IDs. Stable employee references remain where operationally required. Return/receipt/discrepancy line aggregates use exact nested outbox allowlists.
+- Added transfer_line_id and transfer_receipt_line_id to immutable stock transaction line projections and their exact nested allowlist. Dispatch and receipt movements can now be traced to the exact transfer source line and receipt line while the posted stock journal remains the physical quantity authority.
+- All source-document events are appended in the same database transaction as their underlying business operation. No schema migration was required.
+
+**Validation:** Focused access-control, sync-policy, sync registry and end-to-end transfer regression **122 passed**. Full backend suite **417 passed in 434.57 seconds**. Python compileall passed; Alembic check reported no new upgrade operations; git diff --check passed.
+
+**Boundary:** Transfer create/dispatch, partial and final receipts, discrepancy create/review/close/cancel lifecycle events are covered. No transfer cancellation route exists. Android delivery and inbound writes remain disabled. No desktop replica bootstrap/apply/recovery or two-GM conflict/failover implementation is enabled.
+
+**Next:** Cover stock counts, adjustments, container reclassification and reorder thresholds/alerts as separate operational source/control entities. Then design the GM desktop replica bootstrap, incremental apply, cache invalidation, recovery and two-GM conflict/failover protocol before enabling client sync behavior.
+
+
+
+## 7 December 2026 — Goods receipt, count, adjustment and container control replica lifecycles
+
+**Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
+
+- Added four GM replica entities: inventory_goods_receipt, inventory_stock_count, inventory_stock_adjustment and inventory_container_reclassification. Each has a distinct sync.delivery feature gate and its existing location-scoped read permission.
+- Goods receipts publish the complete ordered receipt aggregate at creation and status/posted-transaction deltas when posted. The projection retains supplier and delivery references needed by management but excludes free-text notes and line discrepancy notes.
+- Stock counts publish the captured system quantities and physical counted quantities. Corrections to count lines publish a complete replacement line set; review, posting and cancellation publish status/timestamp deltas. Variance remains derivable from the captured system and counted quantities.
+- Stock adjustments publish coded correction intent and ordered directional quantity lines, followed by independent review, posting and cancellation lifecycle deltas. Free-text reason details and notes are excluded.
+- Container reclassification publishes the whole-drum full-to-empty classification and its review/post/cancel lifecycle. It does not imply a measured residual fuel volume; reason details, notes and cancellation text are excluded.
+- Immutable stock transaction line projections and exact nested allowlists now retain goods_receipt_line_id, stock_count_line_id, stock_adjustment_line_id and container_reclassification_line_id alongside the existing request, reservation, return and transfer source links. The posted stock journal remains the quantity authority.
+- Each entity uses location visibility at the same boundary as its API. Complete ordered line aggregates are loaded for delivery. All events are appended in the same transaction as the underlying operation. No schema migration was required.
+- Document scan test/administrative runs can now be bounded by both company and document version. The normal background worker omits both filters and continues to drain the shared queue.
+
+**Validation:** Focused sync, policy and access-control regression **122 passed**; the goods receipt/request and stock transfer/count/adjustment API workflows passed. Full backend suite **418 passed in 329.91 seconds**. The separate API suite also passed **203 tests**. Python compileall passed; Alembic check reported no new upgrade operations; git diff --check passed.
+
+**Boundary:** This covers goods receipts, stock counts, adjustments and container reclassification as server-side GM replica source/control records. Reorder thresholds/alerts are not yet included. Android delivery, inbound writes and client-side local replica apply remain disabled.
+
+**Next:** Add reorder threshold and low-stock alert control records, then design the GM desktop replica bootstrap, incremental apply, cache invalidation, recovery and two-GM conflict/failover protocol before enabling client sync behavior.

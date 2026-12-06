@@ -16,6 +16,11 @@ from app.models import (
     InventoryStockTransactionLine,
     InventoryStockRequest,
     InventoryStockRequestLine,
+    InventoryGoodsReceipt, InventoryGoodsReceiptLine,
+    InventoryStockCount, InventoryStockCountLine,
+    InventoryStockAdjustment, InventoryStockAdjustmentLine,
+    InventoryContainerReclassification, InventoryContainerReclassificationLine,
+    InventoryReorderThreshold, InventoryReorderAlert, InventoryReorderAlertEvent,
     InventoryStockReservation,
     InventoryStockIssue,
     InventoryStockReturn,
@@ -57,6 +62,11 @@ from app.services.inventory_stock_request_sync_projection import (
 from app.services.inventory_source_document_sync_projection import (
     inventory_stock_issue_projection,
     inventory_stock_return_projection,
+)
+from app.services.inventory_control_sync_projection import (
+    inventory_goods_receipt_projection, inventory_stock_count_projection,
+    inventory_stock_adjustment_projection, inventory_container_reclassification_projection,
+    inventory_reorder_threshold_projection, inventory_reorder_alert_acknowledgement_projection,
 )
 from app.services.inventory_transfer_sync_projection import (
     inventory_stock_transfer_projection,
@@ -742,6 +752,150 @@ def record_task_workforce_requirement_sync_event(
         operation_type=operation_type,
         payload={field: values[field] for field in sorted(fields)},
         actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_reorder_threshold_sync_event(
+    db: Session, *, threshold: InventoryReorderThreshold, actor_user_id,
+):
+    if type(threshold) is not InventoryReorderThreshold:
+        raise ValueError("The record does not match the registered reorder threshold entity.")
+    policy = get_sync_entity_policy("inventory_reorder_threshold")
+    projection = inventory_reorder_threshold_projection(threshold)
+    return record_sync_outbox_event(
+        db, company_id=threshold.company_id, entity_type="inventory_reorder_threshold",
+        entity_id=threshold.id, operation_type="create",
+        payload={field: projection[field] for field in sorted(policy.create_fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_reorder_alert_ack_sync_event(
+    db: Session, *, alert: InventoryReorderAlert, actor_user_id,
+):
+    if type(alert) is not InventoryReorderAlert or alert.status != "acknowledged":
+        raise ValueError("Only an acknowledged reorder alert can produce an acknowledgement event.")
+    event = db.scalar(
+        select(InventoryReorderAlertEvent)
+        .where(
+            InventoryReorderAlertEvent.company_id == alert.company_id,
+            InventoryReorderAlertEvent.alert_id == alert.id,
+            InventoryReorderAlertEvent.event_type == "acknowledged",
+            InventoryReorderAlertEvent.actor_user_id == actor_user_id,
+        )
+        .order_by(InventoryReorderAlertEvent.occurred_at.desc(), InventoryReorderAlertEvent.id.desc())
+        .limit(1)
+    )
+    if event is None:
+        raise ValueError("The reorder alert acknowledgement audit event was not created.")
+    policy = get_sync_entity_policy("inventory_reorder_alert_acknowledgement")
+    projection = inventory_reorder_alert_acknowledgement_projection(event, alert)
+    return record_sync_outbox_event(
+        db, company_id=alert.company_id,
+        entity_type="inventory_reorder_alert_acknowledgement", entity_id=event.id,
+        operation_type="create",
+        payload={field: projection[field] for field in sorted(policy.create_fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def _record_inventory_control_sync_event(
+    db: Session, *, record, entity_type: str, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None, projection: dict,
+):
+    policy = get_sync_entity_policy(entity_type)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError(f"{entity_type} sync event contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    else:
+        raise ValueError(f"{entity_type} sync events support create and update only.")
+    if not fields:
+        raise ValueError(f"{entity_type} sync event must contain approved fields.")
+    return record_sync_outbox_event(
+        db, company_id=record.company_id, entity_type=entity_type,
+        entity_id=record.id, operation_type=operation_type,
+        payload={field: projection[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_goods_receipt_sync_event(
+    db: Session, *, receipt: InventoryGoodsReceipt, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    if type(receipt) is not InventoryGoodsReceipt:
+        raise ValueError("The record does not match the registered goods receipt entity.")
+    lines = db.scalars(select(InventoryGoodsReceiptLine).where(
+        InventoryGoodsReceiptLine.company_id == receipt.company_id,
+        InventoryGoodsReceiptLine.goods_receipt_id == receipt.id,
+    ).order_by(InventoryGoodsReceiptLine.line_number)).all()
+    if not lines:
+        raise ValueError("A goods receipt replica aggregate must contain at least one line.")
+    return _record_inventory_control_sync_event(
+        db, record=receipt, entity_type="inventory_goods_receipt",
+        operation_type=operation_type, actor_user_id=actor_user_id,
+        changed_fields=changed_fields, projection=inventory_goods_receipt_projection(receipt, lines),
+    )
+
+
+def record_inventory_stock_count_sync_event(
+    db: Session, *, count: InventoryStockCount, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    if type(count) is not InventoryStockCount:
+        raise ValueError("The record does not match the registered stock count entity.")
+    lines = db.scalars(select(InventoryStockCountLine).where(
+        InventoryStockCountLine.company_id == count.company_id,
+        InventoryStockCountLine.count_id == count.id,
+    ).order_by(InventoryStockCountLine.line_number)).all()
+    if not lines:
+        raise ValueError("A stock count replica aggregate must contain at least one line.")
+    return _record_inventory_control_sync_event(
+        db, record=count, entity_type="inventory_stock_count",
+        operation_type=operation_type, actor_user_id=actor_user_id,
+        changed_fields=changed_fields, projection=inventory_stock_count_projection(count, lines),
+    )
+
+
+def record_inventory_stock_adjustment_sync_event(
+    db: Session, *, adjustment: InventoryStockAdjustment, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    if type(adjustment) is not InventoryStockAdjustment:
+        raise ValueError("The record does not match the registered stock adjustment entity.")
+    lines = db.scalars(select(InventoryStockAdjustmentLine).where(
+        InventoryStockAdjustmentLine.company_id == adjustment.company_id,
+        InventoryStockAdjustmentLine.adjustment_id == adjustment.id,
+    ).order_by(InventoryStockAdjustmentLine.line_number)).all()
+    if not lines:
+        raise ValueError("A stock adjustment replica aggregate must contain at least one line.")
+    return _record_inventory_control_sync_event(
+        db, record=adjustment, entity_type="inventory_stock_adjustment",
+        operation_type=operation_type, actor_user_id=actor_user_id,
+        changed_fields=changed_fields, projection=inventory_stock_adjustment_projection(adjustment, lines),
+    )
+
+
+def record_inventory_container_reclassification_sync_event(
+    db: Session, *, record: InventoryContainerReclassification, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    if type(record) is not InventoryContainerReclassification:
+        raise ValueError("The record does not match the registered container reclassification entity.")
+    lines = db.scalars(select(InventoryContainerReclassificationLine).where(
+        InventoryContainerReclassificationLine.company_id == record.company_id,
+        InventoryContainerReclassificationLine.reclassification_id == record.id,
+    ).order_by(InventoryContainerReclassificationLine.line_number)).all()
+    if not lines:
+        raise ValueError("A container reclassification replica aggregate must contain at least one line.")
+    return _record_inventory_control_sync_event(
+        db, record=record, entity_type="inventory_container_reclassification",
+        operation_type=operation_type, actor_user_id=actor_user_id,
+        changed_fields=changed_fields, projection=inventory_container_reclassification_projection(record, lines),
     )
 
 

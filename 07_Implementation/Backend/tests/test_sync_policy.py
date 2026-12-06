@@ -842,6 +842,170 @@ def test_inventory_stock_transfer_source_document_policies_and_two_location_scop
     ]
 
 
+def test_inventory_receipt_count_adjustment_and_container_documents_are_scoped_and_private(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import (
+        InventoryGoodsReceipt, InventoryGoodsReceiptLine, InventoryStockCount, InventoryStockCountLine,
+        InventoryStockAdjustment, InventoryStockAdjustmentLine,
+        InventoryContainerReclassification, InventoryContainerReclassificationLine,
+        InventoryReorderThreshold, InventoryReorderAlert, InventoryReorderAlertEvent,
+    )
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    location_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+
+    receipt = InventoryGoodsReceipt(
+        id=uuid.uuid4(), company_id=company_id, receipt_code="GR-SYNC-01",
+        location_id=location_id, received_at=now, received_by_employee_id=employee_id,
+        supplier_name="Local Supplier", supplier_delivery_reference="DEL-01",
+        purchase_order_reference="PO-01", status="posted", stock_transaction_id=uuid.uuid4(),
+        posted_at=now, notes="private note", rejection_reason="private rejection",
+        created_by_user_id=user_id, posted_by_user_id=user_id, created_at=now, updated_at=now,
+    )
+    receipt_line = InventoryGoodsReceiptLine(
+        id=uuid.uuid4(), company_id=company_id, goods_receipt_id=receipt.id,
+        line_number=1, item_id=item_id, quantity_expected=Decimal("5"),
+        quantity_received=Decimal("4"), quantity_accepted=Decimal("3"),
+        quantity_rejected=Decimal("1"), unit="pcs", stock_condition="available",
+        container_state=None, discrepancy_notes="private line detail",
+    )
+    receipt.lines = [receipt_line]
+
+    count = InventoryStockCount(
+        id=uuid.uuid4(), company_id=company_id, count_code="CNT-SYNC-01",
+        location_id=location_id, counted_at=now, counted_by_employee_id=employee_id,
+        status="reviewed", notes="private count note", created_by_user_id=user_id,
+        reviewed_at=now, reviewed_by_user_id=user_id, created_at=now, updated_at=now,
+    )
+    count_line = InventoryStockCountLine(
+        id=uuid.uuid4(), company_id=company_id, count_id=count.id, line_number=1,
+        item_id=item_id, system_quantity=Decimal("10"), counted_quantity=Decimal("8"),
+        unit="pcs", stock_condition="available", container_state=None,
+    )
+    count.lines = [count_line]
+
+    adjustment = InventoryStockAdjustment(
+        id=uuid.uuid4(), company_id=company_id, adjustment_code="ADJ-SYNC-01",
+        location_id=location_id, adjusted_at=now, requested_by_employee_id=employee_id,
+        reason_code="loss", reason_details="private explanation with more than ten chars",
+        status="reviewed", notes="private adjustment note", created_by_user_id=user_id,
+        reviewed_at=now, reviewed_by_user_id=user_id, created_at=now, updated_at=now,
+    )
+    adjustment_line = InventoryStockAdjustmentLine(
+        id=uuid.uuid4(), company_id=company_id, adjustment_id=adjustment.id,
+        line_number=1, item_id=item_id, direction="decrease", quantity=Decimal("2"),
+        unit="pcs", stock_condition="available", container_state=None, notes="private line note",
+    )
+    adjustment.lines = [adjustment_line]
+
+    reclassification = InventoryContainerReclassification(
+        id=uuid.uuid4(), company_id=company_id, reclassification_code="DRUM-SYNC-01",
+        location_id=location_id, reclassified_at=now, reason_details="private drum handling detail",
+        status="cancelled", notes="private note", created_by_user_id=user_id,
+        reviewed_at=now, reviewed_by_user_id=user_id, cancelled_at=now,
+        cancelled_by_user_id=user_id, cancellation_reason="private cancellation",
+        created_at=now, updated_at=now,
+    )
+    reclassification_line = InventoryContainerReclassificationLine(
+        id=uuid.uuid4(), company_id=company_id, reclassification_id=reclassification.id,
+        line_number=1, item_id=item_id, quantity=Decimal("2"), unit="drum",
+        from_container_state="full", to_container_state="empty", notes="private line note",
+    )
+    reclassification.lines = [reclassification_line]
+
+    threshold = InventoryReorderThreshold(
+        id=uuid.uuid4(), company_id=company_id, item_id=item_id, location_id=location_id,
+        minimum_quantity=Decimal("2"), unit="drum", stock_condition="available",
+        container_state="full", is_active=True, created_by_user_id=user_id,
+        created_at=now, updated_at=now,
+    )
+    alert = InventoryReorderAlert(
+        id=uuid.uuid4(), company_id=company_id, threshold_id=threshold.id,
+        item_id=item_id, location_id=location_id, stock_condition="available",
+        container_state="full", unit="drum", minimum_quantity=Decimal("2"),
+        quantity_available_at_last_detection=Decimal("0"), status="acknowledged",
+        first_detected_at=now, last_detected_at=now, acknowledged_at=now,
+        acknowledged_by_user_id=user_id, created_at=now, updated_at=now,
+    )
+    acknowledgement = InventoryReorderAlertEvent(
+        id=uuid.uuid4(), company_id=company_id, alert_id=alert.id,
+        event_type="acknowledged", occurred_at=now, quantity_available=Decimal("0"),
+        minimum_quantity=Decimal("2"), actor_user_id=user_id, notes="private alert note",
+    )
+    acknowledgement.alert = alert
+
+    records = [
+        ("inventory_reorder_threshold", threshold, InventoryReorderThreshold, "inventory.alerts.read"),
+        ("inventory_reorder_alert_acknowledgement", acknowledgement, InventoryReorderAlertEvent, "inventory.alerts.read"),
+        ("inventory_goods_receipt", receipt, InventoryGoodsReceipt, "inventory.receipts.read"),
+        ("inventory_stock_count", count, InventoryStockCount, "inventory.counts.read"),
+        ("inventory_stock_adjustment", adjustment, InventoryStockAdjustment, "inventory.adjustments.read"),
+        ("inventory_container_reclassification", reclassification, InventoryContainerReclassification, "inventory.containers.read"),
+    ]
+    for entity_type, record, model, read_permission in records:
+        payload = serialize_sync_entity(entity_type, record)
+        policy = get_sync_entity_policy(entity_type)
+        assert set(payload) == policy.delivery_fields
+        assert policy.read_permission == read_permission
+        assert policy.android_enabled is False and policy.inbound_enabled is False
+        assert payload["location_id"] == str(location_id)
+        if "lines" in payload:
+            assert len(payload["lines"]) == 1
+        create_payload = {field: payload[field] for field in policy.create_fields}
+        assert validate_sync_payload(entity_type, "create", create_payload, purpose="outbox") == create_payload
+
+    threshold_payload = serialize_sync_entity("inventory_reorder_threshold", threshold)
+    assert threshold_payload["minimum_quantity"] == "2.000"
+    assert "created_by_user_id" not in threshold_payload
+
+    acknowledgement_payload = serialize_sync_entity(
+        "inventory_reorder_alert_acknowledgement", acknowledgement
+    )
+    assert acknowledgement_payload["event_type"] == "acknowledged"
+    assert acknowledgement_payload["alert_id"] == str(alert.id)
+    assert "actor_user_id" not in acknowledgement_payload
+    assert "notes" not in acknowledgement_payload
+
+    receipt_payload = serialize_sync_entity("inventory_goods_receipt", receipt)
+    assert receipt_payload["lines"][0]["quantity_accepted"] == "3.000"
+    assert "notes" not in receipt_payload and "rejection_reason" not in receipt_payload
+    assert "created_by_user_id" not in receipt_payload
+    assert "discrepancy_notes" not in receipt_payload["lines"][0]
+
+    count_payload = serialize_sync_entity("inventory_stock_count", count)
+    assert count_payload["lines"][0]["system_quantity"] == "10.000"
+    assert count_payload["lines"][0]["counted_quantity"] == "8.000"
+    assert "notes" not in count_payload and "reviewed_by_user_id" not in count_payload
+
+    adjustment_payload = serialize_sync_entity("inventory_stock_adjustment", adjustment)
+    assert adjustment_payload["reason_code"] == "loss"
+    assert "reason_details" not in adjustment_payload and "notes" not in adjustment_payload
+    assert "notes" not in adjustment_payload["lines"][0]
+
+    reclassification_payload = serialize_sync_entity("inventory_container_reclassification", reclassification)
+    assert reclassification_payload["lines"][0]["from_container_state"] == "full"
+    assert reclassification_payload["lines"][0]["to_container_state"] == "empty"
+    assert "reason_details" not in reclassification_payload
+    assert "cancellation_reason" not in reclassification_payload
+    assert "cancelled_by_user_id" not in reclassification_payload
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company, permission: calls.append((company, permission)),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=user_id))
+    for entity_type, _record, model, _permission in records:
+        statement = sync_delivery.build_sync_entity_scope_statement(None, auth, company_id, entity_type)
+        assert statement.column_descriptions[0]["entity"] is model
+        assert "location_id" in str(statement)
+    assert calls == [(company_id, get_sync_entity_policy(entity_type).delivery_permission) for entity_type, *_ in records]
+
+
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
     from app.models import InventoryStockTransaction, InventoryStockTransactionLine
 
@@ -861,6 +1025,10 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
         line_number=1, item_id=item_id, movement_type="receipt",
         to_location_id=location_id, quantity=Decimal("4.25"), unit="pcs",
         stock_condition="available",
+        goods_receipt_line_id=uuid.uuid4(),
+        stock_count_line_id=uuid.uuid4(),
+        stock_adjustment_line_id=uuid.uuid4(),
+        container_reclassification_line_id=uuid.uuid4(),
         reservation_id=uuid.uuid4(),
         return_line_id=uuid.uuid4(),
         stock_request_line_id=uuid.uuid4(),
@@ -877,6 +1045,10 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
     assert payload["lines"][0]["quantity"] == "4.250"
     assert payload["lines"][0]["item_id"] == str(item_id)
     assert payload["lines"][0]["to_location_id"] == str(location_id)
+    assert payload["lines"][0]["goods_receipt_line_id"] == str(line.goods_receipt_line_id)
+    assert payload["lines"][0]["stock_count_line_id"] == str(line.stock_count_line_id)
+    assert payload["lines"][0]["stock_adjustment_line_id"] == str(line.stock_adjustment_line_id)
+    assert payload["lines"][0]["container_reclassification_line_id"] == str(line.container_reclassification_line_id)
     assert payload["lines"][0]["reservation_id"] == str(line.reservation_id)
     assert payload["lines"][0]["return_line_id"] == str(line.return_line_id)
     assert payload["lines"][0]["stock_request_line_id"] == str(line.stock_request_line_id)
@@ -935,6 +1107,8 @@ def test_inventory_stock_transaction_policy_is_posted_aggregate_only():
         "to_location_id": str(uuid.uuid4()), "quantity": "4.000", "unit": "pcs",
         "stock_condition": "available", "from_container_state": None,
         "to_container_state": None, "tool_asset_id": None,
+        "goods_receipt_line_id": None, "stock_count_line_id": None,
+        "stock_adjustment_line_id": None, "container_reclassification_line_id": None,
         "reservation_id": None,
         "return_line_id": None,
         "transfer_line_id": None,

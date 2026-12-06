@@ -26,6 +26,9 @@ from app.models import (
     InventoryStockTransaction,
     InventoryStockTransactionLine,
     InventoryStockRequest,
+    InventoryGoodsReceipt, InventoryStockCount, InventoryStockAdjustment,
+    InventoryContainerReclassification,
+    InventoryReorderThreshold, InventoryReorderAlert, InventoryReorderAlertEvent,
     InventoryStockReservation,
     InventoryStockIssue,
     InventoryStockReturn,
@@ -66,6 +69,11 @@ from app.services.inventory_stock_request_sync_projection import (
 from app.services.inventory_source_document_sync_projection import (
     inventory_stock_issue_projection,
     inventory_stock_return_projection,
+)
+from app.services.inventory_control_sync_projection import (
+    inventory_goods_receipt_projection, inventory_stock_count_projection,
+    inventory_stock_adjustment_projection, inventory_container_reclassification_projection,
+    inventory_reorder_threshold_projection, inventory_reorder_alert_acknowledgement_projection,
 )
 from app.services.inventory_transfer_sync_projection import (
     inventory_stock_transfer_projection,
@@ -508,6 +516,59 @@ def build_sync_entity_scope_statement(
             ),
         )
 
+    if policy.scope_kind == "inventory_reorder_threshold":
+        return select(InventoryReorderThreshold).where(
+            InventoryReorderThreshold.company_id == company_id,
+            _inventory_location_id_visible(auth, company_id, InventoryReorderThreshold.location_id, policy.read_permission),
+        )
+
+    if policy.scope_kind == "inventory_reorder_alert_acknowledgement":
+        return select(InventoryReorderAlertEvent).options(
+            selectinload(InventoryReorderAlertEvent.alert)
+        ).join(
+            InventoryReorderAlert,
+            and_(
+                InventoryReorderAlert.id == InventoryReorderAlertEvent.alert_id,
+                InventoryReorderAlert.company_id == InventoryReorderAlertEvent.company_id,
+            ),
+        ).where(
+            InventoryReorderAlertEvent.company_id == company_id,
+            InventoryReorderAlertEvent.event_type == "acknowledged",
+            _inventory_location_id_visible(auth, company_id, InventoryReorderAlert.location_id, policy.read_permission),
+        )
+
+    if policy.scope_kind == "inventory_goods_receipt":
+        return select(InventoryGoodsReceipt).options(
+            selectinload(InventoryGoodsReceipt.lines)
+        ).where(
+            InventoryGoodsReceipt.company_id == company_id,
+            _inventory_location_id_visible(auth, company_id, InventoryGoodsReceipt.location_id, policy.read_permission),
+        )
+
+    if policy.scope_kind == "inventory_stock_count":
+        return select(InventoryStockCount).options(
+            selectinload(InventoryStockCount.lines)
+        ).where(
+            InventoryStockCount.company_id == company_id,
+            _inventory_location_id_visible(auth, company_id, InventoryStockCount.location_id, policy.read_permission),
+        )
+
+    if policy.scope_kind == "inventory_stock_adjustment":
+        return select(InventoryStockAdjustment).options(
+            selectinload(InventoryStockAdjustment.lines)
+        ).where(
+            InventoryStockAdjustment.company_id == company_id,
+            _inventory_location_id_visible(auth, company_id, InventoryStockAdjustment.location_id, policy.read_permission),
+        )
+
+    if policy.scope_kind == "inventory_container_reclassification":
+        return select(InventoryContainerReclassification).options(
+            selectinload(InventoryContainerReclassification.lines)
+        ).where(
+            InventoryContainerReclassification.company_id == company_id,
+            _inventory_location_id_visible(auth, company_id, InventoryContainerReclassification.location_id, policy.read_permission),
+        )
+
     if policy.scope_kind == "inventory_stock_issue":
         return select(InventoryStockIssue).where(
             InventoryStockIssue.company_id == company_id,
@@ -896,6 +957,12 @@ def resolve_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_reorder_threshold": InventoryReorderThreshold,
+        "inventory_reorder_alert_acknowledgement": InventoryReorderAlertEvent,
+        "inventory_goods_receipt": InventoryGoodsReceipt,
+        "inventory_stock_count": InventoryStockCount,
+        "inventory_stock_adjustment": InventoryStockAdjustment,
+        "inventory_container_reclassification": InventoryContainerReclassification,
         "inventory_stock_request": InventoryStockRequest,
         "inventory_stock_reservation": InventoryStockReservation,
         "inventory_stock_issue": InventoryStockIssue,
@@ -939,6 +1006,12 @@ def serialize_sync_entity(
         "inventory_item": InventoryItem,
         "inventory_location": InventoryLocation,
         "inventory_stock_transaction": InventoryStockTransaction,
+        "inventory_reorder_threshold": InventoryReorderThreshold,
+        "inventory_reorder_alert_acknowledgement": InventoryReorderAlertEvent,
+        "inventory_goods_receipt": InventoryGoodsReceipt,
+        "inventory_stock_count": InventoryStockCount,
+        "inventory_stock_adjustment": InventoryStockAdjustment,
+        "inventory_container_reclassification": InventoryContainerReclassification,
         "inventory_stock_request": InventoryStockRequest,
         "inventory_stock_reservation": InventoryStockReservation,
         "inventory_stock_issue": InventoryStockIssue,
@@ -990,6 +1063,21 @@ def serialize_sync_entity(
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,
         }
+    elif policy.entity_type == "inventory_reorder_threshold":
+        projection = inventory_reorder_threshold_projection(record)
+    elif policy.entity_type == "inventory_reorder_alert_acknowledgement":
+        alert = record.alert
+        if alert is None or alert.company_id != record.company_id:
+            raise ValueError("The reorder alert acknowledgement parent is unavailable.")
+        projection = inventory_reorder_alert_acknowledgement_projection(record, alert)
+    elif policy.entity_type == "inventory_goods_receipt":
+        projection = inventory_goods_receipt_projection(record, record.lines)
+    elif policy.entity_type == "inventory_stock_count":
+        projection = inventory_stock_count_projection(record, record.lines)
+    elif policy.entity_type == "inventory_stock_adjustment":
+        projection = inventory_stock_adjustment_projection(record, record.lines)
+    elif policy.entity_type == "inventory_container_reclassification":
+        projection = inventory_container_reclassification_projection(record, record.lines)
     elif policy.entity_type == "inventory_stock_request":
         projection = inventory_stock_request_projection(record, record.lines)
     elif policy.entity_type == "inventory_stock_reservation":

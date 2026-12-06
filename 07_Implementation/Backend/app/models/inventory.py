@@ -239,6 +239,10 @@ class InventoryStockCount(TimestampMixin, Base):
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
+    lines: Mapped[list["InventoryStockCountLine"]] = relationship(
+        "InventoryStockCountLine", order_by="InventoryStockCountLine.line_number", viewonly=True
+    )
+
 
 class InventoryStockCountLine(Base):
     """Physical count snapshot, preserving system and observed quantities."""
@@ -307,6 +311,10 @@ class InventoryGoodsReceipt(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+    lines: Mapped[list["InventoryGoodsReceiptLine"]] = relationship(
+        "InventoryGoodsReceiptLine", order_by="InventoryGoodsReceiptLine.line_number", viewonly=True
+    )
 
 
 class InventoryGoodsReceiptLine(Base):
@@ -548,6 +556,9 @@ class InventoryReorderAlertEvent(Base):
     minimum_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
+    alert: Mapped["InventoryReorderAlert"] = relationship(
+        "InventoryReorderAlert", viewonly=True
+    )
 
 
 class InventoryStockIssue(TimestampMixin, Base):
@@ -877,6 +888,10 @@ class InventoryStockAdjustment(TimestampMixin, Base):
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
+    lines: Mapped[list["InventoryStockAdjustmentLine"]] = relationship(
+        "InventoryStockAdjustmentLine", order_by="InventoryStockAdjustmentLine.line_number", viewonly=True
+    )
+
 
 class InventoryStockAdjustmentLine(Base):
     """One directional quantity correction for a single stock bucket."""
@@ -948,6 +963,12 @@ class InventoryContainerReclassification(TimestampMixin, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
+
+    lines: Mapped[list["InventoryContainerReclassificationLine"]] = relationship(
+        "InventoryContainerReclassificationLine",
+        order_by="InventoryContainerReclassificationLine.line_number",
+        viewonly=True,
+    )
 
 
 class InventoryContainerReclassificationLine(Base):
