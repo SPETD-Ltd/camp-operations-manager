@@ -2907,3 +2907,20 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** API regression suite **203 passed in 265.70 seconds**; remaining backend modules **211 passed in 92.72 seconds**; combined **414 passed**. Python compileall and `git diff --check` passed. Alembic check reported no new upgrade operations. No schema migration required. The preceding inventory stock-request aggregate is committed as `ad77942` and pushed to `origin/main`; this scan-worker correction is a separate follow-up change.
 
 **Boundary:** The production worker remains global by default. The optional company filter is an explicit bounded-run facility, not a change to production queue ownership or company data access policy. No production worker configuration or service was enabled.
+
+
+## 7 December 2026 — Stock reservation lifecycle replica events
+
+**Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
+
+- Added `inventory_stock_reservation` as a location-scoped GM replica entity with its own `sync.delivery.inventory_stock_reservation` feature gate and existing `inventory.reservations.read` domain permission. The resolver applies the same physical-location visibility boundary as the inventory API; inaccessible locations withhold the reservation record.
+- Added an explicit safe projection containing reservation code, request-line/item/location/project IDs, reserved quantity (three-decimal canonical format), unit, condition, container state, status and reservation/release timestamps. It excludes release reason, creator identity and releasing-user identity.
+- Reservation creation appends a create event in the same transaction as the reservation and audit record. Explicit release appends a status/released-at update. When an issue consumes the full outstanding reserved quantity, the issue transaction aggregate is appended first, followed by the reservation's `fulfilled` status event in the same transaction.
+- Added `reservation_id` to the immutable stock transaction line projection and exact nested outbox allowlist. The GM replicas can now link each posted issue movement to the reservation it consumes and derive partial fulfilment from the immutable movement journal rather than relying on mutable counters.
+- Added serializer, privacy, allowlist, location-scope, policy-gate and end-to-end create/release/fulfilment tests. Company-admin copies receive the new feature gate through the existing narrowly scoped `sync.delivery.*` seeding rule; ordinary/custom roles are not widened.
+
+**Validation:** Focused access-control, sync-policy and sync suites **119 passed**. Full API suite **203 passed in 286.13 seconds**; remaining backend modules **212 passed in 80.94 seconds**; combined **415 passed**. The reservation API workflow was rerun after the final movement-link assertion: **1 passed**. Python compileall and `git diff --check` passed; Alembic check reported no new upgrade operations. No schema migration required.
+
+**Boundary:** Reservation create/release/fulfilled state is covered. Partial fulfilment is derived from posted stock movement lines carrying `reservation_id`; there is no separate partial-quantity counter event. Inbound writes and Android delivery remain disabled. Stock issue and return source-document lifecycle entities still need their own privacy-filtered replica contracts.
+
+**Next:** Add stock issue and return source-document lifecycle events, preserving the immutable stock transaction as the quantity authority and excluding notes/actor identities. Then cover transfer/reservation-adjacent control records and reorder alerts before designing the GM local replica apply/recovery protocol.

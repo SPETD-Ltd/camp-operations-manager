@@ -11806,6 +11806,18 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert reservation_response.status_code == 201, reservation_response.text
     reservation_id = reservation_response.json()["id"]
     assert reservation_response.json()["status"] == "active"
+    with SessionLocal() as db:
+        reservation_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_reservation",
+            SyncOutboxEvent.entity_id == uuid.UUID(reservation_id),
+        ))
+        assert reservation_create_event is not None
+        assert reservation_create_event.operation_type == "create"
+        assert reservation_create_event.payload["quantity_reserved"] == "1.000"
+        assert reservation_create_event.payload["location_id"] == location_id
+        assert "release_reason" not in reservation_create_event.payload
+        assert "created_by_user_id" not in reservation_create_event.payload
 
     approver_cannot_issue = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues",
@@ -11848,6 +11860,14 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert reserved_issue.json()["status"] == "posted"
     assert reserved_issue.json()["issued_by_user_id"] == storekeeper_user_id
     assert reserved_issue.json()["issued_by_user_id"] != str(user_id)
+    with SessionLocal() as db:
+        issue_transaction_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            SyncOutboxEvent.entity_id == uuid.UUID(reserved_issue.json()["stock_transaction_id"]),
+        ))
+        assert issue_transaction_event is not None
+        assert {line["reservation_id"] for line in issue_transaction_event.payload["lines"]} == {reservation_id}
 
     reservation_list = client.get(
         f"/api/v1/companies/{company_id}/inventory/stock-reservations?request_line_id={request_line_id}",
@@ -11855,6 +11875,14 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert reservation_list.status_code == 200, reservation_list.text
     assert next(row for row in reservation_list.json() if row["id"] == reservation_id)["status"] == "fulfilled"
+    with SessionLocal() as db:
+        reservation_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_reservation",
+            SyncOutboxEvent.entity_id == uuid.UUID(reservation_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in reservation_events] == ["create", "update"]
+        assert reservation_events[-1].payload == {"status": "fulfilled"}
 
     second_reservation = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-reservations",
@@ -11879,6 +11907,17 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert release_response.status_code == 200, release_response.text
     assert release_response.json()["status"] == "released"
     assert release_response.json()["released_by_user_id"] == storekeeper_user_id
+    with SessionLocal() as db:
+        released_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_reservation",
+            SyncOutboxEvent.entity_id == uuid.UUID(second_reservation_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in released_events] == ["create", "update"]
+        assert released_events[-1].payload["status"] == "released"
+        assert "released_at" in released_events[-1].payload
+        assert "release_reason" not in released_events[-1].payload
+        assert "released_by_user_id" not in released_events[-1].payload
 
     ordinary_issue = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues",

@@ -457,6 +457,77 @@ def test_inventory_stock_request_projection_policy_and_scope_are_explicit():
         monkeypatch.undo()
 
 
+def test_inventory_stock_reservation_delivery_policy_projection_and_scope(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import InventoryStockReservation
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    reservation = InventoryStockReservation(
+        id=uuid.uuid4(), company_id=company_id, reservation_code="RSV-SYNC-01",
+        request_line_id=uuid.uuid4(), item_id=uuid.uuid4(), location_id=uuid.uuid4(),
+        project_id=uuid.uuid4(), quantity_reserved=Decimal("2.5"), unit="pcs",
+        stock_condition="available", container_state=None, status="released",
+        reserved_at=now, created_by_user_id=uuid.uuid4(), released_at=now,
+        released_by_user_id=uuid.uuid4(), release_reason="private release reason",
+        created_at=now, updated_at=now,
+    )
+    payload = serialize_sync_entity("inventory_stock_reservation", reservation)
+    policy = get_sync_entity_policy("inventory_stock_reservation")
+    assert set(payload) == policy.delivery_fields
+    assert payload["quantity_reserved"] == "2.500"
+    assert payload["status"] == "released"
+    assert payload["location_id"] == str(reservation.location_id)
+    assert "release_reason" not in payload
+    assert "created_by_user_id" not in payload
+    assert "released_by_user_id" not in payload
+    assert policy.delivery_permission == "sync.delivery.inventory_stock_reservation"
+    assert policy.read_permission == "inventory.reservations.read"
+    assert policy.android_enabled is False
+    assert policy.inbound_enabled is False
+
+    create_payload = {
+        "reservation_code": "RSV-001",
+        "request_line_id": str(uuid.uuid4()),
+        "item_id": str(uuid.uuid4()),
+        "location_id": str(uuid.uuid4()),
+        "project_id": None,
+        "quantity_reserved": "2.500",
+        "unit": "pcs", "stock_condition": "available",
+        "container_state": None, "status": "active",
+        "reserved_at": now.isoformat(),
+    }
+    assert validate_sync_payload(
+        "inventory_stock_reservation", "create", create_payload, purpose="outbox"
+    ) == create_payload
+    update_payload = {"status": "released", "released_at": now.isoformat()}
+    assert validate_sync_payload(
+        "inventory_stock_reservation", "update", update_payload, purpose="outbox"
+    ) == update_payload
+    with pytest.raises(ValueError, match="not approved"):
+        validate_sync_payload(
+            "inventory_stock_reservation", "update",
+            {**update_payload, "release_reason": "private"}, purpose="outbox"
+        )
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_stock_reservation", "create", {})
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company, permission: calls.append((company, permission)),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_reservation"
+    )
+    sql = str(statement)
+    assert statement.column_descriptions[0]["entity"] is InventoryStockReservation
+    assert calls == [(company_id, "sync.delivery.inventory_stock_reservation")]
+    assert "inventory_stock_reservations.location_id" in sql
+    assert "inventory.reservations.read" in statement.compile().params.values()
+
+
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
     from app.models import InventoryStockTransaction, InventoryStockTransactionLine
 
@@ -476,6 +547,7 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
         line_number=1, item_id=item_id, movement_type="receipt",
         to_location_id=location_id, quantity=Decimal("4.25"), unit="pcs",
         stock_condition="available",
+        reservation_id=uuid.uuid4(),
         stock_request_line_id=uuid.uuid4(),
     )
     transaction.lines = [line]
@@ -488,6 +560,7 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
     assert payload["lines"][0]["quantity"] == "4.250"
     assert payload["lines"][0]["item_id"] == str(item_id)
     assert payload["lines"][0]["to_location_id"] == str(location_id)
+    assert payload["lines"][0]["reservation_id"] == str(line.reservation_id)
     assert payload["lines"][0]["stock_request_line_id"] == str(line.stock_request_line_id)
     assert "source_reference" not in payload
     assert "notes" not in payload
@@ -542,6 +615,7 @@ def test_inventory_stock_transaction_policy_is_posted_aggregate_only():
         "to_location_id": str(uuid.uuid4()), "quantity": "4.000", "unit": "pcs",
         "stock_condition": "available", "from_container_state": None,
         "to_container_state": None, "tool_asset_id": None,
+        "reservation_id": None,
         "stock_request_line_id": str(uuid.uuid4()),
     }
     payload = {"transaction_type": "receipt", "lines": [line]}

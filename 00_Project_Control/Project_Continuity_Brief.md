@@ -2581,3 +2581,16 @@ Focused access-control, policy, sync and stock/tool API workflow: **119 passed**
 The durable malware scan worker still operates across the shared company queue by default. `claim_document_scan_job()` and `run_one_document_scan()` now accept an optional `company_id` for bounded administrative/test execution. When supplied, the same company predicate applies to both exhausted expired-lease reaping and normal eligible-job claiming; when omitted, the production worker retains its existing global queue behavior. API scan-worker tests now pass their own fixture company explicitly, preventing cross-company job theft/reaping in the shared API test database.
 
 Validation: API suite **203 passed**; remaining backend suites **211 passed**; combined **414 passed**. Python compileall and `git diff --check` passed. Alembic check found no schema drift. No migration required. Follow-up scan-worker correction is separate from the committed stock-request event slice (`ad77942`).
+
+
+## 20.8 Stock reservation lifecycle replica coverage — 7 December 2026
+
+The GM replica registry now includes `inventory_stock_reservation` with a separate feature gate and location-scoped `inventory.reservations.read` resolver, matching the inventory API's reservation visibility boundary. Its safe projection includes reservation/request-line/item/location/project IDs, quantity, unit, condition, container state, status and reservation/release timestamps. It excludes release reason and creator/releaser identities.
+
+Reservation create and release routes now append transactional create/update events. When an issue consumes the full outstanding reserved quantity, the posted stock transaction event is appended first and the reservation `fulfilled` status update follows in the same transaction. Partial fulfilment is derived from the immutable stock journal: stock transaction line projections and their exact nested allowlist now include `reservation_id`, allowing each issue movement to be reconciled to its reservation. No mutable quantity counter was added.
+
+The entity remains `android_enabled=False` and `inbound_enabled=False`. Existing company-admin copies receive its `sync.delivery.*` feature gate through the existing administrator-only seeding rule; ordinary/custom roles are not widened. No schema migration was required.
+
+Validation: focused access-control/sync-policy/sync suites **119 passed**; API suite **203 passed**; remaining backend suite **212 passed**; combined **415 passed**. The final reservation workflow rerun passed **1 test**. Compileall, Alembic check and diff check passed.
+
+Next: add stock issue and return source-document lifecycle projections/events, retaining the immutable posted stock transaction as quantity authority. Keep source-document notes and actor identities out of the replica payload. Android delivery and inbound writes remain disabled; desktop replica bootstrap/apply/recovery and two-GM conflict/failover are still unimplemented.

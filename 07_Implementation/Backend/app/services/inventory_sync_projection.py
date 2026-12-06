@@ -16,6 +16,7 @@ def inventory_stock_transaction_line_projection(line) -> dict:
         "from_container_state": line.from_container_state,
         "to_container_state": line.to_container_state,
         "tool_asset_id": str(line.tool_asset_id) if line.tool_asset_id else None,
+        "reservation_id": str(line.reservation_id) if line.reservation_id else None,
         "stock_request_line_id": (
             str(line.stock_request_line_id) if line.stock_request_line_id else None
         ),
@@ -38,4 +39,26 @@ def inventory_stock_transaction_projection(transaction, lines) -> dict:
             inventory_stock_transaction_line_projection(line)
             for line in sorted(lines, key=lambda row: row.line_number)
         ],
+    }
+
+
+def inventory_stock_reservation_projection(reservation) -> dict:
+    """Project reservation state without release reasons or actor identities."""
+    return {
+        "id": str(reservation.id),
+        "company_id": str(reservation.company_id),
+        "reservation_code": reservation.reservation_code,
+        "request_line_id": str(reservation.request_line_id),
+        "item_id": str(reservation.item_id),
+        "location_id": str(reservation.location_id),
+        "project_id": str(reservation.project_id) if reservation.project_id else None,
+        "quantity_reserved": format(reservation.quantity_reserved, ".3f"),
+        "unit": reservation.unit,
+        "stock_condition": reservation.stock_condition,
+        "container_state": reservation.container_state,
+        "status": reservation.status,
+        "reserved_at": reservation.reserved_at.isoformat(),
+        "released_at": reservation.released_at.isoformat() if reservation.released_at else None,
+        "created_at": reservation.created_at.isoformat() if reservation.created_at else None,
+        "updated_at": reservation.updated_at.isoformat() if reservation.updated_at else None,
     }

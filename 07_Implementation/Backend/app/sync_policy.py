@@ -68,6 +68,29 @@ SYNC_ENTITY_POLICIES = {
         android_enabled=False,
         inbound_enabled=False,
     ),
+    "inventory_stock_reservation": SyncEntityPolicy(
+        entity_type="inventory_stock_reservation",
+        delivery_permission="sync.delivery.inventory_stock_reservation",
+        read_permission="inventory.reservations.read",
+        scope_kind="inventory_stock_reservation",
+        create_permission=None,
+        update_permission=None,
+        delete_permission=None,
+        create_fields=frozenset({
+            "reservation_code", "request_line_id", "item_id", "location_id",
+            "project_id", "quantity_reserved", "unit", "stock_condition",
+            "container_state", "status", "reserved_at",
+        }),
+        update_fields=frozenset({"status", "released_at"}),
+        delivery_fields=frozenset({
+            "id", "company_id", "reservation_code", "request_line_id",
+            "item_id", "location_id", "project_id", "quantity_reserved",
+            "unit", "stock_condition", "container_state", "status",
+            "reserved_at", "released_at", "created_at", "updated_at",
+        }),
+        android_enabled=False,
+        inbound_enabled=False,
+    ),
     "inventory_stock_transaction": SyncEntityPolicy(
         entity_type="inventory_stock_transaction",
         delivery_permission="sync.delivery.inventory_stock_transaction",
@@ -680,7 +703,7 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
             "id", "line_number", "item_id", "movement_type",
             "from_location_id", "to_location_id", "quantity", "unit",
             "stock_condition", "from_container_state", "to_container_state",
-            "tool_asset_id", "stock_request_line_id",
+            "tool_asset_id", "reservation_id", "stock_request_line_id",
         }),
     },
 }

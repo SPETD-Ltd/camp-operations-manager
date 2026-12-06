@@ -16,6 +16,7 @@ from app.models import (
     InventoryStockTransactionLine,
     InventoryStockRequest,
     InventoryStockRequestLine,
+    InventoryStockReservation,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -37,7 +38,10 @@ from app.models import (
     ReferenceDataItemVersion,
 )
 from app.services.sync_outbox import record_sync_outbox_event
-from app.services.inventory_sync_projection import inventory_stock_transaction_projection
+from app.services.inventory_sync_projection import (
+    inventory_stock_transaction_projection,
+    inventory_stock_reservation_projection,
+)
 from app.services.inventory_stock_request_sync_projection import (
     inventory_stock_request_projection,
 )
@@ -762,6 +766,45 @@ def record_inventory_stock_request_sync_event(
         company_id=stock_request.company_id,
         entity_type="inventory_stock_request",
         entity_id=stock_request.id,
+        operation_type=operation_type,
+        payload=payload,
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_reservation_sync_event(
+    db: Session,
+    *,
+    reservation: InventoryStockReservation,
+    operation_type: str,
+    actor_user_id,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Append a safe reservation create event or a status/release delta."""
+    if type(reservation) is not InventoryStockReservation:
+        raise ValueError("The record does not match the registered stock reservation entity.")
+    policy = get_sync_entity_policy("inventory_stock_reservation")
+    projection = inventory_stock_reservation_projection(reservation)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError(
+                "Stock reservation sync event contains fields outside the registry: "
+                + ", ".join(sorted(unsupported))
+            )
+    else:
+        raise ValueError("Stock reservation sync events support create and update only.")
+    if not fields:
+        raise ValueError("A stock reservation sync event must contain approved fields.")
+    payload = {field: projection[field] for field in sorted(fields)}
+    return record_sync_outbox_event(
+        db,
+        company_id=reservation.company_id,
+        entity_type="inventory_stock_reservation",
+        entity_id=reservation.id,
         operation_type=operation_type,
         payload=payload,
         actor_user_id=actor_user_id,

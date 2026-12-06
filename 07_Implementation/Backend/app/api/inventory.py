@@ -54,6 +54,7 @@ from app.services.sync_events import (
     record_inventory_location_sync_event,
     record_inventory_stock_transaction_sync_event,
     record_inventory_stock_request_sync_event,
+    record_inventory_stock_reservation_sync_event,
     record_inventory_tool_event_sync_events,
     record_inventory_tool_custody_handover_sync_event,
     record_inventory_tool_missing_investigation_sync_event,
@@ -2024,6 +2025,7 @@ def create_inventory_stock_issue(
         transaction.posted_by_user_id = auth.user.id
         db.flush()
 
+        fulfilled_reservations = []
         for reservation_id in issued_reservation_ids:
             reservation = db.scalar(
                 select(InventoryStockReservation)
@@ -2044,6 +2046,7 @@ def create_inventory_stock_issue(
             if reservation_outstanding == 0 and reservation.status == "active":
                 reservation.status = "fulfilled"
                 db.flush()
+                fulfilled_reservations.append(reservation)
 
         remaining_request_quantity = db.execute(
             text("""
@@ -2076,6 +2079,11 @@ def create_inventory_stock_issue(
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
         )
+        for reservation in fulfilled_reservations:
+            record_inventory_stock_reservation_sync_event(
+                db, reservation=reservation, operation_type="update",
+                actor_user_id=auth.user.id, changed_fields={"status"},
+            )
         issue_tool_events = db.scalars(
             select(InventoryToolEvent).where(
                 InventoryToolEvent.company_id == company_id,
@@ -2291,6 +2299,10 @@ def create_inventory_stock_reservation(
     db.add(reservation)
     try:
         db.flush()
+        record_inventory_stock_reservation_sync_event(
+            db, reservation=reservation, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_reserved",
             "inventory_stock_reservation", reservation.id,
@@ -2355,6 +2367,10 @@ def release_inventory_stock_reservation(
     reservation.release_reason = payload.release_reason
     try:
         db.flush()
+        record_inventory_stock_reservation_sync_event(
+            db, reservation=reservation, operation_type="update",
+            actor_user_id=auth.user.id, changed_fields={"status", "released_at"},
+        )
         _audit(
             db, auth, request, company_id, "inventory.stock_reservation_released",
             "inventory_stock_reservation", reservation.id,
