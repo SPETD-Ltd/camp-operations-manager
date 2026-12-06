@@ -2902,12 +2902,13 @@ A final authorization hardening pass was added after the initial handover comple
 
 ## 7 December 2026 — Document scan queue test isolation
 
-**Implementation:** Added an optional company boundary to document scan job claiming and one-job scan execution. The normal background worker omits the argument and continues to drain the shared company-wide queue. Company-bounded administrative/test runs now constrain both expired-lease reaping and eligible-job claiming to the selected company. This prevents a test for one company from consuming or reaping another company's queued scan job when the API test database is shared.
+**Status:** Implemented and full backend regression validated.
 
-**Validation:** API regression suite **203 passed in 265.70 seconds**; remaining backend modules **211 passed in 92.72 seconds**; combined **414 passed**. Python compileall and `git diff --check` passed. Alembic check reported no new upgrade operations. No schema migration required. The preceding inventory stock-request aggregate is committed as `ad77942` and pushed to `origin/main`; this scan-worker correction is a separate follow-up change.
+- Added optional `company_id` and `document_version_id` filters to document scan job claiming and the one-job worker entry point. Both stale-lease recovery and normal claim queries apply the supplied filters.
+- API tests bound worker runs to the exact company and document version under test. This prevents a bounded run from consuming another queued document from the same company.
+- The normal background worker omits both filters and continues draining the shared queue. Production queue behavior is unchanged; no migration or worker configuration change was required.
 
-**Boundary:** The production worker remains global by default. The optional company filter is an explicit bounded-run facility, not a change to production queue ownership or company data access policy. No production worker configuration or service was enabled.
-
+**Validation:** All 16 document scan/promotion API tests passed; the full backend suite passed **418 tests**. Python compileall, Alembic check and `git diff --check` passed.
 
 ## 7 December 2026 — Stock reservation lifecycle replica events
 
@@ -2960,8 +2961,7 @@ A final authorization hardening pass was added after the initial handover comple
 
 **Boundary:** Transfer receipts are emitted only after posting and are immutable. Draft transfer and discrepancy records are delivered as controlled source documents; only allowlisted lifecycle fields can subsequently change. Android delivery and inbound writes remain disabled.
 
-**Next:** Cover stock counts and adjustments as source-document aggregates, then reorder thresholds/alerts. Keep posted stock transactions as the physical quantity authority. After remaining inventory source documents are covered, design GM desktop replica bootstrap, durable apply journal, snapshot/delta recovery and two-GM conflict/failover behavior.
-
+**Next:** The server-side inventory source/control feed now covers goods receipts, requests, issues, returns, reservations, transfers, counts, adjustments, container reclassification and reorder controls. Next, design the GM desktop replica bootstrap, durable local apply journal, idempotent incremental apply, cache invalidation, snapshot/delta recovery and explicit two-GM offline conflict/failover authority before enabling client sync behavior.
 
 
 ## 7 December 2026 — Stock transfer, receipt and discrepancy replica lifecycles
@@ -2984,21 +2984,22 @@ A final authorization hardening pass was added after the initial handover comple
 
 
 
-## 7 December 2026 — Goods receipt, count, adjustment and container control replica lifecycles
+## 7 December 2026 — Goods receipt, count, adjustment, container and reorder control replica lifecycles
 
 **Status:** Implemented and full backend regression validated. Android delivery and inbound writes remain disabled.
 
-- Added four GM replica entities: inventory_goods_receipt, inventory_stock_count, inventory_stock_adjustment and inventory_container_reclassification. Each has a distinct sync.delivery feature gate and its existing location-scoped read permission.
-- Goods receipts publish the complete ordered receipt aggregate at creation and status/posted-transaction deltas when posted. The projection retains supplier and delivery references needed by management but excludes free-text notes and line discrepancy notes.
-- Stock counts publish the captured system quantities and physical counted quantities. Corrections to count lines publish a complete replacement line set; review, posting and cancellation publish status/timestamp deltas. Variance remains derivable from the captured system and counted quantities.
+- Added six GM replica control/source entities: `inventory_goods_receipt`, `inventory_stock_count`, `inventory_stock_adjustment`, `inventory_container_reclassification`, `inventory_reorder_threshold`, and append-only `inventory_reorder_alert_acknowledgement` events. Each uses its existing location-scoped read permission and a distinct delivery feature gate.
+- Goods receipts publish the complete ordered receipt aggregate at creation and status/posted-transaction deltas when posted. Supplier and delivery references needed by management are retained; free-text notes and line discrepancy notes are excluded.
+- Stock counts publish captured system quantities and physical counted quantities. Corrections to count lines publish the complete revised line set; review, posting and cancellation publish status/timestamp deltas. Variance remains derivable from the captured system and counted quantities.
 - Stock adjustments publish coded correction intent and ordered directional quantity lines, followed by independent review, posting and cancellation lifecycle deltas. Free-text reason details and notes are excluded.
-- Container reclassification publishes the whole-drum full-to-empty classification and its review/post/cancel lifecycle. It does not imply a measured residual fuel volume; reason details, notes and cancellation text are excluded.
-- Immutable stock transaction line projections and exact nested allowlists now retain goods_receipt_line_id, stock_count_line_id, stock_adjustment_line_id and container_reclassification_line_id alongside the existing request, reservation, return and transfer source links. The posted stock journal remains the quantity authority.
-- Each entity uses location visibility at the same boundary as its API. Complete ordered line aggregates are loaded for delivery. All events are appended in the same transaction as the underlying operation. No schema migration was required.
-- Document scan test/administrative runs can now be bounded by both company and document version. The normal background worker omits both filters and continues to drain the shared queue.
+- Container reclassification publishes whole-drum full-to-empty classification and its review/post/cancel lifecycle. It does not imply a measured residual fuel volume; reason details, notes and cancellation text are excluded.
+- Reorder thresholds are delivered as location-scoped control records. Low-stock alert creation and resolution remain derived from the stock ledger and threshold state; only the human acknowledgement is an append-only sync event. This avoids treating a computed alert as an independently mutable stock record.
+- Immutable stock transaction line projections and exact nested allowlists retain source-line links for goods receipts, stock counts, stock adjustments and container reclassification, alongside the existing stock request, reservation, return and transfer references. The posted stock journal remains the quantity authority.
+- All entities use the same location visibility boundary as their APIs, complete ordered line aggregates are loaded for delivery, and outbox events are appended in the same transaction as the underlying business operation. No schema migration was required.
+- Document scan test/administrative runs can be bounded by company and document version; the normal background worker leaves both filters unset and retains its shared-queue behavior.
 
-**Validation:** Focused sync, policy and access-control regression **122 passed**; the goods receipt/request and stock transfer/count/adjustment API workflows passed. Full backend suite **418 passed in 329.91 seconds**. The separate API suite also passed **203 tests**. Python compileall passed; Alembic check reported no new upgrade operations; git diff --check passed.
+**Validation:** Full backend suite **418 passed in 329.91 seconds**; API suite **203 passed**; focused access-control/sync-policy/sync registry regression **122 passed**; document scan/promotion regression **16 passed**. Python compileall, Alembic check and `git diff --check` passed.
 
-**Boundary:** This covers goods receipts, stock counts, adjustments, container reclassification and location/item reorder thresholds as server-side GM replica source/control records. Human alert acknowledgements are replicated; automatic alert detection remains a local calculation from synced thresholds and stock balances. Android delivery, inbound writes and client-side local replica apply remain disabled.
+**Boundary:** This completes the current server-side inventory control/source-document replica feed, not the local desktop replica client. Android delivery, inbound writes and client-side apply remain disabled.
 
-**Next:** Server-side reorder thresholds and human acknowledgement events are included. Automatic low-stock detection is intended to be derived locally from synced thresholds and stock balances; alert opening/reconfirmation/resolution remains a local calculation rather than a replicated server event. Next design the GM desktop replica bootstrap, incremental apply, cache invalidation, recovery and two-GM conflict/failover protocol before enabling client sync behavior.
+**Next:** Design the GM desktop replica bootstrap, durable local apply journal, idempotent incremental apply, cache invalidation, snapshot/delta recovery and explicit two-GM offline conflict/failover authority before enabling client sync behavior.
