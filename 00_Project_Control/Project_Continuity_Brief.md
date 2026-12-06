@@ -2612,3 +2612,16 @@ All three entities remain android_enabled=False and inbound_enabled=False. No sc
 Validation: full backend suite **415 passed in 374.70 seconds**; post-review focused sync-policy and stock/request/reservation/issue/return API regression **92 passed in 60.22 seconds**; compileall, Alembic check and git diff --check passed.
 
 Still outstanding: stock transfer source-document lifecycle coverage, reorder threshold/alert sync, GM desktop replica bootstrap/apply/recovery, and two-GM conflict/failover authority. Android delivery and inbound writes remain disabled.
+
+
+## 20.10 Stock transfer, receipt and discrepancy replica coverage — 7 December 2026
+
+The replica registry now covers three separate transfer workflow entities: `inventory_stock_transfer`, `inventory_stock_transfer_receipt`, and `inventory_stock_transfer_discrepancy`. All use the `inventory.transfers.read` domain grant and a fail-closed scope query that requires visibility of both source and destination locations. Receipt/discrepancy records are joined through their company-bound parent transfer; no client-supplied transfer relationship can widen scope.
+
+Transfer create events carry the complete ordered draft dispatch plan. Dispatch creates the immutable stock transaction event before the transfer's `in_transit` delta. Each posted arrival creates a complete immutable receipt aggregate and then updates the parent transfer state. Discrepancy create events include coded reason and line-level loss quantities but exclude free-text details and notes. Review, close and cancellation are allowlisted lifecycle deltas. The transfer receipt and discrepancy projections omit user actor IDs; employee references are retained only where they describe the operational person involved.
+
+The stock movement projection now carries source-document line links for reservations, returns, transfers and transfer receipts: `reservation_id`, `return_line_id`, `transfer_line_id`, and `transfer_receipt_line_id`, alongside the existing `stock_request_line_id`. This avoids ambiguous reconciliation when an item occurs on multiple source lines.
+
+Android delivery and inbound writes remain disabled. No schema migration was required. Validation: full backend suite **416 passed** (203 API + 213 other); after the final cross-reference adjustment, sync-policy **90 passed** and the two complete inventory API workflows **2 passed**. Compileall, Alembic check and diff check passed.
+
+Next: stock counts/adjustments and reorder thresholds/alerts. The GM desktop replica client, bootstrap/apply journal, snapshot/delta recovery and two-GM offline conflict/failover protocol remain future work.

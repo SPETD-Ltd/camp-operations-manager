@@ -20,6 +20,12 @@ from app.models import (
     InventoryStockIssue,
     InventoryStockReturn,
     InventoryStockReturnLine,
+    InventoryStockTransfer,
+    InventoryStockTransferLine,
+    InventoryStockTransferReceipt,
+    InventoryStockTransferReceiptLine,
+    InventoryStockTransferDiscrepancy,
+    InventoryStockTransferDiscrepancyLine,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -51,6 +57,11 @@ from app.services.inventory_stock_request_sync_projection import (
 from app.services.inventory_source_document_sync_projection import (
     inventory_stock_issue_projection,
     inventory_stock_return_projection,
+)
+from app.services.inventory_transfer_sync_projection import (
+    inventory_stock_transfer_projection,
+    inventory_stock_transfer_receipt_projection,
+    inventory_stock_transfer_discrepancy_projection,
 )
 from app.services.inventory_tool_sync_projection import (
     inventory_tool_asset_projection,
@@ -875,6 +886,106 @@ def record_inventory_stock_return_sync_event(
     return record_sync_outbox_event(
         db, company_id=stock_return.company_id, entity_type="inventory_stock_return",
         entity_id=stock_return.id, operation_type=operation_type,
+        payload={field: projection[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_transfer_sync_event(
+    db: Session, *, transfer: InventoryStockTransfer, operation_type: str,
+    actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    """Append the complete dispatch plan or an allowlisted transfer lifecycle delta."""
+    if type(transfer) is not InventoryStockTransfer:
+        raise ValueError("The record does not match the registered stock transfer entity.")
+    lines = db.scalars(
+        select(InventoryStockTransferLine).where(
+            InventoryStockTransferLine.company_id == transfer.company_id,
+            InventoryStockTransferLine.transfer_id == transfer.id,
+        ).order_by(InventoryStockTransferLine.line_number)
+    ).all()
+    if not lines:
+        raise ValueError("A stock transfer replica aggregate must contain at least one line.")
+    policy = get_sync_entity_policy("inventory_stock_transfer")
+    projection = inventory_stock_transfer_projection(transfer, lines)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError("Stock transfer sync event contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    else:
+        raise ValueError("Stock transfer sync events support create and update only.")
+    if not fields:
+        raise ValueError("A stock transfer sync event must contain approved fields.")
+    return record_sync_outbox_event(
+        db, company_id=transfer.company_id, entity_type="inventory_stock_transfer",
+        entity_id=transfer.id, operation_type=operation_type,
+        payload={field: projection[field] for field in sorted(fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_transfer_receipt_sync_event(
+    db: Session, *, receipt: InventoryStockTransferReceipt, actor_user_id,
+):
+    """Append one complete posted receipt aggregate; receipts are immutable thereafter."""
+    if type(receipt) is not InventoryStockTransferReceipt:
+        raise ValueError("The record does not match the registered stock transfer receipt entity.")
+    if receipt.status != "posted" or receipt.posted_at is None:
+        raise ValueError("Only posted stock transfer receipts can be synchronised.")
+    lines = db.scalars(
+        select(InventoryStockTransferReceiptLine).where(
+            InventoryStockTransferReceiptLine.company_id == receipt.company_id,
+            InventoryStockTransferReceiptLine.receipt_id == receipt.id,
+        ).order_by(InventoryStockTransferReceiptLine.transfer_line_id)
+    ).all()
+    if not lines:
+        raise ValueError("A stock transfer receipt replica aggregate must contain at least one line.")
+    policy = get_sync_entity_policy("inventory_stock_transfer_receipt")
+    projection = inventory_stock_transfer_receipt_projection(receipt, lines)
+    return record_sync_outbox_event(
+        db, company_id=receipt.company_id,
+        entity_type="inventory_stock_transfer_receipt", entity_id=receipt.id,
+        operation_type="create",
+        payload={field: projection[field] for field in sorted(policy.create_fields)},
+        actor_user_id=actor_user_id,
+    )
+
+
+def record_inventory_stock_transfer_discrepancy_sync_event(
+    db: Session, *, discrepancy: InventoryStockTransferDiscrepancy,
+    operation_type: str, actor_user_id, changed_fields: Iterable[str] | None = None,
+):
+    """Append a complete loss report or a reviewed/posted/cancelled lifecycle delta."""
+    if type(discrepancy) is not InventoryStockTransferDiscrepancy:
+        raise ValueError("The record does not match the registered transfer discrepancy entity.")
+    lines = db.scalars(
+        select(InventoryStockTransferDiscrepancyLine).where(
+            InventoryStockTransferDiscrepancyLine.company_id == discrepancy.company_id,
+            InventoryStockTransferDiscrepancyLine.discrepancy_id == discrepancy.id,
+        ).order_by(InventoryStockTransferDiscrepancyLine.line_number)
+    ).all()
+    if not lines:
+        raise ValueError("A transfer discrepancy replica aggregate must contain at least one line.")
+    policy = get_sync_entity_policy("inventory_stock_transfer_discrepancy")
+    projection = inventory_stock_transfer_discrepancy_projection(discrepancy, lines)
+    if operation_type == "create":
+        fields = policy.create_fields
+    elif operation_type == "update":
+        fields = set(changed_fields or ())
+        unsupported = fields - policy.update_fields
+        if unsupported:
+            raise ValueError("Transfer discrepancy sync event contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    else:
+        raise ValueError("Transfer discrepancy sync events support create and update only.")
+    if not fields:
+        raise ValueError("A transfer discrepancy sync event must contain approved fields.")
+    return record_sync_outbox_event(
+        db, company_id=discrepancy.company_id,
+        entity_type="inventory_stock_transfer_discrepancy",
+        entity_id=discrepancy.id, operation_type=operation_type,
         payload={field: projection[field] for field in sorted(fields)},
         actor_user_id=actor_user_id,
     )

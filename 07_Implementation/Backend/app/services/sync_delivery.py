@@ -29,6 +29,9 @@ from app.models import (
     InventoryStockReservation,
     InventoryStockIssue,
     InventoryStockReturn,
+    InventoryStockTransfer,
+    InventoryStockTransferReceipt,
+    InventoryStockTransferDiscrepancy,
     InventoryToolAsset,
     InventoryToolEvent,
     InventoryToolCustodyHandover,
@@ -63,6 +66,11 @@ from app.services.inventory_stock_request_sync_projection import (
 from app.services.inventory_source_document_sync_projection import (
     inventory_stock_issue_projection,
     inventory_stock_return_projection,
+)
+from app.services.inventory_transfer_sync_projection import (
+    inventory_stock_transfer_projection,
+    inventory_stock_transfer_receipt_projection,
+    inventory_stock_transfer_discrepancy_projection,
 )
 from app.services.inventory_tool_sync_projection import (
     inventory_tool_asset_projection,
@@ -518,6 +526,53 @@ def build_sync_entity_scope_statement(
             ),
         )
 
+    if policy.scope_kind == "inventory_stock_transfer":
+        return select(InventoryStockTransfer).options(
+            selectinload(InventoryStockTransfer.lines)
+        ).where(
+            InventoryStockTransfer.company_id == company_id,
+            _inventory_location_id_visible(
+                auth, company_id, InventoryStockTransfer.source_location_id,
+                policy.read_permission,
+            ),
+            _inventory_location_id_visible(
+                auth, company_id, InventoryStockTransfer.destination_location_id,
+                policy.read_permission,
+            ),
+        )
+
+    if policy.scope_kind in {
+        "inventory_stock_transfer_receipt",
+        "inventory_stock_transfer_discrepancy",
+    }:
+        transfer = aliased(InventoryStockTransfer)
+        if policy.scope_kind == "inventory_stock_transfer_receipt":
+            model = InventoryStockTransferReceipt
+            lines_relationship = InventoryStockTransferReceipt.lines
+        else:
+            model = InventoryStockTransferDiscrepancy
+            lines_relationship = InventoryStockTransferDiscrepancy.lines
+        return select(model).options(
+            selectinload(lines_relationship)
+        ).join(
+            transfer,
+            and_(
+                transfer.id == model.transfer_id,
+                transfer.company_id == model.company_id,
+            ),
+        ).where(
+            model.company_id == company_id,
+            transfer.company_id == company_id,
+            _inventory_location_id_visible(
+                auth, company_id, transfer.source_location_id,
+                policy.read_permission,
+            ),
+            _inventory_location_id_visible(
+                auth, company_id, transfer.destination_location_id,
+                policy.read_permission,
+            ),
+        )
+
     if policy.scope_kind == "inventory_tool_asset":
         return select(InventoryToolAsset).where(
             InventoryToolAsset.company_id == company_id,
@@ -845,6 +900,9 @@ def resolve_sync_entity(
         "inventory_stock_reservation": InventoryStockReservation,
         "inventory_stock_issue": InventoryStockIssue,
         "inventory_stock_return": InventoryStockReturn,
+        "inventory_stock_transfer": InventoryStockTransfer,
+        "inventory_stock_transfer_receipt": InventoryStockTransferReceipt,
+        "inventory_stock_transfer_discrepancy": InventoryStockTransferDiscrepancy,
         "inventory_tool_asset": InventoryToolAsset,
         "inventory_tool_event": InventoryToolEvent,
         "inventory_tool_custody_handover": InventoryToolCustodyHandover,
@@ -885,6 +943,9 @@ def serialize_sync_entity(
         "inventory_stock_reservation": InventoryStockReservation,
         "inventory_stock_issue": InventoryStockIssue,
         "inventory_stock_return": InventoryStockReturn,
+        "inventory_stock_transfer": InventoryStockTransfer,
+        "inventory_stock_transfer_receipt": InventoryStockTransferReceipt,
+        "inventory_stock_transfer_discrepancy": InventoryStockTransferDiscrepancy,
         "inventory_tool_asset": InventoryToolAsset,
         "inventory_tool_event": InventoryToolEvent,
         "inventory_tool_custody_handover": InventoryToolCustodyHandover,
@@ -937,6 +998,12 @@ def serialize_sync_entity(
         projection = inventory_stock_issue_projection(record)
     elif policy.entity_type == "inventory_stock_return":
         projection = inventory_stock_return_projection(record, record.lines)
+    elif policy.entity_type == "inventory_stock_transfer":
+        projection = inventory_stock_transfer_projection(record, record.lines)
+    elif policy.entity_type == "inventory_stock_transfer_receipt":
+        projection = inventory_stock_transfer_receipt_projection(record, record.lines)
+    elif policy.entity_type == "inventory_stock_transfer_discrepancy":
+        projection = inventory_stock_transfer_discrepancy_projection(record, record.lines)
     elif policy.entity_type == "inventory_tool_asset":
         projection = inventory_tool_asset_projection(record)
     elif policy.entity_type == "inventory_tool_event":

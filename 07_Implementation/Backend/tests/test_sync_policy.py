@@ -641,6 +641,207 @@ def test_inventory_stock_issue_and_return_source_document_policies_are_explicit(
     ]
 
 
+def test_inventory_stock_transfer_source_document_policies_and_two_location_scope(monkeypatch):
+    import app.services.sync_delivery as sync_delivery
+    from app.models import (
+        InventoryStockTransfer, InventoryStockTransferLine,
+        InventoryStockTransferReceipt, InventoryStockTransferReceiptLine,
+        InventoryStockTransferDiscrepancy, InventoryStockTransferDiscrepancyLine,
+    )
+
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    source_id, destination_id = uuid.uuid4(), uuid.uuid4()
+    item_id = uuid.uuid4()
+    transfer = InventoryStockTransfer(
+        id=uuid.uuid4(), company_id=company_id, transfer_code="TRF-SYNC-01",
+        source_location_id=source_id, destination_location_id=destination_id,
+        status="in_transit", requested_at=now, dispatched_at=now,
+        dispatched_by_employee_id=uuid.uuid4(), dispatched_by_user_id=uuid.uuid4(),
+        dispatch_transaction_id=uuid.uuid4(), created_by_user_id=uuid.uuid4(),
+        notes="private transfer note", created_at=now, updated_at=now,
+    )
+    transfer_line = InventoryStockTransferLine(
+        id=uuid.uuid4(), company_id=company_id, transfer_id=transfer.id,
+        line_number=1, item_id=item_id, quantity_dispatched=Decimal("3.5"),
+        unit="pcs", stock_condition="available", container_state=None,
+        notes="private line note",
+    )
+    transfer.lines = [transfer_line]
+    transfer_payload = serialize_sync_entity("inventory_stock_transfer", transfer)
+    transfer_policy = get_sync_entity_policy("inventory_stock_transfer")
+    assert set(transfer_payload) == transfer_policy.delivery_fields
+    assert transfer_payload["status"] == "in_transit"
+    assert transfer_payload["lines"][0]["quantity_dispatched"] == "3.500"
+    assert transfer_payload["source_location_id"] == str(source_id)
+    assert transfer_payload["destination_location_id"] == str(destination_id)
+    assert "notes" not in transfer_payload
+    assert "notes" not in transfer_payload["lines"][0]
+    assert "created_by_user_id" not in transfer_payload
+    assert "dispatched_by_user_id" not in transfer_payload
+
+    receipt = InventoryStockTransferReceipt(
+        id=uuid.uuid4(), company_id=company_id, transfer_id=transfer.id,
+        receipt_code="TRR-SYNC-01", received_at=now,
+        received_by_employee_id=uuid.uuid4(), stock_transaction_id=uuid.uuid4(),
+        status="posted", created_by_user_id=uuid.uuid4(),
+        received_by_user_id=uuid.uuid4(), posted_at=now,
+        posted_by_user_id=uuid.uuid4(), notes="private receipt note",
+        created_at=now, updated_at=now,
+    )
+    receipt_line = InventoryStockTransferReceiptLine(
+        id=uuid.uuid4(), company_id=company_id, receipt_id=receipt.id,
+        transfer_line_id=transfer_line.id, item_id=item_id,
+        quantity_received=Decimal("1.25"), stock_condition="damaged",
+        container_state=None, notes="private receipt line note",
+    )
+    receipt.lines = [receipt_line]
+    receipt_payload = serialize_sync_entity("inventory_stock_transfer_receipt", receipt)
+    receipt_policy = get_sync_entity_policy("inventory_stock_transfer_receipt")
+    assert set(receipt_payload) == receipt_policy.delivery_fields
+    assert receipt_payload["lines"][0]["quantity_received"] == "1.250"
+    assert receipt_payload["lines"][0]["transfer_line_id"] == str(transfer_line.id)
+    assert "notes" not in receipt_payload
+    assert "notes" not in receipt_payload["lines"][0]
+    assert "posted_by_user_id" not in receipt_payload
+    assert receipt_policy.update_fields == frozenset()
+
+    discrepancy = InventoryStockTransferDiscrepancy(
+        id=uuid.uuid4(), company_id=company_id, transfer_id=transfer.id,
+        discrepancy_code="DSP-SYNC-01", reported_at=now,
+        reported_by_employee_id=uuid.uuid4(), reason_code="missing",
+        reason_details="private free-text explanation", status="posted",
+        notes="private discrepancy note", created_by_user_id=uuid.uuid4(),
+        reviewed_at=now, reviewed_by_user_id=uuid.uuid4(),
+        posted_at=now, posted_by_user_id=uuid.uuid4(),
+        cancelled_at=None, cancelled_by_user_id=None, cancellation_reason=None,
+        created_at=now, updated_at=now,
+    )
+    discrepancy_line = InventoryStockTransferDiscrepancyLine(
+        id=uuid.uuid4(), company_id=company_id, discrepancy_id=discrepancy.id,
+        line_number=1, transfer_line_id=transfer_line.id, item_id=item_id,
+        quantity_lost=Decimal("0.5"), notes="private loss line note",
+    )
+    discrepancy.lines = [discrepancy_line]
+    discrepancy_payload = serialize_sync_entity(
+        "inventory_stock_transfer_discrepancy", discrepancy
+    )
+    discrepancy_policy = get_sync_entity_policy("inventory_stock_transfer_discrepancy")
+    assert set(discrepancy_payload) == discrepancy_policy.delivery_fields
+    assert discrepancy_payload["reason_code"] == "missing"
+    assert discrepancy_payload["lines"][0]["quantity_lost"] == "0.500"
+    assert "reason_details" not in discrepancy_payload
+    assert "cancellation_reason" not in discrepancy_payload
+    assert "notes" not in discrepancy_payload
+    assert "created_by_user_id" not in discrepancy_payload
+    assert "reviewed_by_user_id" not in discrepancy_payload
+    assert "posted_by_user_id" not in discrepancy_payload
+
+    for policy in (transfer_policy, receipt_policy, discrepancy_policy):
+        assert policy.read_permission == "inventory.transfers.read"
+        assert policy.android_enabled is False and policy.inbound_enabled is False
+
+    transfer_line_payload = {
+        "id": str(transfer_line.id), "line_number": 1, "item_id": str(item_id),
+        "quantity_dispatched": "3.500", "unit": "pcs",
+        "stock_condition": "available", "container_state": None,
+    }
+    transfer_create = {
+        "transfer_code": "TRF-001", "source_location_id": str(source_id),
+        "destination_location_id": str(destination_id), "requested_at": now.isoformat(),
+        "lines": [transfer_line_payload],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_transfer", "create", transfer_create, purpose="outbox"
+    ) == transfer_create
+    transfer_update = {
+        "status": "in_transit", "dispatched_at": now.isoformat(),
+        "dispatched_by_employee_id": str(uuid.uuid4()),
+        "dispatch_transaction_id": str(uuid.uuid4()), "updated_at": now.isoformat(),
+    }
+    assert validate_sync_payload(
+        "inventory_stock_transfer", "update", transfer_update, purpose="outbox"
+    ) == transfer_update
+
+    receipt_line_payload = {
+        "id": str(receipt_line.id), "transfer_line_id": str(transfer_line.id),
+        "item_id": str(item_id), "quantity_received": "1.250",
+        "stock_condition": "damaged", "container_state": None,
+    }
+    receipt_create = {
+        "transfer_id": str(transfer.id), "receipt_code": "TRR-001",
+        "received_at": now.isoformat(), "received_by_employee_id": str(uuid.uuid4()),
+        "stock_transaction_id": str(uuid.uuid4()), "status": "posted",
+        "posted_at": now.isoformat(), "lines": [receipt_line_payload],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_transfer_receipt", "create", receipt_create, purpose="outbox"
+    ) == receipt_create
+    with pytest.raises(ValueError, match="exact allowlist"):
+        validate_sync_payload(
+            "inventory_stock_transfer_receipt", "create",
+            {**receipt_create, "lines": [{**receipt_line_payload, "notes": "private"}]},
+            purpose="outbox",
+        )
+
+    discrepancy_line_payload = {
+        "id": str(discrepancy_line.id), "line_number": 1,
+        "transfer_line_id": str(transfer_line.id), "item_id": str(item_id),
+        "quantity_lost": "0.500",
+    }
+    discrepancy_create = {
+        "transfer_id": str(transfer.id), "discrepancy_code": "DSP-001",
+        "reported_at": now.isoformat(), "reported_by_employee_id": str(uuid.uuid4()),
+        "reason_code": "missing", "status": "draft",
+        "lines": [discrepancy_line_payload],
+    }
+    assert validate_sync_payload(
+        "inventory_stock_transfer_discrepancy", "create",
+        discrepancy_create, purpose="outbox",
+    ) == discrepancy_create
+    discrepancy_update = {
+        "status": "posted", "reviewed_at": now.isoformat(),
+        "posted_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    assert validate_sync_payload(
+        "inventory_stock_transfer_discrepancy", "update",
+        discrepancy_update, purpose="outbox",
+    ) == discrepancy_update
+    with pytest.raises(ValueError, match="Inbound changes are disabled"):
+        validate_sync_payload("inventory_stock_transfer", "create", {})
+
+    calls = []
+    monkeypatch.setattr(
+        sync_delivery, "require_company_permission",
+        lambda db, auth, company, permission: calls.append((company, permission)),
+    )
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()))
+    transfer_statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_transfer"
+    )
+    receipt_statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_transfer_receipt"
+    )
+    discrepancy_statement = sync_delivery.build_sync_entity_scope_statement(
+        None, auth, company_id, "inventory_stock_transfer_discrepancy"
+    )
+    assert transfer_statement.column_descriptions[0]["entity"] is InventoryStockTransfer
+    assert receipt_statement.column_descriptions[0]["entity"] is InventoryStockTransferReceipt
+    assert discrepancy_statement.column_descriptions[0]["entity"] is InventoryStockTransferDiscrepancy
+    transfer_sql = str(transfer_statement)
+    assert "inventory_stock_transfers.source_location_id" in transfer_sql
+    assert "inventory_stock_transfers.destination_location_id" in transfer_sql
+    assert "inventory_stock_transfers_1.source_location_id" in str(receipt_statement)
+    assert "inventory_stock_transfers_1.destination_location_id" in str(receipt_statement)
+    assert "inventory_stock_transfers_1.source_location_id" in str(discrepancy_statement)
+    assert "inventory_stock_transfers_1.destination_location_id" in str(discrepancy_statement)
+    assert calls == [
+        (company_id, "sync.delivery.inventory_stock_transfer"),
+        (company_id, "sync.delivery.inventory_stock_transfer_receipt"),
+        (company_id, "sync.delivery.inventory_stock_transfer_discrepancy"),
+    ]
+
+
 def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_aggregate():
     from app.models import InventoryStockTransaction, InventoryStockTransactionLine
 
@@ -661,7 +862,10 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
         to_location_id=location_id, quantity=Decimal("4.25"), unit="pcs",
         stock_condition="available",
         reservation_id=uuid.uuid4(),
+        return_line_id=uuid.uuid4(),
         stock_request_line_id=uuid.uuid4(),
+        transfer_line_id=uuid.uuid4(),
+        transfer_receipt_line_id=None,
     )
     transaction.lines = [line]
     payload = serialize_sync_entity("inventory_stock_transaction", transaction)
@@ -674,7 +878,10 @@ def test_inventory_stock_transaction_delivery_serializer_contains_complete_safe_
     assert payload["lines"][0]["item_id"] == str(item_id)
     assert payload["lines"][0]["to_location_id"] == str(location_id)
     assert payload["lines"][0]["reservation_id"] == str(line.reservation_id)
+    assert payload["lines"][0]["return_line_id"] == str(line.return_line_id)
     assert payload["lines"][0]["stock_request_line_id"] == str(line.stock_request_line_id)
+    assert payload["lines"][0]["transfer_line_id"] == str(line.transfer_line_id)
+    assert payload["lines"][0]["transfer_receipt_line_id"] is None
     assert "source_reference" not in payload
     assert "notes" not in payload
     assert "created_by_user_id" not in payload
@@ -729,6 +936,9 @@ def test_inventory_stock_transaction_policy_is_posted_aggregate_only():
         "stock_condition": "available", "from_container_state": None,
         "to_container_state": None, "tool_asset_id": None,
         "reservation_id": None,
+        "return_line_id": None,
+        "transfer_line_id": None,
+        "transfer_receipt_line_id": None,
         "stock_request_line_id": str(uuid.uuid4()),
     }
     payload = {"transaction_type": "receipt", "lines": [line]}

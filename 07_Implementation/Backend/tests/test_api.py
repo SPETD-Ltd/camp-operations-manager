@@ -12114,6 +12114,15 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         ).order_by(SyncOutboxEvent.entity_revision)).all()
         assert [event.operation_type for event in return_events] == ["create", "update"]
         assert return_events[-1].payload["status"] == "posted"
+        return_transaction_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            SyncOutboxEvent.entity_id == uuid.UUID(posted_usable_return.json()["stock_transaction_id"]),
+        ))
+        assert return_transaction_event is not None
+        assert {line["return_line_id"] for line in return_transaction_event.payload["lines"]} == {
+            line["id"] for line in return_events[0].payload["lines"]
+        }
 
     damaged_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
@@ -12222,6 +12231,18 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert transfer_response.status_code == 201, transfer_response.text
     transfer_id = transfer_response.json()["id"]
+    with SessionLocal() as db:
+        transfer_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer",
+            SyncOutboxEvent.entity_id == uuid.UUID(transfer_id),
+        ))
+        assert transfer_create_event is not None
+        assert transfer_create_event.operation_type == "create"
+        assert transfer_create_event.payload["status"] == "draft"
+        assert len(transfer_create_event.payload["lines"]) == 1
+        assert "notes" not in transfer_create_event.payload
+        assert "created_by_user_id" not in transfer_create_event.payload
     transfer_lines = client.get(
         f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/lines",
         headers=headers,
@@ -12266,6 +12287,23 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert dispatched_transfer.status_code == 200, dispatched_transfer.text
     assert dispatched_transfer.json()["status"] == "in_transit"
+    with SessionLocal() as db:
+        transfer_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer",
+            SyncOutboxEvent.entity_id == uuid.UUID(transfer_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in transfer_events] == ["create", "update"]
+        assert transfer_events[-1].payload["status"] == "in_transit"
+        assert "updated_at" in transfer_events[-1].payload
+        assert "dispatched_by_user_id" not in transfer_events[-1].payload
+        dispatch_transaction_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            SyncOutboxEvent.entity_id == uuid.UUID(dispatched_transfer.json()["dispatch_transaction_id"]),
+        ))
+        assert dispatch_transaction_event is not None
+        assert dispatch_transaction_event.payload["lines"][0]["transfer_line_id"] == transfer_line_id
 
     source_after_dispatch = client.get(
         f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
@@ -12329,6 +12367,25 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert first_arrival.status_code == 201, first_arrival.text
     assert first_arrival.json()["status"] == "posted"
+    with SessionLocal() as db:
+        receipt_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer_receipt",
+            SyncOutboxEvent.entity_id == uuid.UUID(first_arrival.json()["id"]),
+        ))
+        assert receipt_event is not None
+        assert receipt_event.operation_type == "create"
+        assert receipt_event.payload["status"] == "posted"
+        assert len(receipt_event.payload["lines"]) == 1
+        assert "notes" not in receipt_event.payload
+        assert "received_by_user_id" not in receipt_event.payload
+        receipt_transaction_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            SyncOutboxEvent.entity_id == uuid.UUID(first_arrival.json()["stock_transaction_id"]),
+        ))
+        assert receipt_transaction_event is not None
+        assert receipt_transaction_event.payload["lines"][0]["transfer_receipt_line_id"] == receipt_event.payload["lines"][0]["id"]
 
     excess_arrival = client.post(
         f"/api/v1/companies/{company_id}/inventory/transfers/{transfer_id}/receive",
@@ -12518,6 +12575,19 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert discrepancy_report.status_code == 201, discrepancy_report.text
     discrepancy_id = discrepancy_report.json()["id"]
     assert discrepancy_report.json()["status"] == "draft"
+    with SessionLocal() as db:
+        discrepancy_create_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer_discrepancy",
+            SyncOutboxEvent.entity_id == uuid.UUID(discrepancy_id),
+        ))
+        assert discrepancy_create_event is not None
+        assert discrepancy_create_event.operation_type == "create"
+        assert discrepancy_create_event.payload["reason_code"] == "missing"
+        assert discrepancy_create_event.payload["lines"][0]["quantity_lost"] == "1.000"
+        assert "reason_details" not in discrepancy_create_event.payload
+        assert "notes" not in discrepancy_create_event.payload
+        assert "created_by_user_id" not in discrepancy_create_event.payload
 
     reporter_cannot_review = client.post(
         f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/review",
@@ -12537,6 +12607,16 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert discrepancy_close.status_code == 200, discrepancy_close.text
     assert discrepancy_close.json()["status"] == "posted"
+    with SessionLocal() as db:
+        discrepancy_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer_discrepancy",
+            SyncOutboxEvent.entity_id == uuid.UUID(discrepancy_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in discrepancy_events] == ["create", "update", "update"]
+        assert [event.payload["status"] for event in discrepancy_events] == ["draft", "reviewed", "posted"]
+        assert "posted_by_user_id" not in discrepancy_events[-1].payload
+        assert "cancellation_reason" not in discrepancy_events[-1].payload
 
     discrepancy_lines = client.get(
         f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{discrepancy_id}/lines",
@@ -12582,6 +12662,16 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         },
     )
     assert final_loss_transfer_arrival.status_code == 201, final_loss_transfer_arrival.text
+    with SessionLocal() as db:
+        loss_transfer_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer",
+            SyncOutboxEvent.entity_id == uuid.UUID(loss_transfer_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert loss_transfer_events[0].operation_type == "create"
+        assert [event.payload["status"] for event in loss_transfer_events[1:]] == [
+            "in_transit", "in_transit", "closed_with_discrepancy",
+        ]
     closed_loss_transfer = client.get(
         f"/api/v1/companies/{company_id}/inventory/transfers",
         headers=headers,
@@ -14002,6 +14092,21 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert posted_return.status_code == 200, posted_return.text
     assert posted_return.json()["status"] == "posted"
+    with SessionLocal() as db:
+        source_return_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_return",
+            SyncOutboxEvent.entity_id == uuid.UUID(return_id),
+        ))
+        return_movement_event = db.scalar(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == uuid.UUID(company_id),
+            SyncOutboxEvent.entity_type == "inventory_stock_transaction",
+            SyncOutboxEvent.entity_id == uuid.UUID(posted_return.json()["stock_transaction_id"]),
+        ))
+        assert source_return_event is not None and return_movement_event is not None
+        assert {line["return_line_id"] for line in return_movement_event.payload["lines"]} == {
+            line["id"] for line in source_return_event.payload["lines"]
+        }
 
     # The storekeeper who received/posted the return cannot acknowledge it.
     self_ack = client.post(

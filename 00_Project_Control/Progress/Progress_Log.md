@@ -2943,3 +2943,21 @@ A final authorization hardening pass was added after the initial handover comple
 **Boundary:** This covers the currently implemented issue and return source-document lifecycles, not stock transfers, stock counts/adjustments as source documents, reorder thresholds/alerts, or a local replica client. Android delivery and inbound writes remain disabled. Desktop replica bootstrap/apply/recovery and explicit two-GM conflict/failover authority are still outstanding.
 
 **Next:** Continue with transfer source-document lifecycles and reorder control records, then design and implement the GM local replica bootstrap/apply/recovery protocol before enabling any client sync behavior.
+
+
+## 7 December 2026 — Stock transfer, receipt and discrepancy replica lifecycle
+
+**Status:** Implemented and regression validated. Android delivery and inbound writes remain disabled.
+
+- Added separate GM replica entities and delivery gates for stock transfers, posted transfer receipts and transfer discrepancies. All three use `inventory.transfers.read` and a fail-closed resolver requiring visibility of both the source and destination locations. Receipt and discrepancy visibility is inherited through the company-bound transfer relationship, not a caller-supplied transfer ID.
+- Transfer projection contains both physical endpoints, status, request/dispatch timestamps, dispatched-by employee reference, dispatch transaction ID and the complete ordered dispatch plan. Notes and user actor IDs are excluded.
+- Transfer creation appends a complete draft aggregate. Dispatch appends the immutable dispatch movement before the transfer status delta. Each posted arrival is a separate immutable receipt aggregate, followed by the transfer's updated in-transit/partial/received state. Receipt projections retain exact transfer-line links and received condition/quantity.
+- Discrepancy reports are delivered as aggregates with coded reason and loss quantities, but no free-text reason details or notes. Review, closure and cancellation are allowlisted status/timestamp deltas. Closure also updates the parent transfer state. User actor identities and cancellation explanations remain excluded.
+- Stock transaction line projection now includes the exact source-document cross-references for reservations, returns, transfers, and transfer receipts (`reservation_id`, `return_line_id`, `transfer_line_id`, `transfer_receipt_line_id`, plus the existing stock-request line reference). This lets the GM replica reconcile physical movement lines to their exact source lines even when the same item appears more than once.
+- Added tests for the three projections, exact nested allowlists, privacy boundaries, two-location scope resolution, transfer create/dispatch/receipt/discrepancy outbox events and movement-to-source-line links.
+
+**Validation:** Full backend regression suite **416 passed** (API **203**, remaining backend modules **213**). After the final return/transfer source-line cross-reference adjustment, sync-policy tests **90 passed** and the two complete inventory API workflows **2 passed**. Python compileall, `git diff --check` and Alembic check passed; no new upgrade operations detected. No schema migration required.
+
+**Boundary:** Transfer receipts are emitted only after posting and are immutable. Draft transfer and discrepancy records are delivered as controlled source documents; only allowlisted lifecycle fields can subsequently change. Android delivery and inbound writes remain disabled.
+
+**Next:** Cover stock counts and adjustments as source-document aggregates, then reorder thresholds/alerts. Keep posted stock transactions as the physical quantity authority. After remaining inventory source documents are covered, design GM desktop replica bootstrap, durable apply journal, snapshot/delta recovery and two-GM conflict/failover behavior.

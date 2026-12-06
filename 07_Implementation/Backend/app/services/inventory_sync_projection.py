@@ -17,6 +17,11 @@ def inventory_stock_transaction_line_projection(line) -> dict:
         "to_container_state": line.to_container_state,
         "tool_asset_id": str(line.tool_asset_id) if line.tool_asset_id else None,
         "reservation_id": str(line.reservation_id) if line.reservation_id else None,
+        "return_line_id": str(line.return_line_id) if line.return_line_id else None,
+        "transfer_line_id": str(line.transfer_line_id) if line.transfer_line_id else None,
+        "transfer_receipt_line_id": (
+            str(line.transfer_receipt_line_id) if line.transfer_receipt_line_id else None
+        ),
         "stock_request_line_id": (
             str(line.stock_request_line_id) if line.stock_request_line_id else None
         ),

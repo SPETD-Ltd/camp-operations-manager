@@ -57,6 +57,9 @@ from app.services.sync_events import (
     record_inventory_stock_reservation_sync_event,
     record_inventory_stock_issue_sync_event,
     record_inventory_stock_return_sync_event,
+    record_inventory_stock_transfer_sync_event,
+    record_inventory_stock_transfer_receipt_sync_event,
+    record_inventory_stock_transfer_discrepancy_sync_event,
     record_inventory_tool_event_sync_events,
     record_inventory_tool_custody_handover_sync_event,
     record_inventory_tool_missing_investigation_sync_event,
@@ -3136,6 +3139,9 @@ def create_inventory_stock_transfer(
                 notes=line.notes,
             ))
         db.flush()
+        record_inventory_stock_transfer_sync_event(
+            db, transfer=transfer, operation_type="create", actor_user_id=auth.user.id,
+        )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_created",
                "inventory_stock_transfer", transfer.id,
                {"transfer_code": transfer.transfer_code,
@@ -3237,6 +3243,13 @@ def dispatch_inventory_stock_transfer(
         db.flush()
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
+        )
+        record_inventory_stock_transfer_sync_event(
+            db, transfer=transfer, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={
+                "status", "dispatched_at", "dispatched_by_employee_id",
+                "dispatch_transaction_id", "updated_at",
+            },
         )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_dispatched",
                "inventory_stock_transfer", transfer.id,
@@ -3400,8 +3413,16 @@ def receive_inventory_stock_transfer(
             transfer.status = "closed_with_discrepancy" if lost_total > 0 else "received"
         else:
             transfer.status = "partially_received" if received_total > 0 else "in_transit"
+        db.flush()
         record_inventory_stock_transaction_sync_event(
             db, transaction=transaction, actor_user_id=auth.user.id
+        )
+        record_inventory_stock_transfer_receipt_sync_event(
+            db, receipt=receipt, actor_user_id=auth.user.id,
+        )
+        record_inventory_stock_transfer_sync_event(
+            db, transfer=transfer, operation_type="update", actor_user_id=auth.user.id,
+            changed_fields={"status", "updated_at"},
         )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_received",
                "inventory_stock_transfer_receipt", receipt.id,
@@ -4641,6 +4662,10 @@ def create_inventory_stock_transfer_discrepancy(
                 notes=line.notes,
             ))
         db.flush()
+        record_inventory_stock_transfer_discrepancy_sync_event(
+            db, discrepancy=discrepancy, operation_type="create",
+            actor_user_id=auth.user.id,
+        )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_reported",
                "inventory_stock_transfer_discrepancy", discrepancy.id,
                {"transfer_id": str(transfer.id),
@@ -4702,6 +4727,12 @@ def review_inventory_stock_transfer_discrepancy(
     discrepancy.status = "reviewed"
     discrepancy.reviewed_at = datetime.now(timezone.utc)
     discrepancy.reviewed_by_user_id = auth.user.id
+    db.flush()
+    record_inventory_stock_transfer_discrepancy_sync_event(
+        db, discrepancy=discrepancy, operation_type="update",
+        actor_user_id=auth.user.id,
+        changed_fields={"status", "reviewed_at", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_reviewed",
            "inventory_stock_transfer_discrepancy", discrepancy.id,
            {"transfer_id": str(transfer.id), "discrepancy_code": discrepancy.discrepancy_code,
@@ -4778,6 +4809,16 @@ def close_inventory_stock_transfer_discrepancy(
             transfer.status = "closed_with_discrepancy" if lost_total > 0 else "received"
         else:
             transfer.status = "partially_received" if received_total > 0 else "in_transit"
+        db.flush()
+        record_inventory_stock_transfer_discrepancy_sync_event(
+            db, discrepancy=discrepancy, operation_type="update",
+            actor_user_id=auth.user.id,
+            changed_fields={"status", "posted_at", "updated_at"},
+        )
+        record_inventory_stock_transfer_sync_event(
+            db, transfer=transfer, operation_type="update",
+            actor_user_id=auth.user.id, changed_fields={"status", "updated_at"},
+        )
         _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_closed",
                "inventory_stock_transfer_discrepancy", discrepancy.id,
                {"transfer_id": str(transfer.id),
@@ -4830,6 +4871,12 @@ def cancel_inventory_stock_transfer_discrepancy(
     discrepancy.cancelled_at = datetime.now(timezone.utc)
     discrepancy.cancelled_by_user_id = auth.user.id
     discrepancy.cancellation_reason = payload.reason
+    db.flush()
+    record_inventory_stock_transfer_discrepancy_sync_event(
+        db, discrepancy=discrepancy, operation_type="update",
+        actor_user_id=auth.user.id,
+        changed_fields={"status", "cancelled_at", "updated_at"},
+    )
     _audit(db, auth, request, company_id, "inventory.stock_transfer_discrepancy_cancelled",
            "inventory_stock_transfer_discrepancy", discrepancy.id,
            {"transfer_id": str(transfer.id), "discrepancy_code": discrepancy.discrepancy_code,

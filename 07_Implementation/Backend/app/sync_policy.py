@@ -106,6 +106,66 @@ SYNC_ENTITY_POLICIES = {
         }),
         android_enabled=False, inbound_enabled=False,
     ),
+    "inventory_stock_transfer": SyncEntityPolicy(
+        entity_type="inventory_stock_transfer",
+        delivery_permission="sync.delivery.inventory_stock_transfer",
+        read_permission="inventory.transfers.read",
+        scope_kind="inventory_stock_transfer",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "transfer_code", "source_location_id", "destination_location_id",
+            "requested_at", "status", "lines",
+        }),
+        update_fields=frozenset({
+            "status", "dispatched_at", "dispatched_by_employee_id",
+            "dispatch_transaction_id", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "transfer_code", "source_location_id",
+            "destination_location_id", "status", "requested_at", "dispatched_at",
+            "dispatched_by_employee_id", "dispatch_transaction_id",
+            "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_stock_transfer_receipt": SyncEntityPolicy(
+        entity_type="inventory_stock_transfer_receipt",
+        delivery_permission="sync.delivery.inventory_stock_transfer_receipt",
+        read_permission="inventory.transfers.read",
+        scope_kind="inventory_stock_transfer_receipt",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "transfer_id", "receipt_code", "received_at", "received_by_employee_id",
+            "stock_transaction_id", "status", "posted_at", "lines",
+        }),
+        update_fields=frozenset(),
+        delivery_fields=frozenset({
+            "id", "company_id", "transfer_id", "receipt_code", "received_at",
+            "received_by_employee_id", "stock_transaction_id", "status",
+            "posted_at", "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
+    "inventory_stock_transfer_discrepancy": SyncEntityPolicy(
+        entity_type="inventory_stock_transfer_discrepancy",
+        delivery_permission="sync.delivery.inventory_stock_transfer_discrepancy",
+        read_permission="inventory.transfers.read",
+        scope_kind="inventory_stock_transfer_discrepancy",
+        create_permission=None, update_permission=None, delete_permission=None,
+        create_fields=frozenset({
+            "transfer_id", "discrepancy_code", "reported_at",
+            "reported_by_employee_id", "reason_code", "status", "lines",
+        }),
+        update_fields=frozenset({
+            "status", "reviewed_at", "posted_at", "cancelled_at", "updated_at",
+        }),
+        delivery_fields=frozenset({
+            "id", "company_id", "transfer_id", "discrepancy_code", "reported_at",
+            "reported_by_employee_id", "reason_code", "status", "reviewed_at",
+            "posted_at", "cancelled_at", "created_at", "updated_at", "lines",
+        }),
+        android_enabled=False, inbound_enabled=False,
+    ),
     "inventory_stock_reservation": SyncEntityPolicy(
         entity_type="inventory_stock_reservation",
         delivery_permission="sync.delivery.inventory_stock_reservation",
@@ -738,6 +798,23 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
             "stock_condition", "container_state",
         }),
     },
+    "inventory_stock_transfer": {
+        "lines": frozenset({
+            "id", "line_number", "item_id", "quantity_dispatched", "unit",
+            "stock_condition", "container_state",
+        }),
+    },
+    "inventory_stock_transfer_receipt": {
+        "lines": frozenset({
+            "id", "transfer_line_id", "item_id", "quantity_received",
+            "stock_condition", "container_state",
+        }),
+    },
+    "inventory_stock_transfer_discrepancy": {
+        "lines": frozenset({
+            "id", "line_number", "transfer_line_id", "item_id", "quantity_lost",
+        }),
+    },
     "inventory_tool_custody_handover": {
         "lines": frozenset({
             "id", "tool_asset_id", "asset_tag", "from_employee_id", "to_employee_id",
@@ -748,7 +825,8 @@ OUTBOX_NESTED_FIELD_ALLOWLISTS = {
             "id", "line_number", "item_id", "movement_type",
             "from_location_id", "to_location_id", "quantity", "unit",
             "stock_condition", "from_container_state", "to_container_state",
-            "tool_asset_id", "reservation_id", "stock_request_line_id",
+            "tool_asset_id", "reservation_id", "return_line_id", "stock_request_line_id",
+            "transfer_line_id", "transfer_receipt_line_id",
         }),
     },
 }

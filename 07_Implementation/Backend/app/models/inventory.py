@@ -734,6 +734,11 @@ class InventoryStockTransfer(TimestampMixin, Base):
     dispatch_transaction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
+    lines: Mapped[list["InventoryStockTransferLine"]] = relationship(
+        "InventoryStockTransferLine",
+        order_by="InventoryStockTransferLine.line_number",
+        viewonly=True,
+    )
 
 
 class InventoryStockTransferLine(Base):
@@ -799,6 +804,11 @@ class InventoryStockTransferReceipt(TimestampMixin, Base):
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
+    lines: Mapped[list["InventoryStockTransferReceiptLine"]] = relationship(
+        "InventoryStockTransferReceiptLine",
+        order_by="InventoryStockTransferReceiptLine.transfer_line_id",
+        viewonly=True,
+    )
 
 
 class InventoryStockTransferReceiptLine(Base):
@@ -1010,6 +1020,11 @@ class InventoryStockTransferDiscrepancy(TimestampMixin, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    lines: Mapped[list["InventoryStockTransferDiscrepancyLine"]] = relationship(
+        "InventoryStockTransferDiscrepancyLine",
+        order_by="InventoryStockTransferDiscrepancyLine.line_number",
+        viewonly=True,
+    )
 
 
 class InventoryStockTransferDiscrepancyLine(Base):
