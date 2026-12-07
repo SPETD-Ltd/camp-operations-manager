@@ -6,6 +6,8 @@
 
 Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypted()`. It requires a 32-byte random key supplied by a future Linux/macOS OS-key-store adapter. It refuses to fall back to standard SQLite if SQLCipher is unavailable. `from_connection_for_tests()` is for automated tests only and creates an unencrypted in-memory database. Never use it for company data.
 
+The client registry explicitly mirrors all 38 backend GM delivery entity policies at schema version 1. The backend policy map was compared directly during this implementation.
+
 The current development machine does not have a Python SQLCipher driver installed. Therefore no production local database can yet be created with this package. Selecting and packaging a maintained SQLCipher driver, OS key storage, and encrypted backup flow are release gates.
 
 ## Implemented guarantees

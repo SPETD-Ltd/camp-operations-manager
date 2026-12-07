@@ -3064,3 +3064,11 @@ A final authorization hardening pass was added after the initial handover comple
 **Security/release gate:** The current Nick-arch environment has no installed Python SQLCipher driver. This package cannot create a production local database until a maintained SQLCipher build is selected and packaged for Linux/macOS, with OS-protected key storage and encrypted backup/recovery.
 
 **Next:** Register the complete approved entity/schema map from backend policy definitions; add domain-aware validators and relational projections; select/package SQLCipher and OS key-store adapters; then build the authenticated snapshot/delta transport adapter. Android delivery and inbound business writes remain disabled.
+
+
+## 7 December 2026 — Complete GM entity schema registry mirrored into replica client
+
+- Added a client-side explicit schema registry for all **38** backend GM delivery entities. The current delivery schema version is 1 for each registered entity.
+- Compared the client registry directly against `app.sync_policy.SYNC_ENTITY_POLICIES`; exact entity-name and version mapping matched (38/38).
+- Exported the registry/default factory for ReplicaStore construction and added a coverage regression. Updated replica-engine suite: **19 passed**.
+- The registry is a version gate, not a substitute for the remaining per-entity payload and aggregate-reference validators.

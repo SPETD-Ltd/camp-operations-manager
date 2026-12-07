@@ -5,7 +5,10 @@ import uuid
 
 import pytest
 
-from camp_replica import ReplicaIntegrityError, ReplicaStore, UnsupportedSchemaError, manifest_sha256
+from camp_replica import (
+    ReplicaIntegrityError, ReplicaStore, UnsupportedSchemaError, manifest_sha256,
+    SUPPORTED_ENTITY_SCHEMAS,
+)
 
 COMPANY = str(uuid.uuid4())
 DEVICE = str(uuid.uuid4())
@@ -271,3 +274,12 @@ def test_snapshot_page_metadata_must_match_staged_manifest():
         store.add_snapshot_page(snapshot_id=SNAPSHOT, offset=0, page_size=1,
                                 snapshot_revision=9, item_count=1,
                                 manifest_digest=digest, items=values)
+
+
+def test_client_registry_covers_all_38_backend_gm_delivery_entities():
+    assert len(SUPPORTED_ENTITY_SCHEMAS) == 38
+    assert all(versions == frozenset({1}) for versions in SUPPORTED_ENTITY_SCHEMAS.values())
+    assert "employee" in SUPPORTED_ENTITY_SCHEMAS
+    assert "inventory_stock_issue" in SUPPORTED_ENTITY_SCHEMAS
+    assert "inventory_stock_return" in SUPPORTED_ENTITY_SCHEMAS
+    assert "payroll_rate" not in SUPPORTED_ENTITY_SCHEMAS

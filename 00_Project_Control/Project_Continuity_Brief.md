@@ -2693,3 +2693,10 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - Four pre-existing untracked audit/review text files remain untouched and must not be staged or deleted without inspection.
 - Desktop Commander usage: 94% consumed, 6% remaining on current monthly allowance; resets 1 January 2027 00:00 UTC. Batch remote operations.
 - Next: populate and test the full approved entity/schema registry from backend policy definitions, add domain-aware payload/reference validators, then select/package SQLCipher and OS key-store adapters before transport/UI integration.
+
+
+## 7 December 2026 — Schema registry follow-up
+
+- Added `camp_replica.schema_registry.SUPPORTED_ENTITY_SCHEMAS` for all 38 GM delivery entities, currently schema version 1 each. Direct comparison against backend `SYNC_ENTITY_POLICIES` passed exactly (38/38).
+- Replica engine suite now **19 passed**. This is a static version compatibility gate; per-entity payload validators and aggregate/relationship validation are still required.
+- Latest repository commit before this follow-up: `706fd8f`; registry follow-up is pending its own commit/push.
