@@ -1097,7 +1097,10 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     assert project_item["payload"]["is_active"] is False
     assert project_item["payload"]["name"] == "Inactive historical project"
     assert project_item["schema_version"] == 2
-    assert next(item for item in items if item["entity_type"] == "site")["schema_version"] == 1
+    assert project_item["entity_revision"] == 1
+    site_item = next(item for item in items if item["entity_type"] == "site")
+    assert site_item["schema_version"] == 1
+    assert site_item["entity_revision"] == 1
     assert "assigned_by_user_id" not in str(items)
 
     acknowledged = client.post(
@@ -1129,6 +1132,7 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     assert delta.json()["through_revision"] == 3
     assert [change["company_revision"] for change in delta.json()["changes"]] == [3]
     assert delta.json()["changes"][0]["payload"] == {"name": "Changed after GM snapshot"}
+    assert delta.json()["changes"][0]["entity_revision"] == 2
 
     # Android devices cannot use the full-company GM bootstrap route.
     android_credential = secrets.token_urlsafe(32)

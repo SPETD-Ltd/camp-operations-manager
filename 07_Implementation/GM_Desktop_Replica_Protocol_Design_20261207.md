@@ -67,7 +67,7 @@ The snapshot must:
 - use an explicit GM projection registry, not the Android `android_enabled` flag;
 - include only approved operational entity projections and their explicitly registered aggregate children;
 - sort entities deterministically by entity type and stable entity ID, with child arrays ordered by their domain line number or stable key;
-- include each entity's identity, schema version, and canonical payload;
+- include each entity's identity, projection schema version, current entity revision, and canonical payload;
 - exclude free-text and sensitive fields unless a separate policy explicitly permits them;
 - be immutable after staging and page through stored snapshot items, never re-query live rows for page content;
 - publish an item count, snapshot revision, expiry, schema/projection version, and SHA-256 manifest digest.
@@ -227,8 +227,8 @@ The first GM server-bootstrap slice is now implemented:
 - The shared entity model registry covers all 38 registered sync policy types. The ten previously missing types now have explicit model mappings, scope resolvers, and safe canonical serializers. A registry test fails if the model map and policy map diverge.
 - GM-only routes are available at `POST /sync/devices/{device_id}/gm-snapshots`, `GET /sync/devices/{device_id}/gm-snapshots/{snapshot_id}/pages`, and `POST /sync/devices/{device_id}/gm-snapshots/{snapshot_id}/acknowledge`.
 - GM snapshot creation is restricted to an active `gm_desktop` device bound to the authenticated membership and the company-level `sync.replica.full` permission. Page reads and acknowledgement repeat the membership and full-replica checks. Android devices are explicitly rejected.
-- The snapshot captures the company revision and all staged projection rows in one PostgreSQL `REPEATABLE READ` transaction. It stores immutable pages, a canonical manifest SHA-256, expiry, and per-item projection schema versions. The GM baseline includes inactive historical projects so project-linked history is not orphaned.
-- The snapshot page contract includes `schema_version`. Migration `b9e3d4c6a721` adds the constrained column and invalidates older in-flight snapshots whose manifest did not include a schema version.
+- The snapshot captures the company revision, each entity's current `SyncEntityRevision.current_revision`, and all staged projection rows in one PostgreSQL `REPEATABLE READ` transaction. It stores immutable pages, a canonical manifest SHA-256, expiry, per-item projection schema versions, and per-item entity revisions. The GM baseline includes inactive historical projects so project-linked history is not orphaned.
+- The snapshot page contract includes `schema_version` and `entity_revision`. Migrations `b9e3d4c6a721` and `c2a4d8e7f901` add the constrained columns and invalidate older in-flight snapshots whose manifests did not include these fields.
 - Acknowledgement requires the exact item count and manifest digest, all expected page numbers in sequence, unchanged entitlement fingerprint, and a snapshot revision no older than the device's acknowledged cursor. Only then is the GM delta cursor activated at the snapshot revision.
 - An end-to-end regression proves that a change committed after snapshot revision 2 remains a revision-3 delta, rather than mutating the immutable snapshot. It also proves Android rejection and full-replica permission enforcement.
 

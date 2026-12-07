@@ -3026,9 +3026,9 @@ A final authorization hardening pass was added after the initial handover comple
 - Added one shared `SYNC_ENTITY_MODELS` registry for all 38 registered sync entities. Added the ten missing scope resolvers and explicit privacy-filtered serializers for site, department, position, employment assignment, reference category/item/version, project site/department assignments, and project team appointments.
 - Added GM-only staged snapshot routes for create, page retrieval, and acknowledgement. They require an active `gm_desktop` registration bound to the current membership and company-level `sync.replica.full`. Android devices are rejected.
 - GM snapshot manifest is generated under PostgreSQL `REPEATABLE READ`, includes inactive historical projects, stores immutable ordered pages and canonical SHA-256, and activates the legacy GM delta cursor only after exact acknowledgement.
-- Added per-item `schema_version` to staged snapshot storage and page responses. Migration `b9e3d4c6a721` adds the positive schema-version constraint and invalidates older in-flight snapshots that used the previous manifest shape.
+- Added per-item `schema_version` and `entity_revision` to staged snapshot storage and page responses. The entity revision is read from `SyncEntityRevision` in the same MVCC snapshot as the company revision. Migrations `b9e3d4c6a721` and `c2a4d8e7f901` add the positive/nonnegative constraints and invalidate older in-flight snapshots that used previous manifest shapes.
 - Tightened snapshot acknowledgement to require every expected page number in order, rather than relying on page count alone. Entitlement fingerprint, manifest digest, item count, expiry and monotonic cursor are checked before activation.
-- Added end-to-end regression for snapshot revision 2, immutable snapshot contents, post-snapshot revision-3 delta, Android rejection, and full-replica permission enforcement.
+- Added end-to-end regression for snapshot company revision 2, project entity revision 1, immutable snapshot contents, post-snapshot company revision-3/entity revision-2 delta, Android rejection, and full-replica permission enforcement.
 
 **Validation:** API tests **203 passed**; non-API backend tests **220 passed**; total **423 passed**. `compileall`, Alembic check (no drift), and `git diff --check` clean. Migration applied locally.
 

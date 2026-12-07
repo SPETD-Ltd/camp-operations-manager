@@ -28,6 +28,7 @@ from app.models import (
     OperationalTaskAssignmentHistory,
     OperationalTaskWorkforceRequirement,
     SyncCompanySequence,
+    SyncEntityRevision,
     SyncDevice,
     SyncDeviceDeliveryState,
     SyncDeviceDeliveredEntity,
@@ -73,12 +74,13 @@ _ENTITY_MODELS = {
 
 def _canonical_manifest_item(
     ordinal: int, entity_type: str, entity_id: uuid.UUID, payload: dict,
-    schema_version: int = 1,
+    schema_version: int = 1, entity_revision: int = 0,
 ) -> dict:
     return {
         "ordinal": ordinal,
         "entity_type": entity_type,
         "schema_version": schema_version,
+        "entity_revision": entity_revision,
         "entity_id": str(entity_id),
         "payload": payload,
     }
@@ -128,6 +130,15 @@ def _current_authorised_manifest(
             db, auth, company_id, policy.entity_type
         ).order_by(model.id)
         records = db.scalars(statement).all()
+        entity_revisions = {}
+        if records:
+            entity_revisions = dict(db.execute(
+                select(SyncEntityRevision.entity_id, SyncEntityRevision.current_revision).where(
+                    SyncEntityRevision.company_id == company_id,
+                    SyncEntityRevision.entity_type == policy.entity_type,
+                    SyncEntityRevision.entity_id.in_([record.id for record in records]),
+                )
+            ).all())
         if policy.entity_type == "task":
             context = build_task_serialization_context(db, auth, company_id, records)
         elif policy.entity_type == "task_contributor":
@@ -146,7 +157,9 @@ def _current_authorised_manifest(
             payload = serialize_sync_entity(policy.entity_type, record, context=context)
             ordinal = len(manifest)
             manifest_item = _canonical_manifest_item(
-                ordinal, policy.entity_type, record.id, payload
+                ordinal, policy.entity_type, record.id, payload,
+                schema_version=policy.delivery_schema_version,
+                entity_revision=entity_revisions.get(record.id, 0),
             )
             encoded_item = json.dumps(
                 manifest_item,
@@ -262,6 +275,7 @@ def stage_device_snapshot(
             entity_type=item["entity_type"],
             entity_id=uuid.UUID(item["entity_id"]),
             schema_version=item["schema_version"],
+            entity_revision=item["entity_revision"],
             payload=item["payload"],
         )
         for item in manifest
@@ -409,6 +423,7 @@ def list_device_snapshot_page(
                 "entity_type": row.entity_type,
                 "entity_id": row.entity_id,
                 "schema_version": row.schema_version,
+                "entity_revision": row.entity_revision,
                 "payload": row.payload,
             }
             for row in rows
@@ -509,6 +524,7 @@ def acknowledge_device_snapshot(
         _canonical_manifest_item(
             row.ordinal, row.entity_type, row.entity_id, row.payload,
             schema_version=row.schema_version,
+            entity_revision=row.entity_revision,
         )
         for row in stored_rows
     ]
@@ -651,6 +667,15 @@ def _current_gm_manifest(
                 db, auth, company_id, policy.entity_type
             )
         records = db.scalars(statement.order_by(model.id)).all()
+        entity_revisions = {}
+        if records:
+            entity_revisions = dict(db.execute(
+                select(SyncEntityRevision.entity_id, SyncEntityRevision.current_revision).where(
+                    SyncEntityRevision.company_id == company_id,
+                    SyncEntityRevision.entity_type == policy.entity_type,
+                    SyncEntityRevision.entity_id.in_([record.id for record in records]),
+                )
+            ).all())
         if policy.entity_type == "task":
             context = build_task_serialization_context(db, auth, company_id, records)
         elif policy.entity_type == "task_contributor":
@@ -675,6 +700,7 @@ def _current_gm_manifest(
             item = _canonical_manifest_item(
                 ordinal, policy.entity_type, record.id, payload,
                 schema_version=policy.delivery_schema_version,
+                entity_revision=entity_revisions.get(record.id, 0),
             )
             encoded = json.dumps(
                 item, separators=(",", ":"), ensure_ascii=False, allow_nan=False
@@ -767,6 +793,7 @@ def stage_gm_device_snapshot(
             entity_type=item["entity_type"],
             entity_id=uuid.UUID(item["entity_id"]),
             schema_version=item["schema_version"],
+            entity_revision=item["entity_revision"],
             payload=item["payload"],
         )
         for item in manifest
@@ -852,6 +879,7 @@ def list_gm_device_snapshot_page(
                 "entity_type": row.entity_type,
                 "entity_id": row.entity_id,
                 "schema_version": row.schema_version,
+                "entity_revision": row.entity_revision,
                 "payload": row.payload,
             }
             for row in rows
@@ -925,6 +953,7 @@ def acknowledge_gm_device_snapshot(
         _canonical_manifest_item(
             row.ordinal, row.entity_type, row.entity_id, row.payload,
             schema_version=row.schema_version,
+            entity_revision=row.entity_revision,
         )
         for row in stored_rows
     ]

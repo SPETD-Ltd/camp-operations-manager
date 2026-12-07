@@ -300,6 +300,9 @@ class SyncOutboxEvent(Base):
     schema_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
     )
+    entity_revision: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
+    )
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     origin_device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
@@ -617,6 +620,7 @@ class SyncDeviceSnapshotItem(Base):
         ),
         CheckConstraint("ordinal >= 0", name="ck_sync_device_snapshot_item_ordinal"),
         CheckConstraint("schema_version >= 1", name="ck_sync_device_snapshot_item_schema_version"),
+        CheckConstraint("entity_revision >= 0", name="ck_sync_device_snapshot_item_entity_revision"),
         CheckConstraint("entity_type = lower(entity_type)", name="ck_sync_device_snapshot_item_entity_type"),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_sync_device_snapshot_item_payload_object"),
         UniqueConstraint("snapshot_id", "entity_type", "entity_id", name="uq_sync_device_snapshot_item_entity"),
@@ -630,6 +634,9 @@ class SyncDeviceSnapshotItem(Base):
     entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     schema_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
+    )
+    entity_revision: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
     )
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
 

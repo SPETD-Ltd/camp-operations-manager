@@ -179,6 +179,7 @@ class SyncOutboxEventRead(BaseModel):
     operation_type: str
     is_tombstone: bool
     schema_version: int
+    entity_revision: int
     payload: dict[str, Any]
     actor_user_id: uuid.UUID
     origin_device_id: uuid.UUID | None
@@ -261,6 +262,7 @@ class SyncDeviceSnapshotItemRead(BaseModel):
     ordinal: int
     entity_type: str
     schema_version: int
+    entity_revision: int
     entity_id: uuid.UUID
     payload: dict[str, Any]
 
