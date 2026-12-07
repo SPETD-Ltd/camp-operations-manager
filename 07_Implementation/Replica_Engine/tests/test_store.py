@@ -1,0 +1,273 @@
+import hashlib
+import json
+import sqlite3
+import uuid
+
+import pytest
+
+from camp_replica import ReplicaIntegrityError, ReplicaStore, UnsupportedSchemaError, manifest_sha256
+
+COMPANY = str(uuid.uuid4())
+DEVICE = str(uuid.uuid4())
+ENTITY = str(uuid.uuid4())
+SNAPSHOT = str(uuid.uuid4())
+SCHEMAS = {"employee": {1}, "project": {1}}
+
+
+def item(ordinal=0, entity_id=ENTITY, payload=None, entity_revision=0):
+    return {
+        "ordinal": ordinal, "entity_type": "employee", "schema_version": 1,
+        "entity_revision": entity_revision, "entity_id": entity_id,
+        "payload": payload or {"first_name": "Solomon", "is_active": True},
+    }
+
+
+def add_page(store, **kwargs):
+    stage = store.snapshot_metadata(kwargs["snapshot_id"])
+    return store.add_snapshot_page(
+        **kwargs, snapshot_revision=stage["snapshot_revision"],
+        item_count=stage["item_count"], manifest_digest=stage["manifest_sha256"],
+    )
+
+
+def make_store():
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    return ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+
+
+def install(store, items=None, revision=10, snapshot_id=SNAPSHOT):
+    items = items if items is not None else [item()]
+    digest = manifest_sha256(items)
+    store.begin_snapshot(
+        company_id=COMPANY, device_id=DEVICE, snapshot_id=snapshot_id,
+        snapshot_revision=revision, item_count=len(items), manifest_digest=digest,
+        page_size=2,
+    )
+    if items:
+        add_page(store, snapshot_id=snapshot_id, offset=0, page_size=2, items=items)
+    assert store.install_snapshot(snapshot_id) == revision
+    store.mark_snapshot_acknowledged(snapshot_id=snapshot_id, manifest_digest=digest)
+    return digest
+
+
+def event(revision, *, operation="update", entity_revision=1, payload=None, entity_id=ENTITY):
+    return {
+        "id": str(uuid.uuid4()), "company_revision": revision,
+        "entity_type": "employee", "entity_id": entity_id,
+        "entity_revision": entity_revision, "operation_type": operation,
+        "is_tombstone": operation == "delete", "schema_version": 1,
+        "payload": payload or {"first_name": "Updated"},
+        "actor_user_id": str(uuid.uuid4()), "origin_device_id": None,
+        "source_change_id": None, "occurred_at": "2026-12-07T00:00:00+00:00",
+        "recorded_at": "2026-12-07T00:00:01+00:00",
+    }
+
+
+def test_snapshot_is_installed_and_acknowledged_only_after_commit():
+    store = make_store()
+    digest = install(store)
+    assert store.encrypted is False  # test adapter is explicitly not production storage
+    assert store.metadata()["state"] == "ready"
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.metadata()["last_acknowledged_company_revision"] == 10
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert digest == store.metadata()["manifest_sha256"]
+
+
+def test_snapshot_pages_are_idempotent_but_not_mutable():
+    store = make_store()
+    values = [item(0), item(1, str(uuid.uuid4()), {"first_name": "Brian"})]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+                         snapshot_revision=3, item_count=2, manifest_digest=digest, page_size=2)
+    add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=2, items=values)
+    add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=2, items=values)
+    changed = [dict(values[0], payload={"first_name": "Tampered"}), values[1]]
+    with pytest.raises(ReplicaIntegrityError):
+        add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=2, items=changed)
+
+
+def test_incomplete_snapshot_does_not_replace_active_replica():
+    store = make_store()
+    install(store)
+    second = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "New"}),
+              item(1, str(uuid.uuid4()), {"first_name": "Other"})]
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=second,
+                         snapshot_revision=11, item_count=2, manifest_digest=manifest_sha256(values), page_size=1)
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values[:1])
+    with pytest.raises(ReplicaIntegrityError, match="incomplete"):
+        store.install_snapshot(second)
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+
+
+def test_manifest_mismatch_does_not_replace_active_replica():
+    store = make_store()
+    install(store)
+    second = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "New"})]
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=second,
+                         snapshot_revision=11, item_count=1, manifest_digest="0" * 64, page_size=1)
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values)
+    with pytest.raises(ReplicaIntegrityError, match="SHA-256"):
+        store.install_snapshot(second)
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+
+
+def test_delta_update_merges_partial_payload_and_advances_revision():
+    store = make_store()
+    install(store)
+    change = event(11, entity_revision=1, payload={"first_name": "Solomon", "department": "Workshop"})
+    assert store.apply_delta_batch([change]) == 11
+    result = store.get_entity("employee", ENTITY)
+    assert result["payload"] == {"first_name": "Solomon", "is_active": True, "department": "Workshop"}
+    assert result["entity_revision"] == 1
+    assert store.metadata()["last_applied_company_revision"] == 11
+
+
+def test_delta_replay_is_idempotent_after_lost_acknowledgement():
+    store = make_store()
+    install(store)
+    change = event(11, entity_revision=1)
+    assert store.apply_delta_batch([change]) == 11
+    assert store.apply_delta_batch([change]) == 11
+    assert store.mark_acknowledged(11) == 11
+    assert store.mark_acknowledged(11) == 11
+
+
+def test_same_revision_with_different_contents_stops_replica():
+    store = make_store()
+    install(store)
+    change = event(11, entity_revision=1)
+    store.apply_delta_batch([change])
+    tampered = dict(change, payload={"first_name": "Different"})
+    with pytest.raises(ReplicaIntegrityError, match="unknown or has different"):
+        store.apply_delta_batch([tampered])
+
+
+def test_revision_gap_rolls_back_entire_batch():
+    store = make_store()
+    install(store)
+    first = event(11, entity_revision=1)
+    second = event(13, entity_revision=2)
+    with pytest.raises(ReplicaIntegrityError, match="not contiguous"):
+        store.apply_delta_batch([first, second])
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", ENTITY)["entity_revision"] == 0
+
+
+def test_entity_revision_gap_rolls_back_entire_batch():
+    store = make_store()
+    install(store)
+    change = event(11, entity_revision=2)
+    with pytest.raises(ReplicaIntegrityError, match="Entity revision"):
+        store.apply_delta_batch([change])
+    assert store.metadata()["last_applied_company_revision"] == 10
+
+
+def test_delta_requires_snapshot_acknowledgement_first():
+    store = make_store()
+    values = [item()]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+                         snapshot_revision=10, item_count=1, manifest_digest=digest, page_size=1)
+    add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=values)
+    store.install_snapshot(SNAPSHOT)
+    with pytest.raises(ReplicaIntegrityError, match="not ready"):
+        store.apply_delta_batch([])
+
+
+def test_unsupported_entity_schema_fails_closed():
+    store = make_store()
+    unsupported = dict(item(), schema_version=2)
+    digest = manifest_sha256([unsupported])
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+                         snapshot_revision=1, item_count=1, manifest_digest=digest, page_size=1)
+    with pytest.raises(UnsupportedSchemaError):
+        add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=[unsupported])
+
+
+def test_delete_creates_local_tombstone_not_silent_physical_purge():
+    store = make_store()
+    install(store)
+    change = event(11, operation="delete", entity_revision=1, payload={})
+    assert store.apply_delta_batch([change]) == 11
+    entity = store.get_entity("employee", ENTITY)
+    assert entity["is_tombstone"] is True
+    assert entity["entity_revision"] == 1
+
+
+def test_create_event_adds_new_entity_at_revision_one():
+    store = make_store()
+    install(store)
+    new_id = str(uuid.uuid4())
+    change = event(11, operation="create", entity_revision=1,
+                   payload={"first_name": "New employee"}, entity_id=new_id)
+    assert store.apply_delta_batch([change]) == 11
+    assert store.get_entity("employee", new_id)["payload"]["first_name"] == "New employee"
+
+
+def test_acknowledgement_cannot_exceed_durable_applied_cursor():
+    store = make_store()
+    install(store)
+    with pytest.raises(ReplicaIntegrityError, match="outside"):
+        store.mark_acknowledged(11)
+    assert store.metadata()["last_acknowledged_company_revision"] == 10
+
+
+def test_new_snapshot_replaces_old_journal_and_cannot_roll_back_cursor():
+    store = make_store()
+    install(store)
+    store.apply_delta_batch([event(11, entity_revision=1)])
+    second = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "Fresh baseline"}, 1)]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=second,
+                         snapshot_revision=12, item_count=1, manifest_digest=digest, page_size=1)
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values)
+    store.install_snapshot(second)
+    assert store.metadata()["last_applied_company_revision"] == 12
+    with pytest.raises(ReplicaIntegrityError, match="not ready"):
+        store.apply_delta_batch([])
+    store.mark_snapshot_acknowledged(snapshot_id=second, manifest_digest=digest)
+    assert store.metadata()["last_acknowledged_company_revision"] == 12
+
+
+def test_snapshot_older_than_locally_committed_cursor_is_rejected():
+    store = make_store()
+    install(store)
+    store.apply_delta_batch([event(11, entity_revision=1)])
+    older = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "Stale"})]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=older,
+                         snapshot_revision=10, item_count=1, manifest_digest=digest, page_size=1)
+    add_page(store, snapshot_id=older, offset=0, page_size=1, items=values)
+    with pytest.raises(ReplicaIntegrityError, match="older than the locally committed"):
+        store.install_snapshot(older)
+    assert store.metadata()["last_applied_company_revision"] == 11
+
+
+def test_delta_requires_boolean_tombstone_and_valid_actor_identity():
+    store = make_store()
+    install(store)
+    malformed = dict(event(11, entity_revision=1), is_tombstone="false")
+    with pytest.raises(ReplicaIntegrityError, match="tombstone"):
+        store.apply_delta_batch([malformed])
+    malformed = dict(event(11, entity_revision=1), actor_user_id="not-a-uuid")
+    with pytest.raises(ReplicaIntegrityError, match="actor UUID"):
+        store.apply_delta_batch([malformed])
+    assert store.metadata()["last_applied_company_revision"] == 10
+
+
+def test_snapshot_page_metadata_must_match_staged_manifest():
+    store = make_store()
+    values = [item()]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+                         snapshot_revision=10, item_count=1, manifest_digest=digest, page_size=1)
+    with pytest.raises(ReplicaIntegrityError, match="page metadata"):
+        store.add_snapshot_page(snapshot_id=SNAPSHOT, offset=0, page_size=1,
+                                snapshot_revision=9, item_count=1,
+                                manifest_digest=digest, items=values)

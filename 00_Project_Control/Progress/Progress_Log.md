@@ -3046,3 +3046,21 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** `tests/test_sync.py` **27 passed**; focused regression **2 passed**; `compileall`, Alembic check and `git diff --check` passed. The previous complete checkpoint remains 423 tests passed before this source-only correction.
 
 **Next:** Begin Phase B of the GM desktop replica protocol: implement a durable local SQLite replica store with atomic snapshot staging/installation, strict manifest verification, contiguous/idempotent delta apply and acknowledgement-after-commit. Keep production encryption as a release gate; use only a documented encrypted-storage configuration until an approved cross-platform encrypted SQLite solution is available. No local client or inbound business writes are enabled yet.
+
+
+## 7 December 2026 — Phase B local GM replica engine foundation
+
+**Status:** Implemented, tested, and committed as a development foundation. Not yet production-enabled or integrated into a desktop UI.
+
+- Added `07_Implementation/Replica_Engine/`, a cross-platform Python package foundation for Linux/macOS local replica storage.
+- Snapshot flow: fixed-page staging; exact page-envelope metadata, ordinal, entity identity, schema, and payload validation; idempotent identical page retries; canonical JSON SHA-256 verification matching the backend; and atomic replacement of active entity projections only after complete verification.
+- Snapshot acknowledgement is an explicit local state transition. Delta application is blocked until the exact installed snapshot is acknowledged locally. A fresh baseline clears the old event journal atomically and cannot roll back the locally committed cursor.
+- Delta flow: transactional event journal, projection mutation and applied cursor; strict contiguous company/entity revision checks; exact replay idempotency; changed/unknown replay rejection; partial update merge; and retained delete tombstones. Actor/device/source UUIDs and timezone-aware event timestamps are validated.
+- Production opening is SQLCipher-only and fails closed if the SQLCipher driver/key is unavailable. The ordinary SQLite adapter is explicitly test-only. No plaintext production database was created.
+- Explicit schema registry is required at construction; unknown entity/schema versions fail closed. Typed operational tables, per-entity validators, aggregate-reference validation, OS key-store adapters, encrypted backups, HTTP transport and UI integration remain future work.
+
+**Validation:** Backend + replica-engine combined suite passed **441 tests** before the final page-envelope metadata guard; the updated replica-engine suite independently passes **18 tests**. Python compile checks and `git diff --check` passed. Alembic reports `No new upgrade operations detected`. No database migration was needed.
+
+**Security/release gate:** The current Nick-arch environment has no installed Python SQLCipher driver. This package cannot create a production local database until a maintained SQLCipher build is selected and packaged for Linux/macOS, with OS-protected key storage and encrypted backup/recovery.
+
+**Next:** Register the complete approved entity/schema map from backend policy definitions; add domain-aware validators and relational projections; select/package SQLCipher and OS key-store adapters; then build the authenticated snapshot/delta transport adapter. Android delivery and inbound business writes remain disabled.

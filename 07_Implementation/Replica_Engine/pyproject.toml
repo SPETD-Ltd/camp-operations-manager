@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "camp-operations-replica-engine"
+version = "0.1.0"
+description = "Crash-safe local replica storage primitives for Camp Operations Manager"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["camp_replica*"]

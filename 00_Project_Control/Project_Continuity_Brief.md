@@ -2681,3 +2681,15 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - Desktop Commander is connected to `Nick-arch` (version 0.3.5). Its account usage indicator reported 93% of this month's allowance during this session; batch future remote work efficiently.
 - Four untracked audit/review text files under `07_Implementation/` were present before this correction. They are deliberately untouched and must not be staged or deleted without inspection and an explicit reason.
 - Immediate next milestone: Phase B local GM replica engine. Design/implement SQLite staging and atomic install, durable apply journal, contiguous revision enforcement, idempotent event replay, and acknowledgement only after durable local commit. Encryption at rest remains a mandatory release gate; do not call a plaintext prototype production-ready. Android delivery and inbound business writes remain disabled.
+
+
+## Latest checkpoint — 7 December 2026, Phase B local replica foundation
+
+- Latest pushed backend correction: `ca934c5` (`Fix duplicate sync entity revision declarations`).
+- New uncommitted work now committed separately: cross-platform local replica storage foundation under `07_Implementation/Replica_Engine/`.
+- Features: fixed-page snapshot staging, canonical SHA-256 manifest verification, atomic install, explicit snapshot-ack state, transactional delta journal/projection/cursor, contiguous company/entity revisions, exact replay idempotency, partial patch merge, tombstones, strict schema allowlist, fail-closed SQLCipher production open.
+- Validation: 441 backend+replica tests passed before the final extra page-envelope metadata guard; current replica-engine tests: 18 passed. Compile checks, `git diff --check`, and Alembic check clean (`No new upgrade operations detected`). No migration.
+- Not production-ready: no SQLCipher driver currently installed; OS key-store integration, encrypted backups, typed operational projections, aggregate validation, HTTP transport and desktop UI remain outstanding. The test-only standard SQLite adapter must never be used for company data.
+- Four pre-existing untracked audit/review text files remain untouched and must not be staged or deleted without inspection.
+- Desktop Commander usage: 94% consumed, 6% remaining on current monthly allowance; resets 1 January 2027 00:00 UTC. Batch remote operations.
+- Next: populate and test the full approved entity/schema registry from backend policy definitions, add domain-aware payload/reference validators, then select/package SQLCipher and OS key-store adapters before transport/UI integration.
