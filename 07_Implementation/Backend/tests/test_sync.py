@@ -1,7 +1,7 @@
 import secrets
 import uuid
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -11,9 +11,11 @@ from sqlalchemy import delete, select
 
 from app.database import SessionLocal
 from app.models import (
-    CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User
+    CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User,
+    Permission, RolePermission, Project, Site, SyncDeviceSnapshot,
 )
 from app.models.audit import AuditLog
+from app.services.sync_outbox import record_sync_outbox_event
 from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_organisation_reference_sync_event,
@@ -993,3 +995,189 @@ def test_inventory_item_sync_event_uses_exact_allowlist_and_excludes_creator(mon
     assert result["payload"]["container_capacity_litres"] == "200.000"
     assert "created_by_user_id" not in result["payload"]
     assert "minimum_stock_threshold" in result["payload"]
+
+
+
+def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context, monkeypatch):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_id = uuid.UUID(api_context["user_id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    device = _register_device(api_context)
+    headers = _device_headers(api_context, device)
+
+    # The test role receives the explicit company-level gates required by
+    # every currently registered projection. Production company-admin roles
+    # receive these through the narrow sync.delivery seeding rule.
+    from dataclasses import replace
+    from app.sync_policy import SYNC_ENTITY_POLICIES
+    monkeypatch.setitem(
+        SYNC_ENTITY_POLICIES,
+        "project",
+        replace(SYNC_ENTITY_POLICIES["project"], delivery_schema_version=2),
+    )
+    with SessionLocal() as db:
+        for policy in SYNC_ENTITY_POLICIES.values():
+            for code in (policy.delivery_permission, policy.read_permission):
+                permission = db.scalar(select(Permission).where(Permission.code == code))
+                assert permission is not None, code
+                existing = db.scalar(select(RolePermission).where(
+                    RolePermission.role_id == role_id,
+                    RolePermission.permission_id == permission.id,
+                ))
+                if existing is None:
+                    db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        project = Project(
+            company_id=company_id,
+            code=f"SNAP-{uuid.uuid4().hex[:8]}",
+            name="Inactive historical project",
+            status="completed",
+            priority="normal",
+            is_active=False,
+        )
+        site = Site(
+            company_id=company_id,
+            code=f"SITE-{uuid.uuid4().hex[:8]}",
+            name="Snapshot camp",
+            description="GM baseline test",
+            is_active=True,
+        )
+        db.add_all([project, site])
+        db.flush()
+        now = datetime.now(timezone.utc)
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=project.id, operation_type="create",
+            payload={"name": project.name}, actor_user_id=actor_id,
+            occurred_at=now,
+        )
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="site",
+            entity_id=site.id, operation_type="create",
+            payload={"code": site.code, "name": site.name, "description": site.description},
+            actor_user_id=actor_id,
+            occurred_at=now + timedelta(seconds=1),
+        )
+        project_id, site_id = project.id, site.id
+        db.commit()
+
+    created = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots",
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    snapshot = created.json()
+    assert snapshot["item_count"] == 2
+    assert snapshot["snapshot_revision"] == 2
+
+    # A write committed after snapshot revision 2 must remain a delta, not
+    # mutate the immutable staged baseline while pages are being downloaded.
+    with SessionLocal() as db:
+        project = db.get(Project, project_id)
+        project.name = "Changed after GM snapshot"
+        db.flush()
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=project_id, operation_type="update",
+            payload={"name": project.name}, actor_user_id=actor_id,
+            occurred_at=datetime.now(timezone.utc),
+        )
+        db.commit()
+
+    page = client.get(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/{snapshot['snapshot_id']}/pages",
+        headers=headers,
+        params={"offset": 0},
+    )
+    assert page.status_code == 200, page.text
+    items = page.json()["items"]
+    assert [item["ordinal"] for item in items] == [0, 1]
+    assert {item["entity_type"] for item in items} == {"project", "site"}
+    project_item = next(item for item in items if item["entity_type"] == "project")
+    assert project_item["entity_id"] == str(project_id)
+    assert project_item["payload"]["is_active"] is False
+    assert project_item["payload"]["name"] == "Inactive historical project"
+    assert project_item["schema_version"] == 2
+    assert next(item for item in items if item["entity_type"] == "site")["schema_version"] == 1
+    assert "assigned_by_user_id" not in str(items)
+
+    acknowledged = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/{snapshot['snapshot_id']}/acknowledge",
+        headers=headers,
+        json={
+            "item_count": snapshot["item_count"],
+            "manifest_sha256": snapshot["manifest_sha256"],
+        },
+    )
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert acknowledged.json()["acknowledged"] is True
+    assert acknowledged.json()["snapshot_required"] is False
+
+    with SessionLocal() as db:
+        stored_device = db.get(SyncDevice, uuid.UUID(device["id"]))
+        stored_snapshot = db.get(SyncDeviceSnapshot, uuid.UUID(snapshot["snapshot_id"]))
+        assert stored_device.last_delivered_revision == 2
+        assert stored_device.last_acknowledged_revision == 2
+        assert stored_snapshot.status == "acknowledged"
+
+    # The legacy GM feed now begins strictly after the installed baseline.
+    delta = client.get(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=headers,
+    )
+    assert delta.status_code == 200, delta.text
+    assert delta.json()["after_revision"] == 2
+    assert delta.json()["through_revision"] == 3
+    assert [change["company_revision"] for change in delta.json()["changes"]] == [3]
+    assert delta.json()["changes"][0]["payload"] == {"name": "Changed after GM snapshot"}
+
+    # Android devices cannot use the full-company GM bootstrap route.
+    android_credential = secrets.token_urlsafe(32)
+    android_registration = client.post(
+        f"/api/v1/sync/companies/{company_id}/devices",
+        headers=api_context["headers"],
+        json={
+            "installation_id": str(uuid.uuid4()),
+            "device_name": "Android scope test",
+            "device_type": "android",
+            "platform": "Android",
+            "app_version": "test",
+            "device_credential": android_credential,
+        },
+    )
+    assert android_registration.status_code == 201, android_registration.text
+    android_snapshot = client.post(
+        f"/api/v1/sync/devices/{android_registration.json()['id']}/gm-snapshots",
+        headers={**api_context["headers"], "X-Sync-Device-Token": android_credential},
+    )
+    assert android_snapshot.status_code == 403
+
+
+
+def test_gm_snapshot_requires_full_replica_permission(api_context):
+    device = _register_device(api_context)
+    company_id = uuid.UUID(api_context["company"]["id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "sync.replica.full")
+        )
+        assert permission is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots",
+        headers=_device_headers(api_context, device),
+    )
+    assert response.status_code == 403, response.text
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(SyncDeviceSnapshot.id).where(
+                SyncDeviceSnapshot.device_id == uuid.UUID(device["id"])
+            )
+        ) is None

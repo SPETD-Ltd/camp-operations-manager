@@ -616,6 +616,7 @@ class SyncDeviceSnapshotItem(Base):
             ondelete="CASCADE",
         ),
         CheckConstraint("ordinal >= 0", name="ck_sync_device_snapshot_item_ordinal"),
+        CheckConstraint("schema_version >= 1", name="ck_sync_device_snapshot_item_schema_version"),
         CheckConstraint("entity_type = lower(entity_type)", name="ck_sync_device_snapshot_item_entity_type"),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_sync_device_snapshot_item_payload_object"),
         UniqueConstraint("snapshot_id", "entity_type", "entity_id", name="uq_sync_device_snapshot_item_entity"),
@@ -627,6 +628,9 @@ class SyncDeviceSnapshotItem(Base):
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
     entity_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    schema_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
 
 

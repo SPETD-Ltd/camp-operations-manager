@@ -3003,3 +3003,33 @@ A final authorization hardening pass was added after the initial handover comple
 **Boundary:** This completes the current server-side inventory control/source-document replica feed, not the local desktop replica client. Android delivery, inbound writes and client-side apply remain disabled.
 
 **Next:** Design the GM desktop replica bootstrap, durable local apply journal, idempotent incremental apply, cache invalidation, snapshot/delta recovery and explicit two-GM offline conflict/failover authority before enabling client sync behavior.
+
+
+## 7 December 2026 — GM desktop replica protocol design baseline
+
+**Status:** Architecture design recorded; no delivery or inbound feature enabled.
+
+- Inspected the current GM device registration, company-wide outbox, legacy GM changes pull/acknowledgement, Android snapshot staging, entity policy registry, local client directories, and incoming change ledger.
+- Confirmed the GM route is a raw company-wide outbox feed guarded by `sync.replica.full`; it has no complete GM snapshot/bootstrap endpoint. The existing staged snapshot service is Android-only and has a limited eight-model manifest map.
+- Confirmed 38 entity policies are registered, but the shared scope resolver and canonical serializer do not yet support ten registered types: department, employment assignment, position, reference category/item/version, project department/site assignments, project team appointment, and site.
+- Linux and macOS client directories are currently empty. The server-side incoming ledger preserves received submissions but does not apply them to business tables; no complete two-GM conflict-resolution workflow exists.
+- Authored `07_Implementation/GM_Desktop_Replica_Protocol_Design_20261207.md`, defining GM-only snapshot bootstrap, durable local apply journal, atomic installation, contiguous revision handling, acknowledgement-after-commit, local pending intent separation, explicit two-GM conflict handling, recovery, security, and phased release gates.
+
+**Decision:** Do not reuse or enable the Android filtered snapshot path for GM desktops. Build a separate `sync.replica.full` snapshot contract and local durable store. Keep inbound writes and Android delivery disabled. No schema or production configuration changed in this design step.
+
+
+
+## 7 December 2026 — GM desktop snapshot bootstrap foundation
+
+**Status:** Server-side GM bootstrap implemented and validated; local desktop replica client not yet implemented.
+
+- Added one shared `SYNC_ENTITY_MODELS` registry for all 38 registered sync entities. Added the ten missing scope resolvers and explicit privacy-filtered serializers for site, department, position, employment assignment, reference category/item/version, project site/department assignments, and project team appointments.
+- Added GM-only staged snapshot routes for create, page retrieval, and acknowledgement. They require an active `gm_desktop` registration bound to the current membership and company-level `sync.replica.full`. Android devices are rejected.
+- GM snapshot manifest is generated under PostgreSQL `REPEATABLE READ`, includes inactive historical projects, stores immutable ordered pages and canonical SHA-256, and activates the legacy GM delta cursor only after exact acknowledgement.
+- Added per-item `schema_version` to staged snapshot storage and page responses. Migration `b9e3d4c6a721` adds the positive schema-version constraint and invalidates older in-flight snapshots that used the previous manifest shape.
+- Tightened snapshot acknowledgement to require every expected page number in order, rather than relying on page count alone. Entitlement fingerprint, manifest digest, item count, expiry and monotonic cursor are checked before activation.
+- Added end-to-end regression for snapshot revision 2, immutable snapshot contents, post-snapshot revision-3 delta, Android rejection, and full-replica permission enforcement.
+
+**Validation:** API tests **203 passed**; non-API backend tests **220 passed**; total **423 passed**. `compileall`, Alembic check (no drift), and `git diff --check` clean. Migration applied locally.
+
+**Remaining:** Linux/macOS local replica store, atomic local snapshot installation, durable idempotent delta apply, crash recovery, inbound business processor, and audited two-GM conflict/failover authority. Android delivery and inbound writes remain disabled.

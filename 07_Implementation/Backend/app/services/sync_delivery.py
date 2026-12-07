@@ -20,6 +20,7 @@ from app.authorization import (
 )
 from app.models import (
     CompanyMembership,
+    Department,
     Employee,
     InventoryItem,
     InventoryLocation,
@@ -42,6 +43,14 @@ from app.models import (
     InventoryToolMissingInvestigation,
     EmploymentAssignment,
     MembershipRole,
+    Position,
+    Site,
+    ReferenceDataCategory,
+    ReferenceDataItem,
+    ReferenceDataItemVersion,
+    ProjectSiteAssignment,
+    ProjectDepartmentAssignment,
+    ProjectTeamAppointment,
     OperationalTask,
     OperationalTaskStatusHistory,
     OperationalTaskDependency,
@@ -86,6 +95,50 @@ from app.services.inventory_tool_sync_projection import (
     inventory_tool_custody_handover_projection,
     inventory_tool_missing_investigation_projection,
 )
+
+
+# One authoritative model registry shared by point resolution, serializers,
+# and the future GM full-snapshot manifest builder.
+SYNC_ENTITY_MODELS = {
+    "site": Site,
+    "department": Department,
+    "position": Position,
+    "employment_assignment": EmploymentAssignment,
+    "reference_category": ReferenceDataCategory,
+    "reference_item": ReferenceDataItem,
+    "reference_item_version": ReferenceDataItemVersion,
+    "project": Project,
+    "project_site_assignment": ProjectSiteAssignment,
+    "project_department_assignment": ProjectDepartmentAssignment,
+    "project_team_appointment": ProjectTeamAppointment,
+    "employee": Employee,
+    "task": OperationalTask,
+    "task_status_history": OperationalTaskStatusHistory,
+    "task_dependency": OperationalTaskDependency,
+    "task_contributor": OperationalTaskContributor,
+    "task_assignment_history": OperationalTaskAssignmentHistory,
+    "task_workforce_requirement": OperationalTaskWorkforceRequirement,
+    "inventory_item": InventoryItem,
+    "inventory_location": InventoryLocation,
+    "inventory_stock_transaction": InventoryStockTransaction,
+    "inventory_stock_request": InventoryStockRequest,
+    "inventory_stock_reservation": InventoryStockReservation,
+    "inventory_reorder_threshold": InventoryReorderThreshold,
+    "inventory_reorder_alert_acknowledgement": InventoryReorderAlertEvent,
+    "inventory_goods_receipt": InventoryGoodsReceipt,
+    "inventory_stock_count": InventoryStockCount,
+    "inventory_stock_adjustment": InventoryStockAdjustment,
+    "inventory_container_reclassification": InventoryContainerReclassification,
+    "inventory_stock_issue": InventoryStockIssue,
+    "inventory_stock_return": InventoryStockReturn,
+    "inventory_stock_transfer": InventoryStockTransfer,
+    "inventory_stock_transfer_receipt": InventoryStockTransferReceipt,
+    "inventory_stock_transfer_discrepancy": InventoryStockTransferDiscrepancy,
+    "inventory_tool_asset": InventoryToolAsset,
+    "inventory_tool_event": InventoryToolEvent,
+    "inventory_tool_custody_handover": InventoryToolCustodyHandover,
+    "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
+}
 
 
 @dataclass(frozen=True)
@@ -208,6 +261,34 @@ def _project_id_visible(auth, company_id, project_id_column, permission_code):
             project.id == project_id_column,
             project.company_id == company_id,
             _project_scope_grant(auth, company_id, project, permission_code),
+        )
+    )
+
+
+def _assignment_scope_grant(auth, company_id, assignment, permission_code):
+    """Match the assignment API's company/site/department/project scope rule."""
+    return exists(
+        select(1)
+        .select_from(MembershipRole)
+        .join(Role, Role.id == MembershipRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .join(CompanyMembership, CompanyMembership.id == MembershipRole.membership_id)
+        .where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+            MembershipRole.company_id == company_id,
+            MembershipRole.is_active.is_(True),
+            Role.company_id == company_id,
+            Role.is_system_role.is_(False),
+            Permission.code == permission_code,
+            or_(
+                MembershipRole.scope_type == "company",
+                and_(MembershipRole.scope_type == "site", MembershipRole.site_id == assignment.site_id),
+                and_(MembershipRole.scope_type == "department", MembershipRole.department_id == assignment.department_id),
+                and_(MembershipRole.scope_type == "project", MembershipRole.project_id == assignment.project_id),
+            ),
         )
     )
 
@@ -674,6 +755,62 @@ def build_sync_entity_scope_statement(
             ),
         )
 
+    if policy.scope_kind in {
+        "site", "department", "position",
+        "reference_category", "reference_item", "reference_item_version",
+    }:
+        company_models = {
+            "site": Site,
+            "department": Department,
+            "position": Position,
+            "reference_category": ReferenceDataCategory,
+            "reference_item": ReferenceDataItem,
+            "reference_item_version": ReferenceDataItemVersion,
+        }
+        require_company_permission(db, auth, company_id, policy.read_permission)
+        model = company_models[policy.scope_kind]
+        return select(model).where(model.company_id == company_id)
+
+    if policy.scope_kind == "employment_assignment":
+        # The API requires a company-level assignments.read grant, then checks
+        # each saved assignment against its site/department/project scope.
+        require_company_permission(db, auth, company_id, policy.read_permission)
+        return select(EmploymentAssignment).where(
+            EmploymentAssignment.company_id == company_id,
+            _assignment_scope_grant(
+                auth, company_id, EmploymentAssignment, policy.read_permission
+            ),
+        )
+
+    if policy.scope_kind in {
+        "project_site_assignment", "project_department_assignment",
+    }:
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        model = (
+            ProjectSiteAssignment
+            if policy.scope_kind == "project_site_assignment"
+            else ProjectDepartmentAssignment
+        )
+        statement = select(model).where(model.company_id == company_id)
+        if allowed_project_ids is not None:
+            statement = statement.where(model.project_id.in_(allowed_project_ids))
+        return statement
+
+    if policy.scope_kind == "project_team_appointment":
+        allowed_project_ids = get_authorized_project_ids(
+            db, auth, company_id, policy.read_permission
+        )
+        statement = select(ProjectTeamAppointment).where(
+            ProjectTeamAppointment.company_id == company_id
+        )
+        if allowed_project_ids is not None:
+            statement = statement.where(
+                ProjectTeamAppointment.project_id.in_(allowed_project_ids)
+            )
+        return statement
+
     if policy.scope_kind == "employee":
         membership = aliased(CompanyMembership)
         assignment = aliased(EmploymentAssignment)
@@ -953,36 +1090,7 @@ def resolve_sync_entity(
     statement = build_sync_entity_scope_statement(
         db, auth, company_id, entity_type
     )
-    model = {
-        "inventory_item": InventoryItem,
-        "inventory_location": InventoryLocation,
-        "inventory_stock_transaction": InventoryStockTransaction,
-        "inventory_reorder_threshold": InventoryReorderThreshold,
-        "inventory_reorder_alert_acknowledgement": InventoryReorderAlertEvent,
-        "inventory_goods_receipt": InventoryGoodsReceipt,
-        "inventory_stock_count": InventoryStockCount,
-        "inventory_stock_adjustment": InventoryStockAdjustment,
-        "inventory_container_reclassification": InventoryContainerReclassification,
-        "inventory_stock_request": InventoryStockRequest,
-        "inventory_stock_reservation": InventoryStockReservation,
-        "inventory_stock_issue": InventoryStockIssue,
-        "inventory_stock_return": InventoryStockReturn,
-        "inventory_stock_transfer": InventoryStockTransfer,
-        "inventory_stock_transfer_receipt": InventoryStockTransferReceipt,
-        "inventory_stock_transfer_discrepancy": InventoryStockTransferDiscrepancy,
-        "inventory_tool_asset": InventoryToolAsset,
-        "inventory_tool_event": InventoryToolEvent,
-        "inventory_tool_custody_handover": InventoryToolCustodyHandover,
-        "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
-        "employee": Employee,
-        "project": Project,
-        "task": OperationalTask,
-        "task_status_history": OperationalTaskStatusHistory,
-        "task_dependency": OperationalTaskDependency,
-        "task_contributor": OperationalTaskContributor,
-        "task_assignment_history": OperationalTaskAssignmentHistory,
-        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
-    }.get(policy.scope_kind)
+    model = SYNC_ENTITY_MODELS.get(policy.entity_type)
     if model is None:
         raise ValueError(
             f"Sync scope resolver for '{policy.entity_type}' is not implemented."
@@ -1002,36 +1110,7 @@ def serialize_sync_entity(
 ) -> dict:
     """Return a deliberately small JSON-compatible entity projection."""
     policy = get_sync_entity_policy(entity_type)
-    expected_model = {
-        "inventory_item": InventoryItem,
-        "inventory_location": InventoryLocation,
-        "inventory_stock_transaction": InventoryStockTransaction,
-        "inventory_reorder_threshold": InventoryReorderThreshold,
-        "inventory_reorder_alert_acknowledgement": InventoryReorderAlertEvent,
-        "inventory_goods_receipt": InventoryGoodsReceipt,
-        "inventory_stock_count": InventoryStockCount,
-        "inventory_stock_adjustment": InventoryStockAdjustment,
-        "inventory_container_reclassification": InventoryContainerReclassification,
-        "inventory_stock_request": InventoryStockRequest,
-        "inventory_stock_reservation": InventoryStockReservation,
-        "inventory_stock_issue": InventoryStockIssue,
-        "inventory_stock_return": InventoryStockReturn,
-        "inventory_stock_transfer": InventoryStockTransfer,
-        "inventory_stock_transfer_receipt": InventoryStockTransferReceipt,
-        "inventory_stock_transfer_discrepancy": InventoryStockTransferDiscrepancy,
-        "inventory_tool_asset": InventoryToolAsset,
-        "inventory_tool_event": InventoryToolEvent,
-        "inventory_tool_custody_handover": InventoryToolCustodyHandover,
-        "inventory_tool_missing_investigation": InventoryToolMissingInvestigation,
-        "employee": Employee,
-        "project": Project,
-        "task": OperationalTask,
-        "task_status_history": OperationalTaskStatusHistory,
-        "task_dependency": OperationalTaskDependency,
-        "task_contributor": OperationalTaskContributor,
-        "task_assignment_history": OperationalTaskAssignmentHistory,
-        "task_workforce_requirement": OperationalTaskWorkforceRequirement,
-    }.get(policy.scope_kind)
+    expected_model = SYNC_ENTITY_MODELS.get(policy.entity_type)
     if expected_model is None or not isinstance(record, expected_model):
         raise ValueError(
             f"No delivery serializer is registered for '{policy.entity_type}'."
@@ -1120,6 +1199,110 @@ def serialize_sync_entity(
             "is_active": record.is_active,
             "created_at": record.created_at.isoformat() if record.created_at else None,
             "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+        }
+    elif policy.entity_type == "site":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "code": record.code,
+            "name": record.name,
+            "description": record.description,
+            "is_active": record.is_active,
+        }
+    elif policy.entity_type == "department":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "code": record.code,
+            "name": record.name,
+            "description": record.description,
+            "is_active": record.is_active,
+        }
+    elif policy.entity_type == "position":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "code": record.code,
+            "name": record.name,
+            "description": record.description,
+            "rain_day_eligible": record.rain_day_eligible,
+            "is_active": record.is_active,
+        }
+    elif policy.entity_type == "employment_assignment":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "employee_id": str(record.employee_id),
+            "site_id": str(record.site_id),
+            "department_id": str(record.department_id) if record.department_id else None,
+            "project_id": str(record.project_id) if record.project_id else None,
+            "position_id": str(record.position_id),
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+        }
+    elif policy.entity_type == "reference_category":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "code": record.code,
+            "name": record.name,
+            "description": record.description,
+            "owner_module": record.owner_module,
+            "allow_custom_values": record.allow_custom_values,
+            "is_hierarchical": record.is_hierarchical,
+            "is_active": record.is_active,
+        }
+    elif policy.entity_type == "reference_item":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "category_id": str(record.category_id),
+            "code": record.code,
+        }
+    elif policy.entity_type == "reference_item_version":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "category_id": str(record.category_id),
+            "item_id": str(record.item_id),
+            "version_number": record.version_number,
+            "display_name": record.display_name,
+            "description": record.description,
+            "parent_item_id": str(record.parent_item_id) if record.parent_item_id else None,
+            "effective_from": record.effective_from.isoformat(),
+            "is_active": record.is_active,
+            "change_reason": record.change_reason,
+        }
+    elif policy.entity_type == "project_site_assignment":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "site_id": str(record.site_id),
+            "relationship_type": record.relationship_type,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+        }
+    elif policy.entity_type == "project_department_assignment":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "department_id": str(record.department_id),
+            "relationship_type": record.relationship_type,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+        }
+    elif policy.entity_type == "project_team_appointment":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "project_id": str(record.project_id),
+            "employee_id": str(record.employee_id),
+            "responsibility": record.responsibility,
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+            "scope_of_responsibility": record.scope_of_responsibility,
         }
     elif policy.entity_type == "employee":
         projection = {

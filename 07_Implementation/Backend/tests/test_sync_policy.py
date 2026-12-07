@@ -13,13 +13,17 @@ from app.schemas.sync import SyncChangeSubmission
 from app.models import (
     Employee, Project, OperationalTask, OperationalTaskContributor,
     Position, CompetencyDefinition, AuthorisationDefinition,
-    Permission, RolePermission,
+    Permission, RolePermission, Site, Department, EmploymentAssignment,
+    ReferenceDataCategory, ReferenceDataItem, ReferenceDataItemVersion,
+    ProjectSiteAssignment, ProjectDepartmentAssignment, ProjectTeamAppointment,
 )
 from app.database import SessionLocal
 from tests.test_api import api_context
 from app.services.sync_delivery import (
     SyncSerializationContext,
     build_android_delivery_statement,
+    build_sync_entity_scope_statement,
+    SYNC_ENTITY_MODELS,
     build_task_workforce_requirement_serialization_context,
     serialize_sync_entity,
 )
@@ -4021,3 +4025,118 @@ def test_workforce_requirement_catalogue_permissions_are_independent(api_context
             db.add(RolePermission(role_id=role_id, permission_id=permission.id))
             db.flush()
         db.rollback()
+
+
+
+def test_remaining_ten_sync_entities_have_explicit_safe_serializers():
+    company_id = uuid.uuid4()
+    actor_id = uuid.uuid4()
+    project_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+    site_id = uuid.uuid4()
+    department_id = uuid.uuid4()
+    position_id = uuid.uuid4()
+    category_id = uuid.uuid4()
+    item_id = uuid.uuid4()
+    common = {"id": uuid.uuid4(), "company_id": company_id}
+    records = {
+        "site": Site(**common, code="C1", name="Camp 1", description="Site", is_active=True),
+        "department": Department(**common, code="OPS", name="Operations", description="Dept", is_active=True),
+        "position": Position(**common, code="CARP", name="Carpenter", description="Trade", rain_day_eligible=True, is_active=True),
+        "employment_assignment": EmploymentAssignment(
+            **common, employee_id=employee_id, site_id=site_id,
+            department_id=department_id, project_id=project_id,
+            position_id=position_id, start_date=date(2026, 1, 1), end_date=None,
+            notes="PRIVATE ASSIGNMENT NOTE",
+        ),
+        "reference_category": ReferenceDataCategory(
+            **common, code="TRADE", name="Trade", description="Reference category",
+            owner_module="workforce", allow_custom_values=True,
+            is_hierarchical=False, is_active=True, created_by_user_id=actor_id,
+        ),
+        "reference_item": ReferenceDataItem(
+            **common, category_id=category_id, code="CARP",
+            created_by_user_id=actor_id,
+        ),
+        "reference_item_version": ReferenceDataItemVersion(
+            **common, category_id=category_id, item_id=item_id,
+            version_number=1, display_name="Carpenter", description="Trade",
+            parent_item_id=None, effective_from=date(2026, 1, 1),
+            is_active=True, change_reason="Initial version",
+            created_by_user_id=actor_id,
+        ),
+        "project_site_assignment": ProjectSiteAssignment(
+            **common, project_id=project_id, site_id=site_id,
+            relationship_type="primary", start_date=date(2026, 1, 1),
+            end_date=None, assigned_by_user_id=actor_id, notes="PRIVATE NOTE",
+        ),
+        "project_department_assignment": ProjectDepartmentAssignment(
+            **common, project_id=project_id, department_id=department_id,
+            relationship_type="responsible", start_date=date(2026, 1, 1),
+            end_date=None, assigned_by_user_id=actor_id, notes="PRIVATE NOTE",
+        ),
+        "project_team_appointment": ProjectTeamAppointment(
+            **common, project_id=project_id, employee_id=employee_id,
+            responsibility="team_leader", start_date=date(2026, 1, 1),
+            end_date=None, assigned_by_user_id=actor_id,
+            scope_of_responsibility="Camp operations", notes="PRIVATE NOTE",
+        ),
+    }
+    assert set(records) == {
+        "site", "department", "position", "employment_assignment",
+        "reference_category", "reference_item", "reference_item_version",
+        "project_site_assignment", "project_department_assignment",
+        "project_team_appointment",
+    }
+    for entity_type, record in records.items():
+        payload = serialize_sync_entity(entity_type, record)
+        assert set(payload) == SYNC_ENTITY_POLICIES[entity_type].delivery_fields
+        assert payload["id"] == str(record.id)
+        assert payload["company_id"] == str(company_id)
+        assert "created_by_user_id" not in payload
+        assert "assigned_by_user_id" not in payload
+        assert "notes" not in payload
+        assert "PRIVATE NOTE" not in str(payload)
+        assert "PRIVATE ASSIGNMENT NOTE" not in str(payload)
+
+
+def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
+    auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
+    company_id = uuid.UUID(api_context["company"]["id"])
+    entity_types = (
+        "site", "department", "position", "employment_assignment",
+        "reference_category", "reference_item", "reference_item_version",
+        "project_site_assignment", "project_department_assignment",
+        "project_team_appointment",
+    )
+    with SessionLocal() as db:
+        role_id = uuid.UUID(api_context["role_id"])
+        for entity_type in entity_types:
+            policy = SYNC_ENTITY_POLICIES[entity_type]
+            for permission_code in (policy.delivery_permission, policy.read_permission):
+                permission = db.scalar(
+                    select(Permission).where(Permission.code == permission_code)
+                )
+                assert permission is not None, permission_code
+                existing = db.scalar(
+                    select(RolePermission).where(
+                        RolePermission.role_id == role_id,
+                        RolePermission.permission_id == permission.id,
+                    )
+                )
+                if existing is None:
+                    db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        db.flush()
+        for entity_type in entity_types:
+            statement = build_sync_entity_scope_statement(
+                db, auth, company_id, entity_type
+            )
+            # Execute the real query, not just compile its SQL. This catches
+            # missing joins, invalid correlated aliases, and permission-query errors.
+            db.scalars(statement.limit(1)).all()
+
+
+
+def test_every_registered_sync_entity_has_a_model_and_serializer():
+    assert set(SYNC_ENTITY_MODELS) == set(SYNC_ENTITY_POLICIES)
+    assert len(SYNC_ENTITY_MODELS) == 38

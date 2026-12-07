@@ -2659,3 +2659,14 @@ Document scan test/administrative runs can be bounded by company and document ve
 Validation: full backend suite **418 passed in 329.91 seconds**; API suite **203 passed**; focused access-control/sync-policy/sync registry regression **122 passed**; document scan/promotion regression **16 passed**; compileall, Alembic check and diff check clean.
 
 Remaining work is the GM desktop replica bootstrap/apply/recovery engine and explicit two-GM conflict/failover authority. Android delivery and inbound writes remain disabled until the desktop replica and business-rule/conflict contracts are implemented and validated.
+
+
+## 20.12 GM desktop replica snapshot bootstrap — 7 December 2026
+
+Design and implementation details are in `07_Implementation/GM_Desktop_Replica_Protocol_Design_20261207.md`. The backend now has a GM-only staged snapshot API separate from the Android filtered feed. It requires an active `gm_desktop` registration bound to the current membership and `sync.replica.full`; Android devices cannot call it. The snapshot is built in one PostgreSQL `REPEATABLE READ` transaction, stored as immutable ordered pages, hashes a canonical manifest, includes each entity's projection schema version, and only activates the company delta cursor after exact acknowledgement. The snapshot includes inactive historical projects. A post-snapshot mutation remains a later delta, verified by an end-to-end test.
+
+The common sync model registry now covers all 38 registered policy entities. The ten previously missing scope resolvers and privacy-filtered serializers are implemented. GM snapshots use the safe canonical projections and required company-level entity delivery/read grants; missing authority fails closed. Migration `b9e3d4c6a721` adds `schema_version` to snapshot items and invalidates older staged snapshots with the previous manifest format.
+
+Validation: API suite **203 passed**, other backend tests **220 passed**, total **423 passed**; compileall, Alembic check and diff check clean. The migration is applied locally.
+
+This is a server-side bootstrap milestone only. There is still no Linux/macOS local replica database or client apply engine, no complete inbound business processor, and no full two-GM conflict-resolution/failover workflow. Android delivery and inbound writes remain disabled. Next: implement durable local storage, atomic snapshot installation, contiguous/idempotent delta application, and acknowledgement only after local durable commit.

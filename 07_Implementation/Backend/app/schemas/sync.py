@@ -260,6 +260,7 @@ class SyncDeviceSnapshotRead(BaseModel):
 class SyncDeviceSnapshotItemRead(BaseModel):
     ordinal: int
     entity_type: str
+    schema_version: int
     entity_id: uuid.UUID
     payload: dict[str, Any]
 
