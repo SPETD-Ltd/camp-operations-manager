@@ -2670,3 +2670,14 @@ The common sync model registry now covers all 38 registered policy entities. The
 Validation: API suite **203 passed**, other backend tests **220 passed**, total **423 passed**; compileall, Alembic check and diff check clean. The migration is applied locally.
 
 This is a server-side bootstrap milestone only. There is still no Linux/macOS local replica database or client apply engine, no complete inbound business processor, and no full two-GM conflict-resolution/failover workflow. Android delivery and inbound writes remain disabled. Next: implement durable local storage, atomic snapshot installation, contiguous/idempotent delta application, and acknowledgement only after local durable commit.
+
+
+## Latest verified checkpoint — 7 December 2026
+
+- Repository: `main`, latest pushed implementation commit `f20bcfa` (`Include entity revisions in GM snapshot baseline`) before the corrective commit recorded below.
+- GM server snapshot bootstrap is implemented for all 38 registered sync entities, including per-item schema and entity revisions captured in the same repeatable-read view as the company revision.
+- Latest complete backend validation before the source correction: API 203 + non-API 220 = **423 passed**. Alembic head/current: `c2a4d8e7f901`.
+- A follow-up source-only correction removes duplicate `entity_revision` declarations from the outbox ORM model and response schema. It restores the original required no-default ORM mapping and adds a regression test. `tests/test_sync.py`: **27 passed**; Alembic check clean; no migration required.
+- Desktop Commander is connected to `Nick-arch` (version 0.3.5). Its account usage indicator reported 93% of this month's allowance during this session; batch future remote work efficiently.
+- Four untracked audit/review text files under `07_Implementation/` were present before this correction. They are deliberately untouched and must not be staged or deleted without inspection and an explicit reason.
+- Immediate next milestone: Phase B local GM replica engine. Design/implement SQLite staging and atomic install, durable apply journal, contiguous revision enforcement, idempotent event replay, and acknowledgement only after durable local commit. Encryption at rest remains a mandatory release gate; do not call a plaintext prototype production-ready. Android delivery and inbound business writes remain disabled.

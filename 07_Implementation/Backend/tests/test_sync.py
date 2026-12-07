@@ -13,6 +13,7 @@ from app.database import SessionLocal
 from app.models import (
     CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User,
     Permission, RolePermission, Project, Site, SyncDeviceSnapshot,
+    SyncOutboxEvent,
 )
 from app.models.audit import AuditLog
 from app.services.sync_outbox import record_sync_outbox_event
@@ -71,6 +72,12 @@ def _change(change_id=None):
         "base_revision": 3,
         "payload": {"first_name": "Test"},
     }
+
+
+def test_sync_outbox_entity_revision_has_no_invalid_zero_default():
+    column = SyncOutboxEvent.__table__.c.entity_revision
+    assert column.default is None
+    assert column.server_default is None
 
 
 def test_sync_device_registration_and_idempotency(api_context):

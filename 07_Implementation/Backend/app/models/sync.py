@@ -300,9 +300,6 @@ class SyncOutboxEvent(Base):
     schema_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
     )
-    entity_revision: Mapped[int] = mapped_column(
-        BigInteger, nullable=False, default=0, server_default="0"
-    )
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     origin_device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

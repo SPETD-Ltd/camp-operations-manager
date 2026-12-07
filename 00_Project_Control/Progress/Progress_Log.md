@@ -3033,3 +3033,16 @@ A final authorization hardening pass was added after the initial handover comple
 **Validation:** API tests **203 passed**; non-API backend tests **220 passed**; total **423 passed**. `compileall`, Alembic check (no drift), and `git diff --check` clean. Migration applied locally.
 
 **Remaining:** Linux/macOS local replica store, atomic local snapshot installation, durable idempotent delta apply, crash recovery, inbound business processor, and audited two-GM conflict/failover authority. Android delivery and inbound writes remain disabled.
+
+
+## 7 December 2026 — Correct duplicate outbox entity-revision declarations
+
+**Status:** Corrective source fix implemented and sync regression suite passed.
+
+- The latest snapshot revision work had accidentally re-declared `entity_revision` in the `SyncOutboxEvent` ORM model with an invalid zero default, shadowing the original required, no-default column declaration. The response schema also repeated the same field.
+- Removed both duplicate declarations and added a regression asserting that the outbox entity revision has neither a Python nor server-side zero default. The authoritative outbox creation service continues to set the incremented positive entity revision explicitly.
+- No database migration was required: the existing database column already has no default, and Alembic reports no drift.
+
+**Validation:** `tests/test_sync.py` **27 passed**; focused regression **2 passed**; `compileall`, Alembic check and `git diff --check` passed. The previous complete checkpoint remains 423 tests passed before this source-only correction.
+
+**Next:** Begin Phase B of the GM desktop replica protocol: implement a durable local SQLite replica store with atomic snapshot staging/installation, strict manifest verification, contiguous/idempotent delta apply and acknowledgement-after-commit. Keep production encryption as a release gate; use only a documented encrypted-storage configuration until an approved cross-platform encrypted SQLite solution is available. No local client or inbound business writes are enabled yet.
