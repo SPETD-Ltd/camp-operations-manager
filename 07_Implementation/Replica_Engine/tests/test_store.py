@@ -17,11 +17,28 @@ SNAPSHOT = str(uuid.uuid4())
 SCHEMAS = {"employee": {1}, "project": {1}}
 
 
+def employee_payload(entity_id=ENTITY, *, first_name="Solomon", last_name="Example",
+                      preferred_name=None, is_active=True):
+    return {
+        "id": entity_id,
+        "company_id": COMPANY,
+        "employee_number": "EMP001",
+        "first_name": first_name,
+        "last_name": last_name,
+        "preferred_name": preferred_name,
+        "is_active": is_active,
+    }
+
+
 def item(ordinal=0, entity_id=ENTITY, payload=None, entity_revision=0):
+    complete = employee_payload(entity_id)
+    if payload is not None:
+        complete.update(payload)
+    complete["id"] = entity_id
     return {
         "ordinal": ordinal, "entity_type": "employee", "schema_version": 1,
         "entity_revision": entity_revision, "entity_id": entity_id,
-        "payload": payload or {"first_name": "Solomon", "is_active": True},
+        "payload": complete,
     }
 
 
@@ -59,7 +76,7 @@ def event(revision, *, operation="update", entity_revision=1, payload=None, enti
         "entity_type": "employee", "entity_id": entity_id,
         "entity_revision": entity_revision, "operation_type": operation,
         "is_tombstone": operation == "delete", "schema_version": 1,
-        "payload": payload or {"first_name": "Updated"},
+        "payload": {"first_name": "Updated"} if payload is None else payload,
         "actor_user_id": str(uuid.uuid4()), "origin_device_id": None,
         "source_change_id": None, "occurred_at": "2026-12-07T00:00:00+00:00",
         "recorded_at": "2026-12-07T00:00:01+00:00",
@@ -121,10 +138,11 @@ def test_manifest_mismatch_does_not_replace_active_replica():
 def test_delta_update_merges_partial_payload_and_advances_revision():
     store = make_store()
     install(store)
-    change = event(11, entity_revision=1, payload={"first_name": "Solomon", "department": "Workshop"})
+    change = event(11, entity_revision=1, payload={"preferred_name": "Sol"})
     assert store.apply_delta_batch([change]) == 11
     result = store.get_entity("employee", ENTITY)
-    assert result["payload"] == {"first_name": "Solomon", "is_active": True, "department": "Workshop"}
+    assert result["payload"]["first_name"] == "Solomon"
+    assert result["payload"]["preferred_name"] == "Sol"
     assert result["entity_revision"] == 1
     assert store.metadata()["last_applied_company_revision"] == 11
 
@@ -206,7 +224,8 @@ def test_create_event_adds_new_entity_at_revision_one():
     install(store)
     new_id = str(uuid.uuid4())
     change = event(11, operation="create", entity_revision=1,
-                   payload={"first_name": "New employee"}, entity_id=new_id)
+                   payload=employee_payload(new_id, first_name="New employee"),
+                   entity_id=new_id)
     assert store.apply_delta_batch([change]) == 11
     assert store.get_entity("employee", new_id)["payload"]["first_name"] == "New employee"
 
@@ -283,3 +302,190 @@ def test_client_registry_covers_all_38_backend_gm_delivery_entities():
     assert "inventory_stock_issue" in SUPPORTED_ENTITY_SCHEMAS
     assert "inventory_stock_return" in SUPPORTED_ENTITY_SCHEMAS
     assert "payroll_rate" not in SUPPORTED_ENTITY_SCHEMAS
+
+
+def test_workforce_requirement_visibility_uses_required_position_id():
+    from camp_replica.payload_validation import PayloadValidationError, _validate_visibility
+
+    payload = {
+        "required_position_id": str(uuid.uuid4()),
+        "position_visibility": "visible",
+        "competency_definition_id": None,
+        "competency_visibility": "none",
+        "authorisation_definition_id": None,
+        "authorisation_visibility": "none",
+    }
+    _validate_visibility(payload, "task_workforce_requirement")
+
+    invalid = dict(payload, position_visibility="restricted")
+    with pytest.raises(PayloadValidationError, match="must be null when reference is not visible"):
+        _validate_visibility(invalid, "task_workforce_requirement")
+
+
+def test_create_event_rejects_incomplete_delivery_projection():
+    store = make_store()
+    install(store)
+
+    new_id = str(uuid.uuid4())
+    payload = employee_payload(new_id)
+    del payload["last_name"]
+
+    change = event(
+        11,
+        operation="create",
+        entity_revision=1,
+        payload=payload,
+        entity_id=new_id,
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="missing fields"):
+        store.apply_delta_batch([change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", new_id) is None
+
+
+def test_create_event_rejects_payload_identity_mismatch():
+    store = make_store()
+    install(store)
+
+    envelope_id = str(uuid.uuid4())
+    payload_id = str(uuid.uuid4())
+
+    change = event(
+        11,
+        operation="create",
+        entity_revision=1,
+        payload=employee_payload(payload_id),
+        entity_id=envelope_id,
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="identity"):
+        store.apply_delta_batch([change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", envelope_id) is None
+
+
+def test_update_rejects_null_for_required_field_without_mutating_entity():
+    store = make_store()
+    install(store)
+
+    change = event(
+        11,
+        operation="update",
+        entity_revision=1,
+        payload={"first_name": None},
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="null is not allowed"):
+        store.apply_delta_batch([change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert store.get_entity("employee", ENTITY)["entity_revision"] == 0
+
+
+def test_invalid_later_event_rolls_back_entire_delta_batch():
+    store = make_store()
+    install(store)
+
+    valid_change = event(
+        11,
+        operation="update",
+        entity_revision=1,
+        payload={"first_name": "Should roll back"},
+    )
+    invalid_change = event(
+        12,
+        operation="update",
+        entity_revision=2,
+        payload={"first_name": None},
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="null is not allowed"):
+        store.apply_delta_batch([valid_change, invalid_change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+
+    entity = store.get_entity("employee", ENTITY)
+    assert entity["payload"]["first_name"] == "Solomon"
+    assert entity["entity_revision"] == 0
+    assert entity["is_tombstone"] is False
+
+
+def test_delete_rejects_nonempty_business_payload_without_tombstoning():
+    store = make_store()
+    install(store)
+
+    change = event(
+        11,
+        operation="delete",
+        entity_revision=1,
+        payload={"first_name": "Must not be accepted"},
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="Delete event payload"):
+        store.apply_delta_batch([change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+
+    entity = store.get_entity("employee", ENTITY)
+    assert entity["is_tombstone"] is False
+    assert entity["entity_revision"] == 0
+    assert entity["payload"]["first_name"] == "Solomon"
+
+
+def test_snapshot_rejects_payload_identity_mismatch_before_staging():
+    store = make_store()
+
+    envelope_id = ENTITY
+    payload_id = str(uuid.uuid4())
+    malformed = item(entity_id=envelope_id)
+    malformed["payload"]["id"] = payload_id
+
+    digest = manifest_sha256([malformed])
+    store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=SNAPSHOT,
+        snapshot_revision=10,
+        item_count=1,
+        manifest_digest=digest,
+        page_size=1,
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="identity"):
+        add_page(
+            store,
+            snapshot_id=SNAPSHOT,
+            offset=0,
+            page_size=1,
+            items=[malformed],
+        )
+
+    staged = store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0]
+    assert staged == 0
+    assert store.metadata() is None
+
+
+def test_delete_rejects_integer_one_as_deleted_boolean():
+    store = make_store()
+    install(store)
+
+    change = event(
+        11,
+        operation="delete",
+        entity_revision=1,
+        payload={"deleted": 1},
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="Delete event payload"):
+        store.apply_delta_batch([change])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+    entity = store.get_entity("employee", ENTITY)
+    assert entity["is_tombstone"] is False

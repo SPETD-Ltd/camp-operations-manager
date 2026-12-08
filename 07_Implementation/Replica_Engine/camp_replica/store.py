@@ -17,6 +17,12 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .payload_validation import (
+    PayloadValidationError,
+    validate_delivery_payload,
+    validate_update_payload,
+)
+
 
 class ReplicaError(RuntimeError):
     """Base class for safe replica failures. Callers must stop sync on these."""
@@ -49,10 +55,16 @@ def manifest_sha256(items: Sequence[dict[str, Any]]) -> str:
 
 
 def _uuid(value: Any, field: str) -> str:
+    if not isinstance(value, str):
+        raise ReplicaIntegrityError(f"Invalid {field} UUID.")
     try:
-        return str(uuid.UUID(str(value)))
+        parsed = uuid.UUID(value)
     except (ValueError, TypeError, AttributeError) as exc:
         raise ReplicaIntegrityError(f"Invalid {field} UUID.") from exc
+    canonical = str(parsed)
+    if value != canonical:
+        raise ReplicaIntegrityError(f"Invalid non-canonical {field} UUID.")
+    return canonical
 
 
 def _timestamp(value: Any, field: str) -> None:
@@ -64,6 +76,20 @@ def _timestamp(value: Any, field: str) -> None:
         raise ReplicaIntegrityError(f"Invalid {field} timestamp.") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ReplicaIntegrityError(f"The {field} timestamp must include a timezone.")
+
+
+def _validate_delivery(entity_type: str, schema_version: int, payload: Any) -> None:
+    try:
+        validate_delivery_payload(entity_type, schema_version, payload)
+    except PayloadValidationError as exc:
+        raise ReplicaIntegrityError(f"Invalid {entity_type} delivery payload: {exc}") from exc
+
+
+def _validate_update(entity_type: str, schema_version: int, payload: Any) -> None:
+    try:
+        validate_update_payload(entity_type, schema_version, payload)
+    except PayloadValidationError as exc:
+        raise ReplicaIntegrityError(f"Invalid {entity_type} update payload: {exc}") from exc
 
 
 def _positive_int(value: Any, field: str, *, allow_zero: bool = False) -> int:
@@ -311,6 +337,11 @@ class ReplicaStore:
                 entity_revision = _positive_int(item["entity_revision"], "entity revision", allow_zero=True)
                 if not isinstance(item["payload"], dict):
                     raise ReplicaIntegrityError("Snapshot payload must be a JSON object.")
+                _validate_delivery(entity_type, item["schema_version"], item["payload"])
+                if item["payload"]["id"] != entity_id:
+                    raise ReplicaIntegrityError(
+                        "Snapshot payload identity does not match its item envelope."
+                    )
                 canonical = {
                     "ordinal": ordinal, "entity_type": entity_type,
                     "schema_version": item["schema_version"],
@@ -440,8 +471,10 @@ class ReplicaStore:
                     "operation_type", "is_tombstone", "schema_version", "payload",
                     "actor_user_id", "origin_device_id", "source_change_id", "occurred_at", "recorded_at",
                 }
-                if not isinstance(event, dict) or not required.issubset(event):
-                    raise ReplicaIntegrityError("Delta event envelope is incomplete.")
+                if not isinstance(event, dict) or set(event) != required:
+                    raise ReplicaIntegrityError(
+                        "Delta event envelope has missing or unexpected fields."
+                    )
                 event_id = _uuid(event["id"], "event")
                 revision = _positive_int(event["company_revision"], "company revision")
                 entity_type = self._require_schema(
@@ -450,7 +483,7 @@ class ReplicaStore:
                 entity_id = _uuid(event["entity_id"], "entity")
                 entity_revision = _positive_int(event["entity_revision"], "entity revision")
                 operation = event["operation_type"]
-                if operation not in {"create", "update", "delete"}:
+                if not isinstance(operation, str) or operation not in {"create", "update", "delete"}:
                     raise ReplicaIntegrityError("Unsupported delta operation.")
                 if not isinstance(event["is_tombstone"], bool) or event["is_tombstone"] != (operation == "delete"):
                     raise ReplicaIntegrityError("Delta tombstone flag contradicts its operation.")
@@ -482,6 +515,9 @@ class ReplicaStore:
                 if operation == "create":
                     if row is not None or entity_revision != 1:
                         raise ReplicaIntegrityError("Create event collides with an existing entity or revision.")
+                    _validate_delivery(entity_type, event["schema_version"], event["payload"])
+                    if event["payload"]["id"] != entity_id:
+                        raise ReplicaIntegrityError("Create payload identity does not match its event envelope.")
                     payload = event["payload"]
                     tombstone = 0
                 else:
@@ -490,10 +526,22 @@ class ReplicaStore:
                     if entity_revision != row[1] + 1:
                         raise ReplicaIntegrityError("Entity revision is not contiguous.")
                     if operation == "update":
+                        _validate_update(entity_type, event["schema_version"], event["payload"])
                         payload = json.loads(row[2])
                         payload.update(event["payload"])
+                        _validate_delivery(entity_type, event["schema_version"], payload)
+                        if payload["id"] != entity_id:
+                            raise ReplicaIntegrityError("Updated payload identity does not match its event envelope.")
                         tombstone = 0
                     else:
+                        delete_payload = event["payload"]
+                        if delete_payload != {} and not (
+                            set(delete_payload) == {"deleted"}
+                            and delete_payload["deleted"] is True
+                        ):
+                            raise ReplicaIntegrityError(
+                                "Delete event payload must be empty or contain only deleted=true."
+                            )
                         payload = json.loads(row[2])
                         tombstone = 1
                 db.execute(

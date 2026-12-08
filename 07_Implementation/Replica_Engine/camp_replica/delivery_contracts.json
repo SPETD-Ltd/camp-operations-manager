@@ -1,0 +1,1338 @@
+{
+  "department": {
+    "create_fields": [
+      "code",
+      "description",
+      "name"
+    ],
+    "delivery_fields": [
+      "code",
+      "company_id",
+      "description",
+      "id",
+      "is_active",
+      "name"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "code",
+      "description",
+      "is_active",
+      "name"
+    ]
+  },
+  "employee": {
+    "create_fields": [
+      "employee_number",
+      "first_name",
+      "last_name",
+      "preferred_name"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "employee_number",
+      "first_name",
+      "id",
+      "is_active",
+      "last_name",
+      "preferred_name"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "employee_number",
+      "first_name",
+      "is_active",
+      "last_name",
+      "preferred_name"
+    ]
+  },
+  "employment_assignment": {
+    "create_fields": [
+      "department_id",
+      "employee_id",
+      "end_date",
+      "position_id",
+      "project_id",
+      "site_id",
+      "start_date"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "department_id",
+      "employee_id",
+      "end_date",
+      "id",
+      "position_id",
+      "project_id",
+      "site_id",
+      "start_date"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "department_id",
+      "end_date",
+      "position_id",
+      "project_id",
+      "site_id",
+      "start_date"
+    ]
+  },
+  "inventory_container_reclassification": {
+    "create_fields": [
+      "lines",
+      "location_id",
+      "reclassification_code",
+      "reclassified_at",
+      "status"
+    ],
+    "delivery_fields": [
+      "cancelled_at",
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "location_id",
+      "posted_at",
+      "posted_transaction_id",
+      "reclassification_code",
+      "reclassified_at",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "from_container_state",
+        "id",
+        "item_id",
+        "line_number",
+        "quantity",
+        "to_container_state",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "cancelled_at",
+      "posted_at",
+      "posted_transaction_id",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_goods_receipt": {
+    "create_fields": [
+      "lines",
+      "location_id",
+      "purchase_order_reference",
+      "receipt_code",
+      "received_at",
+      "received_by_employee_id",
+      "status",
+      "supplier_delivery_reference",
+      "supplier_name"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "location_id",
+      "posted_at",
+      "purchase_order_reference",
+      "receipt_code",
+      "received_at",
+      "received_by_employee_id",
+      "status",
+      "stock_transaction_id",
+      "supplier_delivery_reference",
+      "supplier_name",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "id",
+        "item_id",
+        "line_number",
+        "quantity_accepted",
+        "quantity_expected",
+        "quantity_received",
+        "quantity_rejected",
+        "stock_condition",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "posted_at",
+      "status",
+      "stock_transaction_id",
+      "updated_at"
+    ]
+  },
+  "inventory_item": {
+    "create_fields": [
+      "barcode",
+      "base_unit",
+      "category",
+      "container_capacity_litres",
+      "description",
+      "is_active",
+      "item_code",
+      "manufacturer",
+      "manufacturer_part_number",
+      "minimum_stock_threshold",
+      "name",
+      "package_description",
+      "stock_method"
+    ],
+    "delivery_fields": [
+      "barcode",
+      "base_unit",
+      "category",
+      "company_id",
+      "container_capacity_litres",
+      "created_at",
+      "description",
+      "id",
+      "is_active",
+      "item_code",
+      "manufacturer",
+      "manufacturer_part_number",
+      "minimum_stock_threshold",
+      "name",
+      "package_description",
+      "stock_method",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_location": {
+    "create_fields": [
+      "description",
+      "is_active",
+      "location_code",
+      "location_type",
+      "name",
+      "parent_location_id",
+      "project_id",
+      "site_id"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "description",
+      "id",
+      "is_active",
+      "location_code",
+      "location_type",
+      "name",
+      "parent_location_id",
+      "project_id",
+      "site_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_reorder_alert_acknowledgement": {
+    "create_fields": [
+      "alert_id",
+      "event_type",
+      "item_id",
+      "location_id",
+      "minimum_quantity",
+      "occurred_at",
+      "quantity_available",
+      "threshold_id"
+    ],
+    "delivery_fields": [
+      "alert_id",
+      "company_id",
+      "event_type",
+      "id",
+      "item_id",
+      "location_id",
+      "minimum_quantity",
+      "occurred_at",
+      "quantity_available",
+      "threshold_id"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_reorder_threshold": {
+    "create_fields": [
+      "container_state",
+      "is_active",
+      "item_id",
+      "location_id",
+      "minimum_quantity",
+      "stock_condition",
+      "unit"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "container_state",
+      "created_at",
+      "id",
+      "is_active",
+      "item_id",
+      "location_id",
+      "minimum_quantity",
+      "stock_condition",
+      "unit",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_stock_adjustment": {
+    "create_fields": [
+      "adjusted_at",
+      "adjustment_code",
+      "lines",
+      "location_id",
+      "reason_code",
+      "requested_by_employee_id",
+      "status"
+    ],
+    "delivery_fields": [
+      "adjusted_at",
+      "adjustment_code",
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "location_id",
+      "posted_at",
+      "posted_transaction_id",
+      "reason_code",
+      "requested_by_employee_id",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "direction",
+        "id",
+        "item_id",
+        "line_number",
+        "quantity",
+        "stock_condition",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "posted_at",
+      "posted_transaction_id",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_count": {
+    "create_fields": [
+      "count_code",
+      "counted_at",
+      "counted_by_employee_id",
+      "lines",
+      "location_id",
+      "status"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "count_code",
+      "counted_at",
+      "counted_by_employee_id",
+      "created_at",
+      "id",
+      "lines",
+      "location_id",
+      "posted_at",
+      "posted_transaction_id",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "counted_quantity",
+        "id",
+        "item_id",
+        "line_number",
+        "stock_condition",
+        "system_quantity",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "lines",
+      "posted_at",
+      "posted_transaction_id",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_issue": {
+    "create_fields": [
+      "issue_code",
+      "issued_at",
+      "issued_to_employee_id",
+      "location_id",
+      "request_id",
+      "status",
+      "stock_transaction_id"
+    ],
+    "delivery_fields": [
+      "acknowledged_at",
+      "company_id",
+      "created_at",
+      "id",
+      "issue_code",
+      "issued_at",
+      "issued_to_employee_id",
+      "location_id",
+      "request_id",
+      "status",
+      "stock_transaction_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "acknowledged_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_request": {
+    "create_fields": [
+      "lines",
+      "needed_by",
+      "project_id",
+      "project_location_id",
+      "request_code",
+      "requested_at",
+      "requested_by_employee_id"
+    ],
+    "delivery_fields": [
+      "approved_at",
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "needed_by",
+      "project_id",
+      "project_location_id",
+      "request_code",
+      "requested_at",
+      "requested_by_employee_id",
+      "status",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "id",
+        "item_id",
+        "line_number",
+        "quantity_approved",
+        "quantity_requested",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "approved_at",
+      "lines",
+      "status"
+    ]
+  },
+  "inventory_stock_reservation": {
+    "create_fields": [
+      "container_state",
+      "item_id",
+      "location_id",
+      "project_id",
+      "quantity_reserved",
+      "request_line_id",
+      "reservation_code",
+      "reserved_at",
+      "status",
+      "stock_condition",
+      "unit"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "container_state",
+      "created_at",
+      "id",
+      "item_id",
+      "location_id",
+      "project_id",
+      "quantity_reserved",
+      "released_at",
+      "request_line_id",
+      "reservation_code",
+      "reserved_at",
+      "status",
+      "stock_condition",
+      "unit",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "released_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_return": {
+    "create_fields": [
+      "lines",
+      "location_id",
+      "original_issue_id",
+      "received_by_employee_id",
+      "return_code",
+      "returned_at",
+      "returned_by_employee_id",
+      "status",
+      "stock_transaction_id"
+    ],
+    "delivery_fields": [
+      "acknowledged_at",
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "location_id",
+      "original_issue_id",
+      "posted_at",
+      "received_by_employee_id",
+      "return_code",
+      "returned_at",
+      "returned_by_employee_id",
+      "status",
+      "stock_transaction_id",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "id",
+        "item_id",
+        "original_issue_transaction_line_id",
+        "quantity_returned",
+        "return_condition",
+        "stock_condition",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "acknowledged_at",
+      "posted_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_transaction": {
+    "create_fields": [
+      "lines",
+      "occurred_at",
+      "posted_at",
+      "status",
+      "transaction_code",
+      "transaction_type"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "occurred_at",
+      "posted_at",
+      "status",
+      "transaction_code",
+      "transaction_type",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_reclassification_line_id",
+        "from_container_state",
+        "from_location_id",
+        "goods_receipt_line_id",
+        "id",
+        "item_id",
+        "line_number",
+        "movement_type",
+        "quantity",
+        "reservation_id",
+        "return_line_id",
+        "stock_adjustment_line_id",
+        "stock_condition",
+        "stock_count_line_id",
+        "stock_request_line_id",
+        "to_container_state",
+        "to_location_id",
+        "tool_asset_id",
+        "transfer_line_id",
+        "transfer_receipt_line_id",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_stock_transfer": {
+    "create_fields": [
+      "destination_location_id",
+      "lines",
+      "requested_at",
+      "source_location_id",
+      "status",
+      "transfer_code"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "destination_location_id",
+      "dispatch_transaction_id",
+      "dispatched_at",
+      "dispatched_by_employee_id",
+      "id",
+      "lines",
+      "requested_at",
+      "source_location_id",
+      "status",
+      "transfer_code",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "id",
+        "item_id",
+        "line_number",
+        "quantity_dispatched",
+        "stock_condition",
+        "unit"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "dispatch_transaction_id",
+      "dispatched_at",
+      "dispatched_by_employee_id",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_transfer_discrepancy": {
+    "create_fields": [
+      "discrepancy_code",
+      "lines",
+      "reason_code",
+      "reported_at",
+      "reported_by_employee_id",
+      "status",
+      "transfer_id"
+    ],
+    "delivery_fields": [
+      "cancelled_at",
+      "company_id",
+      "created_at",
+      "discrepancy_code",
+      "id",
+      "lines",
+      "posted_at",
+      "reason_code",
+      "reported_at",
+      "reported_by_employee_id",
+      "reviewed_at",
+      "status",
+      "transfer_id",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "id",
+        "item_id",
+        "line_number",
+        "quantity_lost",
+        "transfer_line_id"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "cancelled_at",
+      "posted_at",
+      "reviewed_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_stock_transfer_receipt": {
+    "create_fields": [
+      "lines",
+      "posted_at",
+      "receipt_code",
+      "received_at",
+      "received_by_employee_id",
+      "status",
+      "stock_transaction_id",
+      "transfer_id"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "id",
+      "lines",
+      "posted_at",
+      "receipt_code",
+      "received_at",
+      "received_by_employee_id",
+      "status",
+      "stock_transaction_id",
+      "transfer_id",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "container_state",
+        "id",
+        "item_id",
+        "quantity_received",
+        "stock_condition",
+        "transfer_line_id"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_tool_asset": {
+    "create_fields": [
+      "asset_tag",
+      "current_custodian_employee_id",
+      "current_location_id",
+      "current_project_id",
+      "item_id",
+      "registered_at",
+      "serial_number",
+      "status",
+      "stock_condition"
+    ],
+    "delivery_fields": [
+      "asset_tag",
+      "company_id",
+      "created_at",
+      "current_custodian_employee_id",
+      "current_location_id",
+      "current_project_id",
+      "id",
+      "item_id",
+      "registered_at",
+      "serial_number",
+      "status",
+      "stock_condition",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "current_custodian_employee_id",
+      "current_location_id",
+      "current_project_id",
+      "status",
+      "stock_condition",
+      "updated_at"
+    ]
+  },
+  "inventory_tool_custody_handover": {
+    "create_fields": [
+      "acknowledged_at",
+      "cancelled_at",
+      "handover_code",
+      "incoming_employee_id",
+      "lines",
+      "outgoing_employee_id",
+      "project_id",
+      "status"
+    ],
+    "delivery_fields": [
+      "acknowledged_at",
+      "cancelled_at",
+      "company_id",
+      "created_at",
+      "handover_code",
+      "id",
+      "incoming_employee_id",
+      "lines",
+      "outgoing_employee_id",
+      "project_id",
+      "status",
+      "updated_at"
+    ],
+    "nested_fields": {
+      "lines": [
+        "asset_tag",
+        "from_employee_id",
+        "id",
+        "to_employee_id",
+        "tool_asset_id"
+      ]
+    },
+    "schema_version": 1,
+    "update_fields": [
+      "acknowledged_at",
+      "cancelled_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "inventory_tool_event": {
+    "create_fields": [
+      "created_at",
+      "custody_handover_line_id",
+      "event_type",
+      "from_employee_id",
+      "from_location_id",
+      "missing_investigation_id",
+      "occurred_at",
+      "project_id",
+      "stock_transaction_line_id",
+      "to_employee_id",
+      "to_location_id",
+      "tool_asset_id"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "custody_handover_line_id",
+      "event_type",
+      "from_employee_id",
+      "from_location_id",
+      "id",
+      "missing_investigation_id",
+      "occurred_at",
+      "project_id",
+      "stock_transaction_line_id",
+      "to_employee_id",
+      "to_location_id",
+      "tool_asset_id"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "inventory_tool_missing_investigation": {
+    "create_fields": [
+      "found_by_employee_id",
+      "investigation_code",
+      "last_issue_transaction_line_id",
+      "last_known_custodian_employee_id",
+      "project_id",
+      "reported_at",
+      "resolved_at",
+      "status",
+      "tool_asset_id"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "found_by_employee_id",
+      "id",
+      "investigation_code",
+      "last_issue_transaction_line_id",
+      "last_known_custodian_employee_id",
+      "project_id",
+      "reported_at",
+      "resolved_at",
+      "status",
+      "tool_asset_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "found_by_employee_id",
+      "resolved_at",
+      "status",
+      "updated_at"
+    ]
+  },
+  "position": {
+    "create_fields": [
+      "code",
+      "description",
+      "name",
+      "rain_day_eligible"
+    ],
+    "delivery_fields": [
+      "code",
+      "company_id",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "rain_day_eligible"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "code",
+      "description",
+      "is_active",
+      "name",
+      "rain_day_eligible"
+    ]
+  },
+  "project": {
+    "create_fields": [
+      "code",
+      "description",
+      "end_date",
+      "name",
+      "priority",
+      "start_date",
+      "status"
+    ],
+    "delivery_fields": [
+      "code",
+      "company_id",
+      "description",
+      "end_date",
+      "id",
+      "is_active",
+      "name",
+      "priority",
+      "start_date",
+      "status"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "code",
+      "description",
+      "end_date",
+      "is_active",
+      "name",
+      "priority",
+      "start_date",
+      "status"
+    ]
+  },
+  "project_department_assignment": {
+    "create_fields": [
+      "department_id",
+      "end_date",
+      "project_id",
+      "relationship_type",
+      "start_date"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "department_id",
+      "end_date",
+      "id",
+      "project_id",
+      "relationship_type",
+      "start_date"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "end_date"
+    ]
+  },
+  "project_site_assignment": {
+    "create_fields": [
+      "end_date",
+      "project_id",
+      "relationship_type",
+      "site_id",
+      "start_date"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "end_date",
+      "id",
+      "project_id",
+      "relationship_type",
+      "site_id",
+      "start_date"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "end_date"
+    ]
+  },
+  "project_team_appointment": {
+    "create_fields": [
+      "employee_id",
+      "end_date",
+      "project_id",
+      "responsibility",
+      "scope_of_responsibility",
+      "start_date"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "employee_id",
+      "end_date",
+      "id",
+      "project_id",
+      "responsibility",
+      "scope_of_responsibility",
+      "start_date"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "end_date"
+    ]
+  },
+  "reference_category": {
+    "create_fields": [
+      "allow_custom_values",
+      "code",
+      "description",
+      "is_hierarchical",
+      "name",
+      "owner_module"
+    ],
+    "delivery_fields": [
+      "allow_custom_values",
+      "code",
+      "company_id",
+      "description",
+      "id",
+      "is_active",
+      "is_hierarchical",
+      "name",
+      "owner_module"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "is_active"
+    ]
+  },
+  "reference_item": {
+    "create_fields": [
+      "category_id",
+      "code"
+    ],
+    "delivery_fields": [
+      "category_id",
+      "code",
+      "company_id",
+      "id"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "reference_item_version": {
+    "create_fields": [
+      "category_id",
+      "change_reason",
+      "description",
+      "display_name",
+      "effective_from",
+      "is_active",
+      "item_id",
+      "parent_item_id",
+      "version_number"
+    ],
+    "delivery_fields": [
+      "category_id",
+      "change_reason",
+      "company_id",
+      "description",
+      "display_name",
+      "effective_from",
+      "id",
+      "is_active",
+      "item_id",
+      "parent_item_id",
+      "version_number"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "site": {
+    "create_fields": [
+      "code",
+      "description",
+      "name"
+    ],
+    "delivery_fields": [
+      "code",
+      "company_id",
+      "description",
+      "id",
+      "is_active",
+      "name"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "code",
+      "description",
+      "is_active",
+      "name"
+    ]
+  },
+  "task": {
+    "create_fields": [
+      "acknowledgement_required",
+      "activity_id",
+      "approval_required",
+      "category_code",
+      "completion_criteria",
+      "description",
+      "expected_duration_hours",
+      "expected_outcome",
+      "plan_revision_id",
+      "planned_start_date",
+      "priority",
+      "project_id",
+      "project_location_id",
+      "responsible_employee_id",
+      "stage_id",
+      "status",
+      "target_completion_date",
+      "task_code",
+      "title",
+      "verification_required"
+    ],
+    "delivery_fields": [
+      "acknowledged_at",
+      "acknowledgement_required",
+      "activity_id",
+      "activity_visibility",
+      "actual_start_at",
+      "approval_required",
+      "blocked_at",
+      "cancelled_at",
+      "category_code",
+      "company_id",
+      "completed_at",
+      "completion_criteria",
+      "created_at",
+      "description",
+      "expected_duration_hours",
+      "expected_outcome",
+      "id",
+      "plan_revision_id",
+      "plan_revision_visibility",
+      "planned_start_date",
+      "priority",
+      "project_id",
+      "project_location_id",
+      "project_location_visibility",
+      "responsible_employee_id",
+      "responsible_employee_visibility",
+      "stage_id",
+      "stage_visibility",
+      "status",
+      "suspended_at",
+      "target_completion_date",
+      "task_code",
+      "title",
+      "updated_at",
+      "verification_required",
+      "verified_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "acknowledged_at",
+      "acknowledgement_required",
+      "activity_id",
+      "actual_start_at",
+      "blocked_at",
+      "cancelled_at",
+      "category_code",
+      "completed_at",
+      "completion_criteria",
+      "description",
+      "expected_duration_hours",
+      "expected_outcome",
+      "plan_revision_id",
+      "planned_start_date",
+      "priority",
+      "project_location_id",
+      "responsible_employee_id",
+      "stage_id",
+      "status",
+      "suspended_at",
+      "target_completion_date",
+      "title",
+      "verification_required",
+      "verified_at"
+    ]
+  },
+  "task_assignment_history": {
+    "create_fields": [
+      "assigned_at",
+      "project_id",
+      "task_id"
+    ],
+    "delivery_fields": [
+      "assigned_at",
+      "company_id",
+      "created_at",
+      "id",
+      "new_employee_id",
+      "new_employee_visibility",
+      "previous_employee_id",
+      "previous_employee_visibility",
+      "project_id",
+      "task_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "task_contributor": {
+    "create_fields": [
+      "added_at",
+      "project_id",
+      "task_id"
+    ],
+    "delivery_fields": [
+      "added_at",
+      "company_id",
+      "created_at",
+      "employee_id",
+      "employee_visibility",
+      "ended_at",
+      "id",
+      "project_id",
+      "task_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "ended_at"
+    ]
+  },
+  "task_dependency": {
+    "create_fields": [
+      "created_at",
+      "dependent_task_id",
+      "is_active",
+      "lag_days",
+      "prerequisite_task_id",
+      "project_id",
+      "relationship_type"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "dependent_task_id",
+      "ended_at",
+      "id",
+      "is_active",
+      "lag_days",
+      "prerequisite_task_id",
+      "project_id",
+      "relationship_type",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "ended_at",
+      "is_active"
+    ]
+  },
+  "task_status_history": {
+    "create_fields": [
+      "changed_at",
+      "new_status",
+      "previous_status",
+      "project_id",
+      "task_id"
+    ],
+    "delivery_fields": [
+      "changed_at",
+      "company_id",
+      "created_at",
+      "id",
+      "new_status",
+      "previous_status",
+      "project_id",
+      "task_id",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
+  "task_workforce_requirement": {
+    "create_fields": [
+      "project_id",
+      "requirement_code",
+      "task_id",
+      "version_number"
+    ],
+    "delivery_fields": [
+      "authorisation_definition_id",
+      "authorisation_visibility",
+      "company_id",
+      "competency_definition_id",
+      "competency_visibility",
+      "created_at",
+      "estimated_hours_per_person",
+      "id",
+      "is_current",
+      "minimum_experience_months",
+      "position_visibility",
+      "project_id",
+      "required_authorisation_level",
+      "required_competency_level",
+      "required_end_date",
+      "required_headcount",
+      "required_position_id",
+      "required_start_date",
+      "requirement_code",
+      "superseded_at",
+      "supervision_required",
+      "task_id",
+      "updated_at",
+      "version_number"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "is_current",
+      "superseded_at"
+    ]
+  }
+}

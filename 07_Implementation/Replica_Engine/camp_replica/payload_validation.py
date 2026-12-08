@@ -1,0 +1,515 @@
+"""Strict validation of backend-delivered replica payloads.
+
+The generated delivery contract is authoritative for field allowlists,
+nested field allowlists and schema versions.
+
+Entity-specific nullability and primitive representations are maintained
+here from the backend delivery serializers. This module does not import
+backend ORM models.
+"""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+
+_CONTRACT_PATH = Path(__file__).with_name("delivery_contracts.json")
+
+try:
+    _CONTRACTS: dict[str, dict[str, Any]] = json.loads(
+        _CONTRACT_PATH.read_text(encoding="utf-8")
+    )
+except (OSError, json.JSONDecodeError) as exc:
+    raise RuntimeError("Replica delivery contracts are missing or invalid.") from exc
+
+
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
+_FIXED_3_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]{3}$")
+_DECIMAL_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
+
+
+class PayloadValidationError(ValueError):
+    """A delivered payload does not match its registered delivery contract."""
+
+
+# Nullability is entity-specific. A field absent from these sets is required
+# to have a non-null value in a complete projection.
+#
+# These rules describe values emitted by the delivery serializers, not
+# database write constraints or ORM model declarations.
+_NULLABLE_FIELDS: dict[str, set[str]] = {
+    "department": {"description"},
+    "employee": {"preferred_name"},
+    "employment_assignment": {"department_id", "project_id", "end_date"},
+    "position": {"description"},
+    "site": {"description"},
+    "project": {"description", "start_date", "end_date"},
+    "project_department_assignment": {"end_date"},
+    "project_site_assignment": {"end_date"},
+    "project_team_appointment": {"end_date", "scope_of_responsibility"},
+    "reference_category": {"description"},
+    "reference_item": set(),
+    "reference_item_version": {"description", "parent_item_id"},
+
+    "inventory_item": {
+        "description", "manufacturer", "manufacturer_part_number", "barcode",
+        "package_description", "container_capacity_litres",
+        "minimum_stock_threshold", "created_at", "updated_at",
+    },
+    "inventory_location": {
+        "parent_location_id", "site_id", "project_id", "description",
+        "created_at", "updated_at",
+    },
+    "inventory_reorder_threshold": {"created_at", "updated_at"},
+    "inventory_reorder_alert_acknowledgement": {"occurred_at"},
+    "inventory_goods_receipt": {
+        "received_at", "supplier_name", "supplier_delivery_reference",
+        "purchase_order_reference", "stock_transaction_id", "posted_at",
+        "created_at", "updated_at",
+    },
+    "inventory_stock_count": {
+        "counted_at", "reviewed_at", "posted_transaction_id", "posted_at",
+        "created_at", "updated_at",
+    },
+    "inventory_stock_adjustment": {
+        "adjusted_at", "reviewed_at", "posted_transaction_id", "posted_at",
+        "created_at", "updated_at",
+    },
+    "inventory_container_reclassification": {
+        "reclassified_at", "reviewed_at", "posted_transaction_id", "posted_at", "cancelled_at",
+        "created_at", "updated_at",
+    },
+    "inventory_stock_request": {
+        "project_id", "project_location_id", "requested_at", "needed_by",
+        "approved_at", "created_at", "updated_at",
+    },
+    "inventory_stock_reservation": {
+        "project_id", "released_at", "created_at", "updated_at",
+    },
+    "inventory_stock_issue": {
+        "acknowledged_at", "created_at", "updated_at",
+    },
+    "inventory_stock_return": {
+        "posted_at", "acknowledged_at", "created_at", "updated_at",
+    },
+    "inventory_stock_transaction": {
+        "created_at", "updated_at",
+    },
+    "inventory_stock_transfer": {
+        "requested_at", "dispatched_at", "dispatched_by_employee_id",
+        "dispatch_transaction_id", "created_at", "updated_at",
+    },
+    "inventory_stock_transfer_receipt": {
+        "received_at", "posted_at", "created_at", "updated_at",
+    },
+    "inventory_stock_transfer_discrepancy": {
+        "reported_at", "reviewed_at", "posted_at", "cancelled_at", "created_at", "updated_at",
+    },
+    "inventory_tool_asset": {
+        "serial_number", "current_location_id", "current_custodian_employee_id",
+        "current_project_id", "registered_at", "created_at", "updated_at",
+    },
+    "inventory_tool_event": {
+        "occurred_at", "from_location_id", "to_location_id", "from_employee_id",
+        "to_employee_id", "project_id", "stock_transaction_line_id",
+        "custody_handover_line_id", "missing_investigation_id", "created_at",
+    },
+    "inventory_tool_custody_handover": {
+        "acknowledged_at", "cancelled_at", "created_at", "updated_at",
+    },
+    "inventory_tool_missing_investigation": {
+        "reported_at", "resolved_at", "found_by_employee_id", "created_at", "updated_at",
+    },
+
+    "task": {
+        "description", "expected_outcome", "category_code",
+        "completion_criteria", "planned_start_date", "target_completion_date",
+        "expected_duration_hours", "acknowledged_at", "actual_start_at",
+        "blocked_at", "suspended_at", "cancelled_at", "completed_at",
+        "verified_at", "responsible_employee_id", "plan_revision_id",
+        "stage_id", "activity_id", "project_location_id",
+        "created_at", "updated_at",
+    },
+    "task_assignment_history": {
+        "previous_employee_id", "new_employee_id",
+    },
+    "task_contributor": {
+        "employee_id", "ended_at",
+    },
+    "task_dependency": {"ended_at"},
+    "task_status_history": set(),
+    "task_workforce_requirement": {
+        "required_position_id", "competency_definition_id",
+        "required_competency_level", "authorisation_definition_id",
+        "required_authorisation_level", "required_start_date",
+        "required_end_date", "estimated_hours_per_person", "superseded_at",
+        "created_at", "updated_at",
+    },
+}
+
+
+# Nullability for each nested aggregate line type.
+_NULLABLE_NESTED_FIELDS: dict[str, dict[str, set[str]]] = {
+    "inventory_goods_receipt": {
+        "lines": {"quantity_expected"},
+    },
+    "inventory_stock_request": {
+        "lines": {"quantity_approved"},
+    },
+    "inventory_stock_transaction": {
+        "lines": {
+            "from_location_id", "to_location_id", "tool_asset_id",
+            "goods_receipt_line_id", "stock_count_line_id",
+            "stock_adjustment_line_id", "container_reclassification_line_id",
+            "reservation_id", "return_line_id", "transfer_line_id",
+            "transfer_receipt_line_id", "stock_request_line_id",
+        },
+    },
+}
+
+
+_BOOL_FIELDS = {
+    "is_active", "is_current", "approval_required",
+    "acknowledgement_required", "verification_required",
+    "supervision_required", "rain_day_eligible",
+    "allow_custom_values", "is_hierarchical",
+}
+
+_INT_FIELDS = {
+    "line_number", "version_number", "required_headcount",
+    "minimum_experience_months", "lag_days",
+}
+
+_DATE_FIELDS = {
+    "start_date", "end_date", "planned_start_date",
+    "target_completion_date", "effective_from",
+    "required_start_date", "required_end_date", "needed_by",
+}
+
+_DECIMAL_FIELDS = {
+    "container_capacity_litres", "minimum_stock_threshold",
+    "expected_duration_hours", "estimated_hours_per_person",
+}
+
+_FIXED_3_FIELDS = {
+    "quantity", "quantity_expected", "quantity_accepted",
+    "quantity_received", "quantity_rejected", "quantity_requested",
+    "quantity_approved", "quantity_reserved", "quantity_returned",
+    "quantity_dispatched", "quantity_lost", "quantity_available",
+    "counted_quantity", "system_quantity", "minimum_quantity",
+}
+
+
+_VISIBILITY_PAIRS: dict[str, tuple[tuple[str, str], ...]] = {
+    "task": (
+        ("responsible_employee_id", "responsible_employee_visibility"),
+        ("plan_revision_id", "plan_revision_visibility"),
+        ("stage_id", "stage_visibility"),
+        ("activity_id", "activity_visibility"),
+        ("project_location_id", "project_location_visibility"),
+    ),
+    "task_assignment_history": (
+        ("previous_employee_id", "previous_employee_visibility"),
+        ("new_employee_id", "new_employee_visibility"),
+    ),
+    "task_contributor": (
+        ("employee_id", "employee_visibility"),
+    ),
+    "task_workforce_requirement": (
+        ("required_position_id", "position_visibility"),
+        ("competency_definition_id", "competency_visibility"),
+        ("authorisation_definition_id", "authorisation_visibility"),
+    ),
+}
+
+
+def _fail(path: str, message: str) -> None:
+    raise PayloadValidationError(f"{path}: {message}")
+
+
+def _is_uuid_field(name: str) -> bool:
+    return name == "id" or name.endswith("_id")
+
+
+def _is_timestamp_field(name: str) -> bool:
+    return name.endswith("_at")
+
+
+def _validate_uuid(value: Any, path: str) -> None:
+    if not isinstance(value, str) or not _UUID_RE.fullmatch(value):
+        _fail(path, "expected a canonical lowercase UUID string")
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        _fail(path, "invalid UUID")
+
+
+def _validate_timestamp(value: Any, path: str) -> None:
+    if not isinstance(value, str):
+        _fail(path, "expected an ISO-8601 timestamp string")
+
+    pattern = (
+        r"\d{4}-\d{2}-\d{2}T"
+        r"\d{2}:\d{2}:\d{2}"
+        r"(?:\.\d{1,6})?"
+        r"(?:[+-]\d{2}:\d{2})?"
+    )
+    if re.fullmatch(pattern, value) is None:
+        _fail(path, "invalid ISO-8601 timestamp format")
+
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        _fail(path, "invalid ISO-8601 timestamp")
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        _fail(path, "timestamp must include a timezone")
+
+
+def _validate_date(value: Any, path: str) -> None:
+    if not isinstance(value, str):
+        _fail(path, "expected an ISO date string")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
+        _fail(path, "date must use YYYY-MM-DD format")
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        _fail(path, "invalid ISO date")
+
+
+def _validate_value(name: str, value: Any, path: str) -> None:
+    if name in _BOOL_FIELDS:
+        if type(value) is not bool:
+            _fail(path, "expected a boolean")
+        return
+
+    if name in _INT_FIELDS:
+        if type(value) is not int:
+            _fail(path, "expected an integer")
+        return
+
+    if name in _DATE_FIELDS:
+        _validate_date(value, path)
+        return
+
+    if _is_timestamp_field(name):
+        _validate_timestamp(value, path)
+        return
+
+    if name in _FIXED_3_FIELDS:
+        if not isinstance(value, str) or not _FIXED_3_RE.fullmatch(value):
+            _fail(path, "expected a decimal string with exactly three fractional digits")
+        try:
+            Decimal(value)
+        except InvalidOperation:
+            _fail(path, "invalid decimal quantity")
+        return
+
+    if name in _DECIMAL_FIELDS:
+        if not isinstance(value, str) or not _DECIMAL_RE.fullmatch(value):
+            _fail(path, "expected a decimal string")
+        try:
+            Decimal(value)
+        except InvalidOperation:
+            _fail(path, "invalid decimal value")
+        return
+
+    if _is_uuid_field(name):
+        _validate_uuid(value, path)
+        return
+
+    if not isinstance(value, str):
+        _fail(path, "expected a string")
+
+
+def _validate_visibility(
+    entity_type: str | dict[str, Any],
+    payload: dict[str, Any] | str,
+    path: str = "payload",
+    *,
+    complete: bool = True,
+) -> None:
+    # Preserve the original helper call form used by existing tests:
+    # _validate_visibility(payload, entity_type).
+    if isinstance(entity_type, dict):
+        entity_type, payload = payload, entity_type
+
+    if not isinstance(entity_type, str) or not isinstance(payload, dict):
+        _fail(path, "invalid visibility-validation arguments")
+
+    for id_key, visibility_key in _VISIBILITY_PAIRS.get(entity_type, ()):
+        has_id = id_key in payload
+        has_marker = visibility_key in payload
+
+        if not complete and not has_id and not has_marker:
+            continue
+
+        if not complete and has_id and not has_marker:
+            # Some update allowlists intentionally expose the reference ID
+            # without exposing the serializer's visibility marker.
+            continue
+
+        if has_id != has_marker:
+            _fail(
+                path,
+                f"{id_key} and {visibility_key} must be supplied together",
+            )
+
+        marker = payload[visibility_key]
+        identifier = payload[id_key]
+
+        allowed = {"none", "visible", "restricted"}
+        if entity_type == "task_contributor":
+            allowed = {"visible", "restricted"}
+
+        if not isinstance(marker, str) or marker not in allowed:
+            _fail(f"{path}.{visibility_key}", "invalid visibility marker")
+
+        if marker == "visible":
+            _validate_uuid(identifier, f"{path}.{id_key}")
+        elif identifier is not None:
+            _fail(
+                f"{path}.{id_key}",
+                "must be null when reference is not visible",
+            )
+
+
+def _validate_object(
+    payload: Any,
+    *,
+    entity_type: str,
+    allowed_fields: set[str],
+    nested_contracts: dict[str, list[str]],
+    path: str,
+    require_exact: bool,
+    complete: bool,
+    nullable_fields: set[str],
+    nested_nullable_fields: dict[str, set[str]],
+) -> None:
+    if not isinstance(payload, dict):
+        _fail(path, "expected a JSON object")
+
+    if any(not isinstance(key, str) for key in payload):
+        _fail(path, "object field names must be strings")
+
+    actual = set(payload)
+    missing = allowed_fields - actual if require_exact else set()
+    unexpected = actual - allowed_fields
+
+    if missing:
+        _fail(path, f"missing fields: {', '.join(sorted(missing))}")
+    if unexpected:
+        _fail(path, f"unexpected fields: {', '.join(sorted(unexpected))}")
+
+    for name, value in payload.items():
+        if name in nested_contracts:
+            if not isinstance(value, list):
+                _fail(f"{path}.{name}", "expected an array")
+
+            line_fields = set(nested_contracts[name])
+            line_nullable = nested_nullable_fields.get(name, set())
+
+            for index, line in enumerate(value):
+                line_path = f"{path}.{name}[{index}]"
+                _validate_object(
+                    line,
+                    entity_type=entity_type,
+                    allowed_fields=line_fields,
+                    nested_contracts={},
+                    path=line_path,
+                    require_exact=True,
+                    complete=True,
+                    nullable_fields=line_nullable,
+                    nested_nullable_fields={},
+                )
+            continue
+
+        if value is None:
+            if name not in nullable_fields:
+                _fail(f"{path}.{name}", "null is not allowed for this entity field")
+            continue
+
+        _validate_value(name, value, f"{path}.{name}")
+
+    _validate_visibility(entity_type, payload, path, complete=complete)
+
+
+def _contract(entity_type: str, schema_version: int) -> dict[str, Any]:
+    if not isinstance(entity_type, str) or entity_type.casefold() != entity_type:
+        _fail("entity_type", "entity type must be canonical lowercase text")
+
+    contract = _CONTRACTS.get(entity_type)
+    if contract is None:
+        _fail("entity_type", "unknown entity type")
+
+    if type(schema_version) is not int or schema_version != contract["schema_version"]:
+        _fail("schema_version", "unsupported delivery schema version")
+
+    if entity_type not in _NULLABLE_FIELDS:
+        _fail("entity_type", "entity has no registered nullability policy")
+
+    return contract
+
+
+def validate_delivery_payload(
+    entity_type: str,
+    schema_version: int,
+    payload: Any,
+) -> None:
+    """Validate a complete backend delivery projection."""
+    contract = _contract(entity_type, schema_version)
+
+    _validate_object(
+        payload,
+        entity_type=entity_type,
+        allowed_fields=set(contract["delivery_fields"]),
+        nested_contracts=contract["nested_fields"],
+        path=entity_type,
+        require_exact=True,
+        complete=True,
+        nullable_fields=_NULLABLE_FIELDS[entity_type],
+        nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
+    )
+
+
+def validate_update_payload(
+    entity_type: str,
+    schema_version: int,
+    payload: Any,
+) -> None:
+    """Validate a non-empty partial update against the backend update allowlist."""
+    contract = _contract(entity_type, schema_version)
+
+    if not isinstance(payload, dict) or not payload:
+        _fail(entity_type, "update payload must be a non-empty JSON object")
+
+    allowed = set(contract["update_fields"])
+    if not allowed:
+        _fail(entity_type, "entity does not permit update payloads")
+
+    actual = set(payload)
+    unexpected = actual - allowed
+    if unexpected:
+        _fail(
+            entity_type,
+            f"update contains forbidden fields: {', '.join(sorted(unexpected))}",
+        )
+
+    _validate_object(
+        payload,
+        entity_type=entity_type,
+        allowed_fields=allowed,
+        nested_contracts=contract["nested_fields"],
+        path=entity_type,
+        require_exact=False,
+        complete=False,
+        nullable_fields=_NULLABLE_FIELDS[entity_type],
+        nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
+    )
