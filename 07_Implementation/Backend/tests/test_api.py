@@ -14162,6 +14162,10 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         ).order_by(InventoryStockTransactionLine.line_number)).all()
         assert len(issue_lines) == 3
         assert all(line.quantity == Decimal("1") and line.tool_asset_id is not None for line in issue_lines)
+        # Issue movement line order must preserve the exact asset selection order.
+        assert [str(line.tool_asset_id) for line in issue_lines] == [
+            asset["id"] for asset in registered_assets
+        ]
         issue_line_ids = [str(line.id) for line in issue_lines]
 
     issued_asset_list = client.get(
