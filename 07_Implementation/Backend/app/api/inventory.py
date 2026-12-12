@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+import logging
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -48,6 +49,8 @@ from app.models import (
     Project,
     ProjectTeamAppointment,
 )
+logger = logging.getLogger(__name__)
+
 from app.request_context import get_client_ip
 from app.services.sync_events import (
     record_inventory_item_sync_event,
@@ -2697,6 +2700,14 @@ def create_inventory_stock_return(
         db.rollback()
         raise
     except IntegrityError as exc:
+        diagnostic = getattr(exc.orig, "diag", None)
+        logger.exception(
+            "Stock return creation integrity failure: sqlstate=%s constraint=%s primary=%s detail=%s",
+            getattr(exc.orig, "sqlstate", None),
+            getattr(diagnostic, "constraint_name", None),
+            getattr(diagnostic, "message_primary", None),
+            getattr(diagnostic, "message_detail", None),
+        )
         db.rollback()
         raise HTTPException(status_code=409, detail="Return exceeds the unreturned original issue quantity or conflicts with its original issue, condition or location.") from exc
     except Exception:
