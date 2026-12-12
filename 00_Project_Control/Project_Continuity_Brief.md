@@ -2700,3 +2700,35 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - Added `camp_replica.schema_registry.SUPPORTED_ENTITY_SCHEMAS` for all 38 GM delivery entities, currently schema version 1 each. Direct comparison against backend `SYNC_ENTITY_POLICIES` passed exactly (38/38).
 - Replica engine suite now **19 passed**. This is a static version compatibility gate; per-entity payload validators and aggregate/relationship validation are still required.
 - Latest repository commit before this follow-up: `706fd8f`; registry follow-up is pending its own commit/push.
+
+
+---
+
+# Latest checkpoint — 13 December 2026
+
+## Inventory issue-order correction
+- PR #8, `Preserve selected tool order in stock issues`, fixes the mapping between storekeeper-selected individually tracked tool assets and immutable stock issue movement line numbers. The API now reconstructs the selected order after the unordered SQL `IN` lookup.
+- Regression coverage asserts the exact ordered asset-to-movement-line mapping.
+- GitHub Actions run #8 passed all **426 backend tests** on PostgreSQL 18 / Python 3.14, including database safety checks.
+- PR #8 is ready for review, not merged.
+- Temporary diagnostic PR #7 has been closed as superseded; its branch/history remains available.
+
+## Verification branch status
+- `verify/inventory-safety-batch` has a diverged commit history relative to `main`, but the relevant inventory API, stock-return migration, API tests and inventory authorization tests are identical to `main`.
+- Its only material file difference is an older CI workflow. The current `main` workflow contains the later PostgreSQL cluster initialization and CI-only JWT-secret fixes.
+- Do not merge the verification branch wholesale. No outstanding inventory implementation needs to be copied from it.
+
+## GM replica SQLCipher integration
+- Current candidate dependency: `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and publishes CPython 3.14 wheels for Linux x86_64/aarch64, macOS x86_64/arm64 and Windows x86_64, with PyPI trusted-publishing provenance.
+- PR #9 adds real encrypted database integration tests, a five-platform GitHub Actions matrix, and SHA-256 pins for the five CPython 3.14 standard-ABI wheels.
+- Before hash pinning, all five platform jobs passed **99 tests each** and confirmed SQLCipher 4.21.0. The hash-pinned rerun is currently pending.
+- Production opening remains SQLCipher-only and fails closed; no plaintext fallback is allowed.
+- This is not production-enabled. Linux/macOS OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate-reference validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
+
+## Current repository and review state
+- `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
+- PR #8: `e3c05123bf1a3851b788a101eb4a7c7c77c59646`, ready for review, unmerged.
+- PR #9: `feat/sqlcipher-cross-platform-integration`, head `9fc1fa82e733e44b7c9068327c18525d3784bcc5`, draft, unmerged.
+- No production database, production data or production configuration was changed.
+
+**Immediate next action:** Verify the checksum-pinned SQLCipher matrix and the complete backend test workflow. Keep both PRs unmerged until the user explicitly authorises merging. After successful validation, proceed with OS key-store and encrypted backup/recovery design before enabling any local GM production replica.
