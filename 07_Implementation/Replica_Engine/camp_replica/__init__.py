@@ -1,6 +1,5 @@
 """Local, durable replica primitives for Camp Operations Manager."""
 from .credential_store import (
-    CredentialNotFound,
     CredentialStoreError,
     CredentialStoreIntegrityError,
     CredentialStoreLocked,
@@ -19,7 +18,7 @@ from .store import (
 )
 
 __all__ = [
-    "CredentialNotFound", "CredentialStoreError", "CredentialStoreIntegrityError",
+    "CredentialStoreError", "CredentialStoreIntegrityError",
     "CredentialStoreLocked", "CredentialStoreUnavailable", "LinuxSecretServiceKeyStore",
     "EncryptionUnavailable", "ReplicaError", "ReplicaIntegrityError",
     "ReplicaStore", "UnsupportedSchemaError", "canonical_json",
