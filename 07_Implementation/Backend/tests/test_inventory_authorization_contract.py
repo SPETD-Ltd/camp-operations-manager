@@ -159,3 +159,56 @@ def test_every_inventory_mutation_route_has_an_explicit_permission_contract():
             f"{route_name} permission contract changed; review its authorization "
             "and update this manifest deliberately."
         )
+
+
+def _for_update_model_names(node):
+    calls = sorted(
+        (
+            child
+            for child in ast.walk(node)
+            if isinstance(child, ast.Call)
+            and isinstance(child.func, ast.Attribute)
+            and child.func.attr == "with_for_update"
+        ),
+        key=lambda child: child.lineno,
+    )
+    model_names = []
+    for call in calls:
+        expression = call.func.value
+        while (
+            isinstance(expression, ast.Call)
+            and isinstance(expression.func, ast.Attribute)
+        ):
+            expression = expression.func.value
+        if (
+            isinstance(expression, ast.Call)
+            and isinstance(expression.func, ast.Name)
+            and expression.func.id == "select"
+            and expression.args
+            and isinstance(expression.args[0], ast.Name)
+        ):
+            model_names.append(expression.args[0].id)
+    return model_names
+
+
+def test_stock_request_mutations_lock_parent_before_request_lines():
+    source_path = Path(__file__).resolve().parents[1] / "app" / "api" / "inventory.py"
+    tree = ast.parse(source_path.read_text())
+    routes = {
+        node.name: node
+        for node in _router_mutation_functions(tree)
+    }
+
+    for route_name in (
+        "decide_inventory_stock_request",
+        "create_inventory_stock_issue",
+        "create_inventory_stock_reservation",
+    ):
+        lock_order = _for_update_model_names(routes[route_name])
+        assert lock_order[:2] == [
+            "InventoryStockRequest",
+            "InventoryStockRequestLine",
+        ], (
+            f"{route_name} must lock the stock request header before its "
+            f"request lines to avoid parent/child row-lock deadlocks; got {lock_order!r}."
+        )
