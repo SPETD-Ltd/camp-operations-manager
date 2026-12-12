@@ -2003,7 +2003,14 @@ def create_inventory_stock_issue(
                 ).all()
                 if len(tool_assets) != len(issue_line.tool_asset_ids):
                     raise HTTPException(status_code=422, detail="One or more selected tool assets do not exist in this company.")
-                for asset in tool_assets:
+                # SQL IN does not preserve the caller's selection order. Rebuild
+                # the list in that order so issue movement line numbers retain
+                # the exact asset-to-line mapping supplied by the storekeeper.
+                assets_by_id = {asset.id: asset for asset in tool_assets}
+                ordered_tool_assets = [
+                    assets_by_id[asset_id] for asset_id in issue_line.tool_asset_ids
+                ]
+                for asset in ordered_tool_assets:
                     if (
                         asset.item_id != item.id
                         or asset.status != "in_stock"
