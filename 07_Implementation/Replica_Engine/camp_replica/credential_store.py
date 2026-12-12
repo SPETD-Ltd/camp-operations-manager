@@ -11,7 +11,6 @@ from __future__ import annotations
 import hmac
 import re
 import secrets
-from contextlib import closing
 from uuid import UUID
 
 
@@ -19,16 +18,12 @@ class CredentialStoreError(RuntimeError):
     """Base class for credential-store failures."""
 
 
-class CredentialNotFound(CredentialStoreError):
-    """No key exists for this installation and key version."""
-
-
 class CredentialStoreUnavailable(CredentialStoreError):
     """The desktop credential service cannot be used."""
 
 
 class CredentialStoreLocked(CredentialStoreError):
-    """The desktop credential collection is locked or its prompt was dismissed."""
+    """The desktop credential collection or item is locked."""
 
 
 class CredentialStoreIntegrityError(CredentialStoreError):
@@ -84,24 +79,26 @@ class LinuxSecretServiceKeyStore:
                 LockedException,
                 PromptDismissedException,
                 SecretServiceNotAvailableException,
-                SecretStorageException,
             )
         except ImportError as exc:
             raise CredentialStoreUnavailable(
                 "Linux Secret Service support is not installed."
             ) from exc
-        return (
-            secretstorage,
-            LockedException,
-            PromptDismissedException,
-            SecretServiceNotAvailableException,
-            SecretStorageException,
-        )
+        return secretstorage, LockedException, PromptDismissedException, SecretServiceNotAvailableException
 
-    def _collection(self, secretstorage):
+    def _collection(self, secretstorage, locked_exception, prompt_dismissed, unavailable):
         try:
             connection = secretstorage.dbus_init()
-            return connection, secretstorage.get_default_collection(connection)
+            collection = secretstorage.get_default_collection(connection)
+            return connection, collection
+        except (locked_exception, prompt_dismissed) as exc:
+            raise CredentialStoreLocked(
+                "Unlock the desktop credential store to access the local replica."
+            ) from exc
+        except unavailable as exc:
+            raise CredentialStoreUnavailable(
+                "The Linux desktop credential service is unavailable."
+            ) from exc
         except Exception as exc:
             raise CredentialStoreUnavailable(
                 "The Linux desktop credential service is unavailable."
@@ -122,7 +119,7 @@ class LinuxSecretServiceKeyStore:
             ) from exc
 
     @staticmethod
-    def _read_one(items):
+    def _read_one(items, *, locked_exception):
         items = list(items)
         if not items:
             return None
@@ -132,6 +129,10 @@ class LinuxSecretServiceKeyStore:
             )
         try:
             value = items[0].get_secret()
+        except locked_exception as exc:
+            raise CredentialStoreLocked(
+                "Unlock the desktop credential store to access the local replica."
+            ) from exc
         except Exception as exc:
             raise CredentialStoreUnavailable(
                 "The replica key could not be read from the desktop credential store."
@@ -143,13 +144,16 @@ class LinuxSecretServiceKeyStore:
         return value
 
     def get_key(self, installation_id: str, key_version: int = 1) -> bytes | None:
-        secretstorage, _, _, _, _ = self._load_secretstorage()
+        secretstorage, locked, dismissed, unavailable = self._load_secretstorage()
         connection = None
         try:
-            connection, collection = self._collection(secretstorage)
+            connection, collection = self._collection(
+                secretstorage, locked, dismissed, unavailable
+            )
             self._check_collection(collection)
             return self._read_one(
-                collection.search_items(self._attributes(installation_id, key_version))
+                collection.search_items(self._attributes(installation_id, key_version)),
+                locked_exception=locked,
             )
         finally:
             if connection is not None:
@@ -163,13 +167,18 @@ class LinuxSecretServiceKeyStore:
         Callers must hold the replica initialization lock and establish that
         this is a new installation before using this method.
         """
-        secretstorage, _, _, _, _ = self._load_secretstorage()
+        secretstorage, locked, dismissed, unavailable = self._load_secretstorage()
         attributes = self._attributes(installation_id, key_version)
         connection = None
         try:
-            connection, collection = self._collection(secretstorage)
+            connection, collection = self._collection(
+                secretstorage, locked, dismissed, unavailable
+            )
             self._check_collection(collection)
-            existing = self._read_one(collection.search_items(attributes))
+            existing = self._read_one(
+                collection.search_items(attributes),
+                locked_exception=locked,
+            )
             if existing is not None:
                 return existing
 
@@ -186,15 +195,22 @@ class LinuxSecretServiceKeyStore:
                     replace=False,
                     content_type="application/octet-stream",
                 )
+            except locked as exc:
+                raise CredentialStoreLocked(
+                    "Unlock the desktop credential store to create the local replica key."
+                ) from exc
             except Exception as exc:
-                # Do not retry with replace=True. A concurrent or duplicate
+                # Never retry with replace=True. A concurrent or duplicate
                 # creation must be reconciled by a fresh lookup under the
                 # caller's process lock, never by overwriting an existing key.
                 raise CredentialStoreUnavailable(
                     "The replica key could not be created in the desktop credential store."
                 ) from exc
 
-            stored = self._read_one(collection.search_items(attributes))
+            stored = self._read_one(
+                collection.search_items(attributes),
+                locked_exception=locked,
+            )
             if stored is None or not hmac.compare_digest(stored, candidate):
                 raise CredentialStoreIntegrityError(
                     "The newly stored replica key could not be verified."
