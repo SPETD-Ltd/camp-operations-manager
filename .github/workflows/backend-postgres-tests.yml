@@ -79,6 +79,8 @@ jobs:
           DB_NAME=camp_operations_test
           DB_USER=campops_test
           DB_PASSWORD=campops_test_ci_only
+          # Disposable signing key used only by this ephemeral CI test run.
+          JWT_SECRET_KEY=ci-only-test-signing-key-not-for-any-deployment-2026
           EOF
 
           alembic upgrade head
