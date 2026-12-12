@@ -3072,3 +3072,33 @@ A final authorization hardening pass was added after the initial handover comple
 - Compared the client registry directly against `app.sync_policy.SYNC_ENTITY_POLICIES`; exact entity-name and version mapping matched (38/38).
 - Exported the registry/default factory for ReplicaStore construction and added a coverage regression. Updated replica-engine suite: **19 passed**.
 - The registry is a version gate, not a substitute for the remaining per-entity payload and aggregate-reference validators.
+
+
+## 13 December 2026 — Inventory issue-order correction and encrypted replica runtime
+
+**Inventory issue-order correction**
+- PostgreSQL does not guarantee result ordering for an `IN` query. Individually tracked tools selected by the storekeeper could therefore be mapped to stock movement line numbers in a different order from the submitted selection.
+- PR #8, `Preserve selected tool order in stock issues`, reconstructs the selected asset list in caller order before creating immutable issue movement lines and adds a regression assertion for the exact mapping.
+- GitHub Actions run #8 passed the complete PostgreSQL 18 / Python 3.14 backend suite: **426 tests passed, zero failures**. Database safety checks passed.
+- PR #8 is ready for review and remains unmerged.
+- Temporary diagnostic PR #7 was closed as superseded; its branch and history were preserved.
+
+**Verification branch reconciliation**
+- Compared `verify/inventory-safety-batch` against `main`. The branches have diverged commit histories, but the inventory API, stock-return safeguard migration, API tests and inventory authorization tests are byte-for-byte identical.
+- The only material file difference is the verification branch's older PostgreSQL CI workflow, which lacks the cluster-creation and CI-only JWT-secret fixes now present on `main`.
+- No code needs to be merged from the verification branch. Do not merge it wholesale or replace the current main workflow with its older copy.
+
+**Encrypted GM replica storage**
+- Reviewed the current SQLCipher Python binding options and selected `rotki-pysqlcipher3==2026.12.1` as a candidate runtime: CPython 3.14 wheels are published for Linux x86_64/aarch64, macOS x86_64/arm64 and Windows x86_64. The package bundles SQLCipher 4.21.0 and OpenSSL 3.5.10; its PyPI release files carry trusted-publishing provenance.
+- PR #9 adds real encrypted-file tests for ciphertext-at-rest, persistence under the correct key, wrong-key rejection and invalid-key rejection. It adds a five-platform CI matrix and updates the replica-engine README to reflect the implemented 38-entity registry and payload validators.
+- The first matrix run passed on all five targets: **99 tests passed per platform (495 successful executions)**, with SQLCipher 4.21.0 confirmed on each.
+- The installation was then tightened with SHA-256 hashes for the five CPython 3.14 platform wheels. The hash-pinned matrix is running again; its result is pending.
+- This does not enable production replicas. OS credential-store integration, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate validation and authenticated transport remain release gates. Android delivery and inbound business writes remain disabled.
+
+**Repository checkpoint**
+- `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
+- PR #8: head `e3c05123bf1a3851b788a101eb4a7c7c77c59646`, ready for review, unmerged.
+- PR #9: branch `feat/sqlcipher-cross-platform-integration`, head `9fc1fa82e733e44b7c9068327c18525d3784bcc5`, draft, unmerged; hash-pinned CI pending.
+- No production database, local company data or production configuration was changed.
+
+**Next:** Complete the hash-pinned five-platform run and the backend regression workflow. If both remain green, mark PR #9 ready for review. Keep both PRs unmerged pending the user's explicit merge decision. Then proceed with OS key-store adapters and encrypted backup/recovery design before any production desktop replica can be enabled.
