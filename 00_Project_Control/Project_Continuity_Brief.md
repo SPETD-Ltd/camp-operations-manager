@@ -2720,14 +2720,14 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - PR #9 uses `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`, with SHA-256 pins for the five CPython 3.14 standard-ABI wheels. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and has PyPI trusted-publishing provenance.
 - Hash-pinned and WAL-enhanced CI run #49042185586 passed all five targets: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Every platform passed **99 tests** and confirmed SQLCipher 4.21.0 (495 successful test executions total).
 - Integration coverage verifies ciphertext in the main database and live WAL sidecar, correct-key persistence, wrong-key rejection and invalid-key rejection.
-- PR #9 is intentionally stacked on PR #8's inventory-fix branch so its backend workflow can validate against the corrected issue/return code. The prior backend run began before retargeting; a fresh stacked-base run is required.
+- PR #9 remains based on `main`. Its backend workflow currently reproduces the inventory ordering failure fixed by PR #8; this is a base-branch issue, not a backend change in PR #9. Rerun the backend suite after PR #8 is integrated.
 - Production opening remains SQLCipher-only and fails closed; no plaintext fallback is allowed.
 - This is not production-enabled. Linux/macOS OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate-reference validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
 
 ## Current review state
 - `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
 - PR #8: `e88a250d791b5a45c7c002167cbf88e1ed0ae320`, ready for review, final clean backend CI green, unmerged.
-- PR #9: branch `feat/sqlcipher-cross-platform-integration`, draft, stacked on PR #8, SQLCipher matrix green; backend check against stacked base pending.
+- PR #9: branch `feat/sqlcipher-cross-platform-integration`, draft, based on `main`, five-platform SQLCipher matrix green; backend validation must be repeated after PR #8 lands.
 - No production database, production data or production configuration was changed.
 
-**Immediate next action:** Complete the fresh PR #9 backend workflow against PR #8's branch. Keep both PRs unmerged pending the user's explicit merge decision. After PR #8 is integrated, retarget PR #9 to `main` and rerun its checks. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
+**Immediate next action:** Await the user's explicit merge decision for PR #8. Once integrated, rerun PR #9's full backend workflow against the corrected `main`. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
