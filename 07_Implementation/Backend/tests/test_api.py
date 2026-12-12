@@ -12124,6 +12124,30 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert usable_return.status_code == 201, usable_return.text
     assert usable_return.json()["status"] == "draft"
     usable_return_id = usable_return.json()["id"]
+
+    # A second draft may be prepared before the first is posted. Posting both
+    # must still respect the original issue quantity.
+    overlapping_draft_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=storekeeper_headers,
+        json={
+            "return_code": "RET-API-OVERLAP",
+            "original_issue_id": second_issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "notes": "Regression case: competing draft return for the same issued quantity.",
+            "lines": [{
+                "original_issue_transaction_line_id": original_issue_line_id,
+                "quantity_returned": "2",
+                "unit": "pcs",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert overlapping_draft_return.status_code == 201, overlapping_draft_return.text
+    overlapping_draft_return_id = overlapping_draft_return.json()["id"]
     with SessionLocal() as db:
         return_create_event = db.scalar(select(SyncOutboxEvent).where(
             SyncOutboxEvent.company_id == uuid.UUID(company_id),
@@ -12188,12 +12212,31 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert posted_damaged_return.status_code == 200, posted_damaged_return.text
     assert posted_damaged_return.json()["status"] == "posted"
 
+    # The overlapping draft passed draft-time validation, but must not post
+    # after the usable and damaged returns have consumed the original issue.
+    rejected_overlapping_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{overlapping_draft_return_id}/post",
+        headers=storekeeper_headers,
+    )
+    assert rejected_overlapping_post.status_code == 409, rejected_overlapping_post.text
+    with SessionLocal() as db:
+        overlapping_record = db.get(
+            InventoryStockReturn, uuid.UUID(overlapping_draft_return_id)
+        )
+        assert overlapping_record.status == "draft"
+        overlapping_transaction = db.get(
+            InventoryStockTransaction, overlapping_record.stock_transaction_id
+        )
+        assert overlapping_transaction.status == "draft"
+
     return_list = client.get(
         f"/api/v1/companies/{company_id}/inventory/stock-returns?original_issue_id={second_issue_id}",
         headers=headers,
     )
     assert return_list.status_code == 200, return_list.text
-    assert {row["id"] for row in return_list.json()} == {usable_return_id, damaged_return_id}
+    assert {row["id"] for row in return_list.json()} == {
+        usable_return_id, damaged_return_id, overlapping_draft_return_id
+    }
 
     excess_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
@@ -18045,3 +18088,209 @@ def test_document_promotion_rescans_when_attempt_policy_is_not_current(
         assert session.status == "quarantined"
         assert [job.scan_generation for job in scan_jobs] == [1, 2]
         assert scan_jobs[1].status == "queued"
+
+
+def test_concurrent_issues_cannot_exceed_approved_request_quantity(api_context):
+    """Two independent sessions cannot over-issue one request line from separate locations."""
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    now = datetime.now(timezone.utc)
+    suffix = uuid.uuid4().hex[:10].upper()
+
+    with SessionLocal() as db:
+        item = InventoryItem(
+            company_id=company_id,
+            item_code=f"CONC-{suffix}",
+            name="Concurrent Issue Test Item",
+            category="test_parts",
+            stock_method="quantity",
+            base_unit="pcs",
+            created_by_user_id=user_id,
+        )
+        location_a = InventoryLocation(
+            company_id=company_id,
+            location_code=f"CONC-A-{suffix}",
+            name="Concurrent Test Store A",
+            location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        location_b = InventoryLocation(
+            company_id=company_id,
+            location_code=f"CONC-B-{suffix}",
+            name="Concurrent Test Store B",
+            location_type="warehouse",
+            created_by_user_id=user_id,
+        )
+        receiver = Employee(
+            company_id=company_id,
+            employee_number=f"CONC-{suffix}",
+            first_name="Concurrency",
+            last_name="Test",
+        )
+        db.add_all([item, location_a, location_b, receiver])
+        db.flush()
+
+        stock_request = InventoryStockRequest(
+            company_id=company_id,
+            request_code=f"CONC-REQ-{suffix}",
+            requested_by_employee_id=receiver.id,
+            requested_at=now,
+            purpose="Regression test for concurrent issue limits.",
+            status="draft",
+            created_by_user_id=user_id,
+        )
+        db.add(stock_request)
+        db.flush()
+        request_line = InventoryStockRequestLine(
+            company_id=company_id,
+            request_id=stock_request.id,
+            line_number=1,
+            item_id=item.id,
+            quantity_requested=Decimal("4"),
+            unit="pcs",
+        )
+        db.add(request_line)
+        db.flush()
+        stock_request.status = "submitted"
+        db.flush()
+        request_line.quantity_approved = Decimal("4")
+        db.flush()
+        stock_request.status = "approved"
+        stock_request.approved_by_user_id = user_id
+        stock_request.approved_at = now
+        stock_request.approval_notes = "Approved quantity: four pieces."
+        db.flush()
+
+        def receive_stock(location, label):
+            receipt = InventoryGoodsReceipt(
+                company_id=company_id,
+                receipt_code=f"CONC-GRN-{label}-{suffix}",
+                location_id=location.id,
+                received_at=now,
+                received_by_employee_id=receiver.id,
+                supplier_name="Concurrency Test Supplier",
+                supplier_delivery_reference=f"CONC-DEL-{label}-{suffix}",
+                status="draft",
+                created_by_user_id=user_id,
+            )
+            db.add(receipt)
+            db.flush()
+            receipt_line = InventoryGoodsReceiptLine(
+                company_id=company_id,
+                goods_receipt_id=receipt.id,
+                line_number=1,
+                item_id=item.id,
+                quantity_expected=Decimal("5"),
+                quantity_received=Decimal("5"),
+                quantity_accepted=Decimal("5"),
+                quantity_rejected=Decimal("0"),
+                unit="pcs",
+                stock_condition="available",
+            )
+            db.add(receipt_line)
+            db.flush()
+            transaction = InventoryStockTransaction(
+                company_id=company_id,
+                transaction_code=f"CONC-RCV-{label}-{suffix}",
+                transaction_type="receipt",
+                occurred_at=now,
+                created_by_user_id=user_id,
+            )
+            db.add(transaction)
+            db.flush()
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=1,
+                item_id=item.id,
+                movement_type="receipt",
+                to_location_id=location.id,
+                quantity=Decimal("5"),
+                unit="pcs",
+                stock_condition="available",
+                goods_receipt_line_id=receipt_line.id,
+            ))
+            db.flush()
+            receipt.stock_transaction_id = transaction.id
+            db.flush()
+            transaction.status = "posted"
+            transaction.posted_at = now
+            transaction.posted_by_user_id = user_id
+            db.flush()
+            receipt.status = "posted"
+            receipt.posted_at = now
+            receipt.posted_by_user_id = user_id
+            db.flush()
+
+        receive_stock(location_a, "A")
+        receive_stock(location_b, "B")
+        db.commit()
+
+        request_line_id = request_line.id
+        location_ids = (location_a.id, location_b.id)
+
+    barrier = Barrier(2)
+
+    def attempt_issue(location_id, label):
+        with SessionLocal() as db:
+            transaction = InventoryStockTransaction(
+                company_id=company_id,
+                transaction_code=f"CONC-ISS-{label}-{suffix}",
+                transaction_type="issue",
+                occurred_at=now,
+                created_by_user_id=user_id,
+            )
+            db.add(transaction)
+            db.flush()
+            db.add(InventoryStockTransactionLine(
+                company_id=company_id,
+                transaction_id=transaction.id,
+                line_number=1,
+                item_id=item.id,
+                movement_type="issue",
+                from_location_id=location_id,
+                quantity=Decimal("3"),
+                unit="pcs",
+                stock_condition="available",
+                stock_request_line_id=request_line_id,
+            ))
+            db.flush()
+
+            # Both independent transactions are ready before either attempts posting.
+            barrier.wait(timeout=20)
+            transaction.status = "posted"
+            transaction.posted_at = now
+            transaction.posted_by_user_id = user_id
+            try:
+                db.flush()
+                db.commit()
+                return ("posted", None)
+            except IntegrityError as exc:
+                original = exc.orig
+                sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+                db.rollback()
+                return ("rejected", sqlstate)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(attempt_issue, location_ids[0], "A"),
+            executor.submit(attempt_issue, location_ids[1], "B"),
+        ]
+        outcomes = [future.result(timeout=45) for future in futures]
+
+    assert sorted(outcome[0] for outcome in outcomes) == ["posted", "rejected"]
+    rejected = next(outcome for outcome in outcomes if outcome[0] == "rejected")
+    assert rejected[1] == "23514"
+
+    with SessionLocal() as db:
+        fulfilment = db.execute(
+            text("""
+                SELECT quantity_approved, quantity_issued, quantity_outstanding
+                FROM inventory_stock_request_fulfilment
+                WHERE company_id=:company_id AND request_line_id=:line_id
+            """),
+            {"company_id": company_id, "line_id": request_line_id},
+        ).one()
+        assert fulfilment.quantity_approved == Decimal("4.000")
+        assert fulfilment.quantity_issued == Decimal("3.000")
+        assert fulfilment.quantity_outstanding == Decimal("1.000")
