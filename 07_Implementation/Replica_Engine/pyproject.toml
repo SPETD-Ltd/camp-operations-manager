@@ -9,6 +9,9 @@ description = "Crash-safe local replica storage primitives for Camp Operations M
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+linux-key-store = ["SecretStorage==3.5.0"]
+
 [tool.setuptools.packages.find]
 include = ["camp_replica*"]
 
