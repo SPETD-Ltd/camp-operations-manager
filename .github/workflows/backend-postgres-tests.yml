@@ -43,7 +43,11 @@ jobs:
           # whose server address is 127.0.0.1. Run PostgreSQL natively on the
           # hosted runner rather than weakening that check for a service
           # container's bridge-network address.
-          sudo pg_ctlcluster 18 main stop || true
+          # Some hosted runner images install PostgreSQL packages without
+          # creating a default cluster. Create it explicitly in manual-start
+          # mode so we can configure the required loopback address and port
+          # before the server starts.
+          sudo pg_createcluster 18 main --start-conf=manual
           echo "listen_addresses = '127.0.0.1'" | sudo tee -a /etc/postgresql/18/main/postgresql.conf
           echo "port = 5433" | sudo tee -a /etc/postgresql/18/main/postgresql.conf
           sudo pg_ctlcluster 18 main start
