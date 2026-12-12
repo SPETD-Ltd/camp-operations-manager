@@ -3102,3 +3102,10 @@ A final authorization hardening pass was added after the initial handover comple
 - No production database, local company data or production configuration was changed.
 
 **Next:** Complete the hash-pinned five-platform run and the backend regression workflow. If both remain green, mark PR #9 ready for review. Keep both PRs unmerged pending the user's explicit merge decision. Then proceed with OS key-store adapters and encrypted backup/recovery design before any production desktop replica can be enabled.
+
+
+## 13 December 2026 — PR dependency review correction
+
+- Briefly tested stacking PR #9 directly on PR #8 to run the backend suite with the inventory correction. GitHub reported a merge conflict because both branches independently update the project progress and continuity documents.
+- Reverted PR #9 to target `main`. This keeps the review branch clean and avoids a fragile stacked merge. PR #9's SQLCipher-specific matrix is independently green; its backend workflow on current `main` is expected to reproduce the inventory defect fixed by PR #8 because PR #9 does not change backend code.
+- After PR #8 is merged, rerun PR #9's backend workflow against the corrected `main` before marking it ready. Both PRs remain unmerged.
