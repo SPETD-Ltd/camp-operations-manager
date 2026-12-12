@@ -9,6 +9,11 @@ description = "Crash-safe local replica storage primitives for Camp Operations M
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+# The encrypted desktop runtime is pinned to CPython 3.14. The package
+# provides statically linked SQLCipher/OpenSSL wheels for our target OSes.
+encrypted = ["rotki-pysqlcipher3==2026.12.1"]
+
 [tool.setuptools.packages.find]
 include = ["camp_replica*"]
 
