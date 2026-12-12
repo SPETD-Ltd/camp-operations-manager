@@ -2275,6 +2275,26 @@ def create_inventory_stock_reservation(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
+    # Keep parent/child row locks in the same order as issue and approval:
+    # lock the request header first, then its line. The join identifies the
+    # parent without first taking a lock on the child row.
+    stock_request = db.scalar(
+        select(InventoryStockRequest)
+        .join(
+            InventoryStockRequestLine,
+            and_(
+                InventoryStockRequestLine.request_id == InventoryStockRequest.id,
+                InventoryStockRequestLine.company_id == InventoryStockRequest.company_id,
+            ),
+        )
+        .where(
+            InventoryStockRequestLine.id == payload.request_line_id,
+            InventoryStockRequest.company_id == company_id,
+        )
+        .with_for_update(of=InventoryStockRequest)
+    )
+    if stock_request is None:
+        raise HTTPException(status_code=404, detail="Stock request or line not found.")
     request_line = db.scalar(
         select(InventoryStockRequestLine)
         .where(
@@ -2285,16 +2305,8 @@ def create_inventory_stock_reservation(
     )
     if request_line is None:
         raise HTTPException(status_code=404, detail="Stock request line not found.")
-    stock_request = db.scalar(
-        select(InventoryStockRequest)
-        .where(
-            InventoryStockRequest.id == request_line.request_id,
-            InventoryStockRequest.company_id == company_id,
-        )
-        .with_for_update()
-    )
-    if stock_request is None:
-        raise HTTPException(status_code=404, detail="Stock request not found.")
+    if request_line.request_id != stock_request.id:
+        raise HTTPException(status_code=409, detail="Stock request line changed while being reserved. Retry the operation.")
     if stock_request.status not in ("approved", "partially_approved"):
         raise HTTPException(status_code=409, detail="Only an approved stock request can have stock reserved.")
     if request_line.quantity_approved is None or request_line.quantity_approved <= 0:
