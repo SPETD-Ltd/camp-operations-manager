@@ -12124,6 +12124,30 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert usable_return.status_code == 201, usable_return.text
     assert usable_return.json()["status"] == "draft"
     usable_return_id = usable_return.json()["id"]
+
+    # A second draft may be prepared before the first is posted. Posting both
+    # must still respect the original issue quantity.
+    overlapping_draft_return = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns",
+        headers=storekeeper_headers,
+        json={
+            "return_code": "RET-API-OVERLAP",
+            "original_issue_id": second_issue_id,
+            "location_id": location_id,
+            "returned_at": now,
+            "returned_by_employee_id": receiver_id,
+            "received_by_employee_id": storekeeper_employee_id,
+            "notes": "Regression case: competing draft return for the same issued quantity.",
+            "lines": [{
+                "original_issue_transaction_line_id": original_issue_line_id,
+                "quantity_returned": "2",
+                "unit": "pcs",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert overlapping_draft_return.status_code == 201, overlapping_draft_return.text
+    overlapping_draft_return_id = overlapping_draft_return.json()["id"]
     with SessionLocal() as db:
         return_create_event = db.scalar(select(SyncOutboxEvent).where(
             SyncOutboxEvent.company_id == uuid.UUID(company_id),
@@ -12188,12 +12212,31 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     assert posted_damaged_return.status_code == 200, posted_damaged_return.text
     assert posted_damaged_return.json()["status"] == "posted"
 
+    # The overlapping draft passed draft-time validation, but must not post
+    # after the usable and damaged returns have consumed the original issue.
+    rejected_overlapping_post = client.post(
+        f"/api/v1/companies/{company_id}/inventory/stock-returns/{overlapping_draft_return_id}/post",
+        headers=storekeeper_headers,
+    )
+    assert rejected_overlapping_post.status_code == 409, rejected_overlapping_post.text
+    with SessionLocal() as db:
+        overlapping_record = db.get(
+            InventoryStockReturn, uuid.UUID(overlapping_draft_return_id)
+        )
+        assert overlapping_record.status == "draft"
+        overlapping_transaction = db.get(
+            InventoryStockTransaction, overlapping_record.stock_transaction_id
+        )
+        assert overlapping_transaction.status == "draft"
+
     return_list = client.get(
         f"/api/v1/companies/{company_id}/inventory/stock-returns?original_issue_id={second_issue_id}",
         headers=headers,
     )
     assert return_list.status_code == 200, return_list.text
-    assert {row["id"] for row in return_list.json()} == {usable_return_id, damaged_return_id}
+    assert {row["id"] for row in return_list.json()} == {
+        usable_return_id, damaged_return_id, overlapping_draft_return_id
+    }
 
     excess_return = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-returns",
