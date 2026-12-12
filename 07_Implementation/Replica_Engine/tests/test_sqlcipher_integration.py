@@ -43,6 +43,14 @@ def test_encrypted_database_persists_as_ciphertext_and_rejects_wrong_key(tmp_pat
             "INSERT INTO encryption_probe (secret) VALUES (?)",
             (marker,),
         )
+
+        # WAL mode creates a sidecar while the connection is open. It must
+        # carry ciphertext too, not a plaintext copy of recent writes.
+        wal_path = path.with_name(path.name + "-wal")
+        assert wal_path.exists()
+        wal_bytes = wal_path.read_bytes()
+        assert wal_bytes
+        assert marker.encode("utf-8") not in wal_bytes
     finally:
         store.close()
 
