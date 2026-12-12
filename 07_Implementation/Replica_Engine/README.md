@@ -6,15 +6,16 @@
 
 Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypted()`. It requires a 32-byte random key supplied by a future Linux/macOS OS-key-store adapter. It refuses to fall back to standard SQLite if SQLCipher is unavailable. `from_connection_for_tests()` is for automated tests only and creates an unencrypted in-memory database. Never use it for company data.
 
-The encrypted optional dependency is pinned to [rotki-pysqlcipher3 2026.12.1](https://pypi.org/project/rotki-pysqlcipher3/2026.12.1/). Its distribution name differs from its import name: the application imports `sqlcipher3`. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10, and publishes attested wheels for CPython 3.14 on Linux x86_64/aarch64, macOS x86_64/arm64, and Windows x86_64. The package's published build provenance and platform files were reviewed before adding this pinned integration.
+The encrypted runtime is pinned to [rotki-pysqlcipher3 2026.12.1](https://pypi.org/project/rotki-pysqlcipher3/2026.12.1/). Its distribution name differs from its import name: the application imports `sqlcipher3`. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10, and publishes attested wheels for CPython 3.14 on Linux x86_64/aarch64, macOS x86_64/arm64, and Windows x86_64. The five supported wheel artifacts are SHA-256 pinned in `requirements-encrypted.txt`; the CI workflow installs with pip hash checking enabled.
 
-Install the encrypted runtime with:
+Install the replica package and encrypted runtime with:
 
 ```bash
-python -m pip install -e ".[encrypted]"
+python -m pip install -e .
+python -m pip install --require-hashes -r requirements-encrypted.txt
 ```
 
-The encrypted extra requires CPython 3.14. The application must obtain the 32-byte key from the platform credential store; this package does not generate, derive, log, or persist it. The database remains unavailable if SQLCipher or the key is unavailable.
+The encrypted runtime requires CPython 3.14. The application must obtain the 32-byte key from the platform credential store; this package does not generate, derive, log, or persist it. The database remains unavailable if SQLCipher or the key is unavailable.
 
 ## Implemented guarantees
 
@@ -33,7 +34,7 @@ The encrypted extra requires CPython 3.14. The application must obtain the 32-by
 
 ## Validation
 
-A dedicated GitHub Actions workflow installs the pinned SQLCipher wheel and exercises real encrypted-file creation, persistence, ciphertext-at-rest checks, correct-key reopening, and wrong-key rejection across Linux, macOS and Windows targets.
+A dedicated GitHub Actions workflow installs the hash-pinned SQLCipher wheel and exercises real encrypted-file creation, persistence, ciphertext-at-rest checks, correct-key reopening, and wrong-key rejection across Linux, macOS and Windows targets.
 
 ## Remaining before desktop integration
 
