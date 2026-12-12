@@ -3109,3 +3109,10 @@ A final authorization hardening pass was added after the initial handover comple
 - Briefly tested stacking PR #9 directly on PR #8 to run the backend suite with the inventory correction. GitHub reported a merge conflict because both branches independently update the project progress and continuity documents.
 - Reverted PR #9 to target `main`. This keeps the review branch clean and avoids a fragile stacked merge. PR #9's SQLCipher-specific matrix is independently green; its backend workflow on current `main` is expected to reproduce the inventory defect fixed by PR #8 because PR #9 does not change backend code.
 - After PR #8 is merged, rerun PR #9's backend workflow against the corrected `main` before marking it ready. Both PRs remain unmerged.
+
+
+## 13 December 2026 — PR #9 backend base-branch check
+
+- Backend workflow #49042185563 completed with **425 passed, 1 failed**. The sole failure was `tests/test_api.py::test_inventory_tool_asset_registration_reconciles_to_existing_stock`, where the partial stock return received HTTP 409 instead of 201.
+- This run was created before PR #8's fix was integrated and therefore tested the old `main` inventory implementation. It reproduces the known stock issue/return ordering defect; PR #9 changes no backend code.
+- PR #8's separate final clean run #49041309619 passed all **426 tests**. After PR #8 is merged, rerun PR #9's backend workflow against the corrected `main` before marking PR #9 ready.
