@@ -14123,6 +14123,9 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert anonymous_issue.status_code == 422, anonymous_issue.text
 
+    # Force submitted order to differ from the stable primary-key lock order.
+    registered_assets.sort(key=lambda asset: asset["id"], reverse=True)
+
     issue_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues",
         headers=clerk_headers,
