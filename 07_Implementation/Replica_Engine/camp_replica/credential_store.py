@@ -49,12 +49,7 @@ def _key_version(value: int) -> str:
 
 
 class LinuxSecretServiceKeyStore:
-    """Store and retrieve replica keys through Freedesktop Secret Service.
-
-    SecretStorage uses the session D-Bus Secret Service API and supports
-    compatible providers such as GNOME Keyring and KWallet. No fallback is
-    attempted when the service is absent or locked.
-    """
+    """Store and retrieve replica keys through Freedesktop Secret Service."""
 
     def __init__(self, *, application_id: str = "com.spetd.camp-operations") -> None:
         if not isinstance(application_id, str) or not re.fullmatch(
@@ -87,19 +82,26 @@ class LinuxSecretServiceKeyStore:
         return secretstorage, LockedException, PromptDismissedException, SecretServiceNotAvailableException
 
     def _collection(self, secretstorage, locked_exception, prompt_dismissed, unavailable):
+        connection = None
         try:
             connection = secretstorage.dbus_init()
             collection = secretstorage.get_default_collection(connection)
             return connection, collection
         except (locked_exception, prompt_dismissed) as exc:
+            if connection is not None:
+                connection.close()
             raise CredentialStoreLocked(
                 "Unlock the desktop credential store to access the local replica."
             ) from exc
         except unavailable as exc:
+            if connection is not None:
+                connection.close()
             raise CredentialStoreUnavailable(
                 "The Linux desktop credential service is unavailable."
             ) from exc
         except Exception as exc:
+            if connection is not None:
+                connection.close()
             raise CredentialStoreUnavailable(
                 "The Linux desktop credential service is unavailable."
             ) from exc
@@ -144,6 +146,7 @@ class LinuxSecretServiceKeyStore:
         return value
 
     def get_key(self, installation_id: str, key_version: int = 1) -> bytes | None:
+        attributes = self._attributes(installation_id, key_version)
         secretstorage, locked, dismissed, unavailable = self._load_secretstorage()
         connection = None
         try:
@@ -152,7 +155,7 @@ class LinuxSecretServiceKeyStore:
             )
             self._check_collection(collection)
             return self._read_one(
-                collection.search_items(self._attributes(installation_id, key_version)),
+                collection.search_items(attributes),
                 locked_exception=locked,
             )
         finally:
@@ -167,8 +170,8 @@ class LinuxSecretServiceKeyStore:
         Callers must hold the replica initialization lock and establish that
         this is a new installation before using this method.
         """
-        secretstorage, locked, dismissed, unavailable = self._load_secretstorage()
         attributes = self._attributes(installation_id, key_version)
+        secretstorage, locked, dismissed, unavailable = self._load_secretstorage()
         connection = None
         try:
             connection, collection = self._collection(
