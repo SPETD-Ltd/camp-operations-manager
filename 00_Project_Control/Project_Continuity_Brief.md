@@ -2700,3 +2700,33 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - Added `camp_replica.schema_registry.SUPPORTED_ENTITY_SCHEMAS` for all 38 GM delivery entities, currently schema version 1 each. Direct comparison against backend `SYNC_ENTITY_POLICIES` passed exactly (38/38).
 - Replica engine suite now **19 passed**. This is a static version compatibility gate; per-entity payload validators and aggregate/relationship validation are still required.
 - Latest repository commit before this follow-up: `706fd8f`; registry follow-up is pending its own commit/push.
+
+
+---
+
+# Latest checkpoint — 13 December 2026
+
+## Inventory issue/return integrity
+- PR #8 now locks overlapping selected tool assets in stable primary-key order, then reconstructs the asset list in the storekeeper's submitted order before writing issue movement lines.
+- Its regression test deliberately submits tool IDs in reverse primary-key order and verifies the exact movement-line mapping and later return conditions by asset identity.
+- Final clean GitHub Actions run #49040930727 passed **426 backend tests, zero failures** on PostgreSQL 18 / Python 3.14, with database safety checks enabled. Temporary diagnostic logging was removed before the clean run.
+- PR #8 head: `b75376f5d1fc0859dc88743369e25651d8b1a608`. Ready for review, not merged.
+
+## Diagnostic and verification branch status
+- Diagnostic PR #7 was closed as superseded; its branch/history remains preserved.
+- `verify/inventory-safety-batch` diverges from `main` in commit history, but the inventory API, stock-return safeguard migration, API tests and inventory authorization tests are identical. Its only material difference is an older CI workflow. Do not merge the branch wholesale.
+
+## GM replica SQLCipher integration
+- PR #9 pins `rotki-pysqlcipher3==2026.12.1` with SHA-256 hashes for the five CPython 3.14 standard-ABI platform wheels. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and imports as `sqlcipher3`.
+- Hash-pinned CI run #49039808252 passed on Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Every platform passed **99 tests** and confirmed SQLCipher 4.21.0.
+- Integration coverage verifies ciphertext-at-rest, correct-key persistence, wrong-key rejection and invalid-key rejection.
+- PR #9's backend workflow on its current, uncorrected `main` base reproduced the inventory ordering failure fixed by PR #8. PR #9 itself does not change backend code. Re-run backend validation after PR #8 is integrated.
+- No production replica is enabled. OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
+
+## Current review state
+- `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
+- PR #8: `b75376f5d1fc0859dc88743369e25651d8b1a608`, ready for review, final clean backend CI green, unmerged.
+- PR #9: `977ca502f42a838b2cba64580150e52fdcc48271`, draft, hash-pinned SQLCipher matrix green, unmerged; backend check awaits PR #8 integration.
+- No production database, production data or production configuration was changed.
+
+**Immediate next action:** Wait for the user's explicit merge decision on PR #8. After it is integrated, rebase and revalidate PR #9 against the corrected main branch. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
