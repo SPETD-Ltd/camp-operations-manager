@@ -2706,29 +2706,28 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 
 # Latest checkpoint — 13 December 2026
 
-## Inventory issue-order correction
-- PR #8, `Preserve selected tool order in stock issues`, fixes the mapping between storekeeper-selected individually tracked tool assets and immutable stock issue movement line numbers. The API now reconstructs the selected order after the unordered SQL `IN` lookup.
-- Regression coverage asserts the exact ordered asset-to-movement-line mapping.
-- GitHub Actions run #8 passed all **426 backend tests** on PostgreSQL 18 / Python 3.14, including database safety checks.
-- PR #8 is ready for review, not merged.
-- Temporary diagnostic PR #7 has been closed as superseded; its branch/history remains available.
+## Inventory issue/return integrity
+- PR #8 locks overlapping selected tool assets in stable primary-key order, then reconstructs the loaded asset list in the storekeeper's submitted order before writing stock issue movement lines.
+- Regression coverage forces reverse primary-key selection order and verifies movement-line mapping plus return condition/event outcomes against the exact asset IDs.
+- Final clean GitHub Actions run #49041309619 passed **426 backend tests, zero failures** on PostgreSQL 18 / Python 3.14 with database safety checks enabled. Temporary diagnostic logging was removed before this run.
+- PR #8 head: `e88a250d791b5a45c7c002167cbf88e1ed0ae320`. Ready for review, not merged.
 
-## Verification branch status
-- `verify/inventory-safety-batch` has a diverged commit history relative to `main`, but the relevant inventory API, stock-return migration, API tests and inventory authorization tests are identical to `main`.
-- Its only material file difference is an older CI workflow. The current `main` workflow contains the later PostgreSQL cluster initialization and CI-only JWT-secret fixes.
-- Do not merge the verification branch wholesale. No outstanding inventory implementation needs to be copied from it.
+## Diagnostic and verification branch status
+- Diagnostic PR #7 was closed as superseded; its branch/history remains preserved.
+- `verify/inventory-safety-batch` diverges from `main` in commit history, but the inventory API, stock-return safeguard migration, API tests and inventory authorization tests are identical. Its only material difference is an older CI workflow. Do not merge the branch wholesale.
 
 ## GM replica SQLCipher integration
-- Current candidate dependency: `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and publishes CPython 3.14 wheels for Linux x86_64/aarch64, macOS x86_64/arm64 and Windows x86_64, with PyPI trusted-publishing provenance.
-- PR #9 adds real encrypted database integration tests, a five-platform GitHub Actions matrix, and SHA-256 pins for the five CPython 3.14 standard-ABI wheels.
-- Before hash pinning, all five platform jobs passed **99 tests each** and confirmed SQLCipher 4.21.0. The hash-pinned rerun is currently pending.
+- PR #9 uses `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`, with SHA-256 pins for the five CPython 3.14 standard-ABI wheels. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and has PyPI trusted-publishing provenance.
+- Hash-pinned and WAL-enhanced CI run #49042185586 passed all five targets: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Every platform passed **99 tests** and confirmed SQLCipher 4.21.0 (495 successful test executions total).
+- Integration coverage verifies ciphertext in the main database and live WAL sidecar, correct-key persistence, wrong-key rejection and invalid-key rejection.
+- PR #9 is intentionally stacked on PR #8's inventory-fix branch so its backend workflow can validate against the corrected issue/return code. The prior backend run began before retargeting; a fresh stacked-base run is required.
 - Production opening remains SQLCipher-only and fails closed; no plaintext fallback is allowed.
 - This is not production-enabled. Linux/macOS OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate-reference validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
 
-## Current repository and review state
+## Current review state
 - `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
-- PR #8: `e3c05123bf1a3851b788a101eb4a7c7c77c59646`, ready for review, unmerged.
-- PR #9: `feat/sqlcipher-cross-platform-integration`, head `9fc1fa82e733e44b7c9068327c18525d3784bcc5`, draft, unmerged.
+- PR #8: `e88a250d791b5a45c7c002167cbf88e1ed0ae320`, ready for review, final clean backend CI green, unmerged.
+- PR #9: branch `feat/sqlcipher-cross-platform-integration`, draft, stacked on PR #8, SQLCipher matrix green; backend check against stacked base pending.
 - No production database, production data or production configuration was changed.
 
-**Immediate next action:** Verify the checksum-pinned SQLCipher matrix and the complete backend test workflow. Keep both PRs unmerged until the user explicitly authorises merging. After successful validation, proceed with OS key-store and encrypted backup/recovery design before enabling any local GM production replica.
+**Immediate next action:** Complete the fresh PR #9 backend workflow against PR #8's branch. Keep both PRs unmerged pending the user's explicit merge decision. After PR #8 is integrated, retarget PR #9 to `main` and rerun its checks. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
