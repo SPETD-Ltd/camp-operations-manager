@@ -1999,6 +1999,9 @@ def create_inventory_stock_issue(
                         InventoryToolAsset.company_id == company_id,
                         InventoryToolAsset.id.in_(issue_line.tool_asset_ids),
                     )
+                    # Acquire overlapping asset locks in a stable primary-key order;
+                    # movement lines are rebuilt in the clerk's submitted order below.
+                    .order_by(InventoryToolAsset.id)
                     .with_for_update()
                 ).all()
                 if len(tool_assets) != len(issue_line.tool_asset_ids):
