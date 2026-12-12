@@ -12683,6 +12683,232 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
     )
     assert over_loss_report.status_code == 409
 
+    # Cancelling an unposted discrepancy must preserve stock and transit
+    # quantities while retaining the cancellation evidence.
+    cancellable_discrepancy = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies",
+        headers=storekeeper_headers,
+        json={
+            "discrepancy_code": "DSP-LOSS-CANCEL",
+            "reported_at": now,
+            "reported_by_employee_id": storekeeper_employee_id,
+            "reason_code": "missing",
+            "reason_details": "The item could not initially be located.",
+            "lines": [{"transfer_line_id": loss_transfer_line_id, "quantity_lost": "1"}],
+        },
+    )
+    assert cancellable_discrepancy.status_code == 201, cancellable_discrepancy.text
+    cancellable_discrepancy_id = cancellable_discrepancy.json()["id"]
+
+    cancellation_reason = "The item was located before the discrepancy was closed."
+    cancelled_discrepancy = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{cancellable_discrepancy_id}/cancel",
+        headers=storekeeper_headers,
+        json={"reason": cancellation_reason},
+    )
+    assert cancelled_discrepancy.status_code == 200, cancelled_discrepancy.text
+    cancelled_data = cancelled_discrepancy.json()
+    assert cancelled_data["status"] == "cancelled"
+    assert cancelled_data["cancellation_reason"] == cancellation_reason
+    assert cancelled_data["cancelled_by_user_id"] is not None
+    assert cancelled_data["cancelled_at"] is not None
+
+    with SessionLocal() as db:
+        cancellation_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer_discrepancy",
+            SyncOutboxEvent.entity_id == uuid.UUID(cancellable_discrepancy_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in cancellation_events] == ["create", "update"]
+        assert [event.payload["status"] for event in cancellation_events] == ["draft", "cancelled"]
+        assert "cancellation_reason" not in cancellation_events[-1].payload
+        assert "cancelled_by_user_id" not in cancellation_events[-1].payload
+
+    cancellation_in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={loss_transfer_id}",
+        headers=headers,
+    )
+    assert cancellation_in_transit.status_code == 200, cancellation_in_transit.text
+    assert cancellation_in_transit.json()[0]["quantity_closed_lost"] == 1.0
+    assert cancellation_in_transit.json()[0]["quantity_in_transit"] == 1.0
+
+    repeated_cancellation = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{cancellable_discrepancy_id}/cancel",
+        headers=storekeeper_headers,
+        json={"reason": cancellation_reason},
+    )
+    assert repeated_cancellation.status_code == 409
+
+    # A reviewed discrepancy requires review authority to cancel.
+    reviewed_cancellable_discrepancy = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies",
+        headers=storekeeper_headers,
+        json={
+            "discrepancy_code": "DSP-LOSS-CANCEL-REV",
+            "reported_at": now,
+            "reported_by_employee_id": storekeeper_employee_id,
+            "reason_code": "missing",
+            "reason_details": "The item was initially unaccounted for during the receiving check.",
+            "lines": [{"transfer_line_id": loss_transfer_line_id, "quantity_lost": "1"}],
+        },
+    )
+    assert reviewed_cancellable_discrepancy.status_code == 201, reviewed_cancellable_discrepancy.text
+    reviewed_cancellable_discrepancy_id = reviewed_cancellable_discrepancy.json()["id"]
+
+    review_for_cancellation = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{reviewed_cancellable_discrepancy_id}/review",
+        headers=headers,
+    )
+    assert review_for_cancellation.status_code == 200, review_for_cancellation.text
+    assert review_for_cancellation.json()["status"] == "reviewed"
+
+    # A reviewer scoped only to the destination site must not cancel a
+    # reviewed discrepancy spanning two independently scoped locations.
+    source_site_response = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={
+            "code": f"DISC-SRC-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Discrepancy Source Site",
+        },
+    )
+    assert source_site_response.status_code == 201, source_site_response.text
+    destination_site_response = client.post(
+        f"/api/v1/companies/{company_id}/sites",
+        headers=headers,
+        json={
+            "code": f"DISC-DST-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Discrepancy Destination Site",
+        },
+    )
+    assert destination_site_response.status_code == 201, destination_site_response.text
+
+    source_site_id = uuid.UUID(source_site_response.json()["id"])
+    destination_site_id = uuid.UUID(destination_site_response.json()["id"])
+
+    with SessionLocal() as db:
+        source_location = db.get(InventoryLocation, uuid.UUID(location_id))
+        destination_location = db.get(InventoryLocation, uuid.UUID(destination_id))
+        assert source_location is not None
+        assert destination_location is not None
+        source_location.site_id = source_site_id
+        destination_location.site_id = destination_site_id
+
+        reviewer_suffix = uuid.uuid4().hex[:10]
+        scoped_reviewer = User(
+            username=f"discrepancy_reviewer_{reviewer_suffix}",
+            email=f"discrepancy_reviewer_{reviewer_suffix}@example.invalid",
+            password_hash=hash_password("Test-Password-2026!"),
+            is_active=True,
+        )
+        scoped_reviewer_role = Role(
+            company_id=uuid.UUID(company_id),
+            code=f"discrepancy_reviewer_{reviewer_suffix}",
+            name="Destination-Scoped Discrepancy Reviewer",
+            description="Test-only reviewer scoped to the destination site.",
+        )
+        db.add_all([scoped_reviewer, scoped_reviewer_role])
+        db.flush()
+
+        scoped_reviewer_membership = CompanyMembership(
+            user_id=scoped_reviewer.id,
+            company_id=uuid.UUID(company_id),
+            is_active=True,
+        )
+        db.add(scoped_reviewer_membership)
+        db.flush()
+
+        db.add(MembershipRole(
+            membership_id=scoped_reviewer_membership.id,
+            company_id=uuid.UUID(company_id),
+            role_id=scoped_reviewer_role.id,
+            scope_type="site",
+            site_id=destination_site_id,
+        ))
+
+        review_permission = db.scalar(
+            select(Permission).where(
+                Permission.code == "inventory.transfers.discrepancy.review"
+            )
+        )
+        assert review_permission is not None
+        db.add(RolePermission(
+            role_id=scoped_reviewer_role.id,
+            permission_id=review_permission.id,
+        ))
+        scoped_reviewer_username = scoped_reviewer.username
+        db.commit()
+
+    scoped_reviewer_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "identifier": scoped_reviewer_username,
+            "password": "Test-Password-2026!",
+        },
+    )
+    assert scoped_reviewer_login.status_code == 200, scoped_reviewer_login.text
+    scoped_reviewer_headers = {
+        "Authorization": f"Bearer {scoped_reviewer_login.json()['access_token']}"
+    }
+
+    destination_only_cancellation = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{reviewed_cancellable_discrepancy_id}/cancel",
+        headers=scoped_reviewer_headers,
+        json={"reason": "Destination-only reviewer must not cancel a cross-site discrepancy."},
+    )
+    assert destination_only_cancellation.status_code == 403, destination_only_cancellation.text
+
+    with SessionLocal() as db:
+        unchanged_status = db.execute(
+            text(
+                "SELECT status FROM inventory_stock_transfer_discrepancies "
+                "WHERE id = :discrepancy_id"
+            ),
+            {"discrepancy_id": uuid.UUID(reviewed_cancellable_discrepancy_id)},
+        ).scalar_one()
+        assert unchanged_status == "reviewed"
+
+    reporter_cannot_cancel_reviewed = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{reviewed_cancellable_discrepancy_id}/cancel",
+        headers=storekeeper_headers,
+        json={"reason": "The item was located before closure."},
+    )
+    assert reporter_cannot_cancel_reviewed.status_code == 403
+
+    reviewed_cancellation_reason = "The item was located and verified before closure."
+    reviewer_cancels_discrepancy = client.post(
+        f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/discrepancies/{reviewed_cancellable_discrepancy_id}/cancel",
+        headers=headers,
+        json={"reason": reviewed_cancellation_reason},
+    )
+    assert reviewer_cancels_discrepancy.status_code == 200, reviewer_cancels_discrepancy.text
+    reviewed_cancelled_data = reviewer_cancels_discrepancy.json()
+    assert reviewed_cancelled_data["status"] == "cancelled"
+    assert reviewed_cancelled_data["cancellation_reason"] == reviewed_cancellation_reason
+    assert reviewed_cancelled_data["reviewed_by_user_id"] == reviewed_cancelled_data["cancelled_by_user_id"]
+    assert reviewed_cancelled_data["cancelled_at"] is not None
+
+    with SessionLocal() as db:
+        reviewed_cancellation_events = db.scalars(select(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == company_id,
+            SyncOutboxEvent.entity_type == "inventory_stock_transfer_discrepancy",
+            SyncOutboxEvent.entity_id == uuid.UUID(reviewed_cancellable_discrepancy_id),
+        ).order_by(SyncOutboxEvent.entity_revision)).all()
+        assert [event.operation_type for event in reviewed_cancellation_events] == ["create", "update", "update"]
+        assert [event.payload["status"] for event in reviewed_cancellation_events] == [
+            "draft", "reviewed", "cancelled",
+        ]
+        assert "cancellation_reason" not in reviewed_cancellation_events[-1].payload
+        assert "cancelled_by_user_id" not in reviewed_cancellation_events[-1].payload
+
+    reviewed_cancellation_in_transit = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={loss_transfer_id}",
+        headers=headers,
+    )
+    assert reviewed_cancellation_in_transit.status_code == 200, reviewed_cancellation_in_transit.text
+    assert reviewed_cancellation_in_transit.json()[0]["quantity_closed_lost"] == 1.0
+    assert reviewed_cancellation_in_transit.json()[0]["quantity_in_transit"] == 1.0
+
     final_loss_transfer_arrival = client.post(
         f"/api/v1/companies/{company_id}/inventory/transfers/{loss_transfer_id}/receive",
         headers=storekeeper_headers,
@@ -12713,6 +12939,12 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         headers=headers,
     )
     assert next(row for row in closed_loss_transfer.json() if row["id"] == loss_transfer_id)["status"] == "closed_with_discrepancy"
+    closed_loss_transfer_filtered = client.get(
+        f"/api/v1/companies/{company_id}/inventory/transfers?status=closed_with_discrepancy",
+        headers=headers,
+    )
+    assert closed_loss_transfer_filtered.status_code == 200, closed_loss_transfer_filtered.text
+    assert [row["id"] for row in closed_loss_transfer_filtered.json()] == [loss_transfer_id]
     closed_loss_in_transit = client.get(
         f"/api/v1/companies/{company_id}/inventory/transfers/in-transit?transfer_id={loss_transfer_id}",
         headers=headers,
@@ -14194,6 +14426,7 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             SyncOutboxEvent.company_id == uuid.UUID(company_id),
             SyncOutboxEvent.entity_type == "inventory_stock_return",
             SyncOutboxEvent.entity_id == uuid.UUID(return_id),
+            SyncOutboxEvent.operation_type == "create",
         ))
         return_movement_event = db.scalar(select(SyncOutboxEvent).where(
             SyncOutboxEvent.company_id == uuid.UUID(company_id),

@@ -2880,7 +2880,7 @@ def acknowledge_inventory_stock_return(
 )
 def list_inventory_stock_transfers(
     company_id: UUID,
-    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|in_transit|partially_received|received|cancelled)$"),
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|in_transit|partially_received|received|closed_with_discrepancy|cancelled)$"),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -4931,7 +4931,7 @@ def cancel_inventory_stock_transfer_discrepancy(
     transfer = db.scalar(select(InventoryStockTransfer).where(
         InventoryStockTransfer.id == transfer_id,
         InventoryStockTransfer.company_id == company_id,
-    ))
+    ).with_for_update())
     discrepancy = db.scalar(select(InventoryStockTransferDiscrepancy).where(
         InventoryStockTransferDiscrepancy.id == discrepancy_id,
         InventoryStockTransferDiscrepancy.company_id == company_id,
@@ -4941,11 +4941,21 @@ def cancel_inventory_stock_transfer_discrepancy(
         raise HTTPException(status_code=404, detail="Transfer or discrepancy not found.")
     if discrepancy.status not in ("draft", "reviewed"):
         raise HTTPException(status_code=409, detail="Only a draft or reviewed discrepancy can be cancelled.")
-    location = db.get(InventoryLocation, transfer.destination_location_id)
-    if location is None:
-        raise HTTPException(status_code=404, detail="Transfer destination location not found.")
-    permission = "inventory.transfers.discrepancy.report" if discrepancy.status == "draft" else "inventory.transfers.discrepancy.review"
-    _require_inventory_location_permission(db, auth, company_id, location, permission)
+    if discrepancy.status == "draft":
+        location = db.get(InventoryLocation, transfer.destination_location_id)
+        if location is None:
+            raise HTTPException(status_code=404, detail="Transfer destination location not found.")
+        _require_inventory_location_permission(
+            db, auth, company_id, location, "inventory.transfers.discrepancy.report"
+        )
+    else:
+        for location_id in (transfer.source_location_id, transfer.destination_location_id):
+            location = db.get(InventoryLocation, location_id)
+            if location is None:
+                raise HTTPException(status_code=404, detail="Transfer location not found.")
+            _require_inventory_location_permission(
+                db, auth, company_id, location, "inventory.transfers.discrepancy.review"
+            )
     discrepancy.status = "cancelled"
     discrepancy.cancelled_at = datetime.now(timezone.utc)
     discrepancy.cancelled_by_user_id = auth.user.id
