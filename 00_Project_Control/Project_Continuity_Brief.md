@@ -2720,7 +2720,7 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - PR #9 uses `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`, with SHA-256 pins for the five CPython 3.14 standard-ABI wheels. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and has PyPI trusted-publishing provenance.
 - Hash-pinned and WAL-enhanced CI run #49042185586 passed all five targets: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Every platform passed **99 tests** and confirmed SQLCipher 4.21.0 (495 successful test executions total).
 - Integration coverage verifies ciphertext in the main database and live WAL sidecar, correct-key persistence, wrong-key rejection and invalid-key rejection.
-- PR #9 remains based on `main`. Its backend workflow currently reproduces the inventory ordering failure fixed by PR #8; this is a base-branch issue, not a backend change in PR #9. Rerun the backend suite after PR #8 is integrated.
+- PR #9 remains based on `main`. Backend workflow #49042185563 reported **425 passed, 1 failed**: the known inventory issue/return test received HTTP 409 instead of 201 because PR #8 was not yet integrated. PR #9 changes no backend code. Rerun the backend suite after PR #8 is merged.
 - Production opening remains SQLCipher-only and fails closed; no plaintext fallback is allowed.
 - This is not production-enabled. Linux/macOS OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate-reference validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
 
