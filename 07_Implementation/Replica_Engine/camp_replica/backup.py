@@ -421,6 +421,8 @@ def create_encrypted_backup(
 
     connection: Any | None = None
     anchored: AnchoredBackupDirectory | None = None
+    temporary_database_created = False
+    temporary_manifest_created = False
     try:
         try:
             from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
@@ -437,6 +439,7 @@ def create_encrypted_backup(
             temporary_database_name, reserve_flags, 0o600
         )
         os.close(reserve_fd)
+        temporary_database_created = True
 
         # The live ReplicaStore connection is the authenticated source.
         # The path identity check detects persistent source-path replacement;
@@ -511,6 +514,7 @@ def create_encrypted_backup(
         anchored.fsync_file(temporary_database_name)
         anchored.verify_path_identity()
         anchored.publish_no_replace(temporary_database_name, backup_name)
+        temporary_database_created = False
         anchored.fsync_directory()
 
         # Reopen the persisted artifact through the same anchored directory
@@ -583,8 +587,10 @@ def create_encrypted_backup(
         anchored.write_exclusive(
             temporary_manifest_name, manifest.to_json_bytes()
         )
+        temporary_manifest_created = True
         anchored.verify_path_identity()
         anchored.publish_no_replace(temporary_manifest_name, manifest_name)
+        temporary_manifest_created = False
         anchored.fsync_directory()
         return manifest
     except BackupFilesystemError as exc:
@@ -604,8 +610,10 @@ def create_encrypted_backup(
         # names are preserved for orphan reconciliation after any failure.
         if anchored is not None:
             try:
-                anchored.unlink(temporary_database_name, missing_ok=True)
-                anchored.unlink(temporary_manifest_name, missing_ok=True)
+                if temporary_database_created:
+                    anchored.unlink(temporary_database_name, missing_ok=True)
+                if temporary_manifest_created:
+                    anchored.unlink(temporary_manifest_name, missing_ok=True)
                 anchored.fsync_directory()
             except (BackupFilesystemError, OSError, ReplicaBackupError):
                 pass
