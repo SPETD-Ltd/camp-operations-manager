@@ -1,5 +1,6 @@
 """Local, durable replica primitives for Camp Operations Manager."""
 from .locking import (
+    ReplicaBootstrapLock,
     ReplicaInitializationLock,
     ReplicaLockError,
     ReplicaLockTimeout,
@@ -17,9 +18,10 @@ from .store import (
 )
 
 __all__ = [
-    "ReplicaInitializationLock", "ReplicaLockError", "ReplicaLockTimeout",
-    "ReplicaLockUnavailable", "EncryptionUnavailable", "ReplicaError",
-    "ReplicaIntegrityError", "ReplicaStore", "UnsupportedSchemaError",
-    "canonical_json", "SUPPORTED_ENTITY_SCHEMAS",
-    "default_supported_schemas", "manifest_sha256",
+    "ReplicaBootstrapLock", "ReplicaInitializationLock",
+    "ReplicaLockError", "ReplicaLockTimeout", "ReplicaLockUnavailable",
+    "EncryptionUnavailable", "ReplicaError", "ReplicaIntegrityError",
+    "ReplicaStore", "UnsupportedSchemaError", "canonical_json",
+    "SUPPORTED_ENTITY_SCHEMAS", "default_supported_schemas",
+    "manifest_sha256",
 ]
