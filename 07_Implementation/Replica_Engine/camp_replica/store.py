@@ -198,6 +198,8 @@ class ReplicaStore:
             flags = os.O_CREAT | os.O_RDWR
             flags |= getattr(os, "O_CLOEXEC", 0)
             flags |= getattr(os, "O_NOFOLLOW", 0)
+            # Ensure a substituted FIFO cannot stall secure path validation.
+            flags |= getattr(os, "O_NONBLOCK", 0)
             db_fd = os.open(db_path, flags, 0o600)
             db_stat = os.fstat(db_fd)
             if not stat.S_ISREG(db_stat.st_mode):
