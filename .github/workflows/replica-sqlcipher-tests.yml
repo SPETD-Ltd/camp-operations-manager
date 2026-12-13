@@ -3,13 +3,27 @@ name: Replica SQLCipher Integration
 on:
   pull_request:
     paths:
-      - "07_Implementation/Replica_Engine/**"
+      - "07_Implementation/Replica_Engine/camp_replica/store.py"
+      - "07_Implementation/Replica_Engine/camp_replica/backup.py"
+      - "07_Implementation/Replica_Engine/camp_replica/bootstrap.py"
+      - "07_Implementation/Replica_Engine/camp_replica/payload_validation.py"
+      - "07_Implementation/Replica_Engine/requirements-encrypted.txt"
+      - "07_Implementation/Replica_Engine/tests/test_sqlcipher_integration.py"
+      - "07_Implementation/Replica_Engine/tests/test_backup.py"
+      - "07_Implementation/Replica_Engine/tests/test_bootstrap.py"
       - ".github/workflows/replica-sqlcipher-tests.yml"
   push:
     branches:
       - main
     paths:
-      - "07_Implementation/Replica_Engine/**"
+      - "07_Implementation/Replica_Engine/camp_replica/store.py"
+      - "07_Implementation/Replica_Engine/camp_replica/backup.py"
+      - "07_Implementation/Replica_Engine/camp_replica/bootstrap.py"
+      - "07_Implementation/Replica_Engine/camp_replica/payload_validation.py"
+      - "07_Implementation/Replica_Engine/requirements-encrypted.txt"
+      - "07_Implementation/Replica_Engine/tests/test_sqlcipher_integration.py"
+      - "07_Implementation/Replica_Engine/tests/test_backup.py"
+      - "07_Implementation/Replica_Engine/tests/test_bootstrap.py"
       - ".github/workflows/replica-sqlcipher-tests.yml"
   workflow_dispatch:
 
