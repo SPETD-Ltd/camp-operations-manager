@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .initialization_marker import (
+    InitializationMarkerError,
     prepare_initialization_marker,
     remove_initialization_marker,
 )
@@ -204,12 +205,17 @@ class ReplicaStore:
                     "This platform does not have a supported private database-path adapter."
                 )
 
-            marker_authenticated = prepare_initialization_marker(
-                db_path,
-                key=key,
-                installation_id=installation_id,
-                key_version=key_version,
-            )
+            try:
+                marker_authenticated = prepare_initialization_marker(
+                    db_path,
+                    key=key,
+                    installation_id=installation_id,
+                    key_version=key_version,
+                )
+            except InitializationMarkerError as exc:
+                raise ReplicaIntegrityError(
+                    "The interrupted first-run marker could not be authenticated safely."
+                ) from exc
 
             flags = os.O_RDWR
             flags |= getattr(os, "O_CLOEXEC", 0)
