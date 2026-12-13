@@ -99,7 +99,7 @@ Always acquire locks in this order: bootstrap first, installation second. Never 
 10. Mark the installation record `ready` only after the database identity has been verified.
 11. Release the installation lock and bootstrap lock.
 
-If the process stops after the `initializing` record is written but before the database is created, the next attempt may safely reuse an existing credential item or create one if the exact item is confirmed absent. If the database file exists, a missing key is a recovery condition, not permission to generate another key.
+If the process stops after the `initializing` record is written but before the database is created, the next attempt may safely reuse an existing credential item or create one if the exact item is confirmed absent. A second crash window exists after the database file is exclusively created but before its installation identity row is committed. To resume that case without adopting an arbitrary empty database, the opener writes a private `replica.db.initializing` sidecar before creating the database file. The marker contains only the format version, installation UUID and key version, authenticated with HMAC-SHA256 using a domain-separated message and the already-retrieved SQLCipher key. It never contains the key. An existing empty database is eligible for resumption only when this marker is a private regular file and authenticates for the exact installation and key version. The marker is removed and the parent directory synchronized only after the database identity/schema initialization succeeds. A pre-existing empty database without this authenticated marker remains a recovery condition. If the database file exists and the credential key is missing, recovery is required; no replacement key may be generated.
 
 ### Normal open
 
@@ -122,14 +122,14 @@ If the process stops after the `initializing` record is written but before the d
 | Absent | Present | Any | Stop. Treat as unidentified database/recovery, not first run. |
 | `initializing` | Absent | Present | Resume first run with the existing key. |
 | `initializing` | Absent | Confirmed absent | A new key may be created because no database exists yet. |
-| `initializing` | Present | Present | Attempt SQLCipher open and identity verification; resume only if valid. |
+| `initializing` | Present | Present | Resume only if SQLCipher opens and either the identity is already valid or an authenticated first-run marker authorizes the narrow empty-file state. |
 | `initializing` | Present | Missing | Stop and enter recovery. Never generate a replacement key. |
 | `ready` | Present | Present | Normal open after key and database identity verification. |
 | `ready` | Present | Missing | Stop and enter recovery. |
 | `ready` | Absent | Any | Stop and restore/recover. Do not silently create a new empty database. |
 | Any | Any | Locked/unavailable service | Stop and report the specific unlock/setup requirement. Do not interpret service failure as a missing key. |
 
-A database with an installation UUID or key version that differs from the installation record is an integrity/recovery condition. An existing encrypted database without the required identity table is not silently adopted; migration must be an explicit, audited operation with a verified backup and key. The only identity-less partial first-run state that may be resumed automatically is a database containing the empty `replica_installation` table and no other application tables. If any other table exists before a valid installation identity row is present, stop and require explicit recovery or migration, even when those other tables are empty.
+A database with an installation UUID or key version that differs from the installation record is an integrity/recovery condition. An existing encrypted database without the required identity table is not silently adopted; migration must be an explicit, audited operation with a verified backup and key. The only zero-table/identity-less first-run state that may be resumed automatically is an empty database file accompanied by the authenticated `replica.db.initializing` marker described above. An empty database without that marker is rejected. A database containing an empty `replica_installation` table and no other application tables may also resume under the existing identity-table-only rule. If any other table exists before a valid installation identity row is present, stop and require explicit recovery or migration, even when those other tables are empty.
 
 Wrong-key, corrupt-database, missing-key and unavailable-vault errors must be distinguishable to the UI without exposing sensitive internals.
 
