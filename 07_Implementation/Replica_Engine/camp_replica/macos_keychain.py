@@ -91,33 +91,68 @@ class MacOSKeychainKeyStore:
 
     @classmethod
     def _read(cls, security, query: dict) -> bytes | None:
-        lookup = dict(query)
-        lookup.update({
-            security.kSecReturnData: True,
-            # Apple forbids combining kSecReturnData with kSecMatchLimitAll
-            # for generic-password items. The service/account pair is unique.
-            security.kSecMatchLimit: security.kSecMatchLimitOne,
+        # Enumerate attributes first so duplicate service/account records are
+        # detected. Apple does not permit kSecReturnData with
+        # kSecMatchLimitAll for generic-password items, so fetch the secret in
+        # a second, unique-item query after the ambiguity check.
+        enumerate_query = dict(query)
+        enumerate_query.update({
+            security.kSecReturnAttributes: True,
+            security.kSecMatchLimit: security.kSecMatchLimitAll,
         })
         try:
-            status, result = security.SecItemCopyMatching(lookup, None)
+            status, matches = security.SecItemCopyMatching(enumerate_query, None)
         except Exception as exc:
             raise CredentialStoreUnavailable(
-                "The replica key could not be read from the macOS Keychain."
+                "The replica key records could not be enumerated in the macOS Keychain."
             ) from exc
 
         if status == security.errSecItemNotFound:
             return None
         if status != security.errSecSuccess:
-            cls._raise_status(security, status, "read")
+            cls._raise_status(security, status, "enumerate")
+        if not isinstance(matches, (list, tuple)):
+            raise CredentialStoreIntegrityError(
+                "The Keychain returned an invalid record enumeration."
+            )
+        if not matches:
+            return None
+        if len(matches) != 1:
+            raise CredentialStoreIntegrityError(
+                "Multiple Keychain records exist for this replica key version."
+            )
+        attributes = matches[0]
+        if not isinstance(attributes, dict) or (
+            attributes.get(security.kSecAttrService) != query[security.kSecAttrService]
+            or attributes.get(security.kSecAttrAccount) != query[security.kSecAttrAccount]
+        ):
+            raise CredentialStoreIntegrityError(
+                "The Keychain returned a record with unexpected identity attributes."
+            )
 
-        if isinstance(result, (list, tuple)):
-            if len(result) != 1:
+        data_query = dict(query)
+        data_query.update({
+            security.kSecReturnData: True,
+            security.kSecMatchLimit: security.kSecMatchLimitOne,
+        })
+        try:
+            status, value = security.SecItemCopyMatching(data_query, None)
+        except Exception as exc:
+            raise CredentialStoreUnavailable(
+                "The replica key could not be read from the macOS Keychain."
+            ) from exc
+        if status == security.errSecItemNotFound:
+            raise CredentialStoreIntegrityError(
+                "The Keychain item disappeared after its identity was verified."
+            )
+        if status != security.errSecSuccess:
+            cls._raise_status(security, status, "read")
+        if isinstance(value, (list, tuple)):
+            if len(value) != 1:
                 raise CredentialStoreIntegrityError(
-                    "The Keychain returned an unexpected number of matching records."
+                    "The Keychain returned an unexpected number of key values."
                 )
-            value = result[0]
-        else:
-            value = result
+            value = value[0]
         if isinstance(value, (str, int, float, bool)) or value is None:
             raise CredentialStoreIntegrityError(
                 "The stored replica key has an invalid data type."
