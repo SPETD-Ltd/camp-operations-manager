@@ -2,7 +2,7 @@
 
 **Status: Design baseline with draft implementation foundations. Production replicas remain disabled.**
 
-Draft PRs #11–#15 contain credential-store adapters, bootstrap/per-installation locks, a non-secret installation record, encrypted-database installation identity binding and a dependency-injected first-run state machine. These PRs remain unmerged and do not enable production replicas. The first-run state machine still needs to be composed with the concrete platform adapters in the desktop application. Recovery-key custody, encrypted backup/restore and key rotation remain design/release gates.
+Draft PRs #11–#15 contain credential-store adapters, bootstrap/per-installation locks, a non-secret installation record, encrypted-database installation identity binding and a dependency-injected first-run state machine. Draft PR #16 adds an initial verified SQLCipher backup primitive. These PRs remain unmerged and do not enable production replicas. The first-run state machine and backup primitive still need to be composed with the concrete platform adapters in the desktop application. Recovery-key custody, restore, backup scheduling/retention and key rotation remain design/release gates.
 
 ## 1. Purpose and non-negotiable boundary
 
