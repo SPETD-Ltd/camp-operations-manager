@@ -33,6 +33,36 @@ def test_directory_capability_rejects_symlink_destination(tmp_path):
         AnchoredBackupDirectory(link, source)
 
 
+def test_directory_capability_rejects_parent_redirect_into_source_during_open(
+    tmp_path, monkeypatch
+):
+    source = _private_directory(tmp_path / "source")
+    _private_directory(source / "backups")
+    external_parent = _private_directory(tmp_path / "external-parent")
+    destination = _private_directory(external_parent / "backups")
+    moved_parent = tmp_path / "external-parent-original"
+    original_open = os.open
+    redirected = False
+
+    def redirect_parent_before_open(path, flags, *args, **kwargs):
+        nonlocal redirected
+        if not redirected and path == destination:
+            redirected = True
+            external_parent.rename(moved_parent)
+            external_parent.symlink_to(source, target_is_directory=True)
+        return original_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", redirect_parent_before_open)
+    with pytest.raises(
+        BackupFilesystemError,
+        match="outside the live replica directory",
+    ):
+        AnchoredBackupDirectory(destination, source)
+
+    assert redirected
+    assert list((source / "backups").iterdir()) == []
+
+
 def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
     source = _private_directory(tmp_path / "source")
     destination = _private_directory(tmp_path / "backups")
