@@ -14,14 +14,19 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
-from .locking import ReplicaInitializationLock
 from .store import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
 
 
 class ReplicaBackupError(RuntimeError):
     """A replica backup could not be created and verified safely."""
+
+
+class InstallationLockLike(Protocol):
+    locked: bool
+    directory: str | os.PathLike[str]
+    installation_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +157,7 @@ def create_encrypted_backup(
     *,
     key: bytes,
     destination_directory: str | os.PathLike[str],
-    installation_lock: ReplicaInitializationLock,
+    installation_lock: InstallationLockLike,
 ) -> ReplicaBackupManifest:
     """Create and verify one consistent encrypted backup.
 
@@ -169,8 +174,9 @@ def create_encrypted_backup(
         raise ReplicaBackupError("The encrypted replica's source path is unavailable.")
     source_directory = source_path.parent
     if (
-        not isinstance(installation_lock, ReplicaInitializationLock)
-        or not installation_lock.locked
+        not bool(getattr(installation_lock, "locked", False))
+        or not hasattr(installation_lock, "directory")
+        or not hasattr(installation_lock, "installation_id")
         or os.path.abspath(installation_lock.directory) != os.path.abspath(source_directory)
         or installation_lock.installation_id != store.installation_id
     ):
