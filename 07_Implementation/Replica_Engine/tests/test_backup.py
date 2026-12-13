@@ -1,0 +1,154 @@
+import hashlib
+import json
+import os
+import stat
+
+import pytest
+from sqlcipher3 import dbapi2 as sqlcipher
+
+from camp_replica import (
+    ReplicaBackupError,
+    ReplicaStore,
+    create_encrypted_backup,
+)
+from camp_replica.locking import ReplicaInitializationLock
+
+
+KEY = bytes(range(32))
+WRONG_KEY = bytes(reversed(range(32)))
+INSTALLATION_ID = "00000000-0000-4000-8000-000000000123"
+SCHEMAS = {"employee": {1}}
+MARKER = "BACKUP-CONSISTENCY-PROBE-7f2a9c"
+
+
+def _open_store(directory):
+    return ReplicaStore.open_encrypted(
+        directory / "replica.db",
+        key=KEY,
+        installation_id=INSTALLATION_ID,
+        supported_schemas=SCHEMAS,
+    )
+
+
+def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        store._db.execute("CREATE TABLE backup_probe (value TEXT NOT NULL)")
+        store._db.execute("INSERT INTO backup_probe VALUES (?)", (MARKER,))
+        # Leave the write in the database's WAL mode. The online backup API
+        # must include committed content without copying the WAL file itself.
+        backup_directory = tmp_path / "external-backups"
+
+        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
+            manifest = create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=backup_directory,
+                installation_lock=lock,
+            )
+
+        database_path = backup_directory / manifest.backup_filename
+        manifest_path = backup_directory / manifest.backup_filename.replace(
+            ".sqlcipher", ".manifest.json"
+        )
+        assert database_path.is_file()
+        assert manifest_path.is_file()
+        assert manifest.database_size == database_path.stat().st_size
+        assert manifest.database_sha256 == hashlib.sha256(database_path.read_bytes()).hexdigest()
+
+        saved_manifest = json.loads(manifest_path.read_text("utf-8"))
+        assert saved_manifest == manifest.as_dict()
+        assert "key" not in saved_manifest
+        assert "secret" not in manifest_path.read_text("utf-8").casefold()
+        assert MARKER.encode() not in database_path.read_bytes()
+
+        if os.name == "posix":
+            assert stat.S_IMODE(backup_directory.stat().st_mode) == 0o700
+            assert stat.S_IMODE(database_path.stat().st_mode) == 0o600
+            assert stat.S_IMODE(manifest_path.stat().st_mode) == 0o600
+
+        restored = ReplicaStore.open_encrypted(
+            database_path,
+            key=KEY,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+        try:
+            assert restored._db.execute(
+                "SELECT value FROM backup_probe"
+            ).fetchall() == [(MARKER,)]
+            assert restored.installation_id == INSTALLATION_ID
+            assert restored.key_version == 1
+        finally:
+            restored.close()
+
+        wrong = sqlcipher.connect(str(database_path), isolation_level=None)
+        try:
+            wrong.execute(f'PRAGMA key = "x\'{WRONG_KEY.hex()}\'"')
+            with pytest.raises(sqlcipher.DatabaseError):
+                wrong.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        finally:
+            wrong.close()
+    finally:
+        store.close()
+
+
+def test_backup_requires_matching_held_installation_lock(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        lock = ReplicaInitializationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="matching installation lock"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=tmp_path / "backups",
+                installation_lock=lock,
+            )
+    finally:
+        store.close()
+
+
+def test_backup_rejects_destination_inside_live_application_data(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
+            with pytest.raises(ReplicaBackupError, match="outside the live replica"):
+                create_encrypted_backup(
+                    store,
+                    key=KEY,
+                    destination_directory=app_directory / "backups",
+                    installation_lock=lock,
+                )
+    finally:
+        store.close()
+
+
+def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    backup_directory = tmp_path / "backups"
+    try:
+        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
+            with pytest.raises(Exception):
+                create_encrypted_backup(
+                    store,
+                    key=WRONG_KEY,
+                    destination_directory=backup_directory,
+                    installation_lock=lock,
+                )
+        assert not list(backup_directory.glob("replica-*.sqlcipher"))
+        assert not list(backup_directory.glob("replica-*.manifest.json"))
+        assert not list(backup_directory.glob(".*.tmp"))
+    finally:
+        store.close()
