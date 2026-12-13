@@ -1,9 +1,6 @@
 name: Replica macOS Keychain Tests
 
 on:
-  push:
-    branches:
-      - "feat/linux-secret-service-key-store"
   pull_request:
     paths:
       - "07_Implementation/Replica_Engine/**"
