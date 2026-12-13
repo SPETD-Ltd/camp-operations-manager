@@ -18,6 +18,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .initialization_marker import (
+    prepare_initialization_marker,
+    remove_initialization_marker,
+)
+
 from .payload_validation import (
     PayloadValidationError,
     validate_delivery_payload,
@@ -166,6 +171,7 @@ class ReplicaStore:
         db_fd: int | None = None
         connection = None
         created_database = False
+        marker_authenticated = False
         try:
             db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             if os.name == "posix":
@@ -197,6 +203,13 @@ class ReplicaStore:
                 raise EncryptionUnavailable(
                     "This platform does not have a supported private database-path adapter."
                 )
+
+            marker_authenticated = prepare_initialization_marker(
+                db_path,
+                key=key,
+                installation_id=installation_id,
+                key_version=key_version,
+            )
 
             flags = os.O_RDWR
             flags |= getattr(os, "O_CLOEXEC", 0)
@@ -272,9 +285,13 @@ class ReplicaStore:
             }
             if (
                 existing_tables and "replica_installation" not in existing_tables
-            ) or (not created_database and not existing_tables):
+            ) or (
+                not created_database
+                and not existing_tables
+                and not marker_authenticated
+            ):
                 raise ReplicaIntegrityError(
-                    "Existing encrypted replica has no installation identity metadata; refusing to bind it automatically."
+                    "Existing encrypted replica has no installation identity metadata or authenticated first-run marker; refusing to bind it automatically."
                 )
             connection.execute("PRAGMA journal_mode = WAL").fetchone()
             store = cls(
@@ -286,6 +303,7 @@ class ReplicaStore:
             )
             store._database_path = db_path
             store._database_file_identity = (db_stat.st_dev, db_stat.st_ino)
+            remove_initialization_marker(db_path)
             return store
         except Exception:
             connection.close()
