@@ -1,0 +1,9 @@
+# rotki-pysqlcipher3 2026.12.1
+# SHA-256 values are copied from the PyPI release-file metadata.
+# These are the CPython 3.14 standard-ABI wheels used by the CI matrix.
+rotki-pysqlcipher3==2026.12.1 \
+    --hash=sha256:f1737e5c31d737e01f5c8d247d70dd18f4e42a687fe62efefadd4c1d49111a71 \
+    --hash=sha256:dd619479de9d55d6b0be942f66ffd8d2452322359418323388a847a3b4c994cb \
+    --hash=sha256:703c25acdfff07a4f89a1d013b541b35ac16ffca1d0ab980c30e59089d13263d \
+    --hash=sha256:04af2d68ff95fd2c489a194338d04dbaacd2400283dcace68b7733407aae02d6 \
+    --hash=sha256:159798fd6bd19267934c40d25e78ca2934c74ae19bbb1856a8455003e8b37345
