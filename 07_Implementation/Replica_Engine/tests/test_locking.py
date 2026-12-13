@@ -146,3 +146,8 @@ def test_invalid_timeout_is_rejected(tmp_path, timeout):
 def test_empty_lock_directory_is_rejected():
     with pytest.raises(ValueError, match="must not be empty"):
         ReplicaInitializationLock("", str(uuid.uuid4()))
+
+
+def test_relative_lock_directory_is_rejected():
+    with pytest.raises(ValueError, match="absolute path"):
+        ReplicaInitializationLock("relative/locks", str(uuid.uuid4()))
