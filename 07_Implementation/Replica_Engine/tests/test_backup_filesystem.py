@@ -53,6 +53,11 @@ def test_directory_capability_rejects_parent_redirect_into_source_during_open(
         return original_open(path, flags, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", redirect_parent_before_open)
+    monkeypatch.setattr(
+        os,
+        "supports_dir_fd",
+        os.supports_dir_fd | {redirect_parent_before_open},
+    )
     with pytest.raises(
         BackupFilesystemError,
         match="outside the live replica directory",
