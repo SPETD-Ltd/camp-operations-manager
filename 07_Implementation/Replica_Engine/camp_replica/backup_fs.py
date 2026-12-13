@@ -78,6 +78,13 @@ class AnchoredBackupDirectory:
                 os.close(self.fd)
                 self.fd = None
             raise
+        except FileNotFoundError as exc:
+            if getattr(self, "fd", None) is not None:
+                os.close(self.fd)
+                self.fd = None
+            raise BackupFilesystemError(
+                "The backup destination must already exist; mount the external backup storage first."
+            ) from exc
         except OSError as exc:
             if getattr(self, "fd", None) is not None:
                 os.close(self.fd)
