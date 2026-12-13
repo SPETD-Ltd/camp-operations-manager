@@ -44,6 +44,17 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
     try:
         store._db.execute("CREATE TABLE backup_probe (value TEXT NOT NULL)")
         store._db.execute("INSERT INTO backup_probe VALUES (?)", (MARKER,))
+        store._db.execute(
+            "INSERT INTO replica_metadata VALUES (1, ?, ?, ?, ?, ?, ?, 'ready')",
+            (
+                "00000000-0000-4000-8000-000000000234",
+                "00000000-0000-4000-8000-000000000345",
+                "00000000-0000-4000-8000-000000000456",
+                "a" * 64,
+                10,
+                8,
+            ),
+        )
         # Leave the write in the database's WAL mode. The online backup API
         # must include committed content without copying the WAL file itself.
         backup_directory = tmp_path / "external-backups"
@@ -67,6 +78,9 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
 
         saved_manifest = json.loads(manifest_path.read_text("utf-8"))
         assert saved_manifest == manifest.as_dict()
+        assert manifest.last_applied_company_revision == 10
+        assert manifest.last_acknowledged_company_revision == 8
+        assert manifest.replica_state == "ready"
         assert "key" not in saved_manifest
         assert MARKER.encode() not in database_path.read_bytes()
 
