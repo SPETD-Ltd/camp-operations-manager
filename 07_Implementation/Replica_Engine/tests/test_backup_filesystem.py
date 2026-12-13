@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sys
 
@@ -22,20 +23,22 @@ def _private_directory(path):
 
 
 def test_directory_capability_rejects_symlink_destination(tmp_path):
+    source = _private_directory(tmp_path / "source")
     real = _private_directory(tmp_path / "real")
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
 
     with pytest.raises(BackupFilesystemError):
-        AnchoredBackupDirectory(link, tmp_path / "source")
+        AnchoredBackupDirectory(link, source)
 
 
 def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
+    source = _private_directory(tmp_path / "source")
     destination = _private_directory(tmp_path / "backups")
     moved = tmp_path / "backups-original"
     replacement = _private_directory(tmp_path / "backups-replacement")
 
-    with AnchoredBackupDirectory(destination, tmp_path / "source") as anchored:
+    with AnchoredBackupDirectory(destination, source) as anchored:
         destination.rename(moved)
         replacement.rename(destination)
 
@@ -44,9 +47,11 @@ def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
             os.O_CREAT | os.O_EXCL | os.O_WRONLY,
             0o600,
         )
-        os.write(fd, b"original directory only")
-        os.fsync(fd)
-        os.close(fd)
+        try:
+            os.write(fd, b"original directory only")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
         with pytest.raises(BackupFilesystemError, match="replaced"):
             anchored.verify_path_identity()
@@ -56,14 +61,15 @@ def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
 
 
 def test_publication_is_no_replace_and_descriptor_relative(tmp_path):
+    source = _private_directory(tmp_path / "source")
     destination = _private_directory(tmp_path / "backups")
-    with AnchoredBackupDirectory(destination, tmp_path / "source") as anchored:
+    with AnchoredBackupDirectory(destination, source) as anchored:
         anchored.write_exclusive("first.tmp", b"first")
         anchored.publish_no_replace("first.tmp", "backup.bin")
         assert anchored.sha256("backup.bin") == (
             5,
-            "a7937b64b8caa58f03721bb6bacf5c78cbf5a2f0f6f4f4f4f4f4f4f4f4f4f4f4",
-        ) if False else anchored.sha256("backup.bin")[0] == 5
+            hashlib.sha256(b"first").hexdigest(),
+        )
         anchored.write_exclusive("second.tmp", b"second")
         with pytest.raises(FileExistsError):
             anchored.publish_no_replace("second.tmp", "backup.bin")
@@ -74,14 +80,22 @@ def test_publication_is_no_replace_and_descriptor_relative(tmp_path):
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux /proc/self/fd adapter")
 def test_sqlcipher_can_open_database_through_anchored_directory_path(tmp_path):
     sqlcipher = pytest.importorskip("sqlcipher3.dbapi2")
+    source = _private_directory(tmp_path / "source")
     destination = _private_directory(tmp_path / "backups")
-    with AnchoredBackupDirectory(destination, tmp_path / "source") as anchored:
+    key = bytes(range(32))
+    with AnchoredBackupDirectory(destination, source) as anchored:
+        fd = anchored.open_file(
+            "probe.sqlcipher",
+            os.O_CREAT | os.O_EXCL | os.O_RDWR,
+            0o600,
+        )
+        os.close(fd)
         database = sqlcipher.connect(
             anchored.sqlcipher_path("probe.sqlcipher"),
             isolation_level=None,
         )
         try:
-            database.execute("PRAGMA key = \"x'000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'\"")
+            database.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
             database.execute("CREATE TABLE probe (value TEXT NOT NULL)")
             database.execute("INSERT INTO probe VALUES ('descriptor-bound')")
         finally:
@@ -92,7 +106,7 @@ def test_sqlcipher_can_open_database_through_anchored_directory_path(tmp_path):
             isolation_level=None,
         )
         try:
-            reopened.execute("PRAGMA key = \"x'000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'\"")
+            reopened.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
             assert reopened.execute("SELECT value FROM probe").fetchone() == (
                 "descriptor-bound",
             )
