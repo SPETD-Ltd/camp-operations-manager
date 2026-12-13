@@ -109,6 +109,10 @@ class AnchoredBackupDirectory:
         try:
             resolved_destination = self.path.resolve(strict=True)
             resolved_source = self.source_directory.resolve(strict=True)
+        except FileNotFoundError as exc:
+            raise BackupFilesystemError(
+                "The backup destination must already exist; mount the external backup storage first."
+            ) from exc
         except OSError as exc:
             raise BackupFilesystemError(
                 "The backup destination or live replica directory could not be resolved safely."
