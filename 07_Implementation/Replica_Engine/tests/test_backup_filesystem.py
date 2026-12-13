@@ -61,6 +61,38 @@ def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
         assert list(destination.iterdir()) == []
 
 
+def test_directory_capability_survives_parent_component_replacement(tmp_path):
+    source = _private_directory(tmp_path / "source")
+    parent = _private_directory(tmp_path / "parent")
+    destination = _private_directory(parent / "backups")
+    replacement_parent = _private_directory(tmp_path / "replacement-parent")
+    replacement_destination = _private_directory(replacement_parent / "backups")
+    moved_parent = tmp_path / "original-parent"
+
+    with AnchoredBackupDirectory(destination, source) as anchored:
+        parent.rename(moved_parent)
+        replacement_parent.rename(parent)
+
+        fd = anchored.open_file(
+            "parent-race.tmp",
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            0o600,
+        )
+        try:
+            os.write(fd, b"anchored to original parent")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+        with pytest.raises(BackupFilesystemError, match="replaced"):
+            anchored.verify_path_identity()
+
+        assert (
+            moved_parent / "backups" / "parent-race.tmp"
+        ).read_bytes() == b"anchored to original parent"
+        assert list(replacement_destination.iterdir()) == []
+
+
 def test_publication_is_no_replace_and_descriptor_relative(tmp_path):
     source = _private_directory(tmp_path / "source")
     destination = _private_directory(tmp_path / "backups")
