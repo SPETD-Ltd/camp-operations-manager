@@ -5,9 +5,6 @@ on:
     paths:
       - "07_Implementation/Replica_Engine/**"
       - ".github/workflows/replica-installation-record-tests.yml"
-  push:
-    branches:
-      - "feat/replica-installation-record"
   workflow_dispatch:
 
 permissions:
