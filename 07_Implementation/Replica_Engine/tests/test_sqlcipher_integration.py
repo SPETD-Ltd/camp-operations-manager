@@ -1,5 +1,5 @@
+import os
 import stat
-import uuid
 
 from sqlcipher3 import dbapi2 as sqlcipher
 
@@ -56,8 +56,9 @@ def test_encrypted_database_persists_as_ciphertext_and_rejects_wrong_key(tmp_pat
     try:
         assert store.installation_id == INSTALLATION_ID
         assert store.key_version == 1
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert stat.S_IMODE(tmp_path.stat().st_mode) == 0o700
+        if os.name == "posix":
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+            assert stat.S_IMODE(tmp_path.stat().st_mode) == 0o700
 
         cipher_version = store._db.execute("PRAGMA cipher_version").fetchone()
         assert cipher_version and cipher_version[0]
@@ -150,6 +151,7 @@ def test_existing_encrypted_database_without_identity_fails_closed(tmp_path):
         )
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows symlink privileges vary by runner")
 def test_encrypted_database_path_rejects_symlinks(tmp_path):
     target = tmp_path / "target.db"
     target.write_bytes(b"untouched target")
