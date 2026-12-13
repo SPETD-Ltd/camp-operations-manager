@@ -187,7 +187,7 @@ class ReplicaBootstrapper:
             raise ReplicaIntegrityError(
                 "The installation record is missing required fields."
             ) from exc
-        if state not in {"initializing", "ready"}:
+        if not isinstance(state, str) or state not in {"initializing", "ready"}:
             raise ReplicaIntegrityError(
                 "The installation record contains an unsupported lifecycle state."
             )
