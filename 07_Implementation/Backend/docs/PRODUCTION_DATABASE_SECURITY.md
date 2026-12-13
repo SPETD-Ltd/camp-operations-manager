@@ -30,9 +30,11 @@ Neither role should be a superuser or have database/role creation privileges.
 10. Run `scripts/production_database_roles.sql` again as the administrator.
     This applies permissions to tables and sequences created by migrations,
     including the append-only sync, operational review and document scan-attempt histories.
-11. Verify that `campops_app` can SELECT and INSERT into `audit_logs` and
-    `document_scan_attempts`, but cannot UPDATE, DELETE or TRUNCATE either table.
-    Also verify it does not own those tables and cannot CREATE objects in schema `public`.
+11. Verify that `campops_app` can SELECT and INSERT into `audit_logs`,
+    `sync_outbox_events`, `attendance_review_events`,
+    `overtime_review_events` and `document_scan_attempts`, but cannot UPDATE,
+    DELETE or TRUNCATE any of them. Also verify it does not own those tables and
+    cannot CREATE objects in schema `public`.
 
 ## Operational rules
 
