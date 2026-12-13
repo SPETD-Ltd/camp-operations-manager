@@ -175,6 +175,9 @@ class InstallationRecordStore:
         self._require_bootstrap_lock(lock)
         flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
+        # Avoid blocking if an attacker or damaged filesystem replaces the
+        # expected record with a FIFO; fstat below will reject non-regular files.
+        flags |= getattr(os, "O_NONBLOCK", 0)
         try:
             fd = os.open(self.path, flags)
         except FileNotFoundError:
