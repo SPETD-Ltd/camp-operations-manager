@@ -195,13 +195,33 @@ def test_read_tightens_permissive_record_permissions(tmp_path):
 def test_failed_atomic_replace_does_not_leave_partial_record(tmp_path, monkeypatch):
     store = InstallationRecordStore(tmp_path)
 
-    def fail_replace(_source, _destination):
-        raise OSError("simulated atomic replace failure")
+    def fail_link(_source, _destination, *, follow_symlinks):
+        raise OSError("simulated atomic create failure")
 
-    monkeypatch.setattr("camp_replica.installation_record.os.replace", fail_replace)
+    monkeypatch.setattr("camp_replica.installation_record.os.link", fail_link)
 
     with ReplicaBootstrapLock(tmp_path) as lock:
         with pytest.raises(InstallationRecordError, match="written atomically"):
             store.create_initializing_if_absent(lock)
         assert store.read(lock) is None
         assert not list(tmp_path.glob(".replica-installation.json.*.tmp"))
+
+def test_create_only_record_does_not_overwrite_a_concurrent_creator(tmp_path, monkeypatch):
+    store = InstallationRecordStore(tmp_path)
+    real_link = os.link
+    competitor_payload = b"another process created this record"
+
+    def competing_create(source, destination, *, follow_symlinks):
+        with open(destination, "wb") as competitor:
+            competitor.write(competitor_payload)
+        os.chmod(destination, 0o600)
+        return real_link(source, destination, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr("camp_replica.installation_record.os.link", competing_create)
+
+    with ReplicaBootstrapLock(tmp_path) as lock:
+        with pytest.raises(InstallationRecordIntegrityError, match="appeared during first-run"):
+            store.create_initializing_if_absent(lock)
+        assert store.path.read_bytes() == competitor_payload
+        assert not list(tmp_path.glob(".replica-installation.json.*.tmp"))
+
