@@ -70,10 +70,13 @@ The bootstrapper deliberately does not implement backup/restore, recovery-key cu
 - SQLCipher-only production open, with no plaintext fallback.
 - Installation UUID and key-version binding inside the encrypted database.
 - Private POSIX database path and file-permission checks, with symlink/hard-link refusal.
+- Fail-closed first-run/normal-open orchestration with crash-resume handling and no replacement-key generation for an existing database.
 
 ## Validation
 
 A dedicated GitHub Actions workflow installs the hash-pinned SQLCipher wheel and exercises real encrypted-file creation, persistence, ciphertext-at-rest checks, correct-key reopening, wrong-key rejection, installation UUID/key-version mismatch rejection, private file permissions, symlink refusal and fail-closed handling of unidentified existing databases across Linux, macOS and Windows targets. POSIX-only permission/symlink checks are skipped on Windows, which remains a packaging-validation target rather than a production desktop target.
+
+The first-run orchestration tests use fake credential/record/lock providers with the real SQLCipher opener. They cover new installation, repeat open, interrupted first-run resumption, missing-key recovery decisions, locked/unavailable credential services, database identity/key-version mismatches, unsafe paths and failure during the final `ready` transition.
 
 ## Remaining before desktop integration
 
