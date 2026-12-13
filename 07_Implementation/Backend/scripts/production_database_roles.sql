@@ -74,7 +74,7 @@ BEGIN
     ] LOOP
         IF to_regclass('public.' || table_name) IS NOT NULL THEN
             EXECUTE format(
-                'REVOKE UPDATE, DELETE ON TABLE public.%I FROM PUBLIC, campops_app',
+                'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app',
                 table_name
             );
             EXECUTE format(
