@@ -65,7 +65,7 @@ def keychain(monkeypatch):
     return security
 
 
-def test_create_and_retrieve_key_uses_non_synchronizable_login_keychain_item(keychain):
+def test_create_and_retrieve_key_uses_default_non_synchronizable_login_keychain(keychain):
     installation_id = str(uuid.uuid4())
     store = MacOSKeychainKeyStore()
 
@@ -80,7 +80,7 @@ def test_create_and_retrieve_key_uses_non_synchronizable_login_keychain_item(key
     assert service == "com.spetd.camp-operations.gm-replica-database"
     assert account == f"{installation_id}:v1"
     assert saved == created
-    assert keychain.added_attributes[keychain.kSecAttrSynchronizable] is False
+    assert keychain.kSecAttrSynchronizable not in keychain.added_attributes
     assert keychain.kSecUseDataProtectionKeychain not in keychain.added_attributes
     assert keychain.kSecAttrAccessible not in keychain.added_attributes
 
