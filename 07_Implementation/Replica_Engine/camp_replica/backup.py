@@ -82,58 +82,6 @@ class ReplicaBackupManifest:
         ).encode("utf-8")
 
 
-def _prepare_destination(directory: Path, source_directory: Path) -> None:
-    try:
-        # Never create a missing destination: it may be an unmounted external
-        # drive's mount point, in which case writing there would land on the
-        # host's internal filesystem instead.
-        directory_stat = directory.stat(follow_symlinks=False)
-        if not stat.S_ISDIR(directory_stat.st_mode):
-            raise ReplicaBackupError("The backup destination is not a real directory.")
-        if directory.resolve(strict=True).is_relative_to(source_directory.resolve(strict=True)):
-            raise ReplicaBackupError(
-                "The backup destination must be outside the live replica application-data directory."
-            )
-        if os.name == "posix":
-            if directory_stat.st_uid != os.getuid():
-                raise ReplicaBackupError(
-                    "The backup destination is not owned by the current user."
-                )
-            if stat.S_IMODE(directory_stat.st_mode) & 0o077:
-                os.chmod(directory, 0o700)
-            checked = directory.stat(follow_symlinks=False)
-            if stat.S_IMODE(checked.st_mode) != 0o700:
-                raise ReplicaBackupError(
-                    "The backup destination could not be restricted to mode 0700."
-                )
-        elif os.name == "nt":
-            if directory.is_symlink():
-                raise ReplicaBackupError("The backup destination must not be a symbolic link.")
-        else:
-            raise ReplicaBackupError("This platform has no supported backup-path adapter.")
-    except ReplicaBackupError:
-        raise
-    except FileNotFoundError as exc:
-        raise ReplicaBackupError(
-            "The backup destination must already exist; mount the external backup storage first."
-        ) from exc
-    except OSError as exc:
-        raise ReplicaBackupError(
-            "The backup destination could not be prepared securely."
-        ) from exc
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while True:
-            chunk = stream.read(1024 * 1024)
-            if not chunk:
-                break
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _verify_source_file_identity(
     path: Path, expected_identity: tuple[int, int], *, during_backup: bool = False
 ) -> None:
