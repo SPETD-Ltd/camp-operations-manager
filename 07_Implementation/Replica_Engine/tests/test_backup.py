@@ -183,13 +183,16 @@ def test_backup_requires_matching_held_installation_lock(tmp_path):
         unheld_lock = HeldInstallationLock(
             app_directory, INSTALLATION_ID, acquire=False
         )
-        with pytest.raises(ReplicaBackupError, match="matching installation lock"):
-            create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=tmp_path / "backups",
-                installation_lock=unheld_lock,
-            )
+        try:
+            with pytest.raises(ReplicaBackupError, match="matching installation lock"):
+                create_encrypted_backup(
+                    store,
+                    key=KEY,
+                    destination_directory=tmp_path / "backups",
+                    installation_lock=unheld_lock,
+                )
+        finally:
+            unheld_lock.release()
     finally:
         store.close()
 
