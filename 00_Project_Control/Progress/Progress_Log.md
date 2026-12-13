@@ -3072,3 +3072,32 @@ A final authorization hardening pass was added after the initial handover comple
 - Compared the client registry directly against `app.sync_policy.SYNC_ENTITY_POLICIES`; exact entity-name and version mapping matched (38/38).
 - Exported the registry/default factory for ReplicaStore construction and added a coverage regression. Updated replica-engine suite: **19 passed**.
 - The registry is a version gate, not a substitute for the remaining per-entity payload and aggregate-reference validators.
+
+
+## 13 December 2026 — Inventory ordering fix and encrypted replica validation
+
+**Inventory issue/return integrity**
+- PostgreSQL does not guarantee result ordering for a query using `IN`. Individually tracked tools could therefore be written to issue movement lines in a different order from the storekeeper's submitted selection, causing later returns to attach condition to the wrong physical tool.
+- PR #8 now acquires overlapping tool-asset row locks in stable primary-key order, then reconstructs the selected assets in the exact caller-supplied order before creating movement lines.
+- The regression test deliberately submits the asset IDs in reverse primary-key order and verifies both movement-line mapping and the subsequent usable/damaged/missing asset lifecycle by identity, not by assumed tag order.
+- Final clean GitHub Actions run #49040930727 passed **426 backend tests, zero failures** on PostgreSQL 18 / Python 3.14. Database safety checks passed. Temporary diagnostic logging was removed before this clean run.
+- PR #8 is ready for review and remains unmerged.
+
+**Diagnostic and branch cleanup**
+- Temporary diagnostic PR #7 was closed as superseded; its branch and history were preserved.
+- Compared `verify/inventory-safety-batch` with `main`. Inventory API, stock-return safeguard migration, API tests and inventory authorization tests are identical. The only material difference is an older PostgreSQL CI workflow on the verification branch. No code needs to be merged from that branch.
+
+**Encrypted GM replica storage**
+- PR #9 pins `rotki-pysqlcipher3==2026.12.1` via SHA-256 hashes for the five CPython 3.14 standard-ABI wheels used by the CI matrix. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10; the package is imported as `sqlcipher3`.
+- Hash-pinned CI run #49039808252 passed all five targets: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Each platform passed **99 replica-engine tests** and confirmed SQLCipher 4.21.0.
+- Tests cover encrypted-file creation, ciphertext-at-rest, persistence with the correct key, wrong-key rejection and invalid-key rejection.
+- The backend workflow on PR #9's still-unfixed `main` base reproduced the original inventory issue/return ordering failure. PR #9 does not modify backend code; rerun backend validation after PR #8 is integrated.
+- Production replica remains disabled. OS credential-store integration, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate validation and authenticated transport remain release gates.
+
+**Repository checkpoint**
+- `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
+- PR #8: head `b75376f5d1fc0859dc88743369e25651d8b1a608`, ready for review, clean backend CI green, unmerged.
+- PR #9: head `977ca502f42a838b2cba64580150e52fdcc48271`, draft, hash-pinned SQLCipher CI green, unmerged; backend check awaits PR #8 integration.
+- No production database, company data or production configuration was changed.
+
+**Next:** Await the user's explicit merge decision for PR #8. Once integrated, rebase/revalidate PR #9 against the corrected main branch. Then design OS credential-store adapters and encrypted backup/recovery before enabling any local GM production replica.
