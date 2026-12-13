@@ -182,6 +182,16 @@ def test_symlink_installation_record_is_rejected(tmp_path):
             store.read(lock)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX FIFO support")
+def test_fifo_at_record_path_is_rejected_without_blocking(tmp_path):
+    store = InstallationRecordStore(tmp_path)
+    os.mkfifo(store.path, 0o600)
+
+    with ReplicaBootstrapLock(tmp_path) as lock:
+        with pytest.raises(InstallationRecordIntegrityError, match="not a regular file"):
+            store.read(lock)
+
+
 def test_read_tightens_permissive_record_permissions(tmp_path):
     store = InstallationRecordStore(tmp_path)
     _write_raw_record(store.path, json.dumps(_valid_record()))
