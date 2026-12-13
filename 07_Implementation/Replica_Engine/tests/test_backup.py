@@ -152,6 +152,27 @@ def test_backup_rejects_destination_inside_live_application_data(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows open-file rename semantics")
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory permissions")
+def test_backup_rejects_source_directory_that_became_public(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        os.chmod(app_directory, 0o755)
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="no longer private"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=tmp_path / "backups",
+                installation_lock=lock,
+            )
+    finally:
+        os.chmod(app_directory, 0o700)
+        store.close()
+
+
 def test_backup_rejects_source_database_path_replacement(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
