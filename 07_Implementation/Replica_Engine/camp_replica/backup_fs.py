@@ -11,7 +11,6 @@ import os
 import stat
 import sys
 from pathlib import Path
-from typing import BinaryIO
 
 
 class BackupFilesystemError(RuntimeError):
@@ -36,7 +35,7 @@ def _leaf(name: str) -> str:
         or not name
         or name in {".", ".."}
         or "/" in name
-        or "\\\\" in name
+        or "\\" in name
         or os.path.basename(name) != name
     ):
         raise BackupFilesystemError("Backup artifact names must be simple filenames.")
