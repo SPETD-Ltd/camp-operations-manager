@@ -49,10 +49,10 @@ def keychain(monkeypatch):
                 return security.errSecSuccess, security.attribute_results
             if key not in security.items:
                 return security.errSecItemNotFound, None
-            return security.errSecSuccess, [{
+            return security.errSecSuccess, {
                 security.kSecAttrService: key[0],
                 security.kSecAttrAccount: key[1],
-            }]
+            }
         if key not in security.items:
             return security.errSecItemNotFound, None
         return security.errSecSuccess, [security.items[key]]
