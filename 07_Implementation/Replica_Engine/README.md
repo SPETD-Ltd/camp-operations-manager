@@ -18,7 +18,7 @@ python -m pip install -e '.[linux-key-store]'
 
 The adapter stores only the 32-byte key in the user's default Secret Service collection, using application, installation UUID, purpose and key-version lookup attributes. It does not write keys to files, environment variables or command-line arguments. It rejects ambiguous or malformed records and fails closed when the service or collection is unavailable or locked. It never replaces an existing item.
 
-The Secret Service API is supported by GNOME Keyring and compatible providers including KWallet. Actual provider availability, persistence, unlock behavior and duplicate-item behavior must be tested on each supported desktop configuration. In particular, the EndeavourOS/KDE deployment must pass a real KWallet/Secret Service integration test before this adapter is approved for production use.
+The Secret Service API is supported by GNOME Keyring and compatible providers including KWallet's `ksecretd`. On KDE Plasma 6, verify that **Use KWallet for the Secret Service interface** is enabled under System Settings → KDE Wallet; close and reopen the wallet after changing the setting. SecretStorage talks to the standard session D-Bus Secret Service API, not the legacy KWallet-specific API. Actual provider availability, persistence, unlock behavior and duplicate-item behavior must be tested on each supported desktop configuration. In particular, the EndeavourOS/KDE deployment must pass a real KWallet/Secret Service integration test before this adapter is approved for production use.
 
 #### Live EndeavourOS/KDE persistence check
 
