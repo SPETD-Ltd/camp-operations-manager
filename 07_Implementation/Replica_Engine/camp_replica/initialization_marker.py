@@ -90,7 +90,15 @@ def _read_verified(
             info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077
         ):
             raise InitializationMarkerError("The first-run marker is not private.")
-        raw = os.read(fd, 1025)
+        chunks: list[bytes] = []
+        remaining = 1025
+        while remaining:
+            chunk = os.read(fd, remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        raw = b"".join(chunks)
         if len(raw) > 1024:
             raise InitializationMarkerError("The first-run marker is too large.")
     finally:
