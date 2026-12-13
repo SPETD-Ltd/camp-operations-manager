@@ -1,7 +1,7 @@
 """Block TRUNCATE on append-only operational and security histories.
 
 Revision ID: 91c7e4a2b650
-Revises: f8a4c1d7e203
+Revises: a61d9f3c7b20
 Create Date: 2026-12-13
 """
 
