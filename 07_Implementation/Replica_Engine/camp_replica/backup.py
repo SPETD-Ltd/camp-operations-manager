@@ -124,7 +124,9 @@ def inspect_encrypted_backup_directory(
     )
 
     try:
-        with AnchoredBackupDirectory(destination, source) as anchored:
+        with AnchoredBackupDirectory(
+            destination, source, restrict_permissions=False
+        ) as anchored:
             names = anchored.list_names()
             databases: dict[str, str] = {}
             manifests: dict[str, str] = {}
@@ -165,6 +167,7 @@ def inspect_encrypted_backup_directory(
                 database_name = databases.get(backup_id)
                 manifest_name = manifests.get(backup_id)
                 if database_name is None:
+                    assert manifest_name is not None
                     orphan_manifests.append(manifest_name)
                     continue
                 if manifest_name is None:
