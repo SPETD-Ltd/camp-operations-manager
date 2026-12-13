@@ -20,6 +20,18 @@ The adapter stores only the 32-byte key in the user's default Secret Service col
 
 The Secret Service API is supported by GNOME Keyring and compatible providers including KWallet. Actual provider availability, persistence, unlock behavior and duplicate-item behavior must be tested on each supported desktop configuration. In particular, the EndeavourOS/KDE deployment must pass a real KWallet/Secret Service integration test before this adapter is approved for production use.
 
+#### Live EndeavourOS/KDE persistence check
+
+After checking out this branch and installing the optional dependency, run the temporary test-key workflow from this directory:
+
+```bash
+python scripts/verify_linux_secret_service.py create
+```
+
+The script creates a random test key in the default Secret Service collection, reads it back, and prints only a temporary installation UUID plus a non-secret SHA-256 fingerprint. It never prints or writes the key. Log out and back in or reboot, then run the printed `verify` command with the same UUID. The fingerprint should match. Finally run the printed `cleanup` command to delete the temporary item.
+
+To test locked-vault handling, lock the desktop wallet and run the `verify` command before unlocking it. The adapter should return a distinct locked-store error, not report a missing key. Unlock the wallet and verify again. Do not use a real installation UUID for this test.
+
 ### macOS: native Keychain
 
 Install with:
@@ -54,10 +66,13 @@ The application must hold an exclusive per-installation initialization lock and 
 - SQLCipher-only production open, with no plaintext fallback.
 - Linux Secret Service key-store adapter prototype with fail-closed error handling and mocked adapter contract tests.
 - macOS login-Keychain adapter prototype with local-only item scope, PyObjC status handling, mocked contract tests and a live round-trip smoke test.
+- Temporary Linux live-provider verification utility for persistence, locked-vault handling and cleanup.
 
 ## Validation boundary
 
-Linux tests use a mocked Secret Service provider. They verify key creation/retrieval, idempotent lookup, locked collection/item handling, duplicate record rejection, malformed key rejection, and identifier validation. They do not prove real KWallet persistence or desktop-session unlock behavior.
+Linux CI tests use a mocked Secret Service provider. They verify key creation/retrieval, idempotent lookup, locked collection/item handling, duplicate record rejection, malformed key rejection, and identifier validation. They do not prove real KWallet persistence or desktop-session unlock behavior.
+
+The Linux live utility must be run on the actual supported EndeavourOS/KDE desktop. It creates a temporary test item only and requires explicit cleanup after persistence testing.
 
 macOS tests include mocked Security.framework contract tests and a live temporary-item round trip on a hosted macOS runner. They verify key creation/retrieval, duplicate-item race handling, locked-session error handling, malformed data rejection, identifier validation and local login-Keychain query behavior. They do not prove all user-facing login-Keychain prompts or final signed-app entitlements.
 
@@ -65,7 +80,7 @@ macOS tests include mocked Security.framework contract tests and a live temporar
 
 1. Verify Linux against a real Secret Service provider on EndeavourOS/KDE, including persistence after logout/reboot and locked-vault behavior.
 2. Verify macOS login-Keychain behavior on actual supported Intel and Apple Silicon machines, including lock/unlock and restart persistence; review migration to the data-protection Keychain once app signing entitlements are established.
-3. Add first-run/normal-open orchestration and per-installation process locking.
+3. Integrate the bootstrap/per-installation locks and non-secret installation record, then add first-run/normal-open orchestration.
 4. Define and implement separately protected recovery material, encrypted backup, restore and key rotation.
 5. Add typed relational projections and full aggregate/foreign-key validation.
 6. Add authenticated HTTP transport for GM snapshot/page/ack and the versioned delta contract.
