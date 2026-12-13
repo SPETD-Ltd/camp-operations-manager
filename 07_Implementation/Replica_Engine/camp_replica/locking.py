@@ -139,7 +139,12 @@ class ReplicaInitializationLock:
                     "The replica lock file ownership or link count is unsafe."
                 )
             if stat.S_IMODE(file_stat.st_mode) & 0o077:
-                os.fchmod(fd, 0o600)
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError as exc:
+                    raise ReplicaLockUnavailable(
+                        "The replica lock file permissions could not be secured."
+                    ) from exc
 
             deadline = (
                 None if self.timeout is None else time.monotonic() + self.timeout
