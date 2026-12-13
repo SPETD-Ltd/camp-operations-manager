@@ -280,45 +280,6 @@ def _verify_source_file_identity(
         raise ReplicaBackupError("The source replica database file is no longer private.")
 
 
-def _fsync_file(path: Path) -> None:
-    # Windows requires a writable descriptor for os.fsync/_commit; O_RDWR
-    # is also safe for this private backup file on POSIX.
-    flags = os.O_RDWR | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    try:
-        file_stat = os.fstat(fd)
-        if not stat.S_ISREG(file_stat.st_mode):
-            raise ReplicaBackupError("The completed backup is not a regular file.")
-        if os.name == "posix":
-            if file_stat.st_uid != os.getuid() or file_stat.st_nlink != 1:
-                raise ReplicaBackupError("The completed backup file ownership or link count is unsafe.")
-            if stat.S_IMODE(file_stat.st_mode) & 0o077:
-                os.fchmod(fd, 0o600)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def _write_manifest(path: Path, payload: bytes) -> None:
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-    flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd: int | None = None
-    try:
-        fd = os.open(path, flags, 0o600)
-        view = memoryview(payload)
-        while view:
-            written = os.write(fd, view)
-            if written <= 0:
-                raise OSError("Short write while persisting backup manifest.")
-            view = view[written:]
-        os.fsync(fd)
-    except OSError as exc:
-        raise ReplicaBackupError("The backup manifest could not be written safely.") from exc
-    finally:
-        if fd is not None:
-            os.close(fd)
-
-
 def create_encrypted_backup(
     store: ReplicaStore,
     *,
