@@ -294,6 +294,11 @@ def create_encrypted_backup(
         # SQLite's online backup API reads a transactionally consistent view,
         # including committed WAL content. A raw file copy is never used.
         store._db.backup(connection)
+        # Publish a self-contained single-file artifact, not a second WAL
+        # database that would require companion -wal/-shm files.
+        backup_journal_mode = connection.execute("PRAGMA journal_mode = DELETE").fetchone()
+        if not backup_journal_mode or str(backup_journal_mode[0]).casefold() != "delete":
+            raise ReplicaBackupError("The encrypted backup could not be finalized as a standalone database.")
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity != ("ok",):
             raise ReplicaIntegrityError("The encrypted backup failed its database integrity check.")
