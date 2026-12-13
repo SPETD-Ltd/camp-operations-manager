@@ -4,7 +4,13 @@ from .bootstrap import (
     ReplicaBootstrapper,
     ReplicaRecoveryRequired,
 )
-from .backup import ReplicaBackupError, ReplicaBackupManifest, create_encrypted_backup
+from .backup import (
+    BackupDirectoryInventory,
+    ReplicaBackupError,
+    ReplicaBackupManifest,
+    create_encrypted_backup,
+    inspect_encrypted_backup_directory,
+)
 from .schema_registry import SUPPORTED_ENTITY_SCHEMAS, default_supported_schemas
 from .store import (
     EncryptionUnavailable,
@@ -18,7 +24,8 @@ from .store import (
 
 __all__ = [
     "ReplicaBootstrapError", "ReplicaBootstrapper", "ReplicaRecoveryRequired",
-    "ReplicaBackupError", "ReplicaBackupManifest", "create_encrypted_backup",
+    "BackupDirectoryInventory", "ReplicaBackupError", "ReplicaBackupManifest",
+    "create_encrypted_backup", "inspect_encrypted_backup_directory",
     "EncryptionUnavailable", "ReplicaError", "ReplicaIntegrityError",
     "ReplicaStore", "UnsupportedSchemaError", "canonical_json",
     "SUPPORTED_ENTITY_SCHEMAS", "default_supported_schemas",
