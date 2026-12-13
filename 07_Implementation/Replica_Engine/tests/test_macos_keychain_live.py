@@ -1,4 +1,4 @@
-"""Live macOS Keychain smoke test, run only on macOS CI or a test Mac."""
+"""Live macOS login-Keychain smoke test, run only on macOS CI or a test Mac."""
 import platform
 import uuid
 
@@ -18,7 +18,6 @@ def test_live_keychain_round_trip_and_cleanup():
         Security.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
         Security.kSecAttrAccount: f"{installation_id}:v1",
         Security.kSecAttrSynchronizable: False,
-        Security.kSecUseDataProtectionKeychain: True,
     }
 
     try:
