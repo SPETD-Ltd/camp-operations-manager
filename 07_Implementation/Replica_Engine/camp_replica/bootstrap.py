@@ -193,6 +193,16 @@ class ReplicaBootstrapper:
             )
         return key
 
+    @staticmethod
+    def _close_quietly(store: object) -> None:
+        close = getattr(store, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                # Preserve the primary integrity/bootstrap error.
+                pass
+
     def open_or_initialize(self) -> ReplicaStore:
         """Open the existing replica or complete a safe first-run bootstrap."""
         with self.bootstrap_lock_factory(
@@ -255,12 +265,10 @@ class ReplicaBootstrapper:
                     or getattr(store, "installation_id", None) != installation_id
                     or getattr(store, "key_version", None) != key_version
                 ):
-                    try:
-                        store.close()
-                    finally:
-                        raise ReplicaIntegrityError(
-                            "The opened local database did not confirm the expected encrypted installation identity."
-                        )
+                    self._close_quietly(store)
+                    raise ReplicaIntegrityError(
+                        "The opened local database did not confirm the expected encrypted installation identity."
+                    )
 
                 if state == "initializing":
                     try:
@@ -275,7 +283,7 @@ class ReplicaBootstrapper:
                                 "The installation record did not enter the ready state after database verification."
                             )
                     except Exception:
-                        store.close()
+                        self._close_quietly(store)
                         raise
 
                 return store
