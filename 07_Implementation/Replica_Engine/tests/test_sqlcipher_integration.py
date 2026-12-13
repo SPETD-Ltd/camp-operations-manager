@@ -153,6 +153,37 @@ def test_existing_encrypted_database_without_identity_fails_closed(tmp_path):
         )
 
 
+def test_preexisting_empty_encrypted_database_without_identity_fails_closed(tmp_path):
+    path = tmp_path / "empty-existing.db"
+    key = bytes(range(32))
+    connection = sqlcipher.connect(str(path), isolation_level=None)
+    try:
+        connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+        connection.execute("CREATE TABLE temporary_probe (value TEXT NOT NULL)")
+        connection.execute("DROP TABLE temporary_probe")
+    finally:
+        connection.close()
+
+    assert path.exists()
+    with pytest.raises(ReplicaIntegrityError, match="no installation identity metadata"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    verification = sqlcipher.connect(str(path), isolation_level=None)
+    try:
+        verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+        assert verification.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%'"
+        ).fetchall() == []
+    finally:
+        verification.close()
+
+
 def test_empty_identity_table_only_can_resume_interrupted_first_run(tmp_path):
     path = tmp_path / "interrupted-first-run.db"
     key = bytes(range(32))
