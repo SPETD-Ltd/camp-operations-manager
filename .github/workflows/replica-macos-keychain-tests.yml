@@ -1,0 +1,49 @@
+name: Replica macOS Keychain Tests
+
+on:
+  pull_request:
+    paths:
+      - "07_Implementation/Replica_Engine/**"
+      - ".github/workflows/replica-macos-keychain-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: replica-macos-keychain-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-keychain-contract:
+    name: Keychain adapter / macOS 14 / Python 3.14
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install native Keychain binding and test dependencies
+        working-directory: 07_Implementation/Replica_Engine
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[macos-key-store]"
+          python -m pip install pytest
+
+      - name: Verify Security.framework binding is available
+        run: |
+          python - <<'PY'
+          import Security
+          assert hasattr(Security, "SecItemAdd")
+          assert hasattr(Security, "SecItemCopyMatching")
+          print("PyObjC Security.framework binding is available.")
+          PY
+
+      - name: Run mocked Keychain adapter contract tests
+        working-directory: 07_Implementation/Replica_Engine
+        run: python -m pytest -q tests/test_macos_keychain.py
