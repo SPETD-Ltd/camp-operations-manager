@@ -81,9 +81,9 @@ A brand-new installation has no UUID yet, so two processes cannot safely take a 
 2. Read or create the non-secret installation record.
 3. If a record exists, validate its format, UUID, key version and state.
 4. Acquire the UUID-scoped installation lock.
-5. Release the bootstrap lock while retaining the installation lock for the full lifecycle operation.
+5. For a read-only normal open, release the bootstrap lock after the installation lock is held. For first-run, key rotation, restore or any operation that changes the installation record, retain both locks until the record update and database operation are complete.
 
-Always acquire locks in this order: bootstrap first, installation second. Never acquire them in reverse order.
+Always acquire locks in this order: bootstrap first, installation second. Never release the bootstrap lock and later reacquire it while holding the installation lock; that reverses the lock order and can deadlock.
 
 ### New installation
 
@@ -97,7 +97,7 @@ Always acquire locks in this order: bootstrap first, installation second. Never 
 8. Open/create the database using SQLCipher and the retrieved key, passing the installation UUID and key version.
 9. Verify SQLCipher is active, the database opens with the key, and its encrypted `replica_installation` metadata matches the installation record.
 10. Mark the installation record `ready` only after the database identity has been verified.
-11. Release the installation lock.
+11. Release the installation lock and bootstrap lock.
 
 If the process stops after the `initializing` record is written but before the database is created, the next attempt may safely reuse an existing credential item or create one if the exact item is confirmed absent. If the database file exists, a missing key is a recovery condition, not permission to generate another key.
 
@@ -143,7 +143,7 @@ Use two OS-level exclusive locks in the private application-data directory:
 
 The lock files contain no key material, are opened without following symlinks where supported, and are restricted to the current user's private application-data directory. They must not be unlinked merely because they appear old. Kernel lock semantics release them after process exit/crash.
 
-Acquire locks in a single order: bootstrap, then installation. For normal opens, hold the bootstrap lock only long enough to read the record and acquire the installation lock. Keep the installation lock until the database connection has been safely established. Normal database concurrency remains governed by SQLCipher/SQLite WAL and application-level connection ownership.
+Acquire locks in a single order: bootstrap, then installation. For read-only normal opens, hold the bootstrap lock only long enough to read the record and acquire the installation lock. For first-run, key rotation, restore or other operations that update the installation record, retain both locks until the record update is complete. Never reacquire the bootstrap lock while already holding the installation lock. Keep the installation lock until the database connection or lifecycle operation has been safely established. Normal database concurrency remains governed by SQLCipher/SQLite WAL and application-level connection ownership.
 
 The encrypted database itself must also bind the installation UUID and key version in a local-only metadata table. This prevents a credential item or installation record from being accidentally paired with a database belonging to a different local installation.
 
