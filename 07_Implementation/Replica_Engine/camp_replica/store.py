@@ -161,6 +161,8 @@ class ReplicaStore:
             raise EncryptionUnavailable(
                 "The encrypted replica database must be inside an absolute application-data directory."
             )
+        db_fd: int | None = None
+        connection = None
         try:
             db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             if os.name == "posix":
@@ -197,29 +199,49 @@ class ReplicaStore:
             flags |= getattr(os, "O_CLOEXEC", 0)
             flags |= getattr(os, "O_NOFOLLOW", 0)
             db_fd = os.open(db_path, flags, 0o600)
-            try:
-                db_stat = os.fstat(db_fd)
-                if not stat.S_ISREG(db_stat.st_mode):
+            db_stat = os.fstat(db_fd)
+            if not stat.S_ISREG(db_stat.st_mode):
+                raise EncryptionUnavailable(
+                    "The encrypted replica path is not a regular file."
+                )
+            if os.name == "posix":
+                if db_stat.st_uid != os.getuid() or db_stat.st_nlink != 1:
                     raise EncryptionUnavailable(
-                        "The encrypted replica path is not a regular file."
+                        "The encrypted replica file ownership or link count is unsafe."
                     )
-                if os.name == "posix":
-                    if db_stat.st_uid != os.getuid() or db_stat.st_nlink != 1:
-                        raise EncryptionUnavailable(
-                            "The encrypted replica file ownership or link count is unsafe."
-                        )
-                    if stat.S_IMODE(db_stat.st_mode) & 0o077:
-                        os.fchmod(db_fd, 0o600)
-            finally:
-                os.close(db_fd)
+                if stat.S_IMODE(db_stat.st_mode) & 0o077:
+                    os.fchmod(db_fd, 0o600)
+
+            # Keep the validated descriptor open while SQLCipher opens the
+            # path. Compare device/inode immediately afterwards so a path
+            # replacement between validation and SQLite open is detected
+            # before any SQL statement can modify the database.
+            connection = sqlcipher.connect(str(db_path), isolation_level=None)
+            if os.name == "posix":
+                opened_stat = os.fstat(db_fd)
+                path_stat = os.stat(db_path, follow_symlinks=False)
+                if (
+                    not stat.S_ISREG(path_stat.st_mode)
+                    or (opened_stat.st_dev, opened_stat.st_ino)
+                    != (path_stat.st_dev, path_stat.st_ino)
+                ):
+                    raise EncryptionUnavailable(
+                        "The encrypted replica path changed during secure open."
+                    )
         except EncryptionUnavailable:
+            if connection is not None:
+                connection.close()
             raise
         except OSError as exc:
+            if connection is not None:
+                connection.close()
             raise EncryptionUnavailable(
                 "The encrypted replica file path could not be prepared securely."
             ) from exc
+        finally:
+            if db_fd is not None:
+                os.close(db_fd)
 
-        connection = sqlcipher.connect(str(db_path), isolation_level=None)
         try:
             connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
             version_row = connection.execute("PRAGMA cipher_version").fetchone()
