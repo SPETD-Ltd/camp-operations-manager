@@ -216,8 +216,35 @@ def create_encrypted_backup(
         # file. SQLCipher's backup API encrypts the destination using the
         # destination connection's key, so it would otherwise happily create
         # a valid backup under an unrelated key.
-        source_check = sqlcipher.connect(str(source_path), isolation_level=None)
+        source_fd: int | None = None
+        source_check: Any | None = None
         try:
+            source_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+            source_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            source_fd = os.open(source_path, source_flags)
+            source_stat = os.fstat(source_fd)
+            if not stat.S_ISREG(source_stat.st_mode):
+                raise ReplicaBackupError("The source replica path is not a regular file.")
+            if os.name == "posix":
+                if source_stat.st_uid != os.getuid() or source_stat.st_nlink != 1:
+                    raise ReplicaBackupError("The source replica path ownership or link count is unsafe.")
+            expected_file_identity = store._database_file_identity
+            if expected_file_identity is None or (
+                source_stat.st_dev, source_stat.st_ino
+            ) != expected_file_identity:
+                raise ReplicaBackupError("The source replica database path changed after it was opened.")
+
+            source_check = sqlcipher.connect(str(source_path), isolation_level=None)
+            # Keep the validated descriptor open across SQLCipher's path open
+            # and reject a path substitution before issuing SQL statements.
+            current_path_stat = os.stat(source_path, follow_symlinks=False)
+            if (
+                not stat.S_ISREG(current_path_stat.st_mode)
+                or (current_path_stat.st_dev, current_path_stat.st_ino)
+                != (source_stat.st_dev, source_stat.st_ino)
+            ):
+                raise ReplicaBackupError("The source replica path changed during backup authentication.")
+
             source_check.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
             source_cipher = source_check.execute("PRAGMA cipher_version").fetchone()
             if not source_cipher or not source_cipher[0]:
@@ -230,13 +257,16 @@ def create_encrypted_backup(
             if source_check.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise ReplicaIntegrityError("The source replica failed its integrity check before backup.")
         except Exception as exc:
-            if isinstance(exc, (EncryptionUnavailable, ReplicaIntegrityError)):
+            if isinstance(exc, (EncryptionUnavailable, ReplicaIntegrityError, ReplicaBackupError)):
                 raise
             raise ReplicaBackupError(
                 "The supplied key could not authenticate the source encrypted replica."
             ) from exc
         finally:
-            source_check.close()
+            if source_check is not None:
+                source_check.close()
+            if source_fd is not None:
+                os.close(source_fd)
 
         connection = sqlcipher.connect(str(temporary_database), isolation_level=None)
         connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
