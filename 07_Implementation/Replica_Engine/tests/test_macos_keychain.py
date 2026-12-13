@@ -30,6 +30,7 @@ def keychain(monkeypatch):
     security.errSecInteractionNotAllowed = -25308
     security.errSecNotAvailable = -25291
     security.items = {}
+    security.added_attributes = None
     security.add_status = 0
     security.read_status = 0
 
@@ -42,6 +43,7 @@ def keychain(monkeypatch):
         return security.errSecSuccess, [security.items[key]]
 
     def add_item(attributes, _result_pointer):
+        security.added_attributes = dict(attributes)
         if security.add_status:
             return security.add_status
         key = (
@@ -74,6 +76,11 @@ def test_create_and_retrieve_key_uses_device_only_unsynchronised_item(keychain):
     assert service == "com.spetd.camp-operations.gm-replica-database"
     assert account == f"{installation_id}:v1"
     assert saved == created
+    assert keychain.added_attributes[keychain.kSecAttrSynchronizable] is False
+    assert keychain.added_attributes[keychain.kSecUseDataProtectionKeychain] is True
+    assert keychain.added_attributes[keychain.kSecAttrAccessible] == (
+        keychain.kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    )
 
 
 def test_create_key_if_absent_reuses_existing_key(keychain):
@@ -85,6 +92,7 @@ def test_create_key_if_absent_reuses_existing_key(keychain):
     result = MacOSKeychainKeyStore().create_key_if_absent(installation_id)
 
     assert result == existing
+    assert keychain.added_attributes is None
     assert len(keychain.items) == 1
 
 
