@@ -112,15 +112,15 @@ def inspect_encrypted_backup_directory(
     if not destination.is_absolute() or not source.is_absolute():
         raise ValueError("Backup inventory paths must be absolute.")
 
-    database_pattern = re.compile(r"replica-([0-9a-f]{32})\\.sqlcipher\\Z")
+    database_pattern = re.compile(r"replica-([0-9a-f]{32})\.sqlcipher\Z")
     manifest_pattern = re.compile(
-        r"replica-([0-9a-f]{32})\\.manifest\\.json\\Z"
+        r"replica-([0-9a-f]{32})\.manifest\.json\Z"
     )
     temporary_pattern = re.compile(
-        r"\\.[0-9a-f]{32}\\.(?:database|manifest)\\.tmp(?:-(?:wal|shm|journal))?\\Z"
+        r"\.[0-9a-f]{32}\.(?:database|manifest)\.tmp(?:-(?:wal|shm|journal))?\Z"
     )
     database_sidecar_pattern = re.compile(
-        r"replica-[0-9a-f]{32}\\.sqlcipher-(?:wal|shm|journal)\\Z"
+        r"replica-[0-9a-f]{32}\.sqlcipher-(?:wal|shm|journal)\Z"
     )
 
     try:
