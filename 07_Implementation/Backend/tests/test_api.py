@@ -14123,6 +14123,9 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
     )
     assert anonymous_issue.status_code == 422, anonymous_issue.text
 
+    # Force submitted order to differ from the stable primary-key lock order.
+    registered_assets.sort(key=lambda asset: asset["id"], reverse=True)
+
     issue_response = client.post(
         f"/api/v1/companies/{company_id}/inventory/stock-issues",
         headers=clerk_headers,
@@ -14162,6 +14165,10 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
         ).order_by(InventoryStockTransactionLine.line_number)).all()
         assert len(issue_lines) == 3
         assert all(line.quantity == Decimal("1") and line.tool_asset_id is not None for line in issue_lines)
+        # Issue movement line order must preserve the exact asset selection order.
+        assert [str(line.tool_asset_id) for line in issue_lines] == [
+            asset["id"] for asset in registered_assets
+        ]
         issue_line_ids = [str(line.id) for line in issue_lines]
 
     issued_asset_list = client.get(
@@ -14559,29 +14566,31 @@ def test_inventory_tool_asset_registration_reconciles_to_existing_stock(api_cont
             InventoryToolAsset.id.in_([uuid.UUID(asset["id"]) for asset in all_registered_assets]),
         )).all()
         by_tag = {asset.asset_tag: asset for asset in final_assets}
-        assert by_tag["DRILL-001"].status == "in_stock"
-        assert by_tag["DRILL-001"].stock_condition == "available"
-        assert by_tag["DRILL-002"].status == "under_repair"
-        assert by_tag["DRILL-002"].stock_condition == "damaged"
-        assert by_tag["DRILL-003"].status == "missing"
-        assert by_tag["DRILL-003"].current_location_id is None
-        assert by_tag["DRILL-003"].current_custodian_employee_id == uuid.UUID(incoming_employee_id)
-        assert by_tag["DRILL-003"].current_project_id == uuid.UUID(project_id)
+        by_id = {str(asset.id): asset for asset in final_assets}
+        selected_ids = [asset["id"] for asset in registered_assets]
+        assert by_id[selected_ids[0]].status == "in_stock"
+        assert by_id[selected_ids[0]].stock_condition == "available"
+        assert by_id[selected_ids[1]].status == "under_repair"
+        assert by_id[selected_ids[1]].stock_condition == "damaged"
+        assert by_id[selected_ids[2]].status == "missing"
+        assert by_id[selected_ids[2]].current_location_id is None
+        assert by_id[selected_ids[2]].current_custodian_employee_id == uuid.UUID(incoming_employee_id)
+        assert by_id[selected_ids[2]].current_project_id == uuid.UUID(project_id)
         assert by_tag["DRILL-DMG-001"].status == "under_repair"
         assert by_tag["DRILL-DMG-001"].stock_condition == "quarantined"
-        assert all(asset.current_location_id == uuid.UUID(location_id) for asset in final_assets if asset.asset_tag != "DRILL-003")
+        assert all(asset.current_location_id == uuid.UUID(location_id) for asset in final_assets if str(asset.id) != selected_ids[2])
 
         event_types = {
-            asset.asset_tag: set(db.scalars(select(InventoryToolEvent.event_type).where(
+            str(asset.id): set(db.scalars(select(InventoryToolEvent.event_type).where(
                 InventoryToolEvent.company_id == uuid.UUID(company_id),
                 InventoryToolEvent.tool_asset_id == asset.id,
             )).all())
             for asset in final_assets
         }
-        assert event_types["DRILL-001"] == {"registered", "issued", "handed_over", "missing_reported", "recovered", "returned"}
-        assert event_types["DRILL-002"] == {"registered", "issued", "handed_over", "returned"}
-        assert event_types["DRILL-003"] == {"registered", "issued", "handed_over", "missing_reported", "missing_confirmed_lost"}
-        assert event_types["DRILL-DMG-001"] == {"registered"}
+        assert event_types[selected_ids[0]] == {"registered", "issued", "handed_over", "missing_reported", "recovered", "returned"}
+        assert event_types[selected_ids[1]] == {"registered", "issued", "handed_over", "returned"}
+        assert event_types[selected_ids[2]] == {"registered", "issued", "handed_over", "missing_reported", "missing_confirmed_lost"}
+        assert event_types[by_tag["DRILL-DMG-001"].id.__str__()] == {"registered"}
 
     final_availability = client.get(
         f"/api/v1/companies/{company_id}/inventory/availability?item_id={item_id}&location_id={location_id}",
