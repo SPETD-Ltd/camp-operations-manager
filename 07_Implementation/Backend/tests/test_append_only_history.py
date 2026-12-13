@@ -21,7 +21,7 @@ def test_append_only_history_rejects_truncate(table_name, expected_error_text):
     # Table names come only from the fixed allow-list above.
     with SessionLocal() as db:
         with pytest.raises(DBAPIError) as exc_info:
-            db.execute(text(f"TRUNCATE TABLE public.{table_name}"))
+            db.execute(text(f"TRUNCATE TABLE public.{table_name} CASCADE"))
 
         assert expected_error_text in str(exc_info.value.orig).lower()
         db.rollback()
