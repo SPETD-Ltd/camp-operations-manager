@@ -7,6 +7,7 @@ import pytest
 from camp_replica.credential_store import (
     CredentialStoreIntegrityError,
     CredentialStoreLocked,
+    CredentialStoreUnavailable,
     LinuxSecretServiceKeyStore,
 )
 
@@ -128,12 +129,74 @@ def test_create_key_if_absent_reuses_existing_key(secret_service):
     assert len(collection.items) == 1
 
 
+def test_create_race_reuses_the_single_winning_item(secret_service, monkeypatch):
+    _, collection, _ = secret_service
+    installation_id = str(uuid.uuid4())
+
+    def create_then_report_race(*, label, attributes, secret, replace, content_type):
+        collection.items.append((FakeItem(secret), dict(attributes)))
+        raise RuntimeError("simulated concurrent create-if-absent winner")
+
+    monkeypatch.setattr(collection, "create_item", create_then_report_race)
+
+    result = LinuxSecretServiceKeyStore().create_key_if_absent(installation_id)
+
+    assert isinstance(result, bytes)
+    assert len(result) == 32
+    assert len(collection.items) == 1
+    assert LinuxSecretServiceKeyStore().get_key(installation_id) == result
+
+
+def test_create_race_with_duplicate_records_fails_closed(secret_service, monkeypatch):
+    _, collection, _ = secret_service
+    installation_id = str(uuid.uuid4())
+
+    def create_duplicate_then_report_race(*, label, attributes, secret, replace, content_type):
+        collection.items.extend([
+            (FakeItem(b"A" * 32), dict(attributes)),
+            (FakeItem(b"B" * 32), dict(attributes)),
+        ])
+        raise RuntimeError("simulated duplicate records")
+
+    monkeypatch.setattr(collection, "create_item", create_duplicate_then_report_race)
+
+    with pytest.raises(CredentialStoreIntegrityError, match="Multiple"):
+        LinuxSecretServiceKeyStore().create_key_if_absent(installation_id)
+
+
 def test_locked_collection_fails_closed(secret_service):
     _, collection, _ = secret_service
     collection.locked = True
 
     with pytest.raises(CredentialStoreLocked):
         LinuxSecretServiceKeyStore().get_key(str(uuid.uuid4()))
+
+
+def test_locked_search_fails_with_distinct_locked_error(secret_service):
+    _, collection, exceptions = secret_service
+
+    def locked_search(_attributes):
+        def items():
+            raise exceptions.LockedException()
+            yield None
+        return items()
+
+    collection.search_items = locked_search
+
+    with pytest.raises(CredentialStoreLocked):
+        LinuxSecretServiceKeyStore().get_key(str(uuid.uuid4()))
+
+
+def test_prompt_dismissed_during_create_is_reported_as_locked(secret_service, monkeypatch):
+    _, collection, exceptions = secret_service
+
+    def dismiss_create(**_kwargs):
+        raise exceptions.PromptDismissedException()
+
+    monkeypatch.setattr(collection, "create_item", dismiss_create)
+
+    with pytest.raises(CredentialStoreLocked):
+        LinuxSecretServiceKeyStore().create_key_if_absent(str(uuid.uuid4()))
 
 
 def test_locked_item_fails_with_distinct_locked_error(secret_service):
