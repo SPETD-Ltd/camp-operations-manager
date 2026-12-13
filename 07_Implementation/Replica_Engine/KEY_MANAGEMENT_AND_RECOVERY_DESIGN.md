@@ -129,7 +129,7 @@ If the process stops after the `initializing` record is written but before the d
 | `ready` | Absent | Any | Stop and restore/recover. Do not silently create a new empty database. |
 | Any | Any | Locked/unavailable service | Stop and report the specific unlock/setup requirement. Do not interpret service failure as a missing key. |
 
-A database with an installation UUID or key version that differs from the installation record is an integrity/recovery condition. An existing encrypted database without the required identity table is not silently adopted; migration must be an explicit, audited operation with a verified backup and key.
+A database with an installation UUID or key version that differs from the installation record is an integrity/recovery condition. An existing encrypted database without the required identity table is not silently adopted; migration must be an explicit, audited operation with a verified backup and key. The only identity-less partial first-run state that may be resumed automatically is a database containing the empty `replica_installation` table and no other application tables. If any other table exists before a valid installation identity row is present, stop and require explicit recovery or migration, even when those other tables are empty.
 
 Wrong-key, corrupt-database, missing-key and unavailable-vault errors must be distinguishable to the UI without exposing sensitive internals.
 
