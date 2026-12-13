@@ -178,6 +178,7 @@ def test_backup_rejects_source_directory_that_became_public(tmp_path):
         store.close()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows open-file rename semantics")
 def test_backup_rejects_source_database_path_replacement(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
