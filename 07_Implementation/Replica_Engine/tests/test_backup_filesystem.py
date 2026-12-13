@@ -160,7 +160,10 @@ def test_backup_inventory_does_not_repair_public_directory_permissions(tmp_path)
     assert os.stat(destination).st_mode & 0o777 == 0o755
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux /proc/self/fd adapter")
+@pytest.mark.skipif(
+    not sys.platform.startswith(("linux", "darwin")),
+    reason="Linux /proc/self/fd and macOS /dev/fd adapters",
+)
 def test_sqlcipher_can_open_database_through_anchored_directory_path(tmp_path):
     sqlcipher = pytest.importorskip("sqlcipher3.dbapi2")
     source = _private_directory(tmp_path / "source")
