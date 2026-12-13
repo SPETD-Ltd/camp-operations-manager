@@ -38,12 +38,12 @@ def _fingerprint(key: bytes) -> str:
 
 
 def _delete_test_item(installation_id: str) -> None:
-    try:
-        import secretstorage
-    except ImportError as exc:
-        raise CredentialStoreUnavailable(
-            "Install the optional Linux Secret Service dependency first."
-        ) from exc
+    (
+        secretstorage,
+        locked_exception,
+        prompt_dismissed,
+        unavailable_exception,
+    ) = LinuxSecretServiceKeyStore._load_secretstorage()
 
     connection = None
     try:
@@ -61,6 +61,14 @@ def _delete_test_item(installation_id: str) -> None:
             raise CredentialStoreIntegrityError(
                 "The temporary test-key record remains after cleanup."
             )
+    except (locked_exception, prompt_dismissed) as exc:
+        raise CredentialStoreLocked(
+            "Unlock the desktop credential store before cleaning up the test item."
+        ) from exc
+    except unavailable_exception as exc:
+        raise CredentialStoreUnavailable(
+            "The Linux desktop credential service is unavailable."
+        ) from exc
     except CredentialStoreError:
         raise
     except Exception as exc:
