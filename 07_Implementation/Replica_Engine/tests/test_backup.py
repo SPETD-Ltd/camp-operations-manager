@@ -11,7 +11,7 @@ from camp_replica import (
     ReplicaStore,
     create_encrypted_backup,
 )
-import fcntl
+fcntl = pytest.importorskip("fcntl")
 from pathlib import Path
 
 pytestmark = pytest.mark.skipif(
