@@ -52,7 +52,7 @@ The state machine refuses to:
 
 An interrupted first run is resumable. If the record is `initializing`, the database is absent and the credential item exists, the existing key is reused. If the database exists and the key exists, SQLCipher must successfully open it and verify the embedded identity before the record can become `ready`. A missing key while the database exists always becomes a recovery condition.
 
-The bootstrapper deliberately does not implement backup/restore, recovery-key custody or key rotation. Those remain separate release gates. The production desktop entry point must compose it with the real OS credential-store adapter, `InstallationRecordStore`, `ReplicaBootstrapLock` and `ReplicaInitializationLock`; this orchestration prototype alone does not enable production replicas.
+The bootstrapper deliberately does not implement restore, recovery-key custody or key rotation. The separate verified encrypted-backup primitive is documented below; restore and production scheduling remain release gates. The production desktop entry point must compose it with the real OS credential-store adapter, `InstallationRecordStore`, `ReplicaBootstrapLock` and `ReplicaInitializationLock`; this orchestration prototype alone does not enable production replicas.
 
 ## Implemented guarantees
 
@@ -82,7 +82,7 @@ The first-run orchestration tests use fake credential/record/lock providers with
 
 1. Integrate the Linux/macOS credential-store adapters with the installation record and lock primitives.
 2. Implement first-run/normal-open orchestration that verifies the installation record, encrypted database and credential key as one state machine.
-3. Define encrypted backup, restore and key-rotation/recovery procedures with separate recovery custody.
+3. Implement and test restore, backup scheduling/retention, and key-rotation/recovery procedures with separately approved recovery custody.
 4. Add typed relational projections and full aggregate/foreign-key validation.
 5. Add authenticated HTTP transport for GM snapshot/page/ack and the versioned delta contract.
 6. Add process-crash, disk-full, corruption, power-loss and recovery tests.
