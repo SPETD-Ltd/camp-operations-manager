@@ -323,6 +323,31 @@ def test_malformed_credential_key_fails_before_database_creation(tmp_path):
     assert key_store.create_count == 0
 
 
+def test_newly_created_key_must_match_credential_store_read_back(tmp_path):
+    installation_id = str(uuid.uuid4())
+    record = FakeRecord(installation_id, 1, "initializing")
+
+    class MismatchedCreateKeyStore(FakeKeyStore):
+        def create_key_if_absent(self, installation_id, key_version=1):
+            self.create_count += 1
+            self.keys[(installation_id, key_version)] = b"S" * 32
+            return b"T" * 32
+
+    key_store = MismatchedCreateKeyStore()
+    bootstrapper, _, _, _ = _build_bootstrapper(
+        tmp_path,
+        record=record,
+        key_store=key_store,
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="could not be verified by read-back"):
+        bootstrapper.open_or_initialize()
+
+    assert key_store.create_count == 1
+    assert key_store.get_count == 2
+    assert not (tmp_path / "replica.db").exists()
+
+
 @pytest.mark.parametrize("invalid_state", ["complete", [], None, 1])
 def test_unknown_or_malformed_installation_state_fails_closed_before_key_lookup(
     tmp_path, invalid_state
