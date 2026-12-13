@@ -26,6 +26,7 @@ except ImportError:
     # capability and the kernel-held flock below.
     _ReplicaInitializationLock = None
 
+from .backup_fs import AnchoredBackupDirectory, BackupFilesystemError
 from .store import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
 
 
@@ -310,173 +311,197 @@ def create_encrypted_backup(
     destination = Path(os.fspath(destination_directory))
     if not destination.is_absolute():
         raise ValueError("Backup destination directory must be an absolute path.")
-    _prepare_destination(destination, source_directory)
 
     backup_id = uuid.uuid4().hex
     backup_name = f"replica-{backup_id}.sqlcipher"
     manifest_name = f"replica-{backup_id}.manifest.json"
-    temporary_database = destination / f".{backup_id}.database.tmp"
-    temporary_manifest = destination / f".{backup_id}.manifest.tmp"
-    final_database = destination / backup_name
-    final_manifest = destination / manifest_name
+    temporary_database_name = f".{backup_id}.database.tmp"
+    temporary_manifest_name = f".{backup_id}.manifest.tmp"
 
     connection: Any | None = None
-    committed_database = False
     try:
-        # Reserve the temporary path with exclusive creation before SQLCipher
-        # opens it. The directory is private and the name is unpredictable.
-        reserve_flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
-        reserve_flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-        reserve_fd = os.open(temporary_database, reserve_flags, 0o600)
-        os.close(reserve_fd)
-
         try:
             from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
         except ImportError as exc:
             raise EncryptionUnavailable("SQLCipher is required to create encrypted backups.") from exc
 
-        # The live ReplicaStore connection is the authenticated source. Do
-        # not reopen its pathname: a second SQLCipher connection would introduce
-        # a path-replacement race and is unnecessary because the store retains
-        # a verifier for the exact key used at open time.
-        expected_file_identity = store._database_file_identity
-        if expected_file_identity is None:
-            raise ReplicaBackupError("The source replica file identity is unavailable.")
-        _verify_source_file_identity(source_path, expected_file_identity)
+        # The directory descriptor is the capability for every artifact
+        # operation. The SQLCipher adapter addresses children through that
+        # descriptor, never through the caller's mutable destination pathname.
+        with AnchoredBackupDirectory(destination, source_directory) as anchored:
+            reserve_flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
+            reserve_flags |= getattr(os, "O_CLOEXEC", 0)
+            reserve_fd = anchored.open_file(
+                temporary_database_name, reserve_flags, 0o600
+            )
+            os.close(reserve_fd)
 
-        try:
-            from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise EncryptionUnavailable("SQLCipher is required to create encrypted backups.") from exc
+            # The live ReplicaStore connection is the authenticated source.
+            # The path identity check detects persistent source-path replacement;
+            # the online backup itself reads from the already-open SQLCipher handle.
+            expected_file_identity = store._database_file_identity
+            if expected_file_identity is None:
+                raise ReplicaBackupError("The source replica file identity is unavailable.")
+            _verify_source_file_identity(source_path, expected_file_identity)
 
-        connection = sqlcipher.connect(str(temporary_database), isolation_level=None)
-        connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
-        cipher_version = connection.execute("PRAGMA cipher_version").fetchone()
-        if not cipher_version or not cipher_version[0]:
-            raise EncryptionUnavailable("The backup connection does not expose SQLCipher encryption.")
+            connection = sqlcipher.connect(
+                anchored.sqlcipher_path(temporary_database_name),
+                isolation_level=None,
+            )
+            connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+            cipher_version = connection.execute("PRAGMA cipher_version").fetchone()
+            if not cipher_version or not cipher_version[0]:
+                raise EncryptionUnavailable(
+                    "The backup connection does not expose SQLCipher encryption."
+                )
 
-        # SQLite's online backup API reads a transactionally consistent view,
-        # including committed WAL content. A raw file copy is never used.
-        store._db.backup(connection)
-        # The source connection remains bound to the originally opened
-        # database even if its pathname changes. Recheck the pathname after
-        # the online backup so a persistent replacement is not blessed.
-        _verify_source_file_identity(
-            source_path, expected_file_identity, during_backup=True
-        )
-        # Publish a self-contained single-file artifact, not a second WAL
-        # database that would require companion -wal/-shm files.
-        backup_journal_mode = connection.execute("PRAGMA journal_mode = DELETE").fetchone()
-        if not backup_journal_mode or str(backup_journal_mode[0]).casefold() != "delete":
-            raise ReplicaBackupError("The encrypted backup could not be finalized as a standalone database.")
-        integrity = connection.execute("PRAGMA integrity_check").fetchone()
-        if integrity != ("ok",):
-            raise ReplicaIntegrityError("The encrypted backup failed its database integrity check.")
-        identity = connection.execute(
-            "SELECT singleton, installation_id, key_version FROM replica_installation"
-        ).fetchall()
-        if identity != [(1, store.installation_id, store.key_version)]:
-            raise ReplicaIntegrityError("The encrypted backup installation identity does not match.")
+            # SQLite's online backup API includes committed WAL content.
+            # A raw file copy is never used.
+            store._db.backup(connection)
+            _verify_source_file_identity(
+                source_path, expected_file_identity, during_backup=True
+            )
 
-        source_metadata = store.metadata()
-        backup_metadata = connection.execute(
-            "SELECT company_id, device_id, active_snapshot_id, manifest_sha256, "
-            "last_applied_company_revision, last_acknowledged_company_revision, state "
-            "FROM replica_metadata WHERE singleton = 1"
-        ).fetchone()
-        if source_metadata is None:
-            if backup_metadata is not None:
-                raise ReplicaIntegrityError("Backup metadata unexpectedly differs from the source.")
-        elif backup_metadata != tuple(source_metadata.values()):
-            # metadata() returns a stable insertion-ordered dict from the same
-            # SELECT column order above.
-            raise ReplicaIntegrityError("Backup cursors or snapshot metadata do not match the source.")
-        connection.close()
-        connection = None
-
-        _fsync_file(temporary_database)
-        os.replace(temporary_database, final_database)
-        committed_database = True
-        _fsync_file(final_database)
-
-        # Reopen the persisted artifact, not merely the still-open destination
-        # connection, and verify encryption, integrity and installation identity.
-        verification = sqlcipher.connect(str(final_database), isolation_level=None)
-        try:
-            verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
-            verify_cipher = verification.execute("PRAGMA cipher_version").fetchone()
-            if not verify_cipher or not verify_cipher[0]:
-                raise EncryptionUnavailable("The persisted backup does not expose SQLCipher encryption.")
-            if verification.execute("PRAGMA integrity_check").fetchone() != ("ok",):
-                raise ReplicaIntegrityError("The persisted encrypted backup failed integrity verification.")
-            verify_identity = verification.execute(
+            backup_journal_mode = connection.execute(
+                "PRAGMA journal_mode = DELETE"
+            ).fetchone()
+            if (
+                not backup_journal_mode
+                or str(backup_journal_mode[0]).casefold() != "delete"
+            ):
+                raise ReplicaBackupError(
+                    "The encrypted backup could not be finalized as a standalone database."
+                )
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if integrity != ("ok",):
+                raise ReplicaIntegrityError(
+                    "The encrypted backup failed its database integrity check."
+                )
+            identity = connection.execute(
                 "SELECT singleton, installation_id, key_version FROM replica_installation"
             ).fetchall()
-            if verify_identity != [(1, store.installation_id, store.key_version)]:
-                raise ReplicaIntegrityError("The persisted backup identity does not match the source.")
-            verify_metadata = verification.execute(
+            if identity != [(1, store.installation_id, store.key_version)]:
+                raise ReplicaIntegrityError(
+                    "The encrypted backup installation identity does not match."
+                )
+
+            source_metadata = store.metadata()
+            backup_metadata = connection.execute(
                 "SELECT company_id, device_id, active_snapshot_id, manifest_sha256, "
                 "last_applied_company_revision, last_acknowledged_company_revision, state "
                 "FROM replica_metadata WHERE singleton = 1"
             ).fetchone()
             if source_metadata is None:
-                if verify_metadata is not None:
-                    raise ReplicaIntegrityError("Persisted backup metadata unexpectedly differs from the source.")
-            elif verify_metadata != tuple(source_metadata.values()):
-                raise ReplicaIntegrityError("Persisted backup cursors or snapshot metadata do not match the source.")
-        finally:
-            verification.close()
+                if backup_metadata is not None:
+                    raise ReplicaIntegrityError(
+                        "Backup metadata unexpectedly differs from the source."
+                    )
+            elif backup_metadata != tuple(source_metadata.values()):
+                raise ReplicaIntegrityError(
+                    "Backup cursors or snapshot metadata do not match the source."
+                )
 
-        size = final_database.stat().st_size
-        digest = _sha256_file(final_database)
-        created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        manifest = ReplicaBackupManifest(
-            format_version=1,
-            backup_filename=backup_name,
-            installation_id=store.installation_id,
-            key_version=store.key_version,
-            created_at=created_at,
-            database_size=size,
-            database_sha256=digest,
-            last_applied_company_revision=(
-                source_metadata["last_applied_company_revision"] if source_metadata else None
-            ),
-            last_acknowledged_company_revision=(
-                source_metadata["last_acknowledged_company_revision"] if source_metadata else None
-            ),
-            replica_state=source_metadata["state"] if source_metadata else None,
-        )
+            connection.close()
+            connection = None
 
-        _write_manifest(temporary_manifest, manifest.to_json_bytes())
-        os.replace(temporary_manifest, final_manifest)
+            # Persist the database before exposing its final name. Publication
+            # uses link+unlink so an existing final name is never overwritten.
+            anchored.fsync_file(temporary_database_name)
+            anchored.verify_path_identity()
+            anchored.publish_no_replace(temporary_database_name, backup_name)
+            anchored.fsync_directory()
 
-        if os.name == "posix":
-            directory_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
-            directory_flags |= getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-            directory_fd = os.open(destination, directory_flags)
+            # Reopen the persisted artifact through the same anchored directory
+            # capability, not through a mutable absolute pathname.
+            verification = sqlcipher.connect(
+                anchored.sqlcipher_path(backup_name),
+                isolation_level=None,
+            )
             try:
-                os.fsync(directory_fd)
+                verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+                verify_cipher = verification.execute(
+                    "PRAGMA cipher_version"
+                ).fetchone()
+                if not verify_cipher or not verify_cipher[0]:
+                    raise EncryptionUnavailable(
+                        "The persisted backup does not expose SQLCipher encryption."
+                    )
+                if verification.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise ReplicaIntegrityError(
+                        "The persisted encrypted backup failed integrity verification."
+                    )
+                verify_identity = verification.execute(
+                    "SELECT singleton, installation_id, key_version FROM replica_installation"
+                ).fetchall()
+                if verify_identity != [(1, store.installation_id, store.key_version)]:
+                    raise ReplicaIntegrityError(
+                        "The persisted backup identity does not match the source."
+                    )
+                verify_metadata = verification.execute(
+                    "SELECT company_id, device_id, active_snapshot_id, manifest_sha256, "
+                    "last_applied_company_revision, last_acknowledged_company_revision, state "
+                    "FROM replica_metadata WHERE singleton = 1"
+                ).fetchone()
+                if source_metadata is None:
+                    if verify_metadata is not None:
+                        raise ReplicaIntegrityError(
+                            "Persisted backup metadata unexpectedly differs from the source."
+                        )
+                elif verify_metadata != tuple(source_metadata.values()):
+                    raise ReplicaIntegrityError(
+                        "Persisted backup cursors or snapshot metadata do not match the source."
+                    )
             finally:
-                os.close(directory_fd)
-        return manifest
-    except Exception:
+                verification.close()
+
+            size, digest = anchored.sha256(backup_name)
+            created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            manifest = ReplicaBackupManifest(
+                format_version=1,
+                backup_filename=backup_name,
+                installation_id=store.installation_id,
+                key_version=store.key_version,
+                created_at=created_at,
+                database_size=size,
+                database_sha256=digest,
+                last_applied_company_revision=(
+                    source_metadata["last_applied_company_revision"]
+                    if source_metadata else None
+                ),
+                last_acknowledged_company_revision=(
+                    source_metadata["last_acknowledged_company_revision"]
+                    if source_metadata else None
+                ),
+                replica_state=source_metadata["state"] if source_metadata else None,
+            )
+
+            # The database is already durable. The manifest is published last,
+            # then the directory is synchronized again. A crash between these
+            # steps leaves a detectable orphan, never a manifest for absent data.
+            anchored.write_exclusive(
+                temporary_manifest_name, manifest.to_json_bytes()
+            )
+            anchored.verify_path_identity()
+            anchored.publish_no_replace(temporary_manifest_name, manifest_name)
+            anchored.fsync_directory()
+            return manifest
+    except BackupFilesystemError as exc:
+        raise ReplicaBackupError(str(exc)) from exc
+    finally:
         if connection is not None:
             try:
                 connection.close()
             except Exception:
                 pass
-        if committed_database:
-            for completed in (final_database, final_manifest):
-                try:
-                    completed.unlink()
-                except OSError:
-                    pass
-        raise
-    finally:
-        for temporary in (temporary_database, temporary_manifest):
-            try:
-                temporary.unlink()
-            except FileNotFoundError:
-                pass
-            except OSError:
-                pass
+        # Remove only temporary names belonging to this invocation. A final
+        # database without a manifest is deliberately preserved for explicit
+        # orphan reconciliation; it may be a complete, recoverable backup.
+        try:
+            with AnchoredBackupDirectory(destination, source_directory) as cleanup:
+                cleanup.unlink(temporary_database_name, missing_ok=True)
+                cleanup.unlink(temporary_manifest_name, missing_ok=True)
+                cleanup.fsync_directory()
+        except (BackupFilesystemError, OSError, ReplicaBackupError):
+            # Cleanup must not redirect through a replaced destination path.
+            # Any leftover temporary artifact is handled by reconciliation.
+            pass
