@@ -241,8 +241,40 @@ def create_encrypted_backup(
         connection = None
 
         _fsync_file(temporary_database)
-        size = temporary_database.stat().st_size
-        digest = _sha256_file(temporary_database)
+        os.replace(temporary_database, final_database)
+        committed_database = True
+        _fsync_file(final_database)
+
+        # Reopen the persisted artifact, not merely the still-open destination
+        # connection, and verify encryption, integrity and installation identity.
+        verification = sqlcipher.connect(str(final_database), isolation_level=None)
+        try:
+            verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+            verify_cipher = verification.execute("PRAGMA cipher_version").fetchone()
+            if not verify_cipher or not verify_cipher[0]:
+                raise EncryptionUnavailable("The persisted backup does not expose SQLCipher encryption.")
+            if verification.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise ReplicaIntegrityError("The persisted encrypted backup failed integrity verification.")
+            verify_identity = verification.execute(
+                "SELECT singleton, installation_id, key_version FROM replica_installation"
+            ).fetchall()
+            if verify_identity != [(1, store.installation_id, store.key_version)]:
+                raise ReplicaIntegrityError("The persisted backup identity does not match the source.")
+            verify_metadata = verification.execute(
+                "SELECT company_id, device_id, active_snapshot_id, manifest_sha256, "
+                "last_applied_company_revision, last_acknowledged_company_revision, state "
+                "FROM replica_metadata WHERE singleton = 1"
+            ).fetchone()
+            if source_metadata is None:
+                if verify_metadata is not None:
+                    raise ReplicaIntegrityError("Persisted backup metadata unexpectedly differs from the source.")
+            elif verify_metadata != tuple(source_metadata.values()):
+                raise ReplicaIntegrityError("Persisted backup cursors or snapshot metadata do not match the source.")
+        finally:
+            verification.close()
+
+        size = final_database.stat().st_size
+        digest = _sha256_file(final_database)
         created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         manifest = ReplicaBackupManifest(
             format_version=1,
@@ -261,18 +293,17 @@ def create_encrypted_backup(
             replica_state=source_metadata["state"] if source_metadata else None,
         )
 
-        os.replace(temporary_database, final_database)
-        committed_database = True
         _write_manifest(temporary_manifest, manifest.to_json_bytes())
         os.replace(temporary_manifest, final_manifest)
 
-        directory_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
-        directory_flags |= getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-        directory_fd = os.open(destination, directory_flags)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        if os.name == "posix":
+            directory_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+            directory_flags |= getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            directory_fd = os.open(destination, directory_flags)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         return manifest
     except Exception:
         if connection is not None:
@@ -281,10 +312,11 @@ def create_encrypted_backup(
             except Exception:
                 pass
         if committed_database:
-            try:
-                final_database.unlink()
-            except OSError:
-                pass
+            for completed in (final_database, final_manifest):
+                try:
+                    completed.unlink()
+                except OSError:
+                    pass
         raise
     finally:
         for temporary in (temporary_database, temporary_manifest):
