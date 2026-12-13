@@ -374,6 +374,71 @@ def test_process_death_after_database_publication_leaves_detectable_orphan(tmp_p
     assert inventory.manifest_consistent_pairs == ()
 
 
+def _crash_at_publication_boundary(app_directory, backup_directory, boundary):
+    original_publish = backup_module.AnchoredBackupDirectory.publish_no_replace
+
+    def crash_at_boundary(self, temporary_name, final_name):
+        is_database = final_name.endswith(".sqlcipher")
+        is_manifest = final_name.endswith(".manifest.json")
+        if boundary == "before_database" and is_database:
+            os._exit(72)
+        original_publish(self, temporary_name, final_name)
+        if boundary == "after_manifest" and is_manifest:
+            os._exit(74)
+
+    backup_module.AnchoredBackupDirectory.publish_no_replace = crash_at_boundary
+    store = _open_store(app_directory)
+    try:
+        _create_backup(store, backup_directory)
+    finally:
+        store.close()
+
+
+def _run_crash_boundary(tmp_path, boundary, expected_exit):
+    if not hasattr(os, "fork"):
+        pytest.skip("Subprocess crash test requires POSIX fork semantics")
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+
+    context = multiprocessing.get_context("fork")
+    process = context.Process(
+        target=_crash_at_publication_boundary,
+        args=(app_directory, backup_directory, boundary),
+    )
+    process.start()
+    process.join(30)
+    if process.is_alive():
+        process.terminate()
+        process.join(5)
+        pytest.fail(f"Crash-injection subprocess did not stop at {boundary}")
+
+    assert process.exitcode == expected_exit
+    inventory = backup_module.inspect_encrypted_backup_directory(
+        backup_directory,
+        source_directory=app_directory,
+    )
+    return inventory
+
+
+def test_process_death_before_database_publication_leaves_temporary_artifact(tmp_path):
+    inventory = _run_crash_boundary(tmp_path, "before_database", 72)
+    assert len(inventory.temporary_artifacts) == 1
+    assert inventory.orphan_databases == ()
+    assert inventory.manifest_consistent_pairs == ()
+
+
+def test_process_death_after_manifest_publication_leaves_consistent_pair(tmp_path):
+    inventory = _run_crash_boundary(tmp_path, "after_manifest", 74)
+    assert len(inventory.manifest_consistent_pairs) == 1
+    assert inventory.orphan_databases == ()
+    assert inventory.orphan_manifests == ()
+    assert inventory.temporary_artifacts == ()
+
+
 def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
