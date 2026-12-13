@@ -122,6 +122,10 @@ class ReplicaStore:
         self._db = connection
         self._database_path: Path | None = None
         self._database_file_identity: tuple[int, int] | None = None
+        # A one-way, process-memory verifier lets backup code confirm that its
+        # supplied key is the exact key used to open this live SQLCipher handle.
+        # It is never persisted or exposed through replica metadata.
+        self._backup_key_check: bytes | None = None
         self._encrypted = encrypted
         self.installation_id = _uuid(installation_id, "installation")
         self.key_version = _positive_int(key_version, "key version")
@@ -309,6 +313,9 @@ class ReplicaStore:
             )
             store._database_path = db_path
             store._database_file_identity = (db_stat.st_dev, db_stat.st_ino)
+            store._backup_key_check = hashlib.sha256(
+                b"camp-replica-backup-key-check-v1\\0" + key
+            ).digest()
             try:
                 remove_initialization_marker(db_path)
             except OSError as exc:
