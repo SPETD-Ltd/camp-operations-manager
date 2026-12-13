@@ -1,4 +1,4 @@
-name: Replica Installation Record Tests
+name: Replica Installation Record Contract Tests
 
 on:
   pull_request:
