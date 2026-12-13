@@ -1,0 +1,40 @@
+name: Replica Initialization Lock Tests
+
+on:
+  pull_request:
+    paths:
+      - "07_Implementation/Replica_Engine/**"
+      - ".github/workflows/replica-initialization-lock-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: replica-initialization-lock-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  posix-lock-contract:
+    name: POSIX process lock / Ubuntu 24.04 / Python 3.14
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install replica engine and test dependencies
+        working-directory: 07_Implementation/Replica_Engine
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pytest
+
+      - name: Run process-lock tests
+        working-directory: 07_Implementation/Replica_Engine
+        run: python -m pytest -q tests/test_locking.py
