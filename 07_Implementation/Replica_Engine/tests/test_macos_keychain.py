@@ -18,8 +18,8 @@ def keychain(monkeypatch):
         "kSecClass", "kSecClassGenericPassword", "kSecAttrService",
         "kSecAttrAccount", "kSecAttrSynchronizable",
         "kSecUseDataProtectionKeychain", "kSecReturnData",
-        "kSecMatchLimit", "kSecMatchLimitAll", "kSecValueData",
-        "kSecAttrLabel", "kSecAttrAccessible",
+        "kSecMatchLimit", "kSecMatchLimitAll", "kSecMatchLimitOne",
+        "kSecValueData", "kSecAttrLabel", "kSecAttrAccessible",
         "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
     ]
     for name in names:
@@ -31,11 +31,13 @@ def keychain(monkeypatch):
     security.errSecNotAvailable = -25291
     security.items = {}
     security.added_attributes = None
+    security.last_query = None
     security.add_status = 0
     security.race_key = b"R" * 32
     security.read_status = 0
 
     def copy_matching(query, _result_pointer):
+        security.last_query = dict(query)
         if security.read_status:
             return security.read_status, None
         key = (query[security.kSecAttrService], query[security.kSecAttrAccount])
@@ -83,6 +85,7 @@ def test_create_and_retrieve_key_uses_default_non_synchronizable_login_keychain(
     assert keychain.kSecAttrSynchronizable not in keychain.added_attributes
     assert keychain.kSecUseDataProtectionKeychain not in keychain.added_attributes
     assert keychain.kSecAttrAccessible not in keychain.added_attributes
+    assert keychain.last_query[keychain.kSecMatchLimit] == keychain.kSecMatchLimitOne
 
 
 def test_create_key_if_absent_reuses_existing_key(keychain):
@@ -129,7 +132,7 @@ def test_multiple_keychain_results_are_rejected(keychain):
         keychain.errSecSuccess, [b"A" * 32, b"B" * 32]
     )
 
-    with pytest.raises(CredentialStoreIntegrityError, match="Multiple"):
+    with pytest.raises(CredentialStoreIntegrityError, match="unexpected number"):
         MacOSKeychainKeyStore().get_key(str(uuid.uuid4()))
 
 
