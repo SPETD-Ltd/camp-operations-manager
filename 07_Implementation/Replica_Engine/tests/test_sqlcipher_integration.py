@@ -356,6 +356,18 @@ def test_encrypted_open_rejects_database_path_replacement_before_sqlcipher_use(
 
     assert path.read_bytes() == replacement
 
+def test_initialization_marker_uses_hkdf_derived_authentication_key():
+    key = bytes(range(32))
+    derived = marker_module._marker_authentication_key(key)
+
+    # RFC 5869 HKDF-SHA256 with this protocol's fixed salt and info values.
+    assert derived.hex() == (
+        "637c1c64e7a9414c7862ebf540deea0eedebc4ec7406e1c7c7f47b09002dd710"
+    )
+    assert derived != key
+    assert len(derived) == 32
+
+
 def test_authenticated_marker_resumes_crash_after_database_file_creation(tmp_path):
     path = tmp_path / "interrupted-first-run.db"
     key = bytes(range(32))
