@@ -155,15 +155,8 @@ def test_record_store_must_share_application_data_directory(tmp_path):
 
 
 def test_orphaned_initialization_marker_requires_recovery_without_creating_key(tmp_path):
-    installation_id = str(uuid.uuid4())
-    key = b"M" * 32
-    marker_created = prepare_initialization_marker(
-        tmp_path / "replica.db",
-        key=key,
-        installation_id=installation_id,
-        key_version=1,
-    )
-    assert marker_created is True
+    marker_path = tmp_path / "replica.db.initializing"
+    marker_path.write_bytes(b"orphaned initialization marker")
 
     bootstrapper, records, keys, _ = _build_bootstrapper(tmp_path)
 
