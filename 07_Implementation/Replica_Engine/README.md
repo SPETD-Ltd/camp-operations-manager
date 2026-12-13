@@ -28,9 +28,11 @@ Install with:
 python -m pip install -e '.[macos-key-store]'
 ```
 
-The adapter uses native Security.framework generic-password items in the macOS data-protection Keychain. Items are explicitly non-synchronizable, use the `WhenUnlockedThisDeviceOnly` accessibility class, and are scoped by application service, installation UUID and key version. A duplicate-item result is reconciled by reading the existing item; it is never overwritten. Locked-session and unavailable-service errors fail closed.
+The adapter uses Security.framework generic-password items in the user's default login Keychain. Items are explicitly non-synchronizable and are scoped by application service, installation UUID and key version. A duplicate-item result is reconciled by reading the existing item; it is never overwritten. Locked-login-Keychain and unavailable-service errors fail closed.
 
-The contract tests mock Security.framework calls. They validate the adapter's item attributes and status handling, but do **not** prove real Keychain access-control prompts, login-session locking, restart persistence or behavior under the final signed application identity. Those must be tested on actual supported macOS versions before release.
+The adapter deliberately targets the traditional file-based login Keychain for the current unsigned Python desktop prototype. Apple's data-protection Keychain requires an app-like signed bundle with the appropriate Keychain access-group entitlements; we have not yet established the final application signing identity or entitlement set. When that packaging is in place, the adapter can be reviewed for migration to the data-protection Keychain and its more modern access-control model. Do not add `kSecUseDataProtectionKeychain` or a data-protection access-group attribute without the corresponding signed application entitlements.
+
+The mocked tests verify adapter status handling and non-synchronizable item settings. A live macOS CI smoke test verifies that the native Security.framework binding can create, retrieve and delete a temporary keychain item. This does **not** prove login-keychain lock/unlock prompts, restart persistence on every supported macOS version, or behavior under the final signed application identity. Those still require testing on actual supported Macs.
 
 ### Shared lifecycle boundary
 
@@ -51,18 +53,18 @@ The application must hold an exclusive per-installation initialization lock and 
 - Full synchronous commits and foreign-key enforcement.
 - SQLCipher-only production open, with no plaintext fallback.
 - Linux Secret Service key-store adapter prototype with fail-closed error handling and mocked adapter contract tests.
-- macOS Keychain adapter prototype with device-only, non-synchronizable item settings and mocked adapter contract tests.
+- macOS login-Keychain adapter prototype with non-synchronizable items, PyObjC status handling, mocked contract tests and a live round-trip smoke test.
 
 ## Validation boundary
 
 Linux tests use a mocked Secret Service provider. They verify key creation/retrieval, idempotent lookup, locked collection/item handling, duplicate record rejection, malformed key rejection, and identifier validation. They do not prove real KWallet persistence or desktop-session unlock behavior.
 
-macOS tests mock Security.framework. They verify key creation/retrieval, duplicate-item race handling, locked-session errors, malformed data rejection, identifier validation and the device-only/non-synchronizable item settings. They do not prove actual Keychain persistence or access-control behavior on a signed application.
+macOS tests include mocked Security.framework contract tests and a live temporary-item round trip on a hosted macOS runner. They verify key creation/retrieval, duplicate-item race handling, locked-session error handling, malformed data rejection, identifier validation and non-synchronizable item settings. They do not prove all user-facing login-Keychain prompts or final signed-app entitlements.
 
 ## Remaining before desktop integration
 
 1. Verify Linux against a real Secret Service provider on EndeavourOS/KDE, including persistence after logout/reboot and locked-vault behavior.
-2. Verify macOS against real Keychain behavior on supported Intel and Apple Silicon machines, including login-session lock/unlock and restart persistence.
+2. Verify macOS login-Keychain behavior on actual supported Intel and Apple Silicon machines, including lock/unlock and restart persistence; review migration to the data-protection Keychain once app signing entitlements are established.
 3. Add first-run/normal-open orchestration and per-installation process locking.
 4. Define and implement separately protected recovery material, encrypted backup, restore and key rotation.
 5. Add typed relational projections and full aggregate/foreign-key validation.
