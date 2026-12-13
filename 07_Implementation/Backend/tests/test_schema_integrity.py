@@ -85,7 +85,7 @@ def test_every_model_foreign_key_is_enforced_by_the_migrated_database():
 
     assert not missing, (
         "The migrated database is missing foreign keys declared by the "
-        "SQLAlchemy models:\\n  - " + "\\n  - ".join(missing)
+        "SQLAlchemy models:\n  - " + "\n  - ".join(missing)
     )
 
 
@@ -117,5 +117,5 @@ def test_every_model_check_constraint_is_present_in_the_migrated_database():
 
     assert not missing, (
         "The migrated database is missing CHECK constraints declared by "
-        "the SQLAlchemy models:\\n  - " + "\\n  - ".join(missing)
+        "the SQLAlchemy models:\n  - " + "\n  - ".join(missing)
     )
