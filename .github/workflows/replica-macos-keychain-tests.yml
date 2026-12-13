@@ -44,6 +44,6 @@ jobs:
           print("PyObjC Security.framework binding is available.")
           PY
 
-      - name: Run mocked Keychain adapter contract tests
+      - name: Run Keychain contract and live round-trip tests
         working-directory: 07_Implementation/Replica_Engine
-        run: python -m pytest -q tests/test_macos_keychain.py
+        run: python -m pytest -q tests/test_macos_keychain*.py
