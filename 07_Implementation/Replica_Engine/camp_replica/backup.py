@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import hmac
 import json
 import os
 import stat
@@ -132,6 +133,31 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_source_file_identity(
+    path: Path, expected_identity: tuple[int, int], *, during_backup: bool = False
+) -> None:
+    message = (
+        "The source replica database path changed during backup."
+        if during_backup
+        else "The source replica database path changed after it was opened."
+    )
+    try:
+        current = os.stat(path, follow_symlinks=False)
+    except OSError as exc:
+        raise ReplicaBackupError(message) from exc
+    if (
+        not stat.S_ISREG(current.st_mode)
+        or (current.st_dev, current.st_ino) != expected_identity
+    ):
+        raise ReplicaBackupError(message)
+    if os.name == "posix" and (
+        current.st_uid != os.getuid()
+        or current.st_nlink != 1
+        or stat.S_IMODE(current.st_mode) & 0o077
+    ):
+        raise ReplicaBackupError("The source replica database file is no longer private.")
+
+
 def _fsync_file(path: Path) -> None:
     # Windows requires a writable descriptor for os.fsync/_commit; O_RDWR
     # is also safe for this private backup file on POSIX.
@@ -191,6 +217,17 @@ def create_encrypted_backup(
     source_path = store._database_path
     if source_path is None:
         raise ReplicaBackupError("The encrypted replica's source path is unavailable.")
+    expected_key_check = getattr(store, "_backup_key_check", None)
+    supplied_key_check = hashlib.sha256(
+        b"camp-replica-backup-key-check-v1\0" + key
+    ).digest()
+    if (
+        not isinstance(expected_key_check, bytes)
+        or not hmac.compare_digest(expected_key_check, supplied_key_check)
+    ):
+        raise ReplicaBackupError(
+            "The supplied backup key does not match the key used to open this replica."
+        )
     source_directory = source_path.parent
     try:
         source_directory_stat = source_directory.stat(follow_symlinks=False)
@@ -298,63 +335,19 @@ def create_encrypted_backup(
         except ImportError as exc:
             raise EncryptionUnavailable("SQLCipher is required to create encrypted backups.") from exc
 
-        # The caller-supplied key must first be proven against the source
-        # file. SQLCipher's backup API encrypts the destination using the
-        # destination connection's key, so it would otherwise happily create
-        # a valid backup under an unrelated key.
-        source_fd: int | None = None
-        source_check: Any | None = None
+        # The live ReplicaStore connection is the authenticated source. Do
+        # not reopen its pathname: a second SQLCipher connection would introduce
+        # a path-replacement race and is unnecessary because the store retains
+        # a verifier for the exact key used at open time.
+        expected_file_identity = store._database_file_identity
+        if expected_file_identity is None:
+            raise ReplicaBackupError("The source replica file identity is unavailable.")
+        _verify_source_file_identity(source_path, expected_file_identity)
+
         try:
-            source_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
-            source_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-            source_fd = os.open(source_path, source_flags)
-            source_stat = os.fstat(source_fd)
-            if not stat.S_ISREG(source_stat.st_mode):
-                raise ReplicaBackupError("The source replica path is not a regular file.")
-            if os.name == "posix":
-                if source_stat.st_uid != os.getuid() or source_stat.st_nlink != 1:
-                    raise ReplicaBackupError("The source replica path ownership or link count is unsafe.")
-                if stat.S_IMODE(source_stat.st_mode) & 0o077:
-                    raise ReplicaBackupError("The source replica database file is no longer private.")
-            expected_file_identity = store._database_file_identity
-            if expected_file_identity is None or (
-                source_stat.st_dev, source_stat.st_ino
-            ) != expected_file_identity:
-                raise ReplicaBackupError("The source replica database path changed after it was opened.")
-
-            source_check = sqlcipher.connect(str(source_path), isolation_level=None)
-            # Keep the validated descriptor open across SQLCipher's path open
-            # and reject a path substitution before issuing SQL statements.
-            current_path_stat = os.stat(source_path, follow_symlinks=False)
-            if (
-                not stat.S_ISREG(current_path_stat.st_mode)
-                or (current_path_stat.st_dev, current_path_stat.st_ino)
-                != (source_stat.st_dev, source_stat.st_ino)
-            ):
-                raise ReplicaBackupError("The source replica path changed during backup authentication.")
-
-            source_check.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
-            source_cipher = source_check.execute("PRAGMA cipher_version").fetchone()
-            if not source_cipher or not source_cipher[0]:
-                raise EncryptionUnavailable("The source database does not expose SQLCipher encryption.")
-            source_identity = source_check.execute(
-                "SELECT singleton, installation_id, key_version FROM replica_installation"
-            ).fetchall()
-            if source_identity != [(1, store.installation_id, store.key_version)]:
-                raise ReplicaIntegrityError("The supplied key does not unlock the expected source installation.")
-            if source_check.execute("PRAGMA integrity_check").fetchone() != ("ok",):
-                raise ReplicaIntegrityError("The source replica failed its integrity check before backup.")
-        except Exception as exc:
-            if isinstance(exc, (EncryptionUnavailable, ReplicaIntegrityError, ReplicaBackupError)):
-                raise
-            raise ReplicaBackupError(
-                "The supplied key could not authenticate the source encrypted replica."
-            ) from exc
-        finally:
-            if source_check is not None:
-                source_check.close()
-            if source_fd is not None:
-                os.close(source_fd)
+            from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise EncryptionUnavailable("SQLCipher is required to create encrypted backups.") from exc
 
         connection = sqlcipher.connect(str(temporary_database), isolation_level=None)
         connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
@@ -365,6 +358,12 @@ def create_encrypted_backup(
         # SQLite's online backup API reads a transactionally consistent view,
         # including committed WAL content. A raw file copy is never used.
         store._db.backup(connection)
+        # The source connection remains bound to the originally opened
+        # database even if its pathname changes. Recheck the pathname after
+        # the online backup so a persistent replacement is not blessed.
+        _verify_source_file_identity(
+            source_path, expected_file_identity, during_backup=True
+        )
         # Publish a self-contained single-file artifact, not a second WAL
         # database that would require companion -wal/-shm files.
         backup_journal_mode = connection.execute("PRAGMA journal_mode = DELETE").fetchone()

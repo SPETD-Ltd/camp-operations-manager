@@ -282,13 +282,29 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     backup_directory = tmp_path / "backups"
     backup_directory.mkdir(mode=0o700)
     try:
-        with pytest.raises(ReplicaBackupError, match="could not authenticate"):
+        with pytest.raises(ReplicaBackupError, match="does not match the key used to open"):
             _create_backup(store, backup_directory, key=WRONG_KEY)
         assert not list(backup_directory.glob("replica-*.sqlcipher"))
         assert not list(backup_directory.glob("replica-*.manifest.json"))
         assert not list(backup_directory.glob(".*.tmp"))
     finally:
         store.close()
+
+def test_backup_rejects_store_without_in_memory_key_verifier(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    backup_directory = tmp_path / "backups"
+    backup_directory.mkdir(mode=0o700)
+    try:
+        store._backup_key_check = None
+        with pytest.raises(ReplicaBackupError, match="does not match the key used to open"):
+            _create_backup(store, backup_directory)
+        assert list(backup_directory.iterdir()) == []
+    finally:
+        store.close()
+
 
 def test_manifest_publication_failure_removes_unpublished_backup_artifact(
     tmp_path, monkeypatch
