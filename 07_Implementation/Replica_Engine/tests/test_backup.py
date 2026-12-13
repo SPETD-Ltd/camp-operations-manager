@@ -2,8 +2,12 @@ import hashlib
 import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
+
+fcntl = pytest.importorskip("fcntl")
+
 from sqlcipher3 import dbapi2 as sqlcipher
 
 from camp_replica import (
@@ -11,8 +15,6 @@ from camp_replica import (
     ReplicaStore,
     create_encrypted_backup,
 )
-fcntl = pytest.importorskip("fcntl")
-from pathlib import Path
 
 pytestmark = pytest.mark.skipif(
     os.name == "nt",
