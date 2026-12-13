@@ -111,11 +111,23 @@ class MacOSKeychainKeyStore:
             return None
         if status != security.errSecSuccess:
             cls._raise_status(security, status, "enumerate")
-        # PyObjC may bridge a one-item CFArray result as the contained
-        # NSDictionary directly, while multi-item results remain a sequence.
-        # Accept either native bridge shape, then apply the same uniqueness
-        # and identity checks.
-        records = list(matches) if isinstance(matches, (list, tuple)) else [matches]
+        # PyObjC may bridge CFArray as an NSArray proxy rather than a
+        # built-in list/tuple. Detect sequence-like arrays without mistaking
+        # an NSDictionary mapping for a sequence.
+        is_sequence = isinstance(matches, (list, tuple)) or (
+            not hasattr(matches, "keys")
+            and hasattr(matches, "__len__")
+            and hasattr(matches, "__getitem__")
+        )
+        if is_sequence:
+            try:
+                records = [matches[index] for index in range(len(matches))]
+            except (TypeError, IndexError, KeyError) as exc:
+                raise CredentialStoreIntegrityError(
+                    "The Keychain returned an invalid record enumeration."
+                ) from exc
+        else:
+            records = [matches]
         if not records:
             return None
         if len(records) != 1:
