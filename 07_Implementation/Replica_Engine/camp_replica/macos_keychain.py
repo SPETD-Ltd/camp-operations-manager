@@ -94,7 +94,9 @@ class MacOSKeychainKeyStore:
         lookup = dict(query)
         lookup.update({
             security.kSecReturnData: True,
-            security.kSecMatchLimit: security.kSecMatchLimitAll,
+            # Apple forbids combining kSecReturnData with kSecMatchLimitAll
+            # for generic-password items. The service/account pair is unique.
+            security.kSecMatchLimit: security.kSecMatchLimitOne,
         })
         try:
             status, result = security.SecItemCopyMatching(lookup, None)
@@ -108,12 +110,7 @@ class MacOSKeychainKeyStore:
         if status != security.errSecSuccess:
             cls._raise_status(security, status, "read")
 
-        values = list(result) if isinstance(result, (list, tuple)) else [result]
-        if len(values) != 1:
-            raise CredentialStoreIntegrityError(
-                "Multiple Keychain records exist for this replica key version."
-            )
-        value = values[0]
+        value = result[0] if isinstance(result, (list, tuple)) else result
         if isinstance(value, (str, int, float, bool)) or value is None:
             raise CredentialStoreIntegrityError(
                 "The stored replica key has an invalid data type."
