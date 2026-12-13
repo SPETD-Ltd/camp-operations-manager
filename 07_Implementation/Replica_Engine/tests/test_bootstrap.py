@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import pytest
 
+from camp_replica.initialization_marker import prepare_initialization_marker
+
 from camp_replica import (
     EncryptionUnavailable,
     ReplicaBootstrapper,
@@ -465,3 +467,34 @@ def test_failed_ready_transition_leaves_resumable_initializing_installation(tmp_
         assert keys.create_count == 1
     finally:
         resumed.close()
+
+def test_bootstrap_resumes_database_file_created_before_identity_commit(tmp_path):
+    installation_id = str(uuid.uuid4())
+    key = b"I" * 32
+    record = FakeRecord(installation_id, 1, "initializing")
+    database_path = tmp_path / "replica.db"
+
+    assert prepare_initialization_marker(
+        database_path,
+        key=key,
+        installation_id=installation_id,
+        key_version=1,
+    ) is True
+    database_path.touch(mode=0o600)
+
+    bootstrapper, records, keys, _ = _build_bootstrapper(
+        tmp_path,
+        record=record,
+        keys={(installation_id, 1): key},
+    )
+
+    store = bootstrapper.open_or_initialize()
+    try:
+        assert store.encrypted is True
+        assert store.installation_id == installation_id
+        assert records.record.state == "ready"
+        assert keys.create_count == 0
+        assert not database_path.with_name(database_path.name + ".initializing").exists()
+    finally:
+        store.close()
+
