@@ -74,7 +74,7 @@ BEGIN
     ] LOOP
         IF to_regclass('public.' || table_name) IS NOT NULL THEN
             EXECUTE format(
-                'REVOKE UPDATE, DELETE ON TABLE public.%I FROM PUBLIC, campops_app',
+                'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM PUBLIC, campops_app',
                 table_name
             );
             EXECUTE format(
@@ -82,6 +82,91 @@ BEGIN
                 table_name
             );
         END IF;
+    END LOOP;
+END
+$$;
+
+-- Fail immediately if effective privileges or ownership undermine the
+-- append-only boundary. Missing tables are skipped on the documented
+-- pre-migration invocation; the post-migration invocation verifies all of them.
+DO $$
+DECLARE
+    protected_table text;
+    table_reference text;
+    privilege_name text;
+    schema_installed boolean;
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_roles
+        WHERE rolname IN ('campops_owner', 'campops_app')
+          AND (
+              rolsuper OR rolcreatedb OR rolcreaterole
+              OR rolreplication OR rolbypassrls
+          )
+    ) THEN
+        RAISE EXCEPTION
+            'campops_owner and campops_app must not have superuser, database/role creation, replication, or BYPASSRLS privileges';
+    END IF;
+
+    IF pg_has_role('campops_app', 'campops_owner', 'MEMBER') THEN
+        RAISE EXCEPTION
+            'campops_app must not inherit membership in campops_owner';
+    END IF;
+
+    IF has_schema_privilege('campops_app', 'public', 'CREATE') THEN
+        RAISE EXCEPTION
+            'campops_app must not have CREATE privilege on schema public';
+    END IF;
+
+    schema_installed := to_regclass('public.companies') IS NOT NULL;
+
+    FOREACH protected_table IN ARRAY ARRAY[
+        'audit_logs',
+        'sync_outbox_events',
+        'attendance_review_events',
+        'overtime_review_events',
+        'document_scan_attempts'
+    ] LOOP
+        table_reference := format('public.%I', protected_table);
+
+        IF to_regclass(table_reference) IS NULL THEN
+            IF schema_installed THEN
+                RAISE EXCEPTION
+                    'expected protected table % is missing after migrations',
+                    table_reference;
+            END IF;
+            CONTINUE;
+        END IF;
+
+        IF EXISTS (
+            SELECT 1
+            FROM pg_class
+            WHERE oid = to_regclass(table_reference)
+              AND pg_get_userbyid(relowner) = 'campops_app'
+        ) THEN
+            RAISE EXCEPTION
+                'campops_app must not own protected table %', table_reference;
+        END IF;
+
+        IF NOT has_table_privilege('campops_app', table_reference, 'SELECT')
+           OR NOT has_table_privilege('campops_app', table_reference, 'INSERT') THEN
+            RAISE EXCEPTION
+                'campops_app must retain SELECT and INSERT on %', table_reference;
+        END IF;
+
+        FOREACH privilege_name IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE'] LOOP
+            IF has_table_privilege(
+                'campops_app',
+                table_reference,
+                privilege_name
+            ) THEN
+                RAISE EXCEPTION
+                    'campops_app still has % privilege on %',
+                    privilege_name,
+                    table_reference;
+            END IF;
+        END LOOP;
     END LOOP;
 END
 $$;

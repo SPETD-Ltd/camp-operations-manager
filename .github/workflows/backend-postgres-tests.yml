@@ -85,6 +85,13 @@ jobs:
 
           alembic upgrade head
 
+      - name: Verify production role separation in the isolated CI database
+        working-directory: 07_Implementation/Backend
+        run: |
+          sudo -u postgres psql -p 5433 -d camp_operations_test \
+            -v ON_ERROR_STOP=1 \
+            -f scripts/production_database_roles.sql
+
       - name: Run backend test suite with database safety checks
         working-directory: 07_Implementation/Backend
         run: ./scripts/run_tests.sh
