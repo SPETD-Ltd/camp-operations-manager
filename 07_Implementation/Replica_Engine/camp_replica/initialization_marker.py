@@ -50,7 +50,7 @@ def _expected_document(key: bytes, installation_id: str, key_version: int) -> by
     }
     signature = hmac.new(
         key,
-        b"camp-operations-replica-init-marker-v1\\0" + _canonical(payload),
+        b"camp-operations-replica-init-marker-v1:" + _canonical(payload),
         hashlib.sha256,
     ).hexdigest()
     return _canonical({"payload": payload, "hmac_sha256": signature})
@@ -111,7 +111,7 @@ def _read_verified(
         raise InitializationMarkerError("The first-run marker belongs to another installation or key version.")
     expected_signature = hmac.new(
         key,
-        b"camp-operations-replica-init-marker-v1\\0" + _canonical(payload),
+        b"camp-operations-replica-init-marker-v1:" + _canonical(payload),
         hashlib.sha256,
     ).hexdigest()
     supplied_signature = document["hmac_sha256"]
