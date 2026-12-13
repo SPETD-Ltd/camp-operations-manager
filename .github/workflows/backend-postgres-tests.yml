@@ -2,9 +2,15 @@ name: Backend PostgreSQL Tests
 
 on:
   pull_request:
+    paths:
+      - "07_Implementation/Backend/**"
+      - ".github/workflows/backend-postgres-tests.yml"
   push:
     branches:
       - main
+    paths:
+      - "07_Implementation/Backend/**"
+      - ".github/workflows/backend-postgres-tests.yml"
   workflow_dispatch:
 
 permissions:
