@@ -237,6 +237,6 @@ Production GM replica use remains blocked until all of the following are complet
 2. Review/integrate the SQLCipher runtime, encrypted database installation-identity binding, credential-store adapters, bootstrap lock, per-installation lock, non-secret installation record and first-run orchestration.
 3. Compose the concrete Linux/macOS adapters into the desktop entry point and test Linux Secret Service on the actual EndeavourOS/KDE desktop plus macOS Keychain on supported signed application builds.
 4. Implement verified encrypted backup and restore with the separately protected recovery package.
-6. Implement key rotation and process-kill/crash-recovery tests.
-7. Complete relational projections, aggregate validation and authenticated transport.
-8. Run the full release-gate suite before enabling any production replica.
+5. Implement key rotation and process-kill/crash-recovery tests.
+6. Complete relational projections, aggregate validation and authenticated transport.
+7. Run the full release-gate suite before enabling any production replica.
