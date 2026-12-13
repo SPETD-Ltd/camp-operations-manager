@@ -45,7 +45,13 @@ def _leaf(name: str) -> str:
 class AnchoredBackupDirectory:
     """A verified directory capability with descriptor-relative artifact I/O."""
 
-    def __init__(self, path: str | os.PathLike[str], source_directory: Path):
+    def __init__(
+        self,
+        path: str | os.PathLike[str],
+        source_directory: Path,
+        *,
+        restrict_permissions: bool = True,
+    ):
         _require_dir_fd_support()
         self.path = Path(os.fspath(path))
         if not self.path.is_absolute():
@@ -66,6 +72,10 @@ class AnchoredBackupDirectory:
             if info.st_uid != os.getuid():
                 raise BackupFilesystemError("The backup destination is not owned by this user.")
             if stat.S_IMODE(info.st_mode) & 0o077:
+                if not restrict_permissions:
+                    raise BackupFilesystemError(
+                        "The backup destination directory is not private."
+                    )
                 os.fchmod(self.fd, 0o700)
                 info = os.fstat(self.fd)
             if stat.S_IMODE(info.st_mode) != 0o700:
