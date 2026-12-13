@@ -71,7 +71,9 @@ class ReplicaBackupManifest:
 
 def _prepare_destination(directory: Path, source_directory: Path) -> None:
     try:
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Never create a missing destination: it may be an unmounted external
+        # drive's mount point, in which case writing there would land on the
+        # host's internal filesystem instead.
         directory_stat = directory.stat(follow_symlinks=False)
         if not stat.S_ISDIR(directory_stat.st_mode):
             raise ReplicaBackupError("The backup destination is not a real directory.")
