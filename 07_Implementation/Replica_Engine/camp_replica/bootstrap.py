@@ -274,8 +274,28 @@ class ReplicaBootstrapper:
                         raise ReplicaRecoveryRequired(
                             "The existing installation database has no matching credential-store key. Recovery is required; a replacement key will not be generated."
                         )
+                    # A marker is published only after the original key has
+                    # been persisted and read back. If it survives while the
+                    # credential item is missing, creating a replacement key
+                    # would strand the marker and conceal credential loss.
+                    marker_path = self.database_path.with_name(
+                        self.database_path.name + ".initializing"
+                    )
+                    try:
+                        marker_path.lstat()
+                    except FileNotFoundError:
+                        pass
+                    except OSError as exc:
+                        raise ReplicaRecoveryRequired(
+                            "The first-run marker cannot be inspected safely; a replacement key will not be created."
+                        ) from exc
+                    else:
+                        raise ReplicaRecoveryRequired(
+                            "A first-run marker exists but its matching credential-store key is missing. Explicit recovery is required; a replacement key will not be created."
+                        )
                     # A new key is safe only while the installation is still
-                    # initializing and the database file is confirmed absent.
+                    # initializing, the database is absent, and no marker
+                    # proves that a key had already been persisted.
                     key = self._validate_key(
                         self.key_store.create_key_if_absent(
                             installation_id,
