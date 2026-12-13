@@ -336,21 +336,15 @@ class ReplicaStore:
                         "Encrypted replica identity or key version does not match the installation record."
                     )
             else:
-                data_tables = {
-                    "replica_metadata",
-                    "snapshot_staging",
-                    "snapshot_staging_pages",
-                    "snapshot_staging_items",
-                    "replica_entities",
-                    "replica_event_journal",
-                }
-                for table in sorted(existing_tables & data_tables):
-                    if self._db.execute(
-                        f'SELECT 1 FROM "{table}" LIMIT 1'
-                    ).fetchone():
-                        raise ReplicaIntegrityError(
-                            "Existing replica data has no installation identity record; refusing to bind it automatically."
-                        )
+                # The only safe identity-less partial first-run state is a
+                # database containing the newly created, still-empty identity
+                # table. Any other pre-existing table is foreign, legacy, or
+                # partially initialized data and must never be auto-bound.
+                unexpected_tables = existing_tables - {"replica_installation"}
+                if unexpected_tables:
+                    raise ReplicaIntegrityError(
+                        "Existing encrypted replica contains tables but no installation identity record; refusing to bind it automatically."
+                    )
                 self._db.execute(
                     "INSERT INTO replica_installation "
                     "(singleton, installation_id, key_version) VALUES (1, ?, ?)",
