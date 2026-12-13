@@ -32,6 +32,7 @@ def keychain(monkeypatch):
     security.items = {}
     security.added_attributes = None
     security.add_status = 0
+    security.race_key = b"R" * 32
     security.read_status = 0
 
     def copy_matching(query, _result_pointer):
@@ -44,12 +45,15 @@ def keychain(monkeypatch):
 
     def add_item(attributes, _result_pointer):
         security.added_attributes = dict(attributes)
-        if security.add_status:
-            return security.add_status, None
         key = (
             attributes[security.kSecAttrService],
             attributes[security.kSecAttrAccount],
         )
+        if security.add_status == security.errSecDuplicateItem:
+            security.items[key] = security.race_key
+            return security.errSecDuplicateItem, None
+        if security.add_status:
+            return security.add_status, None
         if key in security.items:
             return security.errSecDuplicateItem, None
         security.items[key] = attributes[security.kSecValueData]
@@ -96,14 +100,11 @@ def test_create_key_if_absent_reuses_existing_key(keychain):
 
 def test_duplicate_item_race_reads_existing_key_without_replacing(keychain):
     installation_id = str(uuid.uuid4())
-    query = MacOSKeychainKeyStore()._query(keychain, installation_id, 1)
-    existing = b"R" * 32
-    keychain.items[(query[keychain.kSecAttrService], query[keychain.kSecAttrAccount])] = existing
     keychain.add_status = keychain.errSecDuplicateItem
 
     result = MacOSKeychainKeyStore().create_key_if_absent(installation_id)
 
-    assert result == existing
+    assert result == keychain.race_key
     assert len(keychain.items) == 1
 
 
