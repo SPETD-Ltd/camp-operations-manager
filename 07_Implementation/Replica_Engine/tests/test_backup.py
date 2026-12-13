@@ -462,6 +462,78 @@ def _run_crash_boundary(tmp_path, boundary, expected_exit):
     return inventory
 
 
+def _crash_after_no_replace_link(app_directory, backup_directory, target_suffix):
+    original_publish = backup_module.AnchoredBackupDirectory.publish_no_replace
+
+    def crash_after_link(self, temporary_name, final_name):
+        if final_name.endswith(target_suffix):
+            os.link(
+                temporary_name,
+                final_name,
+                src_dir_fd=self.fd,
+                dst_dir_fd=self.fd,
+                follow_symlinks=False,
+            )
+            os._exit(75)
+        original_publish(self, temporary_name, final_name)
+
+    backup_module.AnchoredBackupDirectory.publish_no_replace = crash_after_link
+    store = _open_store(app_directory)
+    try:
+        _create_backup(store, backup_directory)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("target_suffix", "expected_orphan", "expected_pair", "expected_temp_suffix"),
+    [
+        (".sqlcipher", True, False, ".database.tmp"),
+        (".manifest.json", False, True, ".manifest.tmp"),
+    ],
+)
+def test_process_death_after_no_replace_link_is_recoverably_inventoried(
+    tmp_path,
+    target_suffix,
+    expected_orphan,
+    expected_pair,
+    expected_temp_suffix,
+):
+    if not hasattr(os, "fork"):
+        pytest.skip("Crash-injection subprocess requires POSIX fork semantics")
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+
+    context = multiprocessing.get_context("fork")
+    process = context.Process(
+        target=_crash_after_no_replace_link,
+        args=(app_directory, backup_directory, target_suffix),
+    )
+    process.start()
+    process.join(30)
+    if process.is_alive():
+        process.terminate()
+        process.join(5)
+        pytest.fail("Crash-injection subprocess did not stop after hard-link publication")
+
+    assert process.exitcode == 75
+    inventory = backup_module.inspect_encrypted_backup_directory(
+        backup_directory,
+        source_directory=app_directory,
+    )
+    assert len(inventory.orphan_databases) == int(expected_orphan)
+    assert len(inventory.manifest_consistent_pairs) == int(expected_pair)
+    assert inventory.orphan_manifests == ()
+    assert inventory.invalid_pairs == ()
+    assert inventory.unexpected_entries == ()
+    assert len(inventory.temporary_artifacts) == 1
+    assert inventory.temporary_artifacts[0].endswith(expected_temp_suffix)
+
+
 def test_process_death_before_database_publication_leaves_temporary_artifact(tmp_path):
     inventory = _run_crash_boundary(tmp_path, "before_database", 72)
     assert len(inventory.temporary_artifacts) == 1
