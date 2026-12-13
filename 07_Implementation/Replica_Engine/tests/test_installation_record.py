@@ -36,6 +36,11 @@ def test_missing_record_returns_none_under_bootstrap_lock(tmp_path):
         assert store.read(lock) is None
 
 
+def test_relative_record_directory_is_rejected():
+    with pytest.raises(ValueError, match="absolute path"):
+        InstallationRecordStore("relative/app-data")
+
+
 def test_create_initializing_record_is_atomic_private_and_idempotent(tmp_path):
     store = InstallationRecordStore(tmp_path)
 
