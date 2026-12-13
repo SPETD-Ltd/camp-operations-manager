@@ -10,7 +10,7 @@ The SQLCipher runtime and OS credential-store adapters are separate workstreams.
 
 ## Bootstrap and installation identity
 
-`InstallationRecordStore` manages a small non-secret JSON record in the private application-data directory. It stores only:
+`InstallationRecordStore` manages a small non-secret JSON record in the absolute, private application-data directory. It stores only:
 
 - a random installation UUID;
 - the current database key version;
