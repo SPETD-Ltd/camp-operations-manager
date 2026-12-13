@@ -1,4 +1,4 @@
-"""Per-installation process locks for local GM replica lifecycle operations.
+"""Process locks for safe local GM replica lifecycle operations.
 
 Lock files contain no secret material. They are intentionally retained after
 release: unlinking a lock file can let two processes lock different inodes.
@@ -25,7 +25,7 @@ class ReplicaLockUnavailable(ReplicaLockError):
 
 
 class ReplicaLockTimeout(ReplicaLockError):
-    """Another process held the installation lock beyond the timeout."""
+    """Another process held the requested lock beyond the timeout."""
 
 
 def _canonical_installation_id(value: str) -> str:
@@ -45,30 +45,26 @@ def _duration(value: float | None, *, name: str, allow_none: bool = False) -> fl
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite non-negative number.")
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise ValueError(f"{name} must be a finite non-negative number.") from exc
     if not math.isfinite(result) or result < 0:
         raise ValueError(f"{name} must be a finite non-negative number.")
     return result
 
 
-class ReplicaInitializationLock:
-    """Exclusive POSIX flock scoped to one replica installation.
-
-    The directory is created with mode 0700 and tightened to that mode if it
-    already exists. The lock file is opened with O_NOFOLLOW where available,
-    checked to be a regular file owned by the current user, and restricted to
-    mode 0600. It is never unlinked after release.
-    """
+class _ExclusiveFileLock:
+    """Secure reusable implementation for locks in the private app directory."""
 
     def __init__(
         self,
         directory: str | os.PathLike[str],
-        installation_id: str,
+        filename: str,
         *,
-        timeout: float | None = 30.0,
-        poll_interval: float = 0.05,
+        timeout: float | None,
+        poll_interval: float,
     ) -> None:
-        self.installation_id = _canonical_installation_id(installation_id)
         raw_directory = os.fspath(directory)
         if not isinstance(raw_directory, str) or not raw_directory:
             raise ValueError("Lock directory must not be empty.")
@@ -77,7 +73,7 @@ class ReplicaInitializationLock:
         self.poll_interval = _duration(poll_interval, name="poll_interval")
         if self.poll_interval == 0:
             raise ValueError("poll_interval must be greater than zero.")
-        self.path = self.directory / f"replica-{self.installation_id}.lock"
+        self.path = self.directory / filename
         self._fd: int | None = None
 
     @property
@@ -105,7 +101,7 @@ class ReplicaInitializationLock:
                 "The replica lock directory could not be prepared securely."
             ) from exc
 
-    def acquire(self) -> "ReplicaInitializationLock":
+    def acquire(self):
         if self._fd is not None:
             raise ReplicaLockError("This lock object is already acquired.")
 
@@ -157,14 +153,14 @@ class ReplicaInitializationLock:
                 except OSError as exc:
                     if exc.errno not in (errno.EACCES, errno.EAGAIN):
                         raise ReplicaLockUnavailable(
-                            "The replica installation lock could not be acquired."
+                            "The replica process lock could not be acquired."
                         ) from exc
 
                     if deadline is not None:
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
                             raise ReplicaLockTimeout(
-                                "Another process is using this replica installation."
+                                "Another process is using this replica directory."
                             )
                         time.sleep(min(self.poll_interval, remaining))
                     else:
@@ -184,8 +180,53 @@ class ReplicaInitializationLock:
         finally:
             os.close(fd)
 
-    def __enter__(self) -> "ReplicaInitializationLock":
+    def __enter__(self):
         return self.acquire()
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.release()
+
+
+class ReplicaBootstrapLock(_ExclusiveFileLock):
+    """Directory-wide lock for creating or reading the installation record.
+
+    On first run there is no installation UUID yet, so a per-installation lock
+    cannot serialize two processes that both try to create one. Acquire this
+    fixed bootstrap lock first, inspect/create the non-secret installation
+    record, then acquire the UUID-scoped lock before releasing this one.
+    Always use the same lock order to avoid deadlocks.
+    """
+
+    def __init__(
+        self,
+        directory: str | os.PathLike[str],
+        *,
+        timeout: float | None = 30.0,
+        poll_interval: float = 0.05,
+    ) -> None:
+        super().__init__(
+            directory,
+            "replica-bootstrap.lock",
+            timeout=timeout,
+            poll_interval=poll_interval,
+        )
+
+
+class ReplicaInitializationLock(_ExclusiveFileLock):
+    """Exclusive process lock scoped to one canonical replica installation."""
+
+    def __init__(
+        self,
+        directory: str | os.PathLike[str],
+        installation_id: str,
+        *,
+        timeout: float | None = 30.0,
+        poll_interval: float = 0.05,
+    ) -> None:
+        self.installation_id = _canonical_installation_id(installation_id)
+        super().__init__(
+            directory,
+            f"replica-{self.installation_id}.lock",
+            timeout=timeout,
+            poll_interval=poll_interval,
+        )
