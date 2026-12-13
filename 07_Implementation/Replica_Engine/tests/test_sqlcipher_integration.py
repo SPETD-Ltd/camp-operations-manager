@@ -76,8 +76,6 @@ def test_encrypted_database_persists_as_ciphertext_and_rejects_wrong_key(tmp_pat
             (marker,),
         )
 
-        # WAL mode creates a sidecar while the connection is open. It must
-        # carry ciphertext too, not a plaintext copy of recent writes.
         wal_path = path.with_name(path.name + "-wal")
         assert wal_path.exists()
         wal_bytes = wal_path.read_bytes()
@@ -90,6 +88,8 @@ def test_encrypted_database_persists_as_ciphertext_and_rejects_wrong_key(tmp_pat
     assert not encrypted_bytes.startswith(b"SQLite format 3\x00")
     assert marker.encode("utf-8") not in encrypted_bytes
 
+    if os.name == "posix":
+        os.chmod(path, 0o644)
     reopened = ReplicaStore.open_encrypted(
         path,
         key=key,
@@ -99,6 +99,8 @@ def test_encrypted_database_persists_as_ciphertext_and_rejects_wrong_key(tmp_pat
     try:
         assert reopened.encrypted is True
         assert reopened.installation_id == INSTALLATION_ID
+        if os.name == "posix":
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert reopened._db.execute(
             "SELECT secret FROM encryption_probe"
         ).fetchone()[0] == marker
@@ -146,6 +148,39 @@ def test_existing_encrypted_database_without_identity_fails_closed(tmp_path):
         ReplicaStore.open_encrypted(
             path,
             key=key,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX private directory permissions")
+def test_encrypted_database_rejects_group_or_world_accessible_parent(tmp_path):
+    public_directory = tmp_path / "public"
+    public_directory.mkdir(mode=0o755)
+    os.chmod(public_directory, 0o755)
+
+    with pytest.raises(EncryptionUnavailable, match="private"):
+        ReplicaStore.open_encrypted(
+            public_directory / "replica.db",
+            key=bytes(range(32)),
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert not (public_directory / "replica.db").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX hard-link metadata")
+def test_encrypted_database_rejects_hard_linked_database_file(tmp_path):
+    path = tmp_path / "replica.db"
+    path.write_bytes(b"")
+    os.chmod(path, 0o600)
+    os.link(path, tmp_path / "replica-alias.db")
+
+    with pytest.raises(EncryptionUnavailable, match="link count"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=bytes(range(32)),
             installation_id=INSTALLATION_ID,
             supported_schemas=SCHEMAS,
         )
