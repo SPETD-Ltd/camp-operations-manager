@@ -89,23 +89,24 @@ $$;
 -- Fail immediately if effective privileges or ownership undermine the
 -- append-only boundary. Missing tables are skipped on the documented
 -- pre-migration invocation; the post-migration invocation verifies all of them.
-DO $$
+DO $
 DECLARE
     protected_table text;
     table_reference text;
     privilege_name text;
+    schema_installed boolean;
 BEGIN
     IF EXISTS (
         SELECT 1
         FROM pg_roles
-        WHERE rolname = 'campops_app'
+        WHERE rolname IN ('campops_owner', 'campops_app')
           AND (
               rolsuper OR rolcreatedb OR rolcreaterole
               OR rolreplication OR rolbypassrls
           )
     ) THEN
         RAISE EXCEPTION
-            'campops_app must not have superuser, database/role creation, replication, or BYPASSRLS privileges';
+            'campops_owner and campops_app must not have superuser, database/role creation, replication, or BYPASSRLS privileges';
     END IF;
 
     IF pg_has_role('campops_app', 'campops_owner', 'MEMBER') THEN
@@ -118,6 +119,8 @@ BEGIN
             'campops_app must not have CREATE privilege on schema public';
     END IF;
 
+    schema_installed := to_regclass('public.companies') IS NOT NULL;
+
     FOREACH protected_table IN ARRAY ARRAY[
         'audit_logs',
         'sync_outbox_events',
@@ -128,6 +131,11 @@ BEGIN
         table_reference := format('public.%I', protected_table);
 
         IF to_regclass(table_reference) IS NULL THEN
+            IF schema_installed THEN
+                RAISE EXCEPTION
+                    'expected protected table % is missing after migrations',
+                    table_reference;
+            END IF;
             CONTINUE;
         END IF;
 
