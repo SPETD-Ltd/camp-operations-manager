@@ -1,0 +1,234 @@
+"""Descriptor-anchored filesystem primitives for encrypted backup publication.
+
+All artifact operations are relative to one verified destination directory
+descriptor. The SQLCipher pathname adapter is intentionally limited to Linux
+and macOS and must be exercised with the pinned native driver on both.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import stat
+import sys
+from pathlib import Path
+from typing import BinaryIO
+
+
+class BackupFilesystemError(RuntimeError):
+    """The platform or filesystem cannot provide the required guarantees."""
+
+
+def _require_dir_fd_support() -> None:
+    required = (os.open, os.stat, os.unlink, os.link)
+    if any(function not in os.supports_dir_fd for function in required):
+        raise BackupFilesystemError(
+            "This platform lacks required descriptor-relative filesystem operations."
+        )
+    if not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW"):
+        raise BackupFilesystemError(
+            "This platform lacks no-follow directory-open primitives."
+        )
+
+
+def _leaf(name: str) -> str:
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\\\" in name
+        or os.path.basename(name) != name
+    ):
+        raise BackupFilesystemError("Backup artifact names must be simple filenames.")
+    return name
+
+
+class AnchoredBackupDirectory:
+    """A verified directory capability with descriptor-relative artifact I/O."""
+
+    def __init__(self, path: str | os.PathLike[str], source_directory: Path):
+        _require_dir_fd_support()
+        self.path = Path(os.fspath(path))
+        if not self.path.is_absolute():
+            raise BackupFilesystemError("Backup destination directory must be absolute.")
+        try:
+            if self.path.resolve(strict=True).is_relative_to(
+                source_directory.resolve(strict=True)
+            ):
+                raise BackupFilesystemError(
+                    "The backup destination must be outside the live replica directory."
+                )
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            flags |= getattr(os, "O_CLOEXEC", 0)
+            self.fd = os.open(self.path, flags)
+            info = os.fstat(self.fd)
+            if not stat.S_ISDIR(info.st_mode):
+                raise BackupFilesystemError("The backup destination is not a directory.")
+            if info.st_uid != os.getuid():
+                raise BackupFilesystemError("The backup destination is not owned by this user.")
+            if stat.S_IMODE(info.st_mode) & 0o077:
+                os.fchmod(self.fd, 0o700)
+                info = os.fstat(self.fd)
+            if stat.S_IMODE(info.st_mode) != 0o700:
+                raise BackupFilesystemError("The backup destination could not be restricted to mode 0700.")
+            self.identity = (info.st_dev, info.st_ino)
+            self._closed = False
+            self.verify_path_identity()
+        except BackupFilesystemError:
+            if getattr(self, "fd", None) is not None:
+                os.close(self.fd)
+                self.fd = None
+            raise
+        except OSError as exc:
+            if getattr(self, "fd", None) is not None:
+                os.close(self.fd)
+                self.fd = None
+            raise BackupFilesystemError(
+                "The backup destination could not be opened and anchored safely."
+            ) from exc
+
+    def _check_open(self) -> None:
+        if self._closed:
+            raise BackupFilesystemError("The backup destination capability is closed.")
+
+    def verify_path_identity(self) -> None:
+        self._check_open()
+        try:
+            path_info = os.stat(self.path, follow_symlinks=False)
+            fd_info = os.fstat(self.fd)
+        except OSError as exc:
+            raise BackupFilesystemError(
+                "The backup destination path can no longer be verified."
+            ) from exc
+        if (
+            not stat.S_ISDIR(path_info.st_mode)
+            or (path_info.st_dev, path_info.st_ino) != self.identity
+            or (fd_info.st_dev, fd_info.st_ino) != self.identity
+        ):
+            raise BackupFilesystemError(
+                "The backup destination directory was replaced during publication."
+            )
+        if (
+            path_info.st_uid != os.getuid()
+            or stat.S_IMODE(path_info.st_mode) != 0o700
+        ):
+            raise BackupFilesystemError(
+                "The backup destination directory ownership or permissions changed."
+            )
+
+    def sqlcipher_path(self, name: str) -> str:
+        """Return a descriptor-anchored path for SQLite/SQLCipher's path API."""
+        self._check_open()
+        name = _leaf(name)
+        if sys.platform.startswith("linux"):
+            prefix = f"/proc/self/fd/{self.fd}"
+        elif sys.platform == "darwin":
+            prefix = f"/dev/fd/{self.fd}"
+        else:
+            raise BackupFilesystemError(
+                "SQLCipher descriptor-path backup is supported only on Linux and macOS."
+            )
+        return f"{prefix}/{name}"
+
+    def open_file(self, name: str, flags: int, mode: int = 0o600) -> int:
+        self._check_open()
+        return os.open(_leaf(name), flags | getattr(os, "O_NOFOLLOW", 0),
+                       mode, dir_fd=self.fd)
+
+    def stat_file(self, name: str) -> os.stat_result:
+        self._check_open()
+        return os.stat(_leaf(name), dir_fd=self.fd, follow_symlinks=False)
+
+    def publish_no_replace(self, temporary_name: str, final_name: str) -> None:
+        """Atomically expose a completed artifact without overwriting a name.
+
+        A hard-link publication is used instead of rename: link creation is
+        atomic and fails if the final name already exists. A crash before the
+        temporary unlink leaves two names for the same verified inode, which
+        recovery can identify without risking replacement of an older backup.
+        """
+        self._check_open()
+        temporary_name = _leaf(temporary_name)
+        final_name = _leaf(final_name)
+        os.link(
+            temporary_name,
+            final_name,
+            src_dir_fd=self.fd,
+            dst_dir_fd=self.fd,
+            follow_symlinks=False,
+        )
+        os.unlink(temporary_name, dir_fd=self.fd)
+
+    def unlink(self, name: str, *, missing_ok: bool = False) -> None:
+        self._check_open()
+        try:
+            os.unlink(_leaf(name), dir_fd=self.fd)
+        except FileNotFoundError:
+            if not missing_ok:
+                raise
+
+    def sha256(self, name: str) -> tuple[int, str]:
+        self._check_open()
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
+        fd = self.open_file(name, flags)
+        digest = hashlib.sha256()
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise BackupFilesystemError("The backup artifact is not a private regular file.")
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                while True:
+                    chunk = stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            return info.st_size, digest.hexdigest()
+        finally:
+            os.close(fd)
+
+    def fsync_file(self, name: str) -> None:
+        self._check_open()
+        flags = os.O_RDWR | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
+        fd = self.open_file(name, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise BackupFilesystemError("The backup artifact is not a regular file.")
+            if info.st_uid != os.getuid() or info.st_nlink != 1:
+                raise BackupFilesystemError("The backup artifact ownership or link count is unsafe.")
+            if stat.S_IMODE(info.st_mode) != 0o600:
+                os.fchmod(fd, 0o600)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def write_exclusive(self, name: str, payload: bytes) -> None:
+        self._check_open()
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_CLOEXEC", 0)
+        fd = self.open_file(name, flags, 0o600)
+        try:
+            view = memoryview(payload)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise OSError("Short write while persisting backup manifest.")
+                view = view[written:]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def fsync_directory(self) -> None:
+        self._check_open()
+        self.verify_path_identity()
+        os.fsync(self.fd)
+
+    def close(self) -> None:
+        if not self._closed:
+            os.close(self.fd)
+            self._closed = True
+
+    def __enter__(self) -> "AnchoredBackupDirectory":
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        self.close()
