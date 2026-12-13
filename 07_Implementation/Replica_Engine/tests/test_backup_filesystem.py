@@ -4,6 +4,7 @@ import sys
 
 import pytest
 
+from camp_replica.backup import ReplicaBackupError, inspect_encrypted_backup_directory
 from camp_replica.backup_fs import (
     AnchoredBackupDirectory,
     BackupFilesystemError,
@@ -75,6 +76,21 @@ def test_publication_is_no_replace_and_descriptor_relative(tmp_path):
             anchored.publish_no_replace("second.tmp", "backup.bin")
         assert (destination / "backup.bin").read_bytes() == b"first"
         assert (destination / "second.tmp").read_bytes() == b"second"
+
+
+def test_backup_inventory_does_not_repair_public_directory_permissions(tmp_path):
+    source = _private_directory(tmp_path / "source")
+    destination = tmp_path / "backups"
+    destination.mkdir(mode=0o755)
+    os.chmod(destination, 0o755)
+
+    with pytest.raises(ReplicaBackupError, match="not private"):
+        inspect_encrypted_backup_directory(
+            destination,
+            source_directory=source,
+        )
+
+    assert os.stat(destination).st_mode & 0o777 == 0o755
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux /proc/self/fd adapter")
