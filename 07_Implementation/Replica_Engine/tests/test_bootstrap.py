@@ -323,8 +323,11 @@ def test_malformed_credential_key_fails_before_database_creation(tmp_path):
     assert key_store.create_count == 0
 
 
-def test_unknown_installation_state_fails_closed_before_key_lookup(tmp_path):
-    record = FakeRecord(str(uuid.uuid4()), 1, "complete")
+@pytest.mark.parametrize("invalid_state", ["complete", [], None, 1])
+def test_unknown_or_malformed_installation_state_fails_closed_before_key_lookup(
+    tmp_path, invalid_state
+):
+    record = FakeRecord(str(uuid.uuid4()), 1, invalid_state)
     bootstrapper, _, keys, _ = _build_bootstrapper(tmp_path, record=record)
 
     with pytest.raises(ReplicaIntegrityError, match="unsupported lifecycle state"):
