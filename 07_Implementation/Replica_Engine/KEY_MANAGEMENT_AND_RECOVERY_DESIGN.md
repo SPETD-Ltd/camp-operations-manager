@@ -160,6 +160,12 @@ Recovery material must not be stored on the same physical device or in the same 
 
 Every backup should carry a non-secret manifest with format version, installation UUID, key version, creation time, database size and SHA-256 digest of the encrypted backup. The manifest must not contain the key or recovery credential.
 
+### Initial implementation boundary
+
+A first encrypted-backup primitive is being developed on the first-run orchestration branch. It uses SQLCipher's online backup API while the matching installation lock is held, authenticates the supplied key against the source database, reopens and verifies the persisted backup, and publishes a non-secret manifest with the encrypted-file digest and replica cursors. POSIX destination files/directories are private. The primitive refuses to write inside the live application-data directory.
+
+This is only the encrypted database artifact and its manifest. It does not prove that the destination is physically separate hardware, create the separately protected recovery package, establish key custody, implement restore, or enable scheduled/production backups. The application/operator must select an independently protected destination. The recovery package and restore remain blocked until the two authorized GMs approve the recovery credential, custody, offline-copy location and loss procedure.
+
 ## 7. Restore and recovery
 
 Restore must run as an explicit, audited administrative operation while the replica is closed.
