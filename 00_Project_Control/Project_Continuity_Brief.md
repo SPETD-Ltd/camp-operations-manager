@@ -2722,8 +2722,9 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 
 ## Current repository state
 - `main`: `20bf32e90d3cb2b786c04d52433dd1d5780f635d` (PR #8 merged).
-- PR #9 branch: `feat/sqlcipher-cross-platform-integration`, head `d77bb64bea090b06c3cd5147cc349ce228e49428` before the current refresh; draft, not merged.
-- The current refresh is being performed in an isolated worktree. The inventory source and regression-test changes from `main` merged without source-code conflicts; only the two project-status documents required reconciliation.
+- PR #9 branch: `feat/sqlcipher-cross-platform-integration`; original upstream head `d77bb64bea090b06c3cd5147cc349ce228e49428` refreshed locally by merge commit `c8d6ed0`. The PR remains draft and unmerged.
+- The inventory source and regression-test changes from `main` merged automatically; only the two project-status documents required reconciliation.
+- The combined backend suite passed **426 tests in 198.80 seconds** on a fresh isolated PostgreSQL 18 test cluster. The shared test database on port 5433 was untouched. The local worktree-only safety-guard port adjustment was restored byte-for-byte and is not part of the commit.
 - No production database, production data or production configuration has been changed.
 
-**Immediate next action:** Complete the documentation reconciliation, run the full backend test suite against the refreshed SQLCipher branch and test database, then push the update and wait for GitHub Actions. Keep PR #9 unmerged until all checks and code review are satisfactory. Continue with OS credential-store and encrypted backup/recovery work before enabling local GM production replicas.
+**Immediate next action:** Push the refreshed branch to PR #9 and inspect the new GitHub Actions results. Keep PR #9 unmerged until all checks and code review are satisfactory. Continue with OS credential-store and encrypted backup/recovery work before enabling local GM production replicas.

@@ -3118,3 +3118,18 @@ A final authorization hardening pass was added after the initial handover comple
 
 **Safety boundary:** No production database, company data, production configuration, force-push or history rewrite was involved.
 
+## 13 December 2026 — PR #9 branch refresh and combined backend validation
+
+**Branch integration**
+- Merged current `main` at `20bf32e90d3cb2b786c04d52433dd1d5780f635d` into `feat/sqlcipher-cross-platform-integration` in isolated worktree `.worktrees/sqlcipher-refresh-20261213`.
+- Merge commit: `c8d6ed0`. Inventory API and regression-test changes merged automatically. Only the progress log and continuity brief required reconciliation; both now record PR #8 as merged.
+- No force-push, rebase or history rewrite was used.
+
+**Backend validation**
+- The shared `camp_operations_test` database on port 5433 was already at a migration revision absent from this older PR branch. It was not downgraded, reset or modified.
+- Created a fresh, temporary PostgreSQL 18 cluster and clean `camp_operations_test` database on `127.0.0.1:5434`, owned by `campops_test`.
+- Ran the complete backend suite: **426 passed in 198.80 seconds, zero failures**.
+- The local worktree-only safety guard was temporarily adjusted to verify port 5434 and the exact isolated database identity; the original `tests/conftest.py` was restored byte-for-byte immediately after the run. No safety-guard change is included in the branch.
+
+**Next:** Push the refreshed SQLCipher branch to PR #9, inspect the newly triggered backend and five-platform workflows, then complete the code review. PR #9 remains draft and unmerged. No production database, company data or production configuration was touched.
+
