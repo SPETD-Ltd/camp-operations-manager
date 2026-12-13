@@ -216,6 +216,12 @@ def inspect_encrypted_backup_directory(
                         raise ValueError("manifest key version is invalid")
                     if not isinstance(manifest["created_at"], str) or not manifest["created_at"]:
                         raise ValueError("manifest creation timestamp is invalid")
+                    try:
+                        created_at = datetime.fromisoformat(manifest["created_at"])
+                    except ValueError as exc:
+                        raise ValueError("manifest creation timestamp is not valid ISO 8601") from exc
+                    if created_at.tzinfo is None or created_at.utcoffset() is None:
+                        raise ValueError("manifest creation timestamp must include a timezone")
                     if type(manifest["database_size"]) is not int or manifest["database_size"] != size:
                         raise ValueError("manifest database size does not match")
                     if (
