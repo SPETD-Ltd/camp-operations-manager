@@ -137,6 +137,30 @@ def test_backup_rejects_destination_inside_live_application_data(tmp_path):
         store.close()
 
 
+def test_backup_rejects_source_database_path_replacement(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        original = app_directory / "replica-original.db"
+        (app_directory / "replica.db").rename(original)
+        (app_directory / "replica.db").write_bytes(b"substituted path")
+        os.chmod(app_directory / "replica.db", 0o600)
+
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="changed after it was opened"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=tmp_path / "backups",
+                installation_lock=lock,
+            )
+        assert not list((tmp_path / "backups").glob("replica-*.sqlcipher"))
+    finally:
+        store.close()
+
+
 def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
