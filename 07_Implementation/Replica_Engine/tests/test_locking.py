@@ -1,7 +1,6 @@
 import multiprocessing
 import os
 import stat
-import time
 import uuid
 
 import pytest
