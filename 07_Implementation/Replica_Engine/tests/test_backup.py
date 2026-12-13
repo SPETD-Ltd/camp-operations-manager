@@ -306,7 +306,7 @@ def test_backup_rejects_store_without_in_memory_key_verifier(tmp_path):
         store.close()
 
 
-def test_manifest_publication_failure_removes_unpublished_backup_artifact(
+def test_manifest_publication_failure_preserves_database_for_reconciliation(
     tmp_path, monkeypatch
 ):
     app_directory = tmp_path / "application-data"
@@ -317,18 +317,25 @@ def test_manifest_publication_failure_removes_unpublished_backup_artifact(
     os.chmod(backup_directory, 0o700)
     store = _open_store(app_directory)
 
-    def fail_manifest_write(path, payload):
-        raise OSError("simulated manifest publication failure")
+    original_write = backup_module.AnchoredBackupDirectory.write_exclusive
 
-    monkeypatch.setattr(backup_module, "_write_manifest", fail_manifest_write)
+    def fail_manifest_write(self, name, payload):
+        if name.endswith(".manifest.tmp"):
+            raise OSError("simulated manifest publication failure")
+        return original_write(self, name, payload)
+
+    monkeypatch.setattr(
+        backup_module.AnchoredBackupDirectory,
+        "write_exclusive",
+        fail_manifest_write,
+    )
     try:
         with pytest.raises(OSError, match="simulated manifest publication failure"):
             _create_backup(store, backup_directory)
 
         names = {item.name for item in backup_directory.iterdir()}
-        assert not any(name.endswith(".sqlcipher") for name in names)
+        assert any(name.endswith(".sqlcipher") for name in names)
         assert not any(name.endswith(".manifest.json") for name in names)
         assert not any(name.endswith(".tmp") for name in names)
     finally:
         store.close()
-
