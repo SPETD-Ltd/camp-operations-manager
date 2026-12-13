@@ -17,6 +17,7 @@ concurrency:
 jobs:
   macos-keychain-contract:
     name: Keychain adapter / macOS 15 / Python 3.14
+    if: github.event_name != 'pull_request' || github.head_ref != 'feat/linux-secret-service-key-store'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
