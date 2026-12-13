@@ -144,6 +144,14 @@ def _create_encrypted_database(tmp_path, installation_id, key, key_version=1):
     store.close()
 
 
+def test_record_store_must_share_application_data_directory(tmp_path):
+    records = FakeRecordStore()
+    records.directory = tmp_path / "different-directory"
+
+    with pytest.raises(ValueError, match="same application data directory"):
+        _build_bootstrapper(tmp_path, record_store=records)
+
+
 def test_new_installation_creates_record_key_and_encrypted_database(tmp_path):
     bootstrapper, records, keys, events = _build_bootstrapper(tmp_path)
 
