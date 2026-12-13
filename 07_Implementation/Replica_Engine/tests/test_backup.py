@@ -11,7 +11,6 @@ from camp_replica import (
     ReplicaStore,
     create_encrypted_backup,
 )
-from camp_replica.locking import ReplicaInitializationLock
 
 
 KEY = bytes(range(32))
@@ -19,6 +18,13 @@ WRONG_KEY = bytes(reversed(range(32)))
 INSTALLATION_ID = "00000000-0000-4000-8000-000000000123"
 SCHEMAS = {"employee": {1}}
 MARKER = "BACKUP-CONSISTENCY-PROBE-7f2a9c"
+
+
+class HeldInstallationLock:
+    def __init__(self, directory, installation_id, *, locked=True):
+        self.directory = directory
+        self.installation_id = installation_id
+        self.locked = locked
 
 
 def _open_store(directory):
@@ -42,13 +48,13 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
         # must include committed content without copying the WAL file itself.
         backup_directory = tmp_path / "external-backups"
 
-        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
-            manifest = create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=backup_directory,
-                installation_lock=lock,
-            )
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        manifest = create_encrypted_backup(
+            store,
+            key=KEY,
+            destination_directory=backup_directory,
+            installation_lock=lock,
+        )
 
         database_path = backup_directory / manifest.backup_filename
         manifest_path = backup_directory / manifest.backup_filename.replace(
@@ -101,7 +107,7 @@ def test_backup_requires_matching_held_installation_lock(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
-        lock = ReplicaInitializationLock(app_directory, INSTALLATION_ID)
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID, locked=False)
         with pytest.raises(ReplicaBackupError, match="matching installation lock"):
             create_encrypted_backup(
                 store,
@@ -119,14 +125,14 @@ def test_backup_rejects_destination_inside_live_application_data(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
-        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
-            with pytest.raises(ReplicaBackupError, match="outside the live replica"):
-                create_encrypted_backup(
-                    store,
-                    key=KEY,
-                    destination_directory=app_directory / "backups",
-                    installation_lock=lock,
-                )
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="outside the live replica"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=app_directory / "backups",
+                installation_lock=lock,
+            )
     finally:
         store.close()
 
@@ -138,14 +144,14 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     store = _open_store(app_directory)
     backup_directory = tmp_path / "backups"
     try:
-        with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
-            with pytest.raises(ReplicaBackupError, match="could not authenticate"):
-                create_encrypted_backup(
-                    store,
-                    key=WRONG_KEY,
-                    destination_directory=backup_directory,
-                    installation_lock=lock,
-                )
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="could not authenticate"):
+            create_encrypted_backup(
+                store,
+                key=WRONG_KEY,
+                destination_directory=backup_directory,
+                installation_lock=lock,
+            )
         assert not list(backup_directory.glob("replica-*.sqlcipher"))
         assert not list(backup_directory.glob("replica-*.manifest.json"))
         assert not list(backup_directory.glob(".*.tmp"))
