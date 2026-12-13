@@ -6,10 +6,7 @@ from sqlcipher3 import dbapi2 as sqlcipher
 import pytest
 
 from camp_replica import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
-from camp_replica.initialization_marker import (
-    InitializationMarkerError,
-    prepare_initialization_marker,
-)
+from camp_replica.initialization_marker import prepare_initialization_marker
 
 
 SCHEMAS = {"employee": {1}}
@@ -394,7 +391,7 @@ def test_authenticated_marker_cannot_be_reused_with_another_key(tmp_path):
     ) is True
     path.touch(mode=0o600)
 
-    with pytest.raises(InitializationMarkerError, match="authentication failed"):
+    with pytest.raises(ReplicaIntegrityError, match="marker could not be authenticated safely"):
         ReplicaStore.open_encrypted(
             path,
             key=bytes(reversed(range(32))),
@@ -414,7 +411,7 @@ def test_authenticated_marker_is_bound_to_installation_uuid(tmp_path):
     )
     path.touch(mode=0o600)
 
-    with pytest.raises(InitializationMarkerError, match="another installation"):
+    with pytest.raises(ReplicaIntegrityError, match="marker could not be authenticated safely"):
         ReplicaStore.open_encrypted(
             path,
             key=key,
