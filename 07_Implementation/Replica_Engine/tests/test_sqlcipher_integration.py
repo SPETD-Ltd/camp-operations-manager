@@ -280,6 +280,20 @@ def test_encrypted_database_path_rejects_symlinks(tmp_path):
 
     assert target.read_bytes() == b"untouched target"
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX FIFO support")
+def test_encrypted_database_path_rejects_fifo_without_blocking(tmp_path):
+    path = tmp_path / "replica.db"
+    os.mkfifo(path, 0o600)
+
+    with pytest.raises(EncryptionUnavailable, match="not a regular file"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=bytes(range(32)),
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file identity checks")
 def test_encrypted_open_rejects_database_path_replacement_before_sqlcipher_use(
     tmp_path, monkeypatch
