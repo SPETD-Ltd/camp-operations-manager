@@ -412,6 +412,43 @@ def test_process_death_after_database_publication_leaves_detectable_orphan(tmp_p
     assert inventory.manifest_consistent_pairs == ()
 
 
+@pytest.mark.parametrize("created_at", ["not-a-timestamp", "2026-12-14T10:00:00"])
+def test_backup_inventory_rejects_invalid_or_timezone_naive_manifest_timestamp(
+    tmp_path, created_at
+):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        manifest = _create_backup(store, backup_directory)
+    finally:
+        store.close()
+
+    manifest_path = backup_directory / manifest.backup_filename.replace(
+        ".sqlcipher", ".manifest.json"
+    )
+    payload = json.loads(manifest_path.read_text("utf-8"))
+    payload["created_at"] = created_at
+    manifest_path.write_text(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\\n",
+        encoding="utf-8",
+    )
+
+    inventory = backup_module.inspect_encrypted_backup_directory(
+        backup_directory,
+        source_directory=app_directory,
+    )
+    assert inventory.manifest_consistent_pairs == ()
+    assert inventory.orphan_databases == ()
+    assert len(inventory.invalid_pairs) == 1
+    assert inventory.invalid_pairs[0][0] == manifest.backup_filename
+    assert inventory.invalid_pairs[0][1] == manifest_path.name
+
+
 def _crash_at_publication_boundary(app_directory, backup_directory, boundary):
     original_publish = backup_module.AnchoredBackupDirectory.publish_no_replace
 
