@@ -10,10 +10,12 @@ from camp_replica import (
     ReplicaRecoveryRequired,
     ReplicaStore,
 )
-from camp_replica.credential_store import (
-    CredentialStoreLocked,
-    CredentialStoreUnavailable,
-)
+class FakeCredentialStoreLocked(RuntimeError):
+    pass
+
+
+class FakeCredentialStoreUnavailable(RuntimeError):
+    pass
 
 
 @dataclass
@@ -84,9 +86,9 @@ class FakeKeyStore:
     def get_key(self, installation_id, key_version=1):
         self.get_count += 1
         if self.locked:
-            raise CredentialStoreLocked("test key store locked")
+            raise FakeCredentialStoreLocked("test key store locked")
         if self.unavailable:
-            raise CredentialStoreUnavailable("test key store unavailable")
+            raise FakeCredentialStoreUnavailable("test key store unavailable")
         return self.keys.get((installation_id, key_version))
 
     def create_key_if_absent(self, installation_id, key_version=1):
@@ -272,7 +274,7 @@ def test_ready_database_without_matching_key_requires_recovery(tmp_path):
 
 @pytest.mark.parametrize(
     "failure_type",
-    [CredentialStoreLocked, CredentialStoreUnavailable],
+    [FakeCredentialStoreLocked, FakeCredentialStoreUnavailable],
 )
 def test_credential_store_failure_never_creates_database(tmp_path, failure_type):
     record = FakeRecord(str(uuid.uuid4()), 1, "initializing")
