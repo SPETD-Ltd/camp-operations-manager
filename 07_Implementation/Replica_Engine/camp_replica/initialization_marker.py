@@ -55,7 +55,7 @@ def _marker_authentication_key(key: bytes) -> bytes:
     salt = b"camp-operations-replica-init-marker-hkdf-salt-v1"
     info = b"camp-operations-replica-init-marker-hmac-sha256-v1"
     pseudorandom_key = hmac.new(salt, key, hashlib.sha256).digest()
-    return hmac.new(pseudorandom_key, info + b"\\x01", hashlib.sha256).digest()
+    return hmac.new(pseudorandom_key, info + b"\x01", hashlib.sha256).digest()
 
 
 def _marker_signature(key: bytes, payload: dict[str, Any]) -> str:
