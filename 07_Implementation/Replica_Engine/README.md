@@ -8,27 +8,36 @@ Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypt
 
 The SQLCipher runtime and OS credential-store adapters are separate workstreams. No production local replica is enabled by this package.
 
-## Per-installation process locking
+## Replica process locking
 
-`ReplicaInitializationLock` provides an exclusive POSIX `flock` for operations that must not race on the same local replica installation:
+Two lock scopes are provided because a brand-new installation does not yet have an installation UUID:
+
+1. **Bootstrap lock:** `ReplicaBootstrapLock` takes a fixed directory-wide lock while the application reads or creates the non-secret installation record. This prevents two first-run processes from generating different installation UUIDs and racing against the same database path.
+2. **Installation lock:** `ReplicaInitializationLock` takes an exclusive lock scoped to the canonical installation UUID. It protects key/database initialization, normal open hand-off, restore, rotation and other operations that must not race on that installation.
+
+Use one consistent lock order: acquire the bootstrap lock first, read/create the installation record, acquire the UUID-scoped installation lock, then release the bootstrap lock. Keep the installation lock for the complete lifecycle operation. Do not acquire these locks in the reverse order.
+
+Example:
 
 ```python
-from camp_replica import ReplicaInitializationLock
+from camp_replica import ReplicaBootstrapLock, ReplicaInitializationLock
 
-with ReplicaInitializationLock(
-    app_data_directory,
-    installation_id,
-    timeout=30.0,
-):
-    # Inspect the existing database/key state and perform one lifecycle action.
-    ...
+with ReplicaBootstrapLock(app_data_directory, timeout=30.0):
+    installation_id = read_or_create_installation_record(app_data_directory)
+    with ReplicaInitializationLock(
+        app_data_directory,
+        installation_id,
+        timeout=30.0,
+    ):
+        # Check database/key consistency and perform one lifecycle action.
+        ...
 ```
 
-The lock is scoped to a canonical installation UUID, so Nick's and Kyle's replicas use independent locks. The application data lock directory is created/restricted to mode `0700`; each lock file is opened without following symlinks where supported, checked for safe ownership/type, and restricted to mode `0600`. Lock files contain no secrets and are deliberately retained after release. Unlinking a lock file while another process may be waiting can create two separate inodes and defeat mutual exclusion.
+The application data lock directory is created/restricted to mode `0700`; each lock file is opened without following symlinks where supported, checked for safe ownership/type, and restricted to mode `0600`. Lock files contain no secrets and are deliberately retained after release. Unlinking a lock file while another process may be waiting can create two separate inodes and defeat mutual exclusion.
 
-The kernel releases the lock automatically when a process exits or crashes. A waiting process can use a finite timeout and receives a typed `ReplicaLockTimeout` rather than proceeding without the lock. The implementation targets Linux and macOS POSIX `flock`; Windows is not a production target for the first GM desktop release.
+The kernel releases locks automatically when a process exits or crashes. A waiting process can use a finite timeout and receives a typed `ReplicaLockTimeout` rather than proceeding without the lock. The implementation targets Linux and macOS POSIX `flock`; Windows is not a production target for the first GM desktop release.
 
-This is the locking primitive only. First-run/normal-open orchestration must still check the database and matching credential record while holding the lock. It must never create a replacement key for an existing encrypted database.
+These are locking primitives only. First-run/normal-open orchestration must still check the installation record, database file and matching credential record while holding the appropriate locks. It must never create a replacement key for an existing encrypted database.
 
 ## Implemented guarantees
 
@@ -43,15 +52,15 @@ This is the locking primitive only. First-run/normal-open orchestration must sti
 - Explicit entity/schema allowlist for all 38 registered GM delivery entities.
 - Strict complete-projection and partial-update validation.
 - Full synchronous commits and foreign-key enforcement.
-- Per-installation process lock with restrictive filesystem permissions, symlink refusal, timeout handling and crash-release behavior.
+- Bootstrap and per-installation POSIX process locks with restrictive permissions, symlink refusal, timeout handling and crash-release behavior.
 
 ## Validation boundary
 
-The process-lock contract tests cover private directory/file permissions, per-installation isolation, same-installation contention, timeout behavior, release after process termination, symlink rejection, and input validation. CI runs the tests on Linux. The same `fcntl.flock` interface is available on macOS, but a supported macOS desktop integration test remains a release check.
+The process-lock contract tests cover private directory/file permissions, bootstrap-lock serialization, per-installation isolation, same-installation contention, timeout behavior, release after process termination, symlink rejection, and input validation. CI runs the tests on both Ubuntu 24.04 and macOS 15. Windows is not a supported production target.
 
 ## Remaining before desktop integration
 
-1. Add first-run/normal-open orchestration that checks database/key consistency while holding the process lock.
+1. Add first-run/normal-open orchestration that reads/creates the installation record and checks database/key consistency while holding the locks.
 2. Package SQLCipher for supported Linux/macOS targets and verify encryption with integration tests.
 3. Add OS credential-store adapters, device credential storage, encrypted backups, restore and key rotation.
 4. Add typed relational projections and full aggregate/foreign-key validation.
