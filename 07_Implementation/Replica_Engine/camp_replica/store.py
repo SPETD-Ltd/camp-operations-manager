@@ -114,6 +114,7 @@ class ReplicaStore:
         key_version: int,
     ) -> None:
         self._db = connection
+        self._database_path: Path | None = None
         self._encrypted = encrypted
         self.installation_id = _uuid(installation_id, "installation")
         self.key_version = _positive_int(key_version, "key version")
@@ -263,13 +264,15 @@ class ReplicaStore:
                     "Existing encrypted replica has no installation identity metadata; refusing to bind it automatically."
                 )
             connection.execute("PRAGMA journal_mode = WAL").fetchone()
-            return cls(
+            store = cls(
                 connection,
                 supported_schemas=supported_schemas,
                 encrypted=True,
                 installation_id=installation_id,
                 key_version=key_version,
             )
+            store._database_path = db_path
+            return store
         except Exception:
             connection.close()
             raise
