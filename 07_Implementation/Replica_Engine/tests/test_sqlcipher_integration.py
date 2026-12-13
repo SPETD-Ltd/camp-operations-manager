@@ -7,6 +7,7 @@ import pytest
 
 from camp_replica import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
 import camp_replica.store as store_module
+import camp_replica.initialization_marker as marker_module
 from camp_replica.initialization_marker import prepare_initialization_marker
 
 
@@ -454,4 +455,34 @@ def test_marker_cleanup_failure_is_typed_and_next_open_can_resume(tmp_path, monk
         assert not path.with_name(path.name + ".initializing").exists()
     finally:
         store.close()
+
+def test_partial_marker_write_never_publishes_incomplete_authority_file(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "replica.db"
+
+    def fail_write(fd, payload):
+        raise OSError("simulated marker write interruption")
+
+    monkeypatch.setattr(marker_module.os, "write", fail_write)
+    with pytest.raises(OSError, match="simulated marker write interruption"):
+        prepare_initialization_marker(
+            path,
+            key=bytes(range(32)),
+            installation_id=INSTALLATION_ID,
+            key_version=1,
+        )
+
+    marker = path.with_name(path.name + ".initializing")
+    assert not marker.exists()
+    assert not list(tmp_path.glob(marker.name + ".*.tmp"))
+
+    monkeypatch.undo()
+    assert prepare_initialization_marker(
+        path,
+        key=bytes(range(32)),
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    assert marker.is_file()
 
