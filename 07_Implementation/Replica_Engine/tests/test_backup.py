@@ -11,7 +11,8 @@ from camp_replica import (
     ReplicaStore,
     create_encrypted_backup,
 )
-from camp_replica.locking import ReplicaInitializationLock
+import fcntl
+from pathlib import Path
 
 pytestmark = pytest.mark.skipif(
     os.name == "nt",
@@ -24,6 +25,36 @@ WRONG_KEY = bytes(reversed(range(32)))
 INSTALLATION_ID = "00000000-0000-4000-8000-000000000123"
 SCHEMAS = {"employee": {1}}
 MARKER = "BACKUP-CONSISTENCY-PROBE-7f2a9c"
+
+
+class HeldInstallationLock:
+    def __init__(self, directory, installation_id, *, acquire=True):
+        self.directory = Path(directory)
+        self.installation_id = installation_id
+        self.path = self.directory / f"replica-{installation_id}.lock"
+        self._fd = os.open(
+            self.path,
+            os.O_CREAT | os.O_RDWR | getattr(os, "O_CLOEXEC", 0),
+            0o600,
+        )
+        self.locked = False
+        if acquire:
+            fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.locked = True
+
+    def release(self):
+        if self._fd is not None:
+            if self.locked:
+                fcntl.flock(self._fd, fcntl.LOCK_UN)
+                self.locked = False
+            os.close(self._fd)
+            self._fd = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.release()
 
 
 class FakeInstallationLock:
@@ -43,8 +74,8 @@ def _open_store(directory):
 
 
 def _create_backup(store, destination_directory, *, key=KEY):
-    with ReplicaInitializationLock(
-        store._database_path.parent, INSTALLATION_ID, timeout=1
+    with HeldInstallationLock(
+        store._database_path.parent, INSTALLATION_ID
     ) as lock:
         return create_encrypted_backup(
             store,
@@ -149,8 +180,8 @@ def test_backup_requires_matching_held_installation_lock(tmp_path):
                 installation_lock=fake_lock,
             )
 
-        unheld_lock = ReplicaInitializationLock(
-            app_directory, INSTALLATION_ID, timeout=1
+        unheld_lock = HeldInstallationLock(
+            app_directory, INSTALLATION_ID, acquire=False
         )
         with pytest.raises(ReplicaBackupError, match="matching installation lock"):
             create_encrypted_backup(
@@ -199,8 +230,8 @@ def test_backup_rejects_source_directory_that_became_public(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
-        with ReplicaInitializationLock(
-            app_directory, INSTALLATION_ID, timeout=1
+        with HeldInstallationLock(
+            app_directory, INSTALLATION_ID
         ) as lock:
             os.chmod(app_directory, 0o755)
             with pytest.raises(ReplicaBackupError, match="no longer private"):
