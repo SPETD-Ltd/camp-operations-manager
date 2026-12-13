@@ -100,6 +100,10 @@ def _prepare_destination(directory: Path, source_directory: Path) -> None:
             raise ReplicaBackupError("This platform has no supported backup-path adapter.")
     except ReplicaBackupError:
         raise
+    except FileNotFoundError as exc:
+        raise ReplicaBackupError(
+            "The backup destination must already exist; mount the external backup storage first."
+        ) from exc
     except OSError as exc:
         raise ReplicaBackupError(
             "The backup destination could not be prepared securely."
