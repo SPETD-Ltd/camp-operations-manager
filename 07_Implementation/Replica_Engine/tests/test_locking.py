@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from camp_replica.locking import (
+    ReplicaBootstrapLock,
     ReplicaInitializationLock,
     ReplicaLockError,
     ReplicaLockTimeout,
@@ -55,6 +56,23 @@ def test_lock_is_scoped_to_one_installation(tmp_path):
             assert first.locked is True
             assert second.locked is True
             assert first.path != second.path
+
+
+def test_bootstrap_lock_serializes_installation_record_creation(tmp_path):
+    directory = tmp_path / "locks"
+    bootstrap = ReplicaBootstrapLock(directory, timeout=1.0)
+    contender = ReplicaBootstrapLock(directory, timeout=0.05, poll_interval=0.01)
+
+    with bootstrap:
+        assert bootstrap.path.name == "replica-bootstrap.lock"
+        assert bootstrap.locked is True
+        with pytest.raises(ReplicaLockTimeout):
+            contender.acquire()
+
+        # The bootstrap lock and UUID-scoped lock are separate. A caller can
+        # hold both in the documented order while creating the install record.
+        with ReplicaInitializationLock(directory, str(uuid.uuid4())) as install_lock:
+            assert install_lock.locked is True
 
 
 def test_second_process_times_out_and_lock_is_released_after_process_exit(tmp_path):
