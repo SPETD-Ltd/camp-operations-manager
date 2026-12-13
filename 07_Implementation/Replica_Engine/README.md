@@ -27,6 +27,33 @@ On Linux and macOS, the database must live inside an absolute application-data d
 
 The installation UUID and key version are non-secret metadata. They must match the separate installation record and the credential-store item. The key itself remains only in the OS credential store and SQLCipher's in-memory key configuration.
 
+## First-run and normal-open orchestration
+
+`ReplicaBootstrapper` composes the installation record, credential store, process locks and SQLCipher opener into one fail-closed state machine. It accepts the record store, key store and lock factories as injected dependencies. This keeps the state machine testable without requiring a live desktop wallet in CI; the concrete Linux/macOS composition is supplied by the credential-store, lock and installation-record adapters in the companion draft PRs.
+
+The opening sequence is:
+
+1. Acquire the directory-wide bootstrap lock.
+2. Read the non-secret installation record and inspect the database path without following symlinks.
+3. If both record and database are absent, persist an `initializing` record **before** creating or retrieving a key.
+4. Acquire the UUID-scoped installation lock while retaining the bootstrap lock.
+5. Recheck the database path, then retrieve the exact key version from the OS credential store.
+6. Create a key only if the record is still `initializing` and the database file is confirmed absent.
+7. Open the database through SQLCipher with the installation UUID and key version.
+8. Verify the encrypted database identity. Only then transition the record to `ready`.
+9. Release both locks after the encrypted connection is established.
+
+The state machine refuses to:
+- create a new key when a database file already exists but its matching key is missing;
+- create a new empty database for a `ready` installation whose database is missing or empty;
+- adopt a database that exists without an installation record;
+- continue when the credential service is locked/unavailable;
+- open a database whose encrypted installation UUID or key version differs from the record.
+
+An interrupted first run is resumable. If the record is `initializing`, the database is absent and the credential item exists, the existing key is reused. If the database exists and the key exists, SQLCipher must successfully open it and verify the embedded identity before the record can become `ready`. A missing key while the database exists always becomes a recovery condition.
+
+The bootstrapper deliberately does not implement backup/restore, recovery-key custody or key rotation. Those remain separate release gates. The production desktop entry point must compose it with the real OS credential-store adapter, `InstallationRecordStore`, `ReplicaBootstrapLock` and `ReplicaInitializationLock`; this orchestration prototype alone does not enable production replicas.
+
 ## Implemented guarantees
 
 - Fixed-page snapshot staging with exact ordinal, identity, schema, page-envelope metadata and page checks.
@@ -43,10 +70,13 @@ The installation UUID and key version are non-secret metadata. They must match t
 - SQLCipher-only production open, with no plaintext fallback.
 - Installation UUID and key-version binding inside the encrypted database.
 - Private POSIX database path and file-permission checks, with symlink/hard-link refusal.
+- Fail-closed first-run/normal-open orchestration with crash-resume handling and no replacement-key generation for an existing database.
 
 ## Validation
 
 A dedicated GitHub Actions workflow installs the hash-pinned SQLCipher wheel and exercises real encrypted-file creation, persistence, ciphertext-at-rest checks, correct-key reopening, wrong-key rejection, installation UUID/key-version mismatch rejection, private file permissions, symlink refusal and fail-closed handling of unidentified existing databases across Linux, macOS and Windows targets. POSIX-only permission/symlink checks are skipped on Windows, which remains a packaging-validation target rather than a production desktop target.
+
+The first-run orchestration tests use fake credential/record/lock providers with the real SQLCipher opener. They cover new installation, repeat open, interrupted first-run resumption, missing-key recovery decisions, locked/unavailable credential services, database identity/key-version mismatches, unsafe paths and failure during the final `ready` transition.
 
 ## Remaining before desktop integration
 
