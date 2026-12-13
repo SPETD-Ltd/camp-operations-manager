@@ -10,6 +10,8 @@ fcntl = pytest.importorskip("fcntl")
 
 from sqlcipher3 import dbapi2 as sqlcipher
 
+import camp_replica.backup as backup_module
+
 from camp_replica import (
     ReplicaBackupError,
     ReplicaStore,
@@ -287,3 +289,30 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
         assert not list(backup_directory.glob(".*.tmp"))
     finally:
         store.close()
+
+def test_manifest_publication_failure_removes_unpublished_backup_artifact(
+    tmp_path, monkeypatch
+):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    store = _open_store(app_directory)
+
+    def fail_manifest_write(path, payload):
+        raise OSError("simulated manifest publication failure")
+
+    monkeypatch.setattr(backup_module, "_write_manifest", fail_manifest_write)
+    try:
+        with pytest.raises(OSError, match="simulated manifest publication failure"):
+            _create_backup(store, backup_directory)
+
+        names = {item.name for item in backup_directory.iterdir()}
+        assert not any(name.endswith(".sqlcipher") for name in names)
+        assert not any(name.endswith(".manifest.json") for name in names)
+        assert not any(name.endswith(".tmp") for name in names)
+    finally:
+        store.close()
+
