@@ -17,7 +17,7 @@ def keychain(monkeypatch):
     names = [
         "kSecClass", "kSecClassGenericPassword", "kSecAttrService",
         "kSecAttrAccount", "kSecAttrSynchronizable",
-        "kSecUseDataProtectionKeychain", "kSecReturnData",
+        "kSecUseDataProtectionKeychain", "kSecReturnData", "kSecReturnAttributes",
         "kSecMatchLimit", "kSecMatchLimitAll", "kSecMatchLimitOne",
         "kSecValueData", "kSecAttrLabel", "kSecAttrAccessible",
         "kSecAttrAccessibleWhenUnlockedThisDeviceOnly",
@@ -32,15 +32,27 @@ def keychain(monkeypatch):
     security.items = {}
     security.added_attributes = None
     security.last_query = None
+    security.queries = []
+    security.attribute_results = None
     security.add_status = 0
     security.race_key = b"R" * 32
     security.read_status = 0
 
     def copy_matching(query, _result_pointer):
         security.last_query = dict(query)
+        security.queries.append(dict(query))
         if security.read_status:
             return security.read_status, None
         key = (query[security.kSecAttrService], query[security.kSecAttrAccount])
+        if query.get(security.kSecReturnAttributes):
+            if security.attribute_results is not None:
+                return security.errSecSuccess, security.attribute_results
+            if key not in security.items:
+                return security.errSecItemNotFound, None
+            return security.errSecSuccess, [{
+                security.kSecAttrService: key[0],
+                security.kSecAttrAccount: key[1],
+            }]
         if key not in security.items:
             return security.errSecItemNotFound, None
         return security.errSecSuccess, [security.items[key]]
@@ -86,6 +98,10 @@ def test_create_and_retrieve_key_uses_default_non_synchronizable_login_keychain(
     assert keychain.kSecUseDataProtectionKeychain not in keychain.added_attributes
     assert keychain.kSecAttrAccessible not in keychain.added_attributes
     assert keychain.last_query[keychain.kSecMatchLimit] == keychain.kSecMatchLimitOne
+    assert len(keychain.queries) >= 2
+    assert keychain.queries[0][keychain.kSecMatchLimit] == keychain.kSecMatchLimitAll
+    assert keychain.kSecReturnAttributes in keychain.queries[0]
+    assert keychain.kSecReturnData not in keychain.queries[0]
 
 
 def test_create_key_if_absent_reuses_existing_key(keychain):
@@ -127,13 +143,25 @@ def test_malformed_keychain_secret_is_rejected(keychain):
         MacOSKeychainKeyStore().get_key(installation_id)
 
 
-def test_multiple_keychain_results_are_rejected(keychain):
-    keychain.SecItemCopyMatching = lambda _query, _pointer: (
-        keychain.errSecSuccess, [b"A" * 32, b"B" * 32]
-    )
+def test_multiple_keychain_records_are_rejected_before_secret_read(keychain):
+    keychain.attribute_results = [
+        {
+            keychain.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
+            keychain.kSecAttrAccount: f"{uuid.uuid4()}:v1",
+        },
+        {
+            keychain.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
+            keychain.kSecAttrAccount: f"{uuid.uuid4()}:v1",
+        },
+    ]
 
-    with pytest.raises(CredentialStoreIntegrityError, match="unexpected number"):
+    with pytest.raises(CredentialStoreIntegrityError, match="Multiple Keychain records"):
         MacOSKeychainKeyStore().get_key(str(uuid.uuid4()))
+
+    assert len(keychain.queries) == 1
+    assert keychain.queries[0][keychain.kSecMatchLimit] == keychain.kSecMatchLimitAll
+    assert keychain.kSecReturnAttributes in keychain.queries[0]
+    assert keychain.kSecReturnData not in keychain.queries[0]
 
 
 @pytest.mark.parametrize("installation_id", ["not-a-uuid", str(uuid.uuid4()).upper()])
