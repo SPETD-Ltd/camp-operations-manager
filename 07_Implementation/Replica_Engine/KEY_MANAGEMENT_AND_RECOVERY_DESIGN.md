@@ -2,7 +2,7 @@
 
 **Status: Design baseline with draft implementation foundations. Production replicas remain disabled.**
 
-Draft PRs #11–#14 contain credential-store adapters, bootstrap/per-installation locks, a non-secret installation record, and encrypted-database installation identity binding. These PRs remain unmerged and do not enable production replicas. The recovery package, full first-run state machine, backup/restore and key rotation are still design/release gates.
+Draft PRs #11–#15 contain credential-store adapters, bootstrap/per-installation locks, a non-secret installation record, encrypted-database installation identity binding and a dependency-injected first-run state machine. These PRs remain unmerged and do not enable production replicas. The first-run state machine still needs to be composed with the concrete platform adapters in the desktop application. Recovery-key custody, encrypted backup/restore and key rotation remain design/release gates.
 
 ## 1. Purpose and non-negotiable boundary
 
@@ -222,8 +222,8 @@ The exact SQLCipher rekey sequence and atomicity guarantees must be proven with 
 ### Release gates
 
 Production GM replica use remains blocked until all of the following are complete:
-- PR #8 inventory ordering correction and PR #9 SQLCipher integration are merged, and combined backend/replica checks are green.
-- Credential-store adapters, bootstrap/per-installation locks, installation record storage and encrypted database identity binding are merged and reviewed.
+- PR #8 inventory ordering correction is integrated into the mainline, and PR #9 SQLCipher plus PR #14 encrypted installation-identity binding are reviewed and integrated with combined backend/replica checks green.
+- PRs #11–#13 credential-store adapters, locks and installation-record storage, plus PR #15 first-run orchestration, are reviewed and composed into the production desktop entry point.
 - Linux and macOS credential-store adapters are implemented and tested on real supported environments.
 - The recovery custody procedure is agreed by the authorized GMs.
 - Encrypted backup, restore and key rotation are implemented and crash-tested.
@@ -234,10 +234,9 @@ Production GM replica use remains blocked until all of the following are complet
 ## 11. Implementation sequence
 
 1. Agree and freeze this threat model and recovery custody policy.
-2. Merge/review the SQLCipher runtime, encrypted database installation-identity binding, credential-store adapters, bootstrap lock, per-installation lock and non-secret installation record.
-3. Test Linux Secret Service on the actual EndeavourOS/KDE desktop and macOS Keychain on supported signed application builds.
-4. Implement and test the complete first-run/normal-open state machine against the decision table above.
-5. Implement verified encrypted backup and restore with the separately protected recovery package.
+2. Review/integrate the SQLCipher runtime, encrypted database installation-identity binding, credential-store adapters, bootstrap lock, per-installation lock, non-secret installation record and first-run orchestration.
+3. Compose the concrete Linux/macOS adapters into the desktop entry point and test Linux Secret Service on the actual EndeavourOS/KDE desktop plus macOS Keychain on supported signed application builds.
+4. Implement verified encrypted backup and restore with the separately protected recovery package.
 6. Implement key rotation and process-kill/crash-recovery tests.
 7. Complete relational projections, aggregate validation and authenticated transport.
 8. Run the full release-gate suite before enabling any production replica.
