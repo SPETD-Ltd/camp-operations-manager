@@ -14,7 +14,6 @@ import secrets
 from uuid import UUID
 
 from .credential_store import (
-    CredentialStoreError,
     CredentialStoreIntegrityError,
     CredentialStoreLocked,
     CredentialStoreUnavailable,
@@ -105,10 +104,7 @@ class MacOSKeychainKeyStore:
         if status != security.errSecSuccess:
             cls._raise_status(security, status, "read")
 
-        if isinstance(result, (list, tuple)):
-            values = list(result)
-        else:
-            values = [result]
+        values = list(result) if isinstance(result, (list, tuple)) else [result]
         if len(values) != 1:
             raise CredentialStoreIntegrityError(
                 "Multiple Keychain records exist for this replica key version."
