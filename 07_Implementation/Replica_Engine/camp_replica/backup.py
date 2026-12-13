@@ -206,6 +206,32 @@ def create_encrypted_backup(
         except ImportError as exc:
             raise EncryptionUnavailable("SQLCipher is required to create encrypted backups.") from exc
 
+        # The caller-supplied key must first be proven against the source
+        # file. SQLCipher's backup API encrypts the destination using the
+        # destination connection's key, so it would otherwise happily create
+        # a valid backup under an unrelated key.
+        source_check = sqlcipher.connect(str(source_path), isolation_level=None)
+        try:
+            source_check.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+            source_cipher = source_check.execute("PRAGMA cipher_version").fetchone()
+            if not source_cipher or not source_cipher[0]:
+                raise EncryptionUnavailable("The source database does not expose SQLCipher encryption.")
+            source_identity = source_check.execute(
+                "SELECT singleton, installation_id, key_version FROM replica_installation"
+            ).fetchall()
+            if source_identity != [(1, store.installation_id, store.key_version)]:
+                raise ReplicaIntegrityError("The supplied key does not unlock the expected source installation.")
+            if source_check.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise ReplicaIntegrityError("The source replica failed its integrity check before backup.")
+        except Exception as exc:
+            if isinstance(exc, (EncryptionUnavailable, ReplicaIntegrityError)):
+                raise
+            raise ReplicaBackupError(
+                "The supplied key could not authenticate the source encrypted replica."
+            ) from exc
+        finally:
+            source_check.close()
+
         connection = sqlcipher.connect(str(temporary_database), isolation_level=None)
         connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
         cipher_version = connection.execute("PRAGMA cipher_version").fetchone()
