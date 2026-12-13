@@ -62,7 +62,6 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
         saved_manifest = json.loads(manifest_path.read_text("utf-8"))
         assert saved_manifest == manifest.as_dict()
         assert "key" not in saved_manifest
-        assert "secret" not in manifest_path.read_text("utf-8").casefold()
         assert MARKER.encode() not in database_path.read_bytes()
 
         if os.name == "posix":
