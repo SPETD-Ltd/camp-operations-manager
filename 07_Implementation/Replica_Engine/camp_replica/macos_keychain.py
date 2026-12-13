@@ -1,12 +1,12 @@
 """Native macOS Keychain adapter for GM replica database keys.
 
 Uses generic-password items in the user's default login Keychain through
-Security.framework's SecItem API. Items are explicitly non-synchronizable.
-The file-based login Keychain is selected deliberately because the current
-Python desktop prototype is not yet packaged with the signing entitlements
-required by macOS's data-protection Keychain. There is no file or plaintext
-fallback. Application orchestration must hold the per-installation process
-lock and establish that the database is genuinely new before creating a key.
+Security.framework's SecItem API. It targets the traditional file-based login
+Keychain used by the current unsigned Python desktop prototype. The
+synchronizable attribute is omitted, so items remain local to this Keychain.
+There is no file or plaintext fallback. Application orchestration must hold
+the per-installation process lock and establish that the database is genuinely
+new before creating a key.
 """
 from __future__ import annotations
 
@@ -69,7 +69,6 @@ class MacOSKeychainKeyStore:
                 f"{self._application_id}.gm-replica-database"
             ),
             security.kSecAttrAccount: f"{installation}:v{version}",
-            security.kSecAttrSynchronizable: False,
         }
 
     @staticmethod
@@ -115,6 +114,10 @@ class MacOSKeychainKeyStore:
                 "Multiple Keychain records exist for this replica key version."
             )
         value = values[0]
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            raise CredentialStoreIntegrityError(
+                "The stored replica key has an invalid data type."
+            )
         try:
             key = bytes(value)
         except (TypeError, ValueError) as exc:
