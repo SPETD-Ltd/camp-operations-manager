@@ -165,6 +165,7 @@ class ReplicaStore:
             )
         db_fd: int | None = None
         connection = None
+        created_database = False
         try:
             db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             if os.name == "posix":
@@ -197,12 +198,21 @@ class ReplicaStore:
                     "This platform does not have a supported private database-path adapter."
                 )
 
-            flags = os.O_CREAT | os.O_RDWR
+            flags = os.O_RDWR
             flags |= getattr(os, "O_CLOEXEC", 0)
             flags |= getattr(os, "O_NOFOLLOW", 0)
             # Ensure a substituted FIFO cannot stall secure path validation.
             flags |= getattr(os, "O_NONBLOCK", 0)
-            db_fd = os.open(db_path, flags, 0o600)
+            # O_EXCL tells us atomically whether this call created the file.
+            # A prior exists() check would race with another creator or a path
+            # substitution and could incorrectly authorize an unidentified DB.
+            try:
+                db_fd = os.open(
+                    db_path, flags | os.O_CREAT | os.O_EXCL, 0o600
+                )
+                created_database = True
+            except FileExistsError:
+                db_fd = os.open(db_path, flags, 0o600)
             db_stat = os.fstat(db_fd)
             if not stat.S_ISREG(db_stat.st_mode):
                 raise EncryptionUnavailable(
@@ -260,7 +270,9 @@ class ReplicaStore:
                     "AND name NOT LIKE 'sqlite_%'"
                 ).fetchall()
             }
-            if existing_tables and "replica_installation" not in existing_tables:
+            if (
+                existing_tables and "replica_installation" not in existing_tables
+            ) or (not created_database and not existing_tables):
                 raise ReplicaIntegrityError(
                     "Existing encrypted replica has no installation identity metadata; refusing to bind it automatically."
                 )
