@@ -89,7 +89,7 @@ $$;
 -- Fail immediately if effective privileges or ownership undermine the
 -- append-only boundary. Missing tables are skipped on the documented
 -- pre-migration invocation; the post-migration invocation verifies all of them.
-DO $
+DO $$
 DECLARE
     protected_table text;
     table_reference text;
