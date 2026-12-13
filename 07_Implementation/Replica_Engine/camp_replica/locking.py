@@ -69,6 +69,8 @@ class _ExclusiveFileLock:
         if not isinstance(raw_directory, str) or not raw_directory:
             raise ValueError("Lock directory must not be empty.")
         self.directory = Path(raw_directory)
+        if not self.directory.is_absolute():
+            raise ValueError("Lock directory must be an absolute path.")
         self.timeout = _duration(timeout, name="timeout", allow_none=True)
         self.poll_interval = _duration(poll_interval, name="poll_interval")
         if self.poll_interval == 0:
