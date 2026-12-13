@@ -32,8 +32,8 @@ def _write_raw_record(path, raw):
 def test_missing_record_returns_none_under_bootstrap_lock(tmp_path):
     store = InstallationRecordStore(tmp_path)
 
-    with ReplicaBootstrapLock(tmp_path):
-        assert store.read(ReplicaBootstrapLock(tmp_path, timeout=0.01)) is None
+    with ReplicaBootstrapLock(tmp_path) as lock:
+        assert store.read(lock) is None
 
 
 def test_create_initializing_record_is_atomic_private_and_idempotent(tmp_path):
