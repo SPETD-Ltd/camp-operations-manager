@@ -336,7 +336,7 @@ class InstallationRecordStore:
                 os.close(fd)
                 fd = None
 
-            if create_only and self.path.exists():
+            if create_only and os.path.lexists(self.path):
                 raise InstallationRecordIntegrityError(
                     "An installation record appeared during first-run creation."
                 )
