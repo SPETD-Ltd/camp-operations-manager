@@ -6,6 +6,9 @@ from sqlcipher3 import dbapi2 as sqlcipher
 import pytest
 
 from camp_replica import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
+import camp_replica.store as store_module
+import camp_replica.initialization_marker as marker_module
+from camp_replica.initialization_marker import prepare_initialization_marker
 
 
 SCHEMAS = {"employee": {1}}
@@ -173,6 +176,7 @@ def test_preexisting_empty_encrypted_database_without_identity_fails_closed(tmp_
             supported_schemas=SCHEMAS,
         )
 
+    assert not path.with_name(path.name + ".initializing").exists()
     verification = sqlcipher.connect(str(path), isolation_level=None)
     try:
         verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
@@ -351,4 +355,146 @@ def test_encrypted_open_rejects_database_path_replacement_before_sqlcipher_use(
         )
 
     assert path.read_bytes() == replacement
+
+def test_initialization_marker_uses_hkdf_derived_authentication_key():
+    key = bytes(range(32))
+    derived = marker_module._marker_authentication_key(key)
+
+    # RFC 5869 HKDF-SHA256 with this protocol's fixed salt and info values.
+    assert derived.hex() == (
+        "637c1c64e7a9414c7862ebf540deea0eedebc4ec7406e1c7c7f47b09002dd710"
+    )
+    assert derived != key
+    assert len(derived) == 32
+
+
+def test_authenticated_marker_resumes_crash_after_database_file_creation(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    assert prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    path.touch(mode=0o600)
+
+    store = ReplicaStore.open_encrypted(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert store._db.execute(
+            "SELECT singleton, installation_id, key_version FROM replica_installation"
+        ).fetchall() == [(1, INSTALLATION_ID, 1)]
+        assert not path.with_name(path.name + ".initializing").exists()
+    finally:
+        store.close()
+
+
+def test_authenticated_marker_cannot_be_reused_with_another_key(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    assert prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    path.touch(mode=0o600)
+
+    with pytest.raises(ReplicaIntegrityError, match="marker could not be authenticated safely"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=bytes(reversed(range(32))),
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+    assert path.with_name(path.name + ".initializing").exists()
+
+def test_authenticated_marker_is_bound_to_installation_uuid(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    )
+    path.touch(mode=0o600)
+
+    with pytest.raises(ReplicaIntegrityError, match="marker could not be authenticated safely"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=OTHER_INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+def test_marker_cleanup_failure_is_typed_and_next_open_can_resume(tmp_path, monkeypatch):
+    path = tmp_path / "replica.db"
+    key = bytes(range(32))
+
+    def fail_marker_removal(database_path):
+        raise OSError("simulated directory fsync failure")
+
+    monkeypatch.setattr(store_module, "remove_initialization_marker", fail_marker_removal)
+    with pytest.raises(
+        ReplicaIntegrityError,
+        match="marker could not be removed durably",
+    ):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert path.exists()
+    assert path.with_name(path.name + ".initializing").exists()
+
+    monkeypatch.undo()
+    store = ReplicaStore.open_encrypted(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert store.installation_id == INSTALLATION_ID
+        assert not path.with_name(path.name + ".initializing").exists()
+    finally:
+        store.close()
+
+def test_partial_marker_write_never_publishes_incomplete_authority_file(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "replica.db"
+
+    def fail_write(fd, payload):
+        raise OSError("simulated marker write interruption")
+
+    monkeypatch.setattr(marker_module.os, "write", fail_write)
+    with pytest.raises(OSError, match="simulated marker write interruption"):
+        prepare_initialization_marker(
+            path,
+            key=bytes(range(32)),
+            installation_id=INSTALLATION_ID,
+            key_version=1,
+        )
+
+    marker = path.with_name(path.name + ".initializing")
+    assert not marker.exists()
+    assert not list(tmp_path.glob(marker.name + ".*.tmp"))
+
+    monkeypatch.undo()
+    assert prepare_initialization_marker(
+        path,
+        key=bytes(range(32)),
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    assert marker.is_file()
 

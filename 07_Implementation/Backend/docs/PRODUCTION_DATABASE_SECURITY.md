@@ -30,9 +30,7 @@ Neither role should be a superuser or have database/role creation privileges.
 10. Run `scripts/production_database_roles.sql` again as the administrator.
     This applies permissions to tables and sequences created by migrations,
     including the append-only sync, operational review and document scan-attempt histories.
-11. Verify that `campops_app` can SELECT and INSERT into `audit_logs` and
-    `document_scan_attempts`, but cannot UPDATE, DELETE or TRUNCATE either table.
-    Also verify it does not own those tables and cannot CREATE objects in schema `public`.
+11. The second execution of the role script performs these checks automatically and aborts on a privilege or ownership violation. It verifies that `campops_app` can SELECT and INSERT, but cannot UPDATE, DELETE or TRUNCATE the audit, sync, attendance-review, overtime-review or document-scan histories; it also verifies that the app role is not privileged, does not inherit `campops_owner`, owns none of those tables and cannot CREATE in schema `public`.
 
 ## Operational rules
 

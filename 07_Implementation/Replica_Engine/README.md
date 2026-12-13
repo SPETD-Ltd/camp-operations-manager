@@ -21,7 +21,7 @@ The encrypted runtime requires CPython 3.14. The application must obtain the 32-
 
 Every encrypted database now contains a local-only `replica_installation` record with a singleton installation UUID and key version. Production opening requires both values and verifies them against the database before returning a store. Reusing a valid key with a different installation UUID or key version is rejected.
 
-An existing encrypted database with application tables but no installation identity metadata is rejected. The application must not silently adopt an older/unidentified database into a new installation. A missing or mismatched identity is a recovery/migration condition, not permission to create a replacement key.
+Any pre-existing encrypted database without installation identity metadata is rejected, including an empty database with zero application tables. A new first-run attempt writes a small private `replica.db.initializing` sidecar to a unique temporary file, fsyncs it, and atomically publishes it before creating the database file. A crash during marker writing can leave an untrusted temporary file, but never a partially written authority marker. The sidecar contains only the installation UUID, key version and format version. Its HMAC-SHA256 uses a dedicated 32-byte authentication subkey derived from the SQLCipher key with HKDF-SHA256 (RFC 5869), using fixed protocol-specific salt and info values. The raw SQLCipher key is never used directly as the HMAC key, and neither key is written to the sidecar. If the process stops after the database file is created but before the installation identity is committed, the next startup may resume only when that marker authenticates for the exact installation and key version. The marker is removed and its parent directory synchronized only after the database identity and schema initialization succeed. An empty pre-existing database without this authenticated marker remains rejected. The application must not silently adopt an older/unidentified database into a new installation. A missing or mismatched identity is a recovery/migration condition, not permission to create a replacement key. If the marker remains but both the installation record and database are absent, bootstrap stops for explicit recovery rather than creating a new installation UUID or credential. Likewise, if an `initializing` record and marker remain but the matching credential-store key is missing, bootstrap refuses to create a replacement key: publication of the marker proves the original key had already been persisted and read back.
 
 On Linux and macOS, the database must live inside an absolute application-data directory owned by the current user with mode `0700`; the database file is created/restricted to mode `0600`. Symlink database paths and hard-linked database files are rejected. The directory must be private before the database is opened. Windows is currently a SQLCipher wheel-validation target only; inherited NTFS ACLs are not yet a production security boundary, and a Windows desktop client is not approved.
 
@@ -52,7 +52,7 @@ The state machine refuses to:
 
 An interrupted first run is resumable. If the record is `initializing`, the database is absent and the credential item exists, the existing key is reused. If the database exists and the key exists, SQLCipher must successfully open it and verify the embedded identity before the record can become `ready`. A missing key while the database exists always becomes a recovery condition.
 
-The bootstrapper deliberately does not implement backup/restore, recovery-key custody or key rotation. Those remain separate release gates. The production desktop entry point must compose it with the real OS credential-store adapter, `InstallationRecordStore`, `ReplicaBootstrapLock` and `ReplicaInitializationLock`; this orchestration prototype alone does not enable production replicas.
+The bootstrapper deliberately does not implement restore, recovery-key custody or key rotation. The separate verified encrypted-backup primitive is documented below; restore and production scheduling remain release gates. The production desktop entry point must compose it with the real OS credential-store adapter, `InstallationRecordStore`, `ReplicaBootstrapLock` and `ReplicaInitializationLock`; this orchestration prototype alone does not enable production replicas.
 
 ## Implemented guarantees
 
@@ -82,10 +82,24 @@ The first-run orchestration tests use fake credential/record/lock providers with
 
 1. Integrate the Linux/macOS credential-store adapters with the installation record and lock primitives.
 2. Implement first-run/normal-open orchestration that verifies the installation record, encrypted database and credential key as one state machine.
-3. Define encrypted backup, restore and key-rotation/recovery procedures with separate recovery custody.
+3. Implement and test restore, backup scheduling/retention, and key-rotation/recovery procedures with separately approved recovery custody.
 4. Add typed relational projections and full aggregate/foreign-key validation.
 5. Add authenticated HTTP transport for GM snapshot/page/ack and the versioned delta contract.
 6. Add process-crash, disk-full, corruption, power-loss and recovery tests.
 7. Integrate with the Linux/macOS application shells and test offline operation end to end.
 
 The test-only SQLite adapter must never be exposed by a production application entry point. Android delivery and inbound business writes remain disabled.
+
+
+## Encrypted backup primitive (not production-enabled)
+
+The replica engine now has an initial encrypted backup primitive, exposed as `create_encrypted_backup`. It:
+
+- requires the matching UUID-scoped installation lock to remain held throughout the operation; it validates the lock's installation-specific path, open file descriptor and kernel-held POSIX `flock`, and rejects an object that merely claims to be locked; once the concrete lock adapter is present, it also requires the concrete `ReplicaInitializationLock` type;
+- authenticates the supplied 32-byte key against the source database before using it;
+- uses SQLCipher's online database backup API, so committed WAL content is included consistently rather than copying only the main database file; the finished artifact is finalized in standalone DELETE-journal mode without companion WAL/SHM files;
+- writes a separate SQLCipher-encrypted backup, reopens it with the supplied key, checks SQLCipher availability, database integrity and installation identity, and hashes the final encrypted bytes;
+- publishes a non-secret JSON manifest only after the database artifact has passed verification; the manifest records installation/key version, size, SHA-256 and replica cursors, never the key;
+- requires the destination directory to exist already, avoiding accidental writes into an unmounted drive's local mount-point directory; restricts POSIX destination directories/files to modes 0700/0600 and refuses a destination inside the live application-data directory.
+
+Backup creation currently requires the POSIX installation-lock adapter and is not enabled on Windows, which remains a SQLCipher packaging-validation target only. The destination location must be selected by the application/operator on a physically separate backup device or storage service. The primitive can reject the live app-data directory but cannot prove that two different paths are on different physical hardware. It does not yet create a recovery package, escrow a key, restore a backup, schedule backups, or authorize production use. Recovery-key custody must be agreed by the two authorized GMs before restore can be implemented or production replicas enabled.

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "07_Implementation/Replica_Engine/camp_replica/store.py"
+      - "07_Implementation/Replica_Engine/camp_replica/initialization_marker.py"
       - "07_Implementation/Replica_Engine/camp_replica/backup.py"
       - "07_Implementation/Replica_Engine/camp_replica/bootstrap.py"
       - "07_Implementation/Replica_Engine/camp_replica/payload_validation.py"
@@ -17,6 +18,7 @@ on:
       - main
     paths:
       - "07_Implementation/Replica_Engine/camp_replica/store.py"
+      - "07_Implementation/Replica_Engine/camp_replica/initialization_marker.py"
       - "07_Implementation/Replica_Engine/camp_replica/backup.py"
       - "07_Implementation/Replica_Engine/camp_replica/bootstrap.py"
       - "07_Implementation/Replica_Engine/camp_replica/payload_validation.py"
