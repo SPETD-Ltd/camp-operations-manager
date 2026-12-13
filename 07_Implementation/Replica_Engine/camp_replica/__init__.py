@@ -1,4 +1,10 @@
 """Local, durable replica primitives for Camp Operations Manager."""
+from .installation_record import (
+    InstallationRecord,
+    InstallationRecordError,
+    InstallationRecordIntegrityError,
+    InstallationRecordStore,
+)
 from .locking import (
     ReplicaBootstrapLock,
     ReplicaInitializationLock,
@@ -18,6 +24,8 @@ from .store import (
 )
 
 __all__ = [
+    "InstallationRecord", "InstallationRecordError",
+    "InstallationRecordIntegrityError", "InstallationRecordStore",
     "ReplicaBootstrapLock", "ReplicaInitializationLock",
     "ReplicaLockError", "ReplicaLockTimeout", "ReplicaLockUnavailable",
     "EncryptionUnavailable", "ReplicaError", "ReplicaIntegrityError",
