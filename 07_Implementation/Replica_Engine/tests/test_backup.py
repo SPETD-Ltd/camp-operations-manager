@@ -326,6 +326,48 @@ def test_backup_never_publishes_into_replacement_destination_directory(
         store.close()
 
 
+def test_sqlcipher_never_writes_through_replaced_destination_path(
+    tmp_path, monkeypatch
+):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    moved_directory = tmp_path / "original-backups"
+    replacement_directory = tmp_path / "replacement-backups"
+    replacement_directory.mkdir(mode=0o700)
+    os.chmod(replacement_directory, 0o700)
+    store = _open_store(app_directory)
+
+    original_sqlcipher_path = backup_module.AnchoredBackupDirectory.sqlcipher_path
+    replaced = False
+
+    def replace_before_sqlcipher_open(self, name):
+        nonlocal replaced
+        path = original_sqlcipher_path(self, name)
+        if not replaced and name.endswith(".database.tmp"):
+            replaced = True
+            backup_directory.rename(moved_directory)
+            replacement_directory.rename(backup_directory)
+        return path
+
+    monkeypatch.setattr(
+        backup_module.AnchoredBackupDirectory,
+        "sqlcipher_path",
+        replace_before_sqlcipher_open,
+    )
+    try:
+        with pytest.raises(ReplicaBackupError):
+            _create_backup(store, backup_directory)
+        assert replaced
+        assert list(backup_directory.iterdir()) == []
+        assert list(moved_directory.iterdir()) == []
+    finally:
+        store.close()
+
+
 def _crash_after_database_publication(app_directory, backup_directory):
     original_publish = backup_module.AnchoredBackupDirectory.publish_no_replace
 
