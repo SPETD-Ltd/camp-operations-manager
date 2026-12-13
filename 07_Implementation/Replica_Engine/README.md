@@ -6,7 +6,11 @@
 
 Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypted()`. It requires a 32-byte random key supplied by a platform credential-store adapter. It refuses to fall back to standard SQLite if SQLCipher is unavailable. `from_connection_for_tests()` is for automated tests only and creates an unencrypted in-memory database. Never use it for company data.
 
-The SQLCipher runtime is integrated in the separate SQLCipher workstream. This branch adds a Linux Secret Service adapter using the optional `SecretStorage` dependency:
+The SQLCipher runtime is integrated in the separate SQLCipher workstream. This branch adds two optional platform adapters:
+
+### Linux: Freedesktop Secret Service
+
+Install with:
 
 ```bash
 python -m pip install -e '.[linux-key-store]'
@@ -16,7 +20,21 @@ The adapter stores only the 32-byte key in the user's default Secret Service col
 
 The Secret Service API is supported by GNOME Keyring and compatible providers including KWallet. Actual provider availability, persistence, unlock behavior and duplicate-item behavior must be tested on each supported desktop configuration. In particular, the EndeavourOS/KDE deployment must pass a real KWallet/Secret Service integration test before this adapter is approved for production use.
 
-The application must hold an exclusive per-installation initialization lock and must establish that the replica is genuinely new before calling `create_key_if_absent()`. This adapter does not decide whether an existing database may be replaced, does not open SQLCipher, and does not implement key rotation or recovery.
+### macOS: native Keychain
+
+Install with:
+
+```bash
+python -m pip install -e '.[macos-key-store]'
+```
+
+The adapter uses native Security.framework generic-password items in the macOS data-protection Keychain. Items are explicitly non-synchronizable, use the `WhenUnlockedThisDeviceOnly` accessibility class, and are scoped by application service, installation UUID and key version. A duplicate-item result is reconciled by reading the existing item; it is never overwritten. Locked-session and unavailable-service errors fail closed.
+
+The contract tests mock Security.framework calls. They validate the adapter's item attributes and status handling, but do **not** prove real Keychain access-control prompts, login-session locking, restart persistence or behavior under the final signed application identity. Those must be tested on actual supported macOS versions before release.
+
+### Shared lifecycle boundary
+
+The application must hold an exclusive per-installation initialization lock and must establish that the replica is genuinely new before calling `create_key_if_absent()`. These adapters do not decide whether an existing database may be replaced, do not open SQLCipher, and do not implement key rotation or recovery.
 
 ## Implemented guarantees
 
@@ -33,15 +51,18 @@ The application must hold an exclusive per-installation initialization lock and 
 - Full synchronous commits and foreign-key enforcement.
 - SQLCipher-only production open, with no plaintext fallback.
 - Linux Secret Service key-store adapter prototype with fail-closed error handling and mocked adapter contract tests.
+- macOS Keychain adapter prototype with device-only, non-synchronizable item settings and mocked adapter contract tests.
 
 ## Validation boundary
 
-The Linux adapter tests use a mocked Secret Service provider. They verify key creation/retrieval, idempotent lookup, locked collection/item handling, duplicate record rejection, malformed key rejection, and identifier validation. They do **not** prove real KWallet persistence or desktop-session unlock behavior. That test must be run on the actual supported KDE desktop before release.
+Linux tests use a mocked Secret Service provider. They verify key creation/retrieval, idempotent lookup, locked collection/item handling, duplicate record rejection, malformed key rejection, and identifier validation. They do not prove real KWallet persistence or desktop-session unlock behavior.
+
+macOS tests mock Security.framework. They verify key creation/retrieval, duplicate-item race handling, locked-session errors, malformed data rejection, identifier validation and the device-only/non-synchronizable item settings. They do not prove actual Keychain persistence or access-control behavior on a signed application.
 
 ## Remaining before desktop integration
 
-1. Verify the Linux adapter against a real Secret Service provider on EndeavourOS/KDE, including persistence after logout/reboot and locked-vault behavior.
-2. Implement and test the macOS Keychain adapter.
+1. Verify Linux against a real Secret Service provider on EndeavourOS/KDE, including persistence after logout/reboot and locked-vault behavior.
+2. Verify macOS against real Keychain behavior on supported Intel and Apple Silicon machines, including login-session lock/unlock and restart persistence.
 3. Add first-run/normal-open orchestration and per-installation process locking.
 4. Define and implement separately protected recovery material, encrypted backup, restore and key rotation.
 5. Add typed relational projections and full aggregate/foreign-key validation.
