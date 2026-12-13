@@ -596,11 +596,17 @@ def create_encrypted_backup(
         temporary_manifest_created = False
         anchored.fsync_directory()
         return manifest
+    except (ReplicaBackupError, EncryptionUnavailable, ReplicaIntegrityError):
+        raise
     except BackupFilesystemError as exc:
         raise ReplicaBackupError(str(exc)) from exc
     except OSError as exc:
         raise ReplicaBackupError(
             "A descriptor-anchored backup filesystem operation failed."
+        ) from exc
+    except Exception as exc:
+        raise ReplicaBackupError(
+            "The encrypted backup could not be created and verified safely."
         ) from exc
     finally:
         if connection is not None:
