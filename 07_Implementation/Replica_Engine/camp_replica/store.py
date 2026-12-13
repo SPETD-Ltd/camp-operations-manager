@@ -314,7 +314,7 @@ class ReplicaStore:
             store._database_path = db_path
             store._database_file_identity = (db_stat.st_dev, db_stat.st_ino)
             store._backup_key_check = hashlib.sha256(
-                b"camp-replica-backup-key-check-v1\\0" + key
+                b"camp-replica-backup-key-check-v1\0" + key
             ).digest()
             try:
                 remove_initialization_marker(db_path)
