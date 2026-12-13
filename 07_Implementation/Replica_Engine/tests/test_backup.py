@@ -370,7 +370,7 @@ def test_manifest_publication_failure_preserves_database_for_reconciliation(
         fail_manifest_write,
     )
     try:
-        with pytest.raises(OSError, match="simulated manifest publication failure"):
+        with pytest.raises(ReplicaBackupError, match="filesystem operation failed"):
             _create_backup(store, backup_directory)
 
         names = {item.name for item in backup_directory.iterdir()}
