@@ -144,19 +144,19 @@ def test_malformed_keychain_secret_is_rejected(keychain):
 
 
 def test_multiple_keychain_records_are_rejected_before_secret_read(keychain):
+    installation_id = str(uuid.uuid4())
+    query = MacOSKeychainKeyStore()._query(keychain, installation_id, 1)
+    matching_attributes = {
+        keychain.kSecAttrService: query[keychain.kSecAttrService],
+        keychain.kSecAttrAccount: query[keychain.kSecAttrAccount],
+    }
     keychain.attribute_results = [
-        {
-            keychain.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
-            keychain.kSecAttrAccount: f"{uuid.uuid4()}:v1",
-        },
-        {
-            keychain.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
-            keychain.kSecAttrAccount: f"{uuid.uuid4()}:v1",
-        },
+        dict(matching_attributes),
+        dict(matching_attributes),
     ]
 
     with pytest.raises(CredentialStoreIntegrityError, match="Multiple Keychain records"):
-        MacOSKeychainKeyStore().get_key(str(uuid.uuid4()))
+        MacOSKeychainKeyStore().get_key(installation_id)
 
     assert len(keychain.queries) == 1
     assert keychain.queries[0][keychain.kSecMatchLimit] == keychain.kSecMatchLimitAll
