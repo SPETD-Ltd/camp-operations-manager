@@ -111,17 +111,18 @@ class MacOSKeychainKeyStore:
             return None
         if status != security.errSecSuccess:
             cls._raise_status(security, status, "enumerate")
-        if not isinstance(matches, (list, tuple)):
-            raise CredentialStoreIntegrityError(
-                "The Keychain returned an invalid record enumeration."
-            )
-        if not matches:
+        # PyObjC may bridge a one-item CFArray result as the contained
+        # NSDictionary directly, while multi-item results remain a sequence.
+        # Accept either native bridge shape, then apply the same uniqueness
+        # and identity checks.
+        records = list(matches) if isinstance(matches, (list, tuple)) else [matches]
+        if not records:
             return None
-        if len(matches) != 1:
+        if len(records) != 1:
             raise CredentialStoreIntegrityError(
                 "Multiple Keychain records exist for this replica key version."
             )
-        attributes = matches[0]
+        attributes = records[0]
         try:
             matched_service = attributes[security.kSecAttrService]
             matched_account = attributes[security.kSecAttrAccount]
