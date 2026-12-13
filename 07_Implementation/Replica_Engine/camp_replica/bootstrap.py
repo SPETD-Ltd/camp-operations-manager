@@ -123,6 +123,14 @@ class ReplicaBootstrapper:
             raise ValueError(
                 "Replica database must be stored directly inside its application data directory."
             )
+        record_directory = getattr(record_store, "directory", None)
+        if (
+            record_directory is not None
+            and Path(record_directory) != self.application_data_directory
+        ):
+            raise ValueError(
+                "Installation record store must use the same application data directory."
+            )
         if not callable(bootstrap_lock_factory) or not callable(installation_lock_factory):
             raise ValueError("Both replica lock factories are required.")
         if not callable(store_opener):
