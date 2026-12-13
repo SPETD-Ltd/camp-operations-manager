@@ -167,6 +167,30 @@ def test_orphaned_initialization_marker_requires_recovery_without_creating_key(t
     assert not (tmp_path / "replica.db").exists()
 
 
+def test_missing_key_with_existing_first_run_marker_never_creates_replacement(tmp_path):
+    installation_id = str(uuid.uuid4())
+    record = FakeRecord(installation_id, 1, "initializing")
+    marker_path = tmp_path / "replica.db.initializing"
+    marker_path.write_bytes(b"marker proves original key was already persisted")
+
+    bootstrapper, records, keys, _ = _build_bootstrapper(
+        tmp_path,
+        record=record,
+    )
+
+    with pytest.raises(
+        ReplicaRecoveryRequired,
+        match="marker exists but its matching credential-store key is missing",
+    ):
+        bootstrapper.open_or_initialize()
+
+    assert records.record.state == "initializing"
+    assert keys.get_count == 1
+    assert keys.create_count == 0
+    assert marker_path.is_file()
+    assert not (tmp_path / "replica.db").exists()
+
+
 def test_new_installation_creates_record_key_and_encrypted_database(tmp_path):
     bootstrapper, records, keys, events = _build_bootstrapper(tmp_path)
 
