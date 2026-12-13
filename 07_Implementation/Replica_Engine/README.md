@@ -89,3 +89,17 @@ The first-run orchestration tests use fake credential/record/lock providers with
 7. Integrate with the Linux/macOS application shells and test offline operation end to end.
 
 The test-only SQLite adapter must never be exposed by a production application entry point. Android delivery and inbound business writes remain disabled.
+
+
+## Encrypted backup primitive (not production-enabled)
+
+The replica engine now has an initial encrypted backup primitive, exposed as `create_encrypted_backup`. It:
+
+- requires the matching UUID-scoped installation lock to remain held throughout the operation;
+- authenticates the supplied 32-byte key against the source database before using it;
+- uses SQLCipher's online database backup API, so committed WAL content is included consistently rather than copying only the main database file;
+- writes a separate SQLCipher-encrypted backup, reopens it with the supplied key, checks SQLCipher availability, database integrity and installation identity, and hashes the final encrypted bytes;
+- publishes a non-secret JSON manifest only after the database artifact has passed verification; the manifest records installation/key version, size, SHA-256 and replica cursors, never the key;
+- restricts POSIX destination directories/files to modes 0700/0600 and refuses a destination inside the live application-data directory.
+
+The destination location must be selected by the application/operator on a physically separate backup device or storage service. The primitive can reject the live app-data directory but cannot prove that two different paths are on different physical hardware. It does not yet create a recovery package, escrow a key, restore a backup, schedule backups, or authorize production use. Recovery-key custody must be agreed by the two authorized GMs before restore can be implemented or production replicas enabled.
