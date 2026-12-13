@@ -145,6 +145,45 @@ class AnchoredBackupDirectory:
         self._check_open()
         return os.stat(_leaf(name), dir_fd=self.fd, follow_symlinks=False)
 
+    def list_names(self) -> tuple[str, ...]:
+        self._check_open()
+        if os.listdir not in os.supports_fd:
+            raise BackupFilesystemError(
+                "This platform cannot enumerate the anchored backup directory."
+            )
+        return tuple(sorted(os.listdir(self.fd)))
+
+    def read_bytes(self, name: str, *, maximum_size: int = 65536) -> bytes:
+        self._check_open()
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
+        fd = self.open_file(name, flags)
+        try:
+            info = os.fstat(fd)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) & 0o077
+                or info.st_size > maximum_size
+            ):
+                raise BackupFilesystemError(
+                    "The backup manifest is not a private, bounded regular file."
+                )
+            chunks = []
+            remaining = maximum_size + 1
+            while remaining:
+                chunk = os.read(fd, min(remaining, 8192))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            payload = b"".join(chunks)
+            if len(payload) > maximum_size:
+                raise BackupFilesystemError("The backup manifest exceeds the size limit.")
+            return payload
+        finally:
+            os.close(fd)
+
     def publish_no_replace(self, temporary_name: str, final_name: str) -> None:
         """Atomically expose a completed artifact without overwriting a name.
 
