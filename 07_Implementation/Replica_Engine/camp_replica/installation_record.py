@@ -338,11 +338,20 @@ class InstallationRecordStore:
                 os.close(fd)
                 fd = None
 
-            if create_only and os.path.lexists(self.path):
-                raise InstallationRecordIntegrityError(
-                    "An installation record appeared during first-run creation."
-                )
-            os.replace(temporary_path, self.path)
+            if create_only:
+                # A pre-check followed by os.replace() is not create-only:
+                # another process could create the destination between them
+                # and have its record silently overwritten. A same-filesystem
+                # hard link is an atomic no-replace operation on POSIX.
+                try:
+                    os.link(temporary_path, self.path, follow_symlinks=False)
+                except FileExistsError as exc:
+                    raise InstallationRecordIntegrityError(
+                        "An installation record appeared during first-run creation."
+                    ) from exc
+                temporary_path.unlink()
+            else:
+                os.replace(temporary_path, self.path)
 
             directory_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
             directory_flags |= getattr(os, "O_DIRECTORY", 0)
