@@ -78,6 +78,11 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
 
         saved_manifest = json.loads(manifest_path.read_text("utf-8"))
         assert saved_manifest == manifest.as_dict()
+        assert KEY.hex() not in manifest_path.read_text("utf-8")
+        assert {item.name for item in backup_directory.iterdir()} == {
+            database_path.name,
+            manifest_path.name,
+        }
         assert manifest.last_applied_company_revision == 10
         assert manifest.last_acknowledged_company_revision == 8
         assert manifest.replica_state == "ready"
