@@ -2706,28 +2706,24 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 
 # Latest checkpoint — 13 December 2026
 
-## Inventory issue/return integrity
-- PR #8 locks overlapping selected tool assets in stable primary-key order, then reconstructs the loaded asset list in the storekeeper's submitted order before writing stock issue movement lines.
-- Regression coverage forces reverse primary-key selection order and verifies movement-line mapping plus return condition/event outcomes against the exact asset IDs.
-- Final clean GitHub Actions run #49041309619 passed **426 backend tests, zero failures** on PostgreSQL 18 / Python 3.14 with database safety checks enabled. Temporary diagnostic logging was removed before this run.
-- PR #8 head: `e88a250d791b5a45c7c002167cbf88e1ed0ae320`. Ready for review, not merged.
-
-## Diagnostic and verification branch status
-- Diagnostic PR #7 was closed as superseded; its branch/history remains preserved.
-- `verify/inventory-safety-batch` diverges from `main` in commit history, but the inventory API, stock-return safeguard migration, API tests and inventory authorization tests are identical. Its only material difference is an older CI workflow. Do not merge the branch wholesale.
+## Main branch and inventory integrity
+- PR #8, `Preserve selected tool order in stock issues`, was merged into `main` as merge commit `20bf32e90d3cb2b786c04d52433dd1d5780f635d`.
+- The fix locks overlapping tool assets in stable primary-key order, then reconstructs the selected assets in the storekeeper's submitted order before writing immutable issue movement lines.
+- Its regression test submits assets in reverse primary-key order and verifies movement-line mapping and later return conditions against exact asset identities.
+- The final clean backend workflow for PR #8 passed **426 tests, zero failures**. No production database or company data was changed.
 
 ## GM replica SQLCipher integration
-- PR #9 uses `rotki-pysqlcipher3==2026.12.1`, imported as `sqlcipher3`, with SHA-256 pins for the five CPython 3.14 standard-ABI wheels. The release bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and has PyPI trusted-publishing provenance.
-- Hash-pinned and WAL-enhanced CI run #49042185586 passed all five targets: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. Every platform passed **99 tests** and confirmed SQLCipher 4.21.0 (495 successful test executions total).
-- Integration coverage verifies ciphertext in the main database and live WAL sidecar, correct-key persistence, wrong-key rejection and invalid-key rejection.
-- PR #9 remains based on `main`. Backend workflow #49042185563 reported **425 passed, 1 failed**: the known inventory issue/return test received HTTP 409 instead of 201 because PR #8 was not yet integrated. PR #9 changes no backend code. Rerun the backend suite after PR #8 is merged.
-- Production opening remains SQLCipher-only and fails closed; no plaintext fallback is allowed.
-- This is not production-enabled. Linux/macOS OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate-reference validation, authenticated transport and end-to-end offline testing remain outstanding. Android delivery and inbound business writes remain disabled.
+- PR #9, `Add cross-platform SQLCipher integration for GM replicas`, remains a draft and is not merged.
+- It pins `rotki-pysqlcipher3==2026.12.1` using SHA-256 hashes for five CPython 3.14 standard-ABI platform wheels. The package bundles SQLCipher 4.21.0 and OpenSSL 3.5.10 and is imported as `sqlcipher3`.
+- The hash-pinned, WAL-enhanced five-platform matrix passed: Linux x86_64, Linux ARM64, macOS Apple Silicon, macOS Intel and Windows x86_64. The latest recorded matrix run passed **99 tests per platform** (495 successful executions total).
+- Coverage verifies encrypted database and WAL-sidecar contents, correct-key persistence, wrong-key rejection and invalid-key rejection.
+- The previous backend workflow on PR #9's pre-fix base reported **425 passed, 1 failed**, reproducing the inventory ordering defect. PR #8 has since been merged, so the combined backend suite must now be rerun on the refreshed PR #9 branch.
+- Production replica opening remains SQLCipher-only with no plaintext fallback. Production use remains disabled pending OS credential-store adapters, secure device credential handling, encrypted backup/restore, key rotation/recovery, typed relational projections, aggregate validation, authenticated transport and end-to-end offline testing. Android delivery and inbound business writes remain disabled.
 
-## Current review state
-- `main`: `d2ec7db0cc874d0785adbc2c3a8bf41434fc2b03`.
-- PR #8: `e88a250d791b5a45c7c002167cbf88e1ed0ae320`, ready for review, final clean backend CI green, unmerged.
-- PR #9: branch `feat/sqlcipher-cross-platform-integration`, draft, based on `main`, five-platform SQLCipher matrix green; backend validation must be repeated after PR #8 lands.
-- No production database, production data or production configuration was changed.
+## Current repository state
+- `main`: `20bf32e90d3cb2b786c04d52433dd1d5780f635d` (PR #8 merged).
+- PR #9 branch: `feat/sqlcipher-cross-platform-integration`, head `d77bb64bea090b06c3cd5147cc349ce228e49428` before the current refresh; draft, not merged.
+- The current refresh is being performed in an isolated worktree. The inventory source and regression-test changes from `main` merged without source-code conflicts; only the two project-status documents required reconciliation.
+- No production database, production data or production configuration has been changed.
 
-**Immediate next action:** Await the user's explicit merge decision for PR #8. Once integrated, rerun PR #9's full backend workflow against the corrected `main`. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
+**Immediate next action:** Complete the documentation reconciliation, run the full backend test suite against the refreshed SQLCipher branch and test database, then push the update and wait for GitHub Actions. Keep PR #9 unmerged until all checks and code review are satisfactory. Continue with OS credential-store and encrypted backup/recovery work before enabling local GM production replicas.
