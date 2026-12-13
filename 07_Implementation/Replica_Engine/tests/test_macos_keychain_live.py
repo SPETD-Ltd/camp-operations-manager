@@ -17,7 +17,6 @@ def test_live_keychain_round_trip_and_cleanup():
         Security.kSecClass: Security.kSecClassGenericPassword,
         Security.kSecAttrService: "com.spetd.camp-operations.gm-replica-database",
         Security.kSecAttrAccount: f"{installation_id}:v1",
-        Security.kSecAttrSynchronizable: False,
     }
 
     try:
