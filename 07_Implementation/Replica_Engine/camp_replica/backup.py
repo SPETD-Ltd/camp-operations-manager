@@ -117,7 +117,7 @@ def inspect_encrypted_backup_directory(
         r"replica-([0-9a-f]{32})\.manifest\.json\Z"
     )
     temporary_pattern = re.compile(
-        r"\.[0-9a-f]{32}\.(?:database|manifest)\.tmp(?:-(?:wal|shm|journal))?\Z"
+        r"\.([0-9a-f]{32})\.(database|manifest)\.tmp(?:-(wal|shm|journal))?\Z"
     )
     database_sidecar_pattern = re.compile(
         r"replica-[0-9a-f]{32}\.sqlcipher-(?:wal|shm|journal)\Z"
@@ -131,17 +131,25 @@ def inspect_encrypted_backup_directory(
             databases: dict[str, str] = {}
             manifests: dict[str, str] = {}
             temporary: list[str] = []
+            temporary_aliases: dict[tuple[str, str], str] = {}
             unexpected: list[str] = []
 
             for name in names:
                 database_match = database_pattern.fullmatch(name)
                 manifest_match = manifest_pattern.fullmatch(name)
+                temporary_match = temporary_pattern.fullmatch(name)
                 if database_match:
                     databases[database_match.group(1)] = name
                 elif manifest_match:
                     manifests[manifest_match.group(1)] = name
-                elif temporary_pattern.fullmatch(name) or database_sidecar_pattern.fullmatch(name):
+                elif temporary_match or database_sidecar_pattern.fullmatch(name):
                     temporary.append(name)
+                    if temporary_match and temporary_match.group(3) is None:
+                        alias_key = (temporary_match.group(1), temporary_match.group(2))
+                        if alias_key in temporary_aliases:
+                            unexpected.append(name)
+                        else:
+                            temporary_aliases[alias_key] = name
                 else:
                     unexpected.append(name)
 
@@ -172,7 +180,10 @@ def inspect_encrypted_backup_directory(
                     continue
                 if manifest_name is None:
                     try:
-                        anchored.sha256(database_name)
+                        anchored.sha256(
+                            database_name,
+                            link_alias=temporary_aliases.get((backup_id, "database")),
+                        )
                     except (BackupFilesystemError, OSError) as exc:
                         invalid.append((database_name, "", str(exc)))
                     else:
@@ -180,8 +191,14 @@ def inspect_encrypted_backup_directory(
                     continue
 
                 try:
-                    size, digest = anchored.sha256(database_name)
-                    payload = anchored.read_bytes(manifest_name)
+                    size, digest = anchored.sha256(
+                        database_name,
+                        link_alias=temporary_aliases.get((backup_id, "database")),
+                    )
+                    payload = anchored.read_bytes(
+                        manifest_name,
+                        link_alias=temporary_aliases.get((backup_id, "manifest")),
+                    )
                     manifest = json.loads(payload.decode("utf-8"))
                     if not isinstance(manifest, dict) or set(manifest) != required_fields:
                         raise ValueError("manifest fields do not match the version-1 contract")
