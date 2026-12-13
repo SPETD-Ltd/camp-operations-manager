@@ -175,6 +175,19 @@ def create_encrypted_backup(
     if source_path is None:
         raise ReplicaBackupError("The encrypted replica's source path is unavailable.")
     source_directory = source_path.parent
+    try:
+        source_directory_stat = source_directory.stat(follow_symlinks=False)
+    except OSError as exc:
+        raise ReplicaBackupError("The live replica directory could not be inspected safely.") from exc
+    if not stat.S_ISDIR(source_directory_stat.st_mode):
+        raise ReplicaBackupError("The live replica path is not a real directory.")
+    if os.name == "posix" and (
+        source_directory_stat.st_uid != os.getuid()
+        or stat.S_IMODE(source_directory_stat.st_mode) & 0o077
+    ):
+        raise ReplicaBackupError("The live replica directory is no longer private.")
+    if os.name == "nt" and source_directory.is_symlink():
+        raise ReplicaBackupError("The live replica directory must not be a symbolic link.")
     if (
         not bool(getattr(installation_lock, "locked", False))
         or not hasattr(installation_lock, "directory")
@@ -230,6 +243,8 @@ def create_encrypted_backup(
             if os.name == "posix":
                 if source_stat.st_uid != os.getuid() or source_stat.st_nlink != 1:
                     raise ReplicaBackupError("The source replica path ownership or link count is unsafe.")
+                if stat.S_IMODE(source_stat.st_mode) & 0o077:
+                    raise ReplicaBackupError("The source replica database file is no longer private.")
             expected_file_identity = store._database_file_identity
             if expected_file_identity is None or (
                 source_stat.st_dev, source_stat.st_ino
