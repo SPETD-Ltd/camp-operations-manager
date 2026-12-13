@@ -6,6 +6,10 @@ from sqlcipher3 import dbapi2 as sqlcipher
 import pytest
 
 from camp_replica import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
+from camp_replica.initialization_marker import (
+    InitializationMarkerError,
+    prepare_initialization_marker,
+)
 
 
 SCHEMAS = {"employee": {1}}
@@ -351,4 +355,50 @@ def test_encrypted_open_rejects_database_path_replacement_before_sqlcipher_use(
         )
 
     assert path.read_bytes() == replacement
+
+def test_authenticated_marker_resumes_crash_after_database_file_creation(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    assert prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    path.touch(mode=0o600)
+
+    store = ReplicaStore.open_encrypted(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert store._db.execute(
+            "SELECT singleton, installation_id, key_version FROM replica_installation"
+        ).fetchall() == [(1, INSTALLATION_ID, 1)]
+        assert not path.with_name(path.name + ".initializing").exists()
+    finally:
+        store.close()
+
+
+def test_authenticated_marker_cannot_be_reused_with_another_key(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    assert prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    ) is True
+    path.touch(mode=0o600)
+
+    with pytest.raises(InitializationMarkerError, match="authentication failed"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=bytes(reversed(range(32))),
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+    assert path.with_name(path.name + ".initializing").exists()
 
