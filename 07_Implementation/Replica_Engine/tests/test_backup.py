@@ -140,6 +140,26 @@ def test_backup_requires_matching_held_installation_lock(tmp_path):
         store.close()
 
 
+def test_backup_refuses_to_create_missing_destination_directory(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    store = _open_store(app_directory)
+    missing_destination = tmp_path / "unmounted-backup-drive"
+    try:
+        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
+        with pytest.raises(ReplicaBackupError, match="mount the external backup storage first"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=missing_destination,
+                installation_lock=lock,
+            )
+        assert not missing_destination.exists()
+    finally:
+        store.close()
+
+
 def test_backup_rejects_destination_inside_live_application_data(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
