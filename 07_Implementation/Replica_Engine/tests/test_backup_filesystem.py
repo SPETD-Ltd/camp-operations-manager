@@ -90,7 +90,7 @@ def test_directory_capability_survives_parent_component_replacement(tmp_path):
         assert (
             moved_parent / "backups" / "parent-race.tmp"
         ).read_bytes() == b"anchored to original parent"
-        assert list(replacement_destination.iterdir()) == []
+        assert list((parent / "backups").iterdir()) == []
 
 
 def test_publication_is_no_replace_and_descriptor_relative(tmp_path):
