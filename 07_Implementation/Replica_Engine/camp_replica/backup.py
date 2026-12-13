@@ -133,6 +133,31 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_source_file_identity(
+    path: Path, expected_identity: tuple[int, int], *, during_backup: bool = False
+) -> None:
+    message = (
+        "The source replica database path changed during backup."
+        if during_backup
+        else "The source replica database path changed after it was opened."
+    )
+    try:
+        current = os.stat(path, follow_symlinks=False)
+    except OSError as exc:
+        raise ReplicaBackupError(message) from exc
+    if (
+        not stat.S_ISREG(current.st_mode)
+        or (current.st_dev, current.st_ino) != expected_identity
+    ):
+        raise ReplicaBackupError(message)
+    if os.name == "posix" and (
+        current.st_uid != os.getuid()
+        or current.st_nlink != 1
+        or stat.S_IMODE(current.st_mode) & 0o077
+    ):
+        raise ReplicaBackupError("The source replica database file is no longer private.")
+
+
 def _fsync_file(path: Path) -> None:
     # Windows requires a writable descriptor for os.fsync/_commit; O_RDWR
     # is also safe for this private backup file on POSIX.
@@ -194,7 +219,7 @@ def create_encrypted_backup(
         raise ReplicaBackupError("The encrypted replica's source path is unavailable.")
     expected_key_check = getattr(store, "_backup_key_check", None)
     supplied_key_check = hashlib.sha256(
-        b"camp-replica-backup-key-check-v1\\0" + key
+        b"camp-replica-backup-key-check-v1\0" + key
     ).digest()
     if (
         not isinstance(expected_key_check, bytes)
@@ -317,18 +342,7 @@ def create_encrypted_backup(
         expected_file_identity = store._database_file_identity
         if expected_file_identity is None:
             raise ReplicaBackupError("The source replica file identity is unavailable.")
-        source_stat = os.stat(source_path, follow_symlinks=False)
-        if (
-            not stat.S_ISREG(source_stat.st_mode)
-            or (source_stat.st_dev, source_stat.st_ino) != expected_file_identity
-        ):
-            raise ReplicaBackupError("The source replica database path changed after it was opened.")
-        if os.name == "posix" and (
-            source_stat.st_uid != os.getuid()
-            or source_stat.st_nlink != 1
-            or stat.S_IMODE(source_stat.st_mode) & 0o077
-        ):
-            raise ReplicaBackupError("The source replica database file is no longer private.")
+        _verify_source_file_identity(source_path, expected_file_identity)
 
         try:
             from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
@@ -347,13 +361,9 @@ def create_encrypted_backup(
         # The source connection remains bound to the originally opened
         # database even if its pathname changes. Recheck the pathname after
         # the online backup so a persistent replacement is not blessed.
-        current_source_stat = os.stat(source_path, follow_symlinks=False)
-        if (
-            not stat.S_ISREG(current_source_stat.st_mode)
-            or (current_source_stat.st_dev, current_source_stat.st_ino)
-            != expected_file_identity
-        ):
-            raise ReplicaBackupError("The source replica database path changed during backup.")
+        _verify_source_file_identity(
+            source_path, expected_file_identity, during_backup=True
+        )
         # Publish a self-contained single-file artifact, not a second WAL
         # database that would require companion -wal/-shm files.
         backup_journal_mode = connection.execute("PRAGMA journal_mode = DELETE").fetchone()
