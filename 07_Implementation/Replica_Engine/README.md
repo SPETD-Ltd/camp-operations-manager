@@ -8,6 +8,10 @@ Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypt
 
 The SQLCipher runtime and OS credential-store adapters are separate workstreams. No production local replica is enabled by this package.
 
+## Bootstrap and installation identity
+
+The non-secret per-installation record, its strict schema and crash-safe update contract are documented in [INSTALLATION_IDENTITY.md](INSTALLATION_IDENTITY.md). The record is not a credential store or a first-run state machine. The orchestrator must verify database/key consistency while holding the bootstrap lock.
+
 ## Replica process locking
 
 Two lock scopes are provided because a brand-new installation does not yet have an installation UUID:
