@@ -118,6 +118,8 @@ class _ExclusiveFileLock:
         flags = os.O_CREAT | os.O_RDWR
         flags |= getattr(os, "O_CLOEXEC", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
+        # A substituted FIFO must not stall before fstat rejects its type.
+        flags |= getattr(os, "O_NONBLOCK", 0)
 
         try:
             fd = os.open(self.path, flags, 0o600)
