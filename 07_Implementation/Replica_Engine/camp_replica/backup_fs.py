@@ -54,15 +54,13 @@ class AnchoredBackupDirectory:
     ):
         _require_dir_fd_support()
         self.path = Path(os.fspath(path))
+        self.source_directory = Path(os.fspath(source_directory))
         if not self.path.is_absolute():
             raise BackupFilesystemError("Backup destination directory must be absolute.")
+        if not self.source_directory.is_absolute():
+            raise BackupFilesystemError("The live replica directory must be absolute.")
         try:
-            if self.path.resolve(strict=True).is_relative_to(
-                source_directory.resolve(strict=True)
-            ):
-                raise BackupFilesystemError(
-                    "The backup destination must be outside the live replica directory."
-                )
+            self._verify_outside_source_directory()
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             flags |= getattr(os, "O_CLOEXEC", 0)
             self.fd = os.open(self.path, flags)
@@ -107,8 +105,22 @@ class AnchoredBackupDirectory:
         if self._closed:
             raise BackupFilesystemError("The backup destination capability is closed.")
 
+    def _verify_outside_source_directory(self) -> None:
+        try:
+            resolved_destination = self.path.resolve(strict=True)
+            resolved_source = self.source_directory.resolve(strict=True)
+        except OSError as exc:
+            raise BackupFilesystemError(
+                "The backup destination or live replica directory could not be resolved safely."
+            ) from exc
+        if resolved_destination.is_relative_to(resolved_source):
+            raise BackupFilesystemError(
+                "The backup destination must be outside the live replica directory."
+            )
+
     def verify_path_identity(self) -> None:
         self._check_open()
+        self._verify_outside_source_directory()
         try:
             path_info = os.stat(self.path, follow_symlinks=False)
             fd_info = os.fstat(self.fd)
