@@ -6,6 +6,7 @@ this state machine can be tested independently of desktop-session services.
 """
 from __future__ import annotations
 
+import hmac
 import math
 import os
 import stat
@@ -255,10 +256,23 @@ class ReplicaBootstrapper:
                         )
                     # A new key is safe only while the installation is still
                     # initializing and the database file is confirmed absent.
-                    key = self.key_store.create_key_if_absent(
+                    key = self._validate_key(
+                        self.key_store.create_key_if_absent(
+                            installation_id,
+                            key_version,
+                        )
+                    )
+                    persisted_key = self.key_store.get_key(
                         installation_id,
                         key_version,
                     )
+                    if persisted_key is None or not hmac.compare_digest(
+                        key,
+                        self._validate_key(persisted_key),
+                    ):
+                        raise ReplicaIntegrityError(
+                            "The newly created credential-store key could not be verified by read-back."
+                        )
                 key = self._validate_key(key)
 
                 store = self.store_opener(
