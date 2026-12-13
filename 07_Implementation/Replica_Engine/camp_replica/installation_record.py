@@ -157,6 +157,8 @@ class InstallationRecordStore:
         if not isinstance(raw_directory, str) or not raw_directory:
             raise ValueError("Installation record directory must not be empty.")
         self.directory = Path(raw_directory)
+        if not self.directory.is_absolute():
+            raise ValueError("Installation record directory must be an absolute path.")
         self.path = self.directory / _RECORD_FILENAME
 
     def _require_bootstrap_lock(self, lock: ReplicaBootstrapLock) -> None:
