@@ -45,15 +45,15 @@ def keychain(monkeypatch):
     def add_item(attributes, _result_pointer):
         security.added_attributes = dict(attributes)
         if security.add_status:
-            return security.add_status
+            return security.add_status, None
         key = (
             attributes[security.kSecAttrService],
             attributes[security.kSecAttrAccount],
         )
         if key in security.items:
-            return security.errSecDuplicateItem
+            return security.errSecDuplicateItem, None
         security.items[key] = attributes[security.kSecValueData]
-        return security.errSecSuccess
+        return security.errSecSuccess, None
 
     security.SecItemCopyMatching = copy_matching
     security.SecItemAdd = add_item
@@ -61,7 +61,7 @@ def keychain(monkeypatch):
     return security
 
 
-def test_create_and_retrieve_key_uses_device_only_unsynchronised_item(keychain):
+def test_create_and_retrieve_key_uses_non_synchronizable_login_keychain_item(keychain):
     installation_id = str(uuid.uuid4())
     store = MacOSKeychainKeyStore()
 
@@ -77,10 +77,8 @@ def test_create_and_retrieve_key_uses_device_only_unsynchronised_item(keychain):
     assert account == f"{installation_id}:v1"
     assert saved == created
     assert keychain.added_attributes[keychain.kSecAttrSynchronizable] is False
-    assert keychain.added_attributes[keychain.kSecUseDataProtectionKeychain] is True
-    assert keychain.added_attributes[keychain.kSecAttrAccessible] == (
-        keychain.kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    )
+    assert keychain.kSecUseDataProtectionKeychain not in keychain.added_attributes
+    assert keychain.kSecAttrAccessible not in keychain.added_attributes
 
 
 def test_create_key_if_absent_reuses_existing_key(keychain):
