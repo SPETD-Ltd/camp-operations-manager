@@ -179,19 +179,69 @@ class AnchoredBackupDirectory:
             )
         return tuple(sorted(os.listdir(self.fd)))
 
-    def read_bytes(self, name: str, *, maximum_size: int = 65536) -> bytes:
-        self._check_open()
+    def _open_readonly_artifact(
+        self, name: str, *, link_alias: str | None = None
+    ) -> tuple[int, int | None, os.stat_result]:
+        """Open a private artifact and, when present, verify its crash alias.
+
+        Publication uses link+unlink to provide no-overwrite semantics. A
+        process can die after link creation but before unlinking the temporary
+        name. In that narrow state the final name and its matching temporary
+        alias must be the same inode with exactly two links.
+        """
         flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
         fd = self.open_file(name, flags)
+        alias_fd: int | None = None
         try:
             info = os.fstat(fd)
             if (
                 not stat.S_ISREG(info.st_mode)
                 or info.st_uid != os.getuid()
-                or info.st_nlink != 1
                 or stat.S_IMODE(info.st_mode) & 0o077
-                or info.st_size > maximum_size
             ):
+                raise BackupFilesystemError(
+                    "The backup artifact is not a private regular file."
+                )
+            if link_alias is None:
+                if info.st_nlink != 1:
+                    raise BackupFilesystemError(
+                        "The backup artifact has an unexpected hard-link count."
+                    )
+            else:
+                alias_fd = self.open_file(link_alias, flags)
+                alias_info = os.fstat(alias_fd)
+                if (
+                    not stat.S_ISREG(alias_info.st_mode)
+                    or alias_info.st_uid != os.getuid()
+                    or stat.S_IMODE(alias_info.st_mode) & 0o077
+                    or (alias_info.st_dev, alias_info.st_ino)
+                    != (info.st_dev, info.st_ino)
+                    or info.st_nlink != 2
+                    or alias_info.st_nlink != 2
+                ):
+                    raise BackupFilesystemError(
+                        "The temporary artifact is not the matching publication hard link."
+                    )
+            return fd, alias_fd, info
+        except Exception:
+            if alias_fd is not None:
+                os.close(alias_fd)
+            os.close(fd)
+            raise
+
+    def read_bytes(
+        self,
+        name: str,
+        *,
+        maximum_size: int = 65536,
+        link_alias: str | None = None,
+    ) -> bytes:
+        self._check_open()
+        fd, alias_fd, info = self._open_readonly_artifact(
+            name, link_alias=link_alias
+        )
+        try:
+            if info.st_size > maximum_size:
                 raise BackupFilesystemError(
                     "The backup manifest is not a private, bounded regular file."
                 )
@@ -208,6 +258,8 @@ class AnchoredBackupDirectory:
                 raise BackupFilesystemError("The backup manifest exceeds the size limit.")
             return payload
         finally:
+            if alias_fd is not None:
+                os.close(alias_fd)
             os.close(fd)
 
     def publish_no_replace(self, temporary_name: str, final_name: str) -> None:
@@ -263,20 +315,15 @@ class AnchoredBackupDirectory:
             if not missing_ok:
                 raise
 
-    def sha256(self, name: str) -> tuple[int, str]:
+    def sha256(
+        self, name: str, *, link_alias: str | None = None
+    ) -> tuple[int, str]:
         self._check_open()
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
-        fd = self.open_file(name, flags)
+        fd, alias_fd, info = self._open_readonly_artifact(
+            name, link_alias=link_alias
+        )
         digest = hashlib.sha256()
         try:
-            info = os.fstat(fd)
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_uid != os.getuid()
-                or info.st_nlink != 1
-                or stat.S_IMODE(info.st_mode) & 0o077
-            ):
-                raise BackupFilesystemError("The backup artifact is not a private regular file.")
             with os.fdopen(fd, "rb", closefd=False) as stream:
                 while True:
                     chunk = stream.read(1024 * 1024)
@@ -285,6 +332,8 @@ class AnchoredBackupDirectory:
                     digest.update(chunk)
             return info.st_size, digest.hexdigest()
         finally:
+            if alias_fd is not None:
+                os.close(alias_fd)
             os.close(fd)
 
     def fsync_file(self, name: str) -> None:
