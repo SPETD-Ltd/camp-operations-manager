@@ -33,7 +33,7 @@ with ReplicaBootstrapLock(app_data_directory, timeout=30.0):
         ...
 ```
 
-The application data lock directory is created/restricted to mode `0700`; each lock file is opened without following symlinks where supported, checked for safe ownership/type, and restricted to mode `0600`. Lock files contain no secrets and are deliberately retained after release. Unlinking a lock file while another process may be waiting can create two separate inodes and defeat mutual exclusion.
+The application data lock directory must be an absolute path and is created/restricted to mode `0700`; each lock file is opened without following symlinks where supported, checked for safe ownership/type, and restricted to mode `0600`. Lock files contain no secrets and are deliberately retained after release. Unlinking a lock file while another process may be waiting can create two separate inodes and defeat mutual exclusion.
 
 The kernel releases locks automatically when a process exits or crashes. A waiting process can use a finite timeout and receives a typed `ReplicaLockTimeout` rather than proceeding without the lock. The implementation targets Linux and macOS POSIX `flock`; Windows is not a production target for the first GM desktop release.
 
