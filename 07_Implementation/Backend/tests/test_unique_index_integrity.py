@@ -46,7 +46,7 @@ def test_every_model_unique_constraint_is_enforced_by_the_database():
 
     assert not missing, (
         "The migrated database is missing UNIQUE constraints declared by "
-        "the SQLAlchemy models:\\n  - " + "\\n  - ".join(missing)
+        "the SQLAlchemy models:\n  - " + "\n  - ".join(missing)
     )
 
 
@@ -117,10 +117,10 @@ def test_every_model_unique_index_exists_and_remains_unique():
                 )
 
     assert not missing, (
-        "The migrated database is missing model-declared unique indexes:\\n  - "
-        + "\\n  - ".join(missing)
+        "The migrated database is missing model-declared unique indexes:\n  - "
+        + "\n  - ".join(missing)
     )
     assert not weakened, (
-        "The migrated database has weakened model-declared unique indexes:\\n  - "
-        + "\\n  - ".join(weakened)
+        "The migrated database has weakened model-declared unique indexes:\n  - "
+        + "\n  - ".join(weakened)
     )
