@@ -280,7 +280,7 @@ def test_ready_database_without_matching_key_requires_recovery(tmp_path):
 def test_credential_store_failure_never_creates_database(tmp_path, failure_type):
     record = FakeRecord(str(uuid.uuid4()), 1, "initializing")
     key_store = FakeKeyStore()
-    if failure_type is CredentialStoreLocked:
+    if failure_type is FakeCredentialStoreLocked:
         key_store.locked = True
     else:
         key_store.unavailable = True
