@@ -1,8 +1,10 @@
 """Native macOS Keychain adapter for GM replica database keys.
 
-Uses generic-password items in the macOS data-protection Keychain. Items are
-restricted to the current device, are not synchronizable, and are available
-only while the user session is unlocked. There is no file or plaintext
+Uses generic-password items in the user's default login Keychain through
+Security.framework's SecItem API. Items are explicitly non-synchronizable.
+The file-based login Keychain is selected deliberately because the current
+Python desktop prototype is not yet packaged with the signing entitlements
+required by macOS's data-protection Keychain. There is no file or plaintext
 fallback. Application orchestration must hold the per-installation process
 lock and establish that the database is genuinely new before creating a key.
 """
@@ -39,7 +41,7 @@ def _key_version(value: int) -> str:
 
 
 class MacOSKeychainKeyStore:
-    """Store and retrieve replica keys through the native macOS Keychain."""
+    """Store and retrieve replica keys through the user's login Keychain."""
 
     def __init__(self, *, application_id: str = "com.spetd.camp-operations") -> None:
         if not isinstance(application_id, str) or not re.fullmatch(
@@ -68,18 +70,21 @@ class MacOSKeychainKeyStore:
             ),
             security.kSecAttrAccount: f"{installation}:v{version}",
             security.kSecAttrSynchronizable: False,
-            security.kSecUseDataProtectionKeychain: True,
         }
 
     @staticmethod
     def _raise_status(security, status: int, operation: str) -> None:
         if status == security.errSecInteractionNotAllowed:
             raise CredentialStoreLocked(
-                "Unlock the macOS login session to access the local replica key."
+                "Unlock the macOS login Keychain to access the local replica key."
             )
         if status == security.errSecNotAvailable:
             raise CredentialStoreUnavailable(
                 "The macOS Keychain service is unavailable."
+            )
+        if status == getattr(security, "errSecMissingEntitlement", object()):
+            raise CredentialStoreUnavailable(
+                "The macOS application lacks the required Keychain signing entitlement."
             )
         raise CredentialStoreUnavailable(
             f"The macOS Keychain could not {operation} the replica key (status {status})."
@@ -110,11 +115,12 @@ class MacOSKeychainKeyStore:
                 "Multiple Keychain records exist for this replica key version."
             )
         value = values[0]
-        if not isinstance(value, (bytes, bytearray, memoryview)):
+        try:
+            key = bytes(value)
+        except (TypeError, ValueError) as exc:
             raise CredentialStoreIntegrityError(
                 "The stored replica key has an invalid data type."
-            )
-        key = bytes(value)
+            ) from exc
         if len(key) != 32:
             raise CredentialStoreIntegrityError(
                 "The stored replica key is not a valid 32-byte key."
@@ -150,14 +156,17 @@ class MacOSKeychainKeyStore:
         attributes.update({
             security.kSecValueData: candidate,
             security.kSecAttrLabel: "Camp Operations Manager GM replica key",
-            security.kSecAttrAccessible: security.kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         })
         try:
-            status = security.SecItemAdd(attributes, None)
+            add_result = security.SecItemAdd(attributes, None)
         except Exception as exc:
             raise CredentialStoreUnavailable(
                 "The replica key could not be created in the macOS Keychain."
             ) from exc
+
+        # PyObjC exposes the C function's optional out-parameter as a
+        # (status, result) tuple even when None is passed for that parameter.
+        status = add_result[0] if isinstance(add_result, tuple) else add_result
 
         if status == security.errSecDuplicateItem:
             # Another initializer may have won the create race. Never update
