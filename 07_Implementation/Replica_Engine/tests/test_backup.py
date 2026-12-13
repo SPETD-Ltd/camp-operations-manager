@@ -341,23 +341,19 @@ def test_sqlcipher_never_writes_through_replaced_destination_path(
     os.chmod(replacement_directory, 0o700)
     store = _open_store(app_directory)
 
-    original_sqlcipher_path = backup_module.AnchoredBackupDirectory.sqlcipher_path
+    original_connect = sqlcipher.connect
     replaced = False
 
-    def replace_before_sqlcipher_open(self, name):
+    def connect_then_replace(path, *args, **kwargs):
         nonlocal replaced
-        path = original_sqlcipher_path(self, name)
-        if not replaced and name.endswith(".database.tmp"):
+        connection = original_connect(path, *args, **kwargs)
+        if not replaced and str(path).endswith(".database.tmp"):
             replaced = True
             backup_directory.rename(moved_directory)
             replacement_directory.rename(backup_directory)
-        return path
+        return connection
 
-    monkeypatch.setattr(
-        backup_module.AnchoredBackupDirectory,
-        "sqlcipher_path",
-        replace_before_sqlcipher_open,
-    )
+    monkeypatch.setattr(sqlcipher, "connect", connect_then_replace)
     try:
         with pytest.raises(ReplicaBackupError):
             _create_backup(store, backup_directory)
