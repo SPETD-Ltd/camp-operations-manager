@@ -58,6 +58,8 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
         # Leave the write in the database's WAL mode. The online backup API
         # must include committed content without copying the WAL file itself.
         backup_directory = tmp_path / "external-backups"
+        backup_directory.mkdir(mode=0o700)
+        os.chmod(backup_directory, 0o700)
 
         lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         manifest = create_encrypted_backup(
@@ -144,12 +146,14 @@ def test_backup_rejects_destination_inside_live_application_data(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
+        backup_directory = app_directory / "backups"
+        backup_directory.mkdir(mode=0o700)
         lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="outside the live replica"):
             create_encrypted_backup(
                 store,
                 key=KEY,
-                destination_directory=app_directory / "backups",
+                destination_directory=backup_directory,
                 installation_lock=lock,
             )
     finally:
@@ -190,12 +194,14 @@ def test_backup_rejects_source_database_path_replacement(tmp_path):
         (app_directory / "replica.db").write_bytes(b"substituted path")
         os.chmod(app_directory / "replica.db", 0o600)
 
+        backup_directory = tmp_path / "backups"
+        backup_directory.mkdir(mode=0o700)
         lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="changed after it was opened"):
             create_encrypted_backup(
                 store,
                 key=KEY,
-                destination_directory=tmp_path / "backups",
+                destination_directory=backup_directory,
                 installation_lock=lock,
             )
         assert not list((tmp_path / "backups").glob("replica-*.sqlcipher"))
@@ -209,6 +215,7 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     backup_directory = tmp_path / "backups"
+    backup_directory.mkdir(mode=0o700)
     try:
         lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="could not authenticate"):
