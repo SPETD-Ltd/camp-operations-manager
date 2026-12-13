@@ -277,10 +277,16 @@ class ReplicaBootstrapper:
                             installation_id=installation_id,
                             key_version=key_version,
                         )
-                        _, _, ready_state = self._validate_record(ready_record)
-                        if ready_state != "ready":
+                        ready_id, ready_version, ready_state = self._validate_record(
+                            ready_record
+                        )
+                        if (
+                            ready_state != "ready"
+                            or ready_id != installation_id
+                            or ready_version != key_version
+                        ):
                             raise ReplicaIntegrityError(
-                                "The installation record did not enter the ready state after database verification."
+                                "The installation record did not enter the expected ready identity/version after database verification."
                             )
                     except Exception:
                         self._close_quietly(store)
