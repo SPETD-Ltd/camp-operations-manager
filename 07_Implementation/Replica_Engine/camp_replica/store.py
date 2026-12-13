@@ -252,6 +252,75 @@ class ReplicaStore:
         return self._encrypted
 
     def _initialise(self) -> None:
+        try:
+            existing_tables = {
+                row[0]
+                for row in self._db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' "
+                    "AND name NOT LIKE 'sqlite_%'"
+                ).fetchall()
+            }
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS replica_installation (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    installation_id TEXT NOT NULL,
+                    key_version INTEGER NOT NULL CHECK (key_version > 0)
+                )
+                """
+            )
+            identity_rows = self._db.execute(
+                "SELECT singleton, installation_id, key_version "
+                "FROM replica_installation"
+            ).fetchall()
+            if len(identity_rows) > 1:
+                raise ReplicaIntegrityError(
+                    "Local replica contains multiple installation identity records."
+                )
+            if identity_rows:
+                singleton, stored_id, stored_version = identity_rows[0]
+                if singleton != 1:
+                    raise ReplicaIntegrityError(
+                        "Local replica installation identity has an invalid singleton key."
+                    )
+                stored_id = _uuid(stored_id, "stored installation")
+                stored_version = _positive_int(stored_version, "stored key version")
+                if (
+                    stored_id != self.installation_id
+                    or stored_version != self.key_version
+                ):
+                    raise ReplicaIntegrityError(
+                        "Encrypted replica identity or key version does not match the installation record."
+                    )
+            else:
+                data_tables = {
+                    "replica_metadata",
+                    "snapshot_staging",
+                    "snapshot_staging_pages",
+                    "snapshot_staging_items",
+                    "replica_entities",
+                    "replica_event_journal",
+                }
+                for table in sorted(existing_tables & data_tables):
+                    if self._db.execute(
+                        f'SELECT 1 FROM "{table}" LIMIT 1'
+                    ).fetchone():
+                        raise ReplicaIntegrityError(
+                            "Existing replica data has no installation identity record; refusing to bind it automatically."
+                        )
+                self._db.execute(
+                    "INSERT INTO replica_installation "
+                    "(singleton, installation_id, key_version) VALUES (1, ?, ?)",
+                    (self.installation_id, self.key_version),
+                )
+                self._db.commit()
+        except ReplicaIntegrityError:
+            raise
+        except Exception as exc:
+            raise ReplicaIntegrityError(
+                "Local replica installation identity metadata could not be verified."
+            ) from exc
+
         self._db.executescript(
             """
             CREATE TABLE IF NOT EXISTS replica_metadata (
