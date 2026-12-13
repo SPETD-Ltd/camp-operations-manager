@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import stat
 import uuid
 from dataclasses import dataclass
@@ -80,6 +81,158 @@ class ReplicaBackupManifest:
             )
             + "\n"
         ).encode("utf-8")
+
+
+@dataclass(frozen=True, slots=True)
+class BackupDirectoryInventory:
+    """Read-only classification of backup artifacts; never deletes or repairs."""
+
+    manifest_consistent_pairs: tuple[tuple[str, str], ...]
+    orphan_databases: tuple[str, ...]
+    orphan_manifests: tuple[str, ...]
+    temporary_artifacts: tuple[str, ...]
+    invalid_pairs: tuple[tuple[str, str, str], ...]
+    unexpected_entries: tuple[str, ...]
+
+
+def inspect_encrypted_backup_directory(
+    destination_directory: str | os.PathLike[str],
+    *,
+    source_directory: str | os.PathLike[str],
+) -> BackupDirectoryInventory:
+    """Inspect backup artifacts through a directory descriptor.
+
+    This is deliberately read-only. A manifest-consistent pair has matching
+    filenames, bounded/private metadata and a database size/digest matching
+    the manifest. It is not a substitute for SQLCipher authentication during
+    restore, and no orphan or temporary artifact is automatically deleted.
+    """
+    destination = Path(os.fspath(destination_directory))
+    source = Path(os.fspath(source_directory))
+    if not destination.is_absolute() or not source.is_absolute():
+        raise ValueError("Backup inventory paths must be absolute.")
+
+    database_pattern = re.compile(r"replica-([0-9a-f]{32})\\.sqlcipher\\Z")
+    manifest_pattern = re.compile(
+        r"replica-([0-9a-f]{32})\\.manifest\\.json\\Z"
+    )
+    temporary_pattern = re.compile(
+        r"\\.[0-9a-f]{32}\\.(?:database|manifest)\\.tmp(?:-(?:wal|shm|journal))?\\Z"
+    )
+    database_sidecar_pattern = re.compile(
+        r"replica-[0-9a-f]{32}\\.sqlcipher-(?:wal|shm|journal)\\Z"
+    )
+
+    try:
+        with AnchoredBackupDirectory(destination, source) as anchored:
+            names = anchored.list_names()
+            databases: dict[str, str] = {}
+            manifests: dict[str, str] = {}
+            temporary: list[str] = []
+            unexpected: list[str] = []
+
+            for name in names:
+                database_match = database_pattern.fullmatch(name)
+                manifest_match = manifest_pattern.fullmatch(name)
+                if database_match:
+                    databases[database_match.group(1)] = name
+                elif manifest_match:
+                    manifests[manifest_match.group(1)] = name
+                elif temporary_pattern.fullmatch(name) or database_sidecar_pattern.fullmatch(name):
+                    temporary.append(name)
+                else:
+                    unexpected.append(name)
+
+            consistent: list[tuple[str, str]] = []
+            orphan_databases: list[str] = []
+            orphan_manifests: list[str] = []
+            invalid: list[tuple[str, str, str]] = []
+
+            required_fields = {
+                "format_version",
+                "backup_filename",
+                "installation_id",
+                "key_version",
+                "created_at",
+                "database_size",
+                "database_sha256",
+                "last_applied_company_revision",
+                "last_acknowledged_company_revision",
+                "replica_state",
+            }
+
+            for backup_id in sorted(set(databases) | set(manifests)):
+                database_name = databases.get(backup_id)
+                manifest_name = manifests.get(backup_id)
+                if database_name is None:
+                    orphan_manifests.append(manifest_name)
+                    continue
+                if manifest_name is None:
+                    try:
+                        anchored.sha256(database_name)
+                    except (BackupFilesystemError, OSError) as exc:
+                        invalid.append((database_name, "", str(exc)))
+                    else:
+                        orphan_databases.append(database_name)
+                    continue
+
+                try:
+                    size, digest = anchored.sha256(database_name)
+                    payload = anchored.read_bytes(manifest_name)
+                    manifest = json.loads(payload.decode("utf-8"))
+                    if not isinstance(manifest, dict) or set(manifest) != required_fields:
+                        raise ValueError("manifest fields do not match the version-1 contract")
+                    if type(manifest["format_version"]) is not int or manifest["format_version"] != 1:
+                        raise ValueError("unsupported manifest format version")
+                    if manifest["backup_filename"] != database_name:
+                        raise ValueError("manifest names a different database artifact")
+                    try:
+                        installation_id = str(uuid.UUID(manifest["installation_id"]))
+                    except (ValueError, TypeError, AttributeError) as exc:
+                        raise ValueError("manifest installation ID is invalid") from exc
+                    if installation_id != manifest["installation_id"]:
+                        raise ValueError("manifest installation ID is not canonical")
+                    if type(manifest["key_version"]) is not int or manifest["key_version"] < 1:
+                        raise ValueError("manifest key version is invalid")
+                    if not isinstance(manifest["created_at"], str) or not manifest["created_at"]:
+                        raise ValueError("manifest creation timestamp is invalid")
+                    if type(manifest["database_size"]) is not int or manifest["database_size"] != size:
+                        raise ValueError("manifest database size does not match")
+                    if (
+                        not isinstance(manifest["database_sha256"], str)
+                        or re.fullmatch(r"[0-9a-f]{64}", manifest["database_sha256"]) is None
+                        or manifest["database_sha256"] != digest
+                    ):
+                        raise ValueError("manifest database digest does not match")
+                    for field in (
+                        "last_applied_company_revision",
+                        "last_acknowledged_company_revision",
+                    ):
+                        value = manifest[field]
+                        if value is not None and (type(value) is not int or value < 0):
+                            raise ValueError(f"manifest {field} is invalid")
+                    if manifest["replica_state"] is not None and not isinstance(
+                        manifest["replica_state"], str
+                    ):
+                        raise ValueError("manifest replica state is invalid")
+                    consistent.append((database_name, manifest_name))
+                except (BackupFilesystemError, OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+                    invalid.append((database_name, manifest_name, str(exc)))
+
+            return BackupDirectoryInventory(
+                manifest_consistent_pairs=tuple(consistent),
+                orphan_databases=tuple(orphan_databases),
+                orphan_manifests=tuple(orphan_manifests),
+                temporary_artifacts=tuple(sorted(temporary)),
+                invalid_pairs=tuple(invalid),
+                unexpected_entries=tuple(sorted(unexpected)),
+            )
+    except BackupFilesystemError as exc:
+        raise ReplicaBackupError(str(exc)) from exc
+    except OSError as exc:
+        raise ReplicaBackupError(
+            "The backup directory could not be inspected safely."
+        ) from exc
 
 
 def _verify_source_file_identity(
