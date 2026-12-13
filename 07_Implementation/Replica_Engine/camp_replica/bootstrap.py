@@ -226,6 +226,26 @@ class ReplicaBootstrapper:
                     raise ReplicaRecoveryRequired(
                         "A database exists without its installation record. Restore or explicitly recover it; do not create a new key."
                     )
+                # An initialization marker is authenticated by the old
+                # installation key. Without the installation record there is
+                # no trustworthy identity/key-version context with which to
+                # verify it. Do not mistake this orphaned lifecycle artifact
+                # for a fresh installation or create another credential.
+                marker_path = self.database_path.with_name(
+                    self.database_path.name + ".initializing"
+                )
+                try:
+                    marker_path.lstat()
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    raise ReplicaRecoveryRequired(
+                        "The first-run marker path cannot be inspected safely; explicit recovery is required."
+                    ) from exc
+                else:
+                    raise ReplicaRecoveryRequired(
+                        "A first-run marker exists without its installation record and database. Explicit recovery is required; a new installation key will not be created."
+                    )
                 record = self.record_store.create_initializing_if_absent(
                     bootstrap_lock,
                     key_version=self.initial_key_version,

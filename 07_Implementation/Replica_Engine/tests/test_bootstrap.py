@@ -154,6 +154,28 @@ def test_record_store_must_share_application_data_directory(tmp_path):
         _build_bootstrapper(tmp_path, record_store=records)
 
 
+def test_orphaned_initialization_marker_requires_recovery_without_creating_key(tmp_path):
+    installation_id = str(uuid.uuid4())
+    key = b"M" * 32
+    marker_created = prepare_initialization_marker(
+        tmp_path / "replica.db",
+        key=key,
+        installation_id=installation_id,
+        key_version=1,
+    )
+    assert marker_created is True
+
+    bootstrapper, records, keys, _ = _build_bootstrapper(tmp_path)
+
+    with pytest.raises(ReplicaRecoveryRequired, match="marker exists without its installation record"):
+        bootstrapper.open_or_initialize()
+
+    assert records.record is None
+    assert keys.create_count == 0
+    assert (tmp_path / "replica.db.initializing").is_file()
+    assert not (tmp_path / "replica.db").exists()
+
+
 def test_new_installation_creates_record_key_and_encrypted_database(tmp_path):
     bootstrapper, records, keys, events = _build_bootstrapper(tmp_path)
 
