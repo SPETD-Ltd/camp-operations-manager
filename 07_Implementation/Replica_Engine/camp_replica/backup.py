@@ -232,7 +232,9 @@ def create_encrypted_backup(
         if (
             not stat.S_ISREG(lock_fd_stat.st_mode)
             or not stat.S_ISREG(lock_path_stat.st_mode)
+            or lock_fd_stat.st_uid != os.getuid()
             or lock_fd_stat.st_nlink != 1
+            or stat.S_IMODE(lock_fd_stat.st_mode) & 0o077
             or (lock_fd_stat.st_dev, lock_fd_stat.st_ino)
             != (lock_path_stat.st_dev, lock_path_stat.st_ino)
         ):
@@ -252,7 +254,7 @@ def create_encrypted_backup(
             try:
                 fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError as exc:
-                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
                     raise
             else:
                 fcntl.flock(probe_fd, fcntl.LOCK_UN)
