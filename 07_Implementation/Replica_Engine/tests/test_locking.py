@@ -120,6 +120,18 @@ def test_symlink_lock_file_is_rejected(tmp_path):
         ReplicaInitializationLock(lock_directory, installation_id).acquire()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX FIFO support")
+def test_fifo_lock_path_is_rejected_without_blocking(tmp_path):
+    installation_id = str(uuid.uuid4())
+    lock_directory = tmp_path / "locks"
+    lock_directory.mkdir()
+    lock_path = lock_directory / f"replica-{installation_id}.lock"
+    os.mkfifo(lock_path, 0o600)
+
+    with pytest.raises(ReplicaLockUnavailable, match="not a regular file"):
+        ReplicaInitializationLock(lock_directory, installation_id).acquire()
+
+
 def test_reacquiring_same_lock_object_is_rejected(tmp_path):
     installation_id = str(uuid.uuid4())
     lock = ReplicaInitializationLock(tmp_path / "locks", installation_id)
