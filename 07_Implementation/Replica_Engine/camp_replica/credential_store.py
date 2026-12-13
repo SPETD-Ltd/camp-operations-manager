@@ -121,8 +121,17 @@ class LinuxSecretServiceKeyStore:
             ) from exc
 
     @staticmethod
-    def _read_one(items, *, locked_exception):
-        items = list(items)
+    def _read_one(items, *, locked_exceptions):
+        try:
+            items = list(items)
+        except locked_exceptions as exc:
+            raise CredentialStoreLocked(
+                "Unlock the desktop credential store to access the local replica."
+            ) from exc
+        except Exception as exc:
+            raise CredentialStoreUnavailable(
+                "The replica key records could not be searched in the desktop credential store."
+            ) from exc
         if not items:
             return None
         if len(items) != 1:
@@ -131,7 +140,7 @@ class LinuxSecretServiceKeyStore:
             )
         try:
             value = items[0].get_secret()
-        except locked_exception as exc:
+        except locked_exceptions as exc:
             raise CredentialStoreLocked(
                 "Unlock the desktop credential store to access the local replica."
             ) from exc
@@ -156,7 +165,7 @@ class LinuxSecretServiceKeyStore:
             self._check_collection(collection)
             return self._read_one(
                 collection.search_items(attributes),
-                locked_exception=locked,
+                locked_exceptions=(locked, dismissed),
             )
         finally:
             if connection is not None:
@@ -198,14 +207,23 @@ class LinuxSecretServiceKeyStore:
                     replace=False,
                     content_type="application/octet-stream",
                 )
-            except locked as exc:
+            except (locked, dismissed) as exc:
                 raise CredentialStoreLocked(
                     "Unlock the desktop credential store to create the local replica key."
                 ) from exc
             except Exception as exc:
-                # Never retry with replace=True. A concurrent or duplicate
-                # creation must be reconciled by a fresh lookup under the
-                # caller's process lock, never by overwriting an existing key.
+                # A concurrent create-if-absent may have won. Re-query once
+                # and use the existing item only if exactly one valid key is
+                # present. Never retry with replace=True or overwrite a key.
+                try:
+                    raced_key = self._read_one(
+                        collection.search_items(attributes),
+                        locked_exceptions=(locked, dismissed),
+                    )
+                except CredentialStoreError:
+                    raise
+                if raced_key is not None:
+                    return raced_key
                 raise CredentialStoreUnavailable(
                     "The replica key could not be created in the desktop credential store."
                 ) from exc
