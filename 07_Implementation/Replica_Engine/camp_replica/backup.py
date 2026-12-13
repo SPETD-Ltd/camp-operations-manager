@@ -6,6 +6,7 @@ and restore remain separate, explicitly approved release gates.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -14,14 +15,29 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
-from .locking import ReplicaInitializationLock
+try:
+    from .locking import ReplicaInitializationLock as _ReplicaInitializationLock
+except ImportError:
+    # The lock implementation is supplied by the companion lifecycle PR.
+    # Until that branch is integrated, validate its concrete lock-file
+    # capability and the kernel-held flock below.
+    _ReplicaInitializationLock = None
+
 from .store import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
 
 
 class ReplicaBackupError(RuntimeError):
     """A replica backup could not be created and verified safely."""
+
+
+class InstallationLockLike(Protocol):
+    locked: bool
+    directory: str | os.PathLike[str]
+    installation_id: str
+    path: str | os.PathLike[str]
+    _fd: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +176,7 @@ def create_encrypted_backup(
     *,
     key: bytes,
     destination_directory: str | os.PathLike[str],
-    installation_lock: ReplicaInitializationLock,
+    installation_lock: InstallationLockLike,
 ) -> ReplicaBackupManifest:
     """Create and verify one consistent encrypted backup.
 
@@ -190,14 +206,67 @@ def create_encrypted_backup(
     if os.name == "nt" and source_directory.is_symlink():
         raise ReplicaBackupError("The live replica directory must not be a symbolic link.")
     if (
-        not isinstance(installation_lock, ReplicaInitializationLock)
-        or not installation_lock.locked
-        or os.path.abspath(installation_lock.directory) != os.path.abspath(source_directory)
-        or installation_lock.installation_id != store.installation_id
+        (_ReplicaInitializationLock is not None
+         and not isinstance(installation_lock, _ReplicaInitializationLock))
+        or not bool(getattr(installation_lock, "locked", False))
+        or os.path.abspath(getattr(installation_lock, "directory", "")) != os.path.abspath(source_directory)
+        or getattr(installation_lock, "installation_id", None) != store.installation_id
     ):
         raise ReplicaBackupError(
             "The matching installation lock must be held for the complete backup operation."
         )
+    try:
+        lock_fd = getattr(installation_lock, "_fd", None)
+        lock_path = Path(os.fspath(getattr(installation_lock, "path", "")))
+        expected_lock_path = source_directory / f"replica-{store.installation_id}.lock"
+        if (
+            type(lock_fd) is not int
+            or not lock_path.is_absolute()
+            or os.path.abspath(lock_path) != os.path.abspath(expected_lock_path)
+        ):
+            raise ReplicaBackupError(
+                "The matching installation lock must be held for the complete backup operation."
+            )
+        lock_fd_stat = os.fstat(lock_fd)
+        lock_path_stat = os.stat(lock_path, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(lock_fd_stat.st_mode)
+            or not stat.S_ISREG(lock_path_stat.st_mode)
+            or lock_fd_stat.st_nlink != 1
+            or (lock_fd_stat.st_dev, lock_fd_stat.st_ino)
+            != (lock_path_stat.st_dev, lock_path_stat.st_ino)
+        ):
+            raise ReplicaBackupError(
+                "The matching installation lock must be held for the complete backup operation."
+            )
+        if os.name != "posix":
+            raise ReplicaBackupError(
+                "Backup creation requires the supported POSIX installation lock."
+            )
+        import fcntl
+
+        probe_flags = os.O_RDWR | getattr(os, "O_CLOEXEC", 0)
+        probe_flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        probe_fd = os.open(lock_path, probe_flags)
+        try:
+            try:
+                fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+            else:
+                fcntl.flock(probe_fd, fcntl.LOCK_UN)
+                raise ReplicaBackupError(
+                    "The matching installation lock must be held for the complete backup operation."
+                )
+        finally:
+            os.close(probe_fd)
+    except ReplicaBackupError:
+        raise
+    except OSError as exc:
+        raise ReplicaBackupError(
+            "The matching installation lock could not be verified safely."
+        ) from exc
 
     destination = Path(os.fspath(destination_directory))
     if not destination.is_absolute():
