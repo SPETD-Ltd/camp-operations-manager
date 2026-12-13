@@ -6,6 +6,7 @@ from sqlcipher3 import dbapi2 as sqlcipher
 import pytest
 
 from camp_replica import EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore
+import camp_replica.store as store_module
 from camp_replica.initialization_marker import prepare_initialization_marker
 
 
@@ -418,4 +419,39 @@ def test_authenticated_marker_is_bound_to_installation_uuid(tmp_path):
             installation_id=OTHER_INSTALLATION_ID,
             supported_schemas=SCHEMAS,
         )
+
+def test_marker_cleanup_failure_is_typed_and_next_open_can_resume(tmp_path, monkeypatch):
+    path = tmp_path / "replica.db"
+    key = bytes(range(32))
+
+    def fail_marker_removal(database_path):
+        raise OSError("simulated directory fsync failure")
+
+    monkeypatch.setattr(store_module, "remove_initialization_marker", fail_marker_removal)
+    with pytest.raises(
+        ReplicaIntegrityError,
+        match="marker could not be removed durably",
+    ):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert path.exists()
+    assert path.with_name(path.name + ".initializing").exists()
+
+    monkeypatch.undo()
+    store = ReplicaStore.open_encrypted(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert store.installation_id == INSTALLATION_ID
+        assert not path.with_name(path.name + ".initializing").exists()
+    finally:
+        store.close()
 
