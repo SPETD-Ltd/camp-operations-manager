@@ -309,7 +309,12 @@ class ReplicaStore:
             )
             store._database_path = db_path
             store._database_file_identity = (db_stat.st_dev, db_stat.st_ino)
-            remove_initialization_marker(db_path)
+            try:
+                remove_initialization_marker(db_path)
+            except OSError as exc:
+                raise ReplicaIntegrityError(
+                    "The authenticated first-run marker could not be removed durably after database initialization."
+                ) from exc
             return store
         except Exception:
             connection.close()
