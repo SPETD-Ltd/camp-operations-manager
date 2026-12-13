@@ -153,6 +153,53 @@ def test_existing_encrypted_database_without_identity_fails_closed(tmp_path):
         )
 
 
+@pytest.mark.parametrize("insert_data", [False, True])
+def test_empty_identity_table_does_not_authorize_binding_other_existing_tables(
+    tmp_path, insert_data
+):
+    path = tmp_path / "unidentified.db"
+    key = bytes(range(32))
+    connection = sqlcipher.connect(str(path), isolation_level=None)
+    try:
+        connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+        connection.execute(
+            "CREATE TABLE replica_installation ("
+            "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
+            "installation_id TEXT NOT NULL, "
+            "key_version INTEGER NOT NULL CHECK (key_version > 0))"
+        )
+        connection.execute(
+            "CREATE TABLE unrecognized_metadata (value TEXT NOT NULL)"
+        )
+        if insert_data:
+            connection.execute(
+                "INSERT INTO unrecognized_metadata VALUES ('existing data')"
+            )
+    finally:
+        connection.close()
+
+    with pytest.raises(
+        ReplicaIntegrityError,
+        match="contains tables but no installation identity record",
+    ):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    # The failed open must not silently attach a new installation identity.
+    verification = sqlcipher.connect(str(path), isolation_level=None)
+    try:
+        verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
+        assert verification.execute(
+            "SELECT singleton, installation_id, key_version FROM replica_installation"
+        ).fetchall() == []
+    finally:
+        verification.close()
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX private directory permissions")
 def test_encrypted_database_rejects_group_or_world_accessible_parent(tmp_path):
     public_directory = tmp_path / "public"
