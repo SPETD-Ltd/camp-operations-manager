@@ -202,3 +202,31 @@ def test_encrypted_database_path_rejects_symlinks(tmp_path):
         )
 
     assert target.read_bytes() == b"untouched target"
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file identity checks")
+def test_encrypted_open_rejects_database_path_replacement_before_sqlcipher_use(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "replica.db"
+    validated_path = tmp_path / "validated-inode.db"
+    real_connect = sqlcipher.connect
+    replacement = b"replacement database path"
+
+    def replace_path_then_connect(database_path, *args, **kwargs):
+        path.rename(validated_path)
+        path.write_bytes(replacement)
+        os.chmod(path, 0o600)
+        return real_connect(database_path, *args, **kwargs)
+
+    monkeypatch.setattr(sqlcipher, "connect", replace_path_then_connect)
+
+    with pytest.raises(EncryptionUnavailable, match="changed during secure open"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=bytes(range(32)),
+            installation_id=INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert path.read_bytes() == replacement
+
