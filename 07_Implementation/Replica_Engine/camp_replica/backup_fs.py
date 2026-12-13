@@ -195,6 +195,18 @@ class AnchoredBackupDirectory:
         self._check_open()
         temporary_name = _leaf(temporary_name)
         final_name = _leaf(final_name)
+        source_info = os.stat(
+            temporary_name, dir_fd=self.fd, follow_symlinks=False
+        )
+        if (
+            not stat.S_ISREG(source_info.st_mode)
+            or source_info.st_uid != os.getuid()
+            or source_info.st_nlink != 1
+            or stat.S_IMODE(source_info.st_mode) & 0o077
+        ):
+            raise BackupFilesystemError(
+                "The temporary backup artifact is not a private regular file."
+            )
         os.link(
             temporary_name,
             final_name,
@@ -202,6 +214,19 @@ class AnchoredBackupDirectory:
             dst_dir_fd=self.fd,
             follow_symlinks=False,
         )
+        published_info = os.stat(
+            final_name, dir_fd=self.fd, follow_symlinks=False
+        )
+        if (
+            not stat.S_ISREG(published_info.st_mode)
+            or (published_info.st_dev, published_info.st_ino)
+            != (source_info.st_dev, source_info.st_ino)
+            or published_info.st_uid != os.getuid()
+            or published_info.st_nlink != 2
+        ):
+            raise BackupFilesystemError(
+                "The published backup artifact identity could not be verified."
+            )
         os.unlink(temporary_name, dir_fd=self.fd)
 
     def unlink(self, name: str, *, missing_ok: bool = False) -> None:
