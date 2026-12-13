@@ -1,6 +1,8 @@
 # GM Replica Key Management and Recovery Design
 
-**Status: Design proposal only. Not implemented. Production replicas remain disabled.**
+**Status: Design baseline with draft implementation foundations. Production replicas remain disabled.**
+
+Draft PRs #11–#14 contain credential-store adapters, bootstrap/per-installation locks, a non-secret installation record, and encrypted-database installation identity binding. These PRs remain unmerged and do not enable production replicas. The recovery package, full first-run state machine, backup/restore and key rotation are still design/release gates.
 
 ## 1. Purpose and non-negotiable boundary
 
@@ -57,7 +59,9 @@ If the Secret Service API is unavailable, show a clear setup/recovery error and 
 
 ### macOS
 
-Use the native macOS Keychain through the Security framework. Store the secret as a generic password item with application-controlled service and account attributes. Use the Keychain item APIs directly or a narrowly scoped, audited binding.
+Use the native macOS Keychain through the Security framework. Store the secret as a generic password item with application-controlled service and account attributes.
+
+The current adapter prototype targets the user's default login Keychain and leaves the synchronizable attribute unset. It deliberately avoids the newer data-protection Keychain until the final signed application identity and required access-group entitlements are established. A migration to the data-protection Keychain must be separately reviewed and tested against the signed application build.
 
 Require an explicit duplicate-item outcome for create-if-absent. Respect Keychain access controls and user approval. Do not use shell invocations that pass the key in command-line arguments. Do not use iCloud Keychain synchronization for the database key unless a separate threat assessment explicitly approves it.
 
@@ -67,36 +71,81 @@ Windows is not a production target for the first GM desktop release. The SQLCiph
 
 ## 4. First-run and normal-open state machine
 
+The installation record is non-secret and separate from the encrypted database. It contains the canonical installation UUID, key version, format version, lifecycle state (`initializing` or `ready`) and timestamps. It must never contain the database key.
+
+### Bootstrap serialization
+
+A brand-new installation has no UUID yet, so two processes cannot safely take a UUID-scoped lock. Use a fixed directory-wide bootstrap lock first:
+
+1. Acquire the bootstrap lock in the private application-data directory.
+2. Read or create the non-secret installation record.
+3. If a record exists, validate its format, UUID, key version and state.
+4. Acquire the UUID-scoped installation lock.
+5. Release the bootstrap lock while retaining the installation lock for the full lifecycle operation.
+
+Always acquire locks in this order: bootstrap first, installation second. Never acquire them in reverse order.
+
 ### New installation
 
-1. Acquire an exclusive per-installation initialization lock so two application processes cannot initialize the same replica concurrently.
-2. Confirm that neither the replica database nor a prior installation record exists. If either exists without a matching key, stop and enter recovery handling.
-3. Generate 32 random bytes in memory.
-4. Persist the key in the OS credential store using create-if-absent semantics.
-5. Read the stored key back and compare it in constant time with the generated value.
-6. Open/create the database using SQLCipher and the retrieved key.
-7. Verify SQLCipher is active and the database can be read using the key.
-8. Release the initialization lock. Do not write the key to disk at any point.
+1. Under the bootstrap lock, confirm that neither an installation record nor a database file exists.
+2. Create and durably persist an installation record in `initializing` state. This must happen **before** generating the key, so a crash cannot leave an undiscoverable credential item.
+3. Acquire the UUID-scoped installation lock.
+4. Confirm the database file is still absent.
+5. Query the exact credential-store item for the record's installation UUID and key version.
+6. If the item is absent, generate 32 random bytes and persist them with create-if-absent semantics. If the item already exists, reuse it only because the record is still `initializing` and the database is confirmed absent.
+7. Read the stored key back and compare it in constant time with the generated value when a new key was created.
+8. Open/create the database using SQLCipher and the retrieved key, passing the installation UUID and key version.
+9. Verify SQLCipher is active, the database opens with the key, and its encrypted `replica_installation` metadata matches the installation record.
+10. Mark the installation record `ready` only after the database identity has been verified.
+11. Release the installation lock.
 
-If the process stops after step 4 but before database creation, the unused credential item can safely be reused on the next first-run attempt. If a database file appears but no matching key exists, do not generate another key.
+If the process stops after the `initializing` record is written but before the database is created, the next attempt may safely reuse an existing credential item or create one if the exact item is confirmed absent. If the database file exists, a missing key is a recovery condition, not permission to generate another key.
 
 ### Normal open
 
-1. Acquire the replica's process lock.
-2. Retrieve the exact key version from the OS credential store.
-3. Validate its type and 32-byte length.
-4. Open using SQLCipher only.
-5. Force an authenticated read before any schema changes or writes.
-6. Confirm the expected replica metadata and installation identity.
-7. Release the process lock only after the connection lifecycle is safely established.
+1. Acquire the bootstrap lock and read/validate the installation record.
+2. Require the record state to be `ready`; an `initializing` record must resume the controlled bootstrap/recovery path.
+3. Acquire the matching UUID-scoped installation lock, then release the bootstrap lock.
+4. Confirm that the database file exists.
+5. Retrieve the exact key version from the OS credential store. Distinguish a confirmed missing item from a locked or unavailable credential service.
+6. Validate the key type and 32-byte length.
+7. Open using SQLCipher only, passing the installation UUID and key version.
+8. Force an authenticated read before any schema changes or writes.
+9. Confirm that the encrypted database's installation UUID and key version match the non-secret installation record.
+10. Keep the installation lock until the connection lifecycle is safely established, then release it according to the application's connection-ownership rules.
+
+### Required fail-closed decision table
+
+| Installation record | Database file | Matching credential | Required action |
+|---|---|---|---|
+| Absent | Absent | Not discoverable | New installation may begin under bootstrap lock. |
+| Absent | Present | Any | Stop. Treat as unidentified database/recovery, not first run. |
+| `initializing` | Absent | Present | Resume first run with the existing key. |
+| `initializing` | Absent | Confirmed absent | A new key may be created because no database exists yet. |
+| `initializing` | Present | Present | Attempt SQLCipher open and identity verification; resume only if valid. |
+| `initializing` | Present | Missing | Stop and enter recovery. Never generate a replacement key. |
+| `ready` | Present | Present | Normal open after key and database identity verification. |
+| `ready` | Present | Missing | Stop and enter recovery. |
+| `ready` | Absent | Any | Stop and restore/recover. Do not silently create a new empty database. |
+| Any | Any | Locked/unavailable service | Stop and report the specific unlock/setup requirement. Do not interpret service failure as a missing key. |
+
+A database with an installation UUID or key version that differs from the installation record is an integrity/recovery condition. An existing encrypted database without the required identity table is not silently adopted; migration must be an explicit, audited operation with a verified backup and key.
 
 Wrong-key, corrupt-database, missing-key and unavailable-vault errors must be distinguishable to the UI without exposing sensitive internals.
 
 ## 5. Locking, concurrency and process lifecycle
 
-Only one application process may perform first-run initialization, key rotation, restore or destructive recovery for a given replica at a time. Use an OS-appropriate exclusive file lock on a non-secret lock file in the private application-data directory. The lock file contains no key material.
+Only one application process may perform first-run initialization, normal-open hand-off, key rotation, restore or destructive recovery for a given replica at a time.
 
-Normal database concurrency remains governed by SQLite/SQLCipher WAL and application-level connection ownership. The application must close all database connections cleanly on shutdown. A stale lock must be recoverable through OS lock semantics, not by deleting a lock file based only on its age.
+Use two OS-level exclusive locks in the private application-data directory:
+- a fixed bootstrap lock to serialize creation/read of the installation UUID record before an installation ID is available;
+- a UUID-scoped lock to serialize operations for one established replica installation.
+
+The lock files contain no key material, are opened without following symlinks where supported, and are restricted to the current user's private application-data directory. They must not be unlinked merely because they appear old. Kernel lock semantics release them after process exit/crash.
+
+Acquire locks in a single order: bootstrap, then installation. For normal opens, hold the bootstrap lock only long enough to read the record and acquire the installation lock. Keep the installation lock until the database connection has been safely established. Normal database concurrency remains governed by SQLCipher/SQLite WAL and application-level connection ownership.
+
+The encrypted database itself must also bind the installation UUID and key version in a local-only metadata table. This prevents a credential item or installation record from being accidentally paired with a database belonging to a different local installation.
 
 ## 6. Backup format and handling
 
@@ -173,7 +222,8 @@ The exact SQLCipher rekey sequence and atomicity guarantees must be proven with 
 ### Release gates
 
 Production GM replica use remains blocked until all of the following are complete:
-- PR #9 SQLCipher integration is merged and its combined backend/replica checks are green.
+- PR #8 inventory ordering correction and PR #9 SQLCipher integration are merged, and combined backend/replica checks are green.
+- Credential-store adapters, bootstrap/per-installation locks, installation record storage and encrypted database identity binding are merged and reviewed.
 - Linux and macOS credential-store adapters are implemented and tested on real supported environments.
 - The recovery custody procedure is agreed by the authorized GMs.
 - Encrypted backup, restore and key rotation are implemented and crash-tested.
@@ -184,10 +234,10 @@ Production GM replica use remains blocked until all of the following are complet
 ## 11. Implementation sequence
 
 1. Agree and freeze this threat model and recovery custody policy.
-2. Implement the credential-store interface and Linux Secret Service adapter first; test on the actual KDE/EndeavourOS desktop.
-3. Implement the macOS Keychain adapter and shared adapter contract tests.
-4. Add first-run/normal-open orchestration and process locking.
-5. Implement verified encrypted backup and restore.
-6. Implement key rotation and crash-recovery tests.
+2. Merge/review the SQLCipher runtime, encrypted database installation-identity binding, credential-store adapters, bootstrap lock, per-installation lock and non-secret installation record.
+3. Test Linux Secret Service on the actual EndeavourOS/KDE desktop and macOS Keychain on supported signed application builds.
+4. Implement and test the complete first-run/normal-open state machine against the decision table above.
+5. Implement verified encrypted backup and restore with the separately protected recovery package.
+6. Implement key rotation and process-kill/crash-recovery tests.
 7. Complete relational projections, aggregate validation and authenticated transport.
 8. Run the full release-gate suite before enabling any production replica.
