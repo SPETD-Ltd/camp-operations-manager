@@ -189,7 +189,7 @@ class LinuxSecretServiceKeyStore:
             self._check_collection(collection)
             existing = self._read_one(
                 collection.search_items(attributes),
-                locked_exception=locked,
+                locked_exceptions=(locked, dismissed),
             )
             if existing is not None:
                 return existing
@@ -230,7 +230,7 @@ class LinuxSecretServiceKeyStore:
 
             stored = self._read_one(
                 collection.search_items(attributes),
-                locked_exception=locked,
+                locked_exceptions=(locked, dismissed),
             )
             if stored is None or not hmac.compare_digest(stored, candidate):
                 raise CredentialStoreIntegrityError(
