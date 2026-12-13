@@ -69,9 +69,10 @@ class ReplicaInitializationLock:
         poll_interval: float = 0.05,
     ) -> None:
         self.installation_id = _canonical_installation_id(installation_id)
-        self.directory = Path(directory)
-        if not str(self.directory):
+        raw_directory = os.fspath(directory)
+        if not isinstance(raw_directory, str) or not raw_directory:
             raise ValueError("Lock directory must not be empty.")
+        self.directory = Path(raw_directory)
         self.timeout = _duration(timeout, name="timeout", allow_none=True)
         self.poll_interval = _duration(poll_interval, name="poll_interval")
         if self.poll_interval == 0:
