@@ -110,7 +110,14 @@ class MacOSKeychainKeyStore:
         if status != security.errSecSuccess:
             cls._raise_status(security, status, "read")
 
-        value = result[0] if isinstance(result, (list, tuple)) else result
+        if isinstance(result, (list, tuple)):
+            if len(result) != 1:
+                raise CredentialStoreIntegrityError(
+                    "The Keychain returned an unexpected number of matching records."
+                )
+            value = result[0]
+        else:
+            value = result
         if isinstance(value, (str, int, float, bool)) or value is None:
             raise CredentialStoreIntegrityError(
                 "The stored replica key has an invalid data type."
