@@ -177,6 +177,7 @@ def test_preexisting_empty_encrypted_database_without_identity_fails_closed(tmp_
             supported_schemas=SCHEMAS,
         )
 
+    assert not path.with_name(path.name + ".initializing").exists()
     verification = sqlcipher.connect(str(path), isolation_level=None)
     try:
         verification.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
@@ -401,4 +402,23 @@ def test_authenticated_marker_cannot_be_reused_with_another_key(tmp_path):
             supported_schemas=SCHEMAS,
         )
     assert path.with_name(path.name + ".initializing").exists()
+
+def test_authenticated_marker_is_bound_to_installation_uuid(tmp_path):
+    path = tmp_path / "interrupted-first-run.db"
+    key = bytes(range(32))
+    prepare_initialization_marker(
+        path,
+        key=key,
+        installation_id=INSTALLATION_ID,
+        key_version=1,
+    )
+    path.touch(mode=0o600)
+
+    with pytest.raises(InitializationMarkerError, match="another installation"):
+        ReplicaStore.open_encrypted(
+            path,
+            key=key,
+            installation_id=OTHER_INSTALLATION_ID,
+            supported_schemas=SCHEMAS,
+        )
 
