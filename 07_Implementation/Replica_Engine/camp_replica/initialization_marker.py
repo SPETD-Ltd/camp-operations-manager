@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import stat
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -166,19 +167,12 @@ def prepare_initialization_marker(
         return False
 
     document = _expected_document(key, installation_id, key_version)
+    temporary = marker.with_name(marker.name + "." + uuid.uuid4().hex + ".tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd: int | None = None
     try:
-        fd = os.open(marker, flags, 0o600)
-    except FileExistsError:
-        _read_verified(
-            marker,
-            key=key,
-            installation_id=installation_id,
-            key_version=key_version,
-        )
-        return True
-    try:
+        fd = os.open(temporary, flags, 0o600)
         view = memoryview(document)
         while view:
             written = os.write(fd, view)
@@ -186,16 +180,21 @@ def prepare_initialization_marker(
                 raise OSError("short write while creating first-run marker")
             view = view[written:]
         os.fsync(fd)
-    except Exception:
         os.close(fd)
+        fd = None
+        # Publish only a complete, file-synchronized marker. A crash while
+        # writing leaves an ignored temporary file, never a partial authority
+        # marker beside an empty database.
+        os.replace(temporary, marker)
+        _fsync_directory(database_path.parent)
+    except Exception:
+        if fd is not None:
+            os.close(fd)
         try:
-            marker.unlink()
+            temporary.unlink()
         except OSError:
             pass
         raise
-    else:
-        os.close(fd)
-    _fsync_directory(database_path.parent)
     return True
 
 
