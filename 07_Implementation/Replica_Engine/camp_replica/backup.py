@@ -436,6 +436,10 @@ def create_encrypted_backup(
         return manifest
     except BackupFilesystemError as exc:
         raise ReplicaBackupError(str(exc)) from exc
+    except OSError as exc:
+        raise ReplicaBackupError(
+            "A descriptor-anchored backup filesystem operation failed."
+        ) from exc
     finally:
         if connection is not None:
             try:
