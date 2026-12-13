@@ -43,18 +43,40 @@ def _marker_path(database_path: Path) -> Path:
     return database_path.with_name(database_path.name + ".initializing")
 
 
+def _marker_authentication_key(key: bytes) -> bytes:
+    """Derive a marker-only HMAC key using HKDF-SHA256 (RFC 5869).
+
+    The SQLCipher key is input key material only. A fixed, protocol-specific
+    salt and info string keep this subkey separate from SQLCipher and from any
+    future key-dependent protocol in the replica engine.
+    """
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise InitializationMarkerError("The SQLCipher key must be exactly 32 bytes.")
+    salt = b"camp-operations-replica-init-marker-hkdf-salt-v1"
+    info = b"camp-operations-replica-init-marker-hmac-sha256-v1"
+    pseudorandom_key = hmac.new(salt, key, hashlib.sha256).digest()
+    return hmac.new(pseudorandom_key, info + b"\\x01", hashlib.sha256).digest()
+
+
+def _marker_signature(key: bytes, payload: dict[str, Any]) -> str:
+    derived_key = _marker_authentication_key(key)
+    return hmac.new(
+        derived_key,
+        b"camp-operations-replica-init-marker-v1:" + _canonical(payload),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def _expected_document(key: bytes, installation_id: str, key_version: int) -> bytes:
     payload = {
         "format_version": 1,
         "installation_id": installation_id,
         "key_version": key_version,
     }
-    signature = hmac.new(
-        key,
-        b"camp-operations-replica-init-marker-v1:" + _canonical(payload),
-        hashlib.sha256,
-    ).hexdigest()
-    return _canonical({"payload": payload, "hmac_sha256": signature})
+    return _canonical({
+        "payload": payload,
+        "hmac_sha256": _marker_signature(key, payload),
+    })
 
 
 def _fsync_directory(directory: Path) -> None:
@@ -118,11 +140,7 @@ def _read_verified(
     }
     if payload != expected_payload:
         raise InitializationMarkerError("The first-run marker belongs to another installation or key version.")
-    expected_signature = hmac.new(
-        key,
-        b"camp-operations-replica-init-marker-v1:" + _canonical(payload),
-        hashlib.sha256,
-    ).hexdigest()
+    expected_signature = _marker_signature(key, payload)
     supplied_signature = document["hmac_sha256"]
     if not isinstance(supplied_signature, str) or not hmac.compare_digest(
         supplied_signature, expected_signature
