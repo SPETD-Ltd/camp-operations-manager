@@ -88,3 +88,38 @@ jobs:
       - name: Run backend test suite with database safety checks
         working-directory: 07_Implementation/Backend
         run: ./scripts/run_tests.sh
+
+  macos-keychain-contract:
+    name: Keychain adapter / macOS 15 / Python 3.14
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/linux-secret-service-key-store'
+    runs-on: macos-15
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install native Keychain binding and test dependencies
+        working-directory: 07_Implementation/Replica_Engine
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[macos-key-store]"
+          python -m pip install pytest
+
+      - name: Verify Security.framework binding is available
+        run: |
+          python - <<'PY'
+          import Security
+          assert hasattr(Security, "SecItemAdd")
+          assert hasattr(Security, "SecItemCopyMatching")
+          print("PyObjC Security.framework binding is available.")
+          PY
+
+      - name: Run Keychain contract and live round-trip tests
+        working-directory: 07_Implementation/Replica_Engine
+        run: python -m pytest -q tests/test_macos_keychain*.py
