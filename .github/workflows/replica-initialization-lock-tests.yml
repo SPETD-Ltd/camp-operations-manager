@@ -1,6 +1,9 @@
 name: Replica Initialization and Installation Record Tests
 
 on:
+  push:
+    branches:
+      - "feat/replica-installation-record"
   pull_request:
     paths:
       - "07_Implementation/Replica_Engine/**"
