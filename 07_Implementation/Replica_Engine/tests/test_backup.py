@@ -140,7 +140,7 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     backup_directory = tmp_path / "backups"
     try:
         with ReplicaInitializationLock(app_directory, INSTALLATION_ID) as lock:
-            with pytest.raises(Exception):
+            with pytest.raises(ReplicaBackupError, match="could not authenticate"):
                 create_encrypted_backup(
                     store,
                     key=WRONG_KEY,
