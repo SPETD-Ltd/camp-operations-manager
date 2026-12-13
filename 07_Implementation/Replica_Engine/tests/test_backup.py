@@ -11,6 +11,12 @@ from camp_replica import (
     ReplicaStore,
     create_encrypted_backup,
 )
+from camp_replica.locking import ReplicaInitializationLock
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt",
+    reason="Production replica installation locks currently require POSIX flock",
+)
 
 
 KEY = bytes(range(32))
@@ -20,7 +26,7 @@ SCHEMAS = {"employee": {1}}
 MARKER = "BACKUP-CONSISTENCY-PROBE-7f2a9c"
 
 
-class HeldInstallationLock:
+class FakeInstallationLock:
     def __init__(self, directory, installation_id, *, locked=True):
         self.directory = directory
         self.installation_id = installation_id
@@ -34,6 +40,18 @@ def _open_store(directory):
         installation_id=INSTALLATION_ID,
         supported_schemas=SCHEMAS,
     )
+
+
+def _create_backup(store, destination_directory, *, key=KEY):
+    with ReplicaInitializationLock(
+        store._database_path.parent, INSTALLATION_ID, timeout=1
+    ) as lock:
+        return create_encrypted_backup(
+            store,
+            key=key,
+            destination_directory=destination_directory,
+            installation_lock=lock,
+        )
 
 
 def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
@@ -61,13 +79,7 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
         backup_directory.mkdir(mode=0o700)
         os.chmod(backup_directory, 0o700)
 
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
-        manifest = create_encrypted_backup(
-            store,
-            key=KEY,
-            destination_directory=backup_directory,
-            installation_lock=lock,
-        )
+        manifest = _create_backup(store, backup_directory)
 
         database_path = backup_directory / manifest.backup_filename
         manifest_path = backup_directory / manifest.backup_filename.replace(
@@ -128,13 +140,24 @@ def test_backup_requires_matching_held_installation_lock(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID, locked=False)
+        fake_lock = FakeInstallationLock(app_directory, INSTALLATION_ID, locked=True)
         with pytest.raises(ReplicaBackupError, match="matching installation lock"):
             create_encrypted_backup(
                 store,
                 key=KEY,
                 destination_directory=tmp_path / "backups",
-                installation_lock=lock,
+                installation_lock=fake_lock,
+            )
+
+        unheld_lock = ReplicaInitializationLock(
+            app_directory, INSTALLATION_ID, timeout=1
+        )
+        with pytest.raises(ReplicaBackupError, match="matching installation lock"):
+            create_encrypted_backup(
+                store,
+                key=KEY,
+                destination_directory=tmp_path / "backups",
+                installation_lock=unheld_lock,
             )
     finally:
         store.close()
@@ -147,14 +170,8 @@ def test_backup_refuses_to_create_missing_destination_directory(tmp_path):
     store = _open_store(app_directory)
     missing_destination = tmp_path / "unmounted-backup-drive"
     try:
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="mount the external backup storage first"):
-            create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=missing_destination,
-                installation_lock=lock,
-            )
+            _create_backup(store, missing_destination)
         assert not missing_destination.exists()
     finally:
         store.close()
@@ -168,14 +185,8 @@ def test_backup_rejects_destination_inside_live_application_data(tmp_path):
     try:
         backup_directory = app_directory / "backups"
         backup_directory.mkdir(mode=0o700)
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="outside the live replica"):
-            create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=backup_directory,
-                installation_lock=lock,
-            )
+            _create_backup(store, backup_directory)
     finally:
         store.close()
 
@@ -188,15 +199,17 @@ def test_backup_rejects_source_directory_that_became_public(tmp_path):
     os.chmod(app_directory, 0o700)
     store = _open_store(app_directory)
     try:
-        os.chmod(app_directory, 0o755)
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
-        with pytest.raises(ReplicaBackupError, match="no longer private"):
-            create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=tmp_path / "backups",
-                installation_lock=lock,
-            )
+        with ReplicaInitializationLock(
+            app_directory, INSTALLATION_ID, timeout=1
+        ) as lock:
+            os.chmod(app_directory, 0o755)
+            with pytest.raises(ReplicaBackupError, match="no longer private"):
+                create_encrypted_backup(
+                    store,
+                    key=KEY,
+                    destination_directory=tmp_path / "backups",
+                    installation_lock=lock,
+                )
     finally:
         os.chmod(app_directory, 0o700)
         store.close()
@@ -216,14 +229,8 @@ def test_backup_rejects_source_database_path_replacement(tmp_path):
 
         backup_directory = tmp_path / "backups"
         backup_directory.mkdir(mode=0o700)
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="changed after it was opened"):
-            create_encrypted_backup(
-                store,
-                key=KEY,
-                destination_directory=backup_directory,
-                installation_lock=lock,
-            )
+            _create_backup(store, backup_directory)
         assert not list((tmp_path / "backups").glob("replica-*.sqlcipher"))
     finally:
         store.close()
@@ -237,14 +244,8 @@ def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     backup_directory = tmp_path / "backups"
     backup_directory.mkdir(mode=0o700)
     try:
-        lock = HeldInstallationLock(app_directory, INSTALLATION_ID)
         with pytest.raises(ReplicaBackupError, match="could not authenticate"):
-            create_encrypted_backup(
-                store,
-                key=WRONG_KEY,
-                destination_directory=backup_directory,
-                installation_lock=lock,
-            )
+            _create_backup(store, backup_directory, key=WRONG_KEY)
         assert not list(backup_directory.glob("replica-*.sqlcipher"))
         assert not list(backup_directory.glob("replica-*.manifest.json"))
         assert not list(backup_directory.glob(".*.tmp"))
