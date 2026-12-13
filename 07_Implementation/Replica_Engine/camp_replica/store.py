@@ -157,20 +157,40 @@ class ReplicaStore:
             ) from exc
 
         db_path = Path(path)
-        if not db_path.is_absolute() or db_path.parent == Path("/"):
+        if not db_path.is_absolute() or db_path.parent == Path(db_path.anchor):
             raise EncryptionUnavailable(
-                "The encrypted replica database must be inside an absolute private application-data directory."
+                "The encrypted replica database must be inside an absolute application-data directory."
             )
         try:
             db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            parent_stat = db_path.parent.stat(follow_symlinks=False)
-            if not stat.S_ISDIR(parent_stat.st_mode):
+            if os.name == "posix":
+                parent_stat = db_path.parent.stat(follow_symlinks=False)
+                if not stat.S_ISDIR(parent_stat.st_mode):
+                    raise EncryptionUnavailable(
+                        "The encrypted replica parent path is not a real directory."
+                    )
+                if (
+                    parent_stat.st_uid != os.getuid()
+                    or stat.S_IMODE(parent_stat.st_mode) & 0o077
+                ):
+                    raise EncryptionUnavailable(
+                        "The encrypted replica parent directory must be owned by the current user and private (mode 0700)."
+                    )
+            elif os.name == "nt":
+                # Windows is currently a SQLCipher wheel-validation target,
+                # not an approved production desktop. Rely on inherited NTFS
+                # ACLs until the Windows credential-store adapter is designed.
+                if db_path.parent.is_symlink() or not db_path.parent.is_dir():
+                    raise EncryptionUnavailable(
+                        "The encrypted replica parent path is not a real directory."
+                    )
+                if db_path.is_symlink():
+                    raise EncryptionUnavailable(
+                        "The encrypted replica database must not be a symbolic link."
+                    )
+            else:
                 raise EncryptionUnavailable(
-                    "The encrypted replica parent path is not a real directory."
-                )
-            if parent_stat.st_uid != os.getuid() or stat.S_IMODE(parent_stat.st_mode) & 0o077:
-                raise EncryptionUnavailable(
-                    "The encrypted replica parent directory must be owned by the current user and private (mode 0700)."
+                    "This platform does not have a supported private database-path adapter."
                 )
 
             flags = os.O_CREAT | os.O_RDWR
@@ -183,12 +203,13 @@ class ReplicaStore:
                     raise EncryptionUnavailable(
                         "The encrypted replica path is not a regular file."
                     )
-                if db_stat.st_uid != os.getuid() or db_stat.st_nlink != 1:
-                    raise EncryptionUnavailable(
-                        "The encrypted replica file ownership or link count is unsafe."
-                    )
-                if stat.S_IMODE(db_stat.st_mode) & 0o077:
-                    os.fchmod(db_fd, 0o600)
+                if os.name == "posix":
+                    if db_stat.st_uid != os.getuid() or db_stat.st_nlink != 1:
+                        raise EncryptionUnavailable(
+                            "The encrypted replica file ownership or link count is unsafe."
+                        )
+                    if stat.S_IMODE(db_stat.st_mode) & 0o077:
+                        os.fchmod(db_fd, 0o600)
             finally:
                 os.close(db_fd)
         except EncryptionUnavailable:
