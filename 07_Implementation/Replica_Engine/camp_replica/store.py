@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import uuid
 from datetime import datetime
 from collections.abc import Mapping, Sequence
@@ -109,9 +110,13 @@ class ReplicaStore:
         *,
         supported_schemas: Mapping[str, set[int] | frozenset[int]],
         encrypted: bool,
+        installation_id: str,
+        key_version: int,
     ) -> None:
         self._db = connection
         self._encrypted = encrypted
+        self.installation_id = _uuid(installation_id, "installation")
+        self.key_version = _positive_int(key_version, "key version")
         self._schemas = {
             str(name).casefold(): frozenset(versions)
             for name, versions in supported_schemas.items()
@@ -129,23 +134,70 @@ class ReplicaStore:
         path: str | os.PathLike[str],
         *,
         key: bytes,
+        installation_id: str,
         supported_schemas: Mapping[str, set[int] | frozenset[int]],
+        key_version: int = 1,
     ) -> "ReplicaStore":
-        """Open SQLCipher only; never silently fall back to plaintext SQLite.
+        """Open SQLCipher only and bind it to one local installation identity.
 
         ``key`` must be a random 32-byte key obtained from the OS credential
         store. This class does not generate, persist, or derive that key.
+        The installation UUID and key version must match the non-secret
+        installation record and the identity stored inside this database.
         """
         if not isinstance(key, bytes) or len(key) != 32:
             raise EncryptionUnavailable("The replica encryption key must be 32 random bytes.")
+        installation_id = _uuid(installation_id, "installation")
+        key_version = _positive_int(key_version, "key version")
         try:
             from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
         except ImportError as exc:
             raise EncryptionUnavailable(
                 "SQLCipher is not installed. Refusing to create an unencrypted replica."
             ) from exc
+
         db_path = Path(path)
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        if not db_path.is_absolute() or db_path.parent == Path("/"):
+            raise EncryptionUnavailable(
+                "The encrypted replica database must be inside an absolute private application-data directory."
+            )
+        try:
+            db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            parent_stat = db_path.parent.stat(follow_symlinks=False)
+            if not stat.S_ISDIR(parent_stat.st_mode):
+                raise EncryptionUnavailable(
+                    "The encrypted replica parent path is not a real directory."
+                )
+            if parent_stat.st_uid != os.getuid() or stat.S_IMODE(parent_stat.st_mode) & 0o077:
+                raise EncryptionUnavailable(
+                    "The encrypted replica parent directory must be owned by the current user and private (mode 0700)."
+                )
+
+            flags = os.O_CREAT | os.O_RDWR
+            flags |= getattr(os, "O_CLOEXEC", 0)
+            flags |= getattr(os, "O_NOFOLLOW", 0)
+            db_fd = os.open(db_path, flags, 0o600)
+            try:
+                db_stat = os.fstat(db_fd)
+                if not stat.S_ISREG(db_stat.st_mode):
+                    raise EncryptionUnavailable(
+                        "The encrypted replica path is not a regular file."
+                    )
+                if db_stat.st_uid != os.getuid() or db_stat.st_nlink != 1:
+                    raise EncryptionUnavailable(
+                        "The encrypted replica file ownership or link count is unsafe."
+                    )
+                if stat.S_IMODE(db_stat.st_mode) & 0o077:
+                    os.fchmod(db_fd, 0o600)
+            finally:
+                os.close(db_fd)
+        except EncryptionUnavailable:
+            raise
+        except OSError as exc:
+            raise EncryptionUnavailable(
+                "The encrypted replica file path could not be prepared securely."
+            ) from exc
+
         connection = sqlcipher.connect(str(db_path), isolation_level=None)
         try:
             connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
@@ -154,8 +206,25 @@ class ReplicaStore:
                 raise EncryptionUnavailable("The SQLite driver does not expose SQLCipher encryption.")
             # Force key validation before schema creation or other writes.
             connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            existing_tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' "
+                    "AND name NOT LIKE 'sqlite_%'"
+                ).fetchall()
+            }
+            if existing_tables and "replica_installation" not in existing_tables:
+                raise ReplicaIntegrityError(
+                    "Existing encrypted replica has no installation identity metadata; refusing to bind it automatically."
+                )
             connection.execute("PRAGMA journal_mode = WAL").fetchone()
-            return cls(connection, supported_schemas=supported_schemas, encrypted=True)
+            return cls(
+                connection,
+                supported_schemas=supported_schemas,
+                encrypted=True,
+                installation_id=installation_id,
+                key_version=key_version,
+            )
         except Exception:
             connection.close()
             raise
@@ -166,9 +235,17 @@ class ReplicaStore:
         connection: sqlite3.Connection,
         *,
         supported_schemas: Mapping[str, set[int] | frozenset[int]],
+        installation_id: str = "00000000-0000-4000-8000-000000000001",
+        key_version: int = 1,
     ) -> "ReplicaStore":
         """Inject an ordinary SQLite connection for tests only."""
-        return cls(connection, supported_schemas=supported_schemas, encrypted=False)
+        return cls(
+            connection,
+            supported_schemas=supported_schemas,
+            encrypted=False,
+            installation_id=installation_id,
+            key_version=key_version,
+        )
 
     @property
     def encrypted(self) -> bool:
