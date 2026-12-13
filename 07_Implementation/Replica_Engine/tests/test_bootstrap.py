@@ -94,9 +94,9 @@ class FakeKeyStore:
 
     def create_key_if_absent(self, installation_id, key_version=1):
         if self.locked:
-            raise CredentialStoreLocked("test key store locked")
+            raise FakeCredentialStoreLocked("test key store locked")
         if self.unavailable:
-            raise CredentialStoreUnavailable("test key store unavailable")
+            raise FakeCredentialStoreUnavailable("test key store unavailable")
         identity = (installation_id, key_version)
         if identity not in self.keys:
             self.keys[identity] = b"K" * 32
