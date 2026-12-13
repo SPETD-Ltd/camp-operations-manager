@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import pytest
 
 from camp_replica import (
+    EncryptionUnavailable,
     ReplicaBootstrapper,
     ReplicaIntegrityError,
     ReplicaRecoveryRequired,
@@ -295,6 +296,34 @@ def test_credential_store_failure_never_creates_database(tmp_path, failure_type)
     assert records.record.state == "initializing"
     assert not (tmp_path / "replica.db").exists()
     assert key_store.create_count == 0
+
+
+def test_malformed_credential_key_fails_before_database_creation(tmp_path):
+    installation_id = str(uuid.uuid4())
+    record = FakeRecord(installation_id, 1, "initializing")
+    key_store = FakeKeyStore(keys={(installation_id, 1): b"short"})
+    bootstrapper, _, _, _ = _build_bootstrapper(
+        tmp_path,
+        record=record,
+        key_store=key_store,
+    )
+
+    with pytest.raises(EncryptionUnavailable, match="32-byte SQLCipher key"):
+        bootstrapper.open_or_initialize()
+
+    assert not (tmp_path / "replica.db").exists()
+    assert key_store.create_count == 0
+
+
+def test_unknown_installation_state_fails_closed_before_key_lookup(tmp_path):
+    record = FakeRecord(str(uuid.uuid4()), 1, "complete")
+    bootstrapper, _, keys, _ = _build_bootstrapper(tmp_path, record=record)
+
+    with pytest.raises(ReplicaIntegrityError, match="unsupported lifecycle state"):
+        bootstrapper.open_or_initialize()
+
+    assert keys.get_count == 0
+    assert keys.create_count == 0
 
 
 def test_database_installation_identity_mismatch_fails_closed(tmp_path):
