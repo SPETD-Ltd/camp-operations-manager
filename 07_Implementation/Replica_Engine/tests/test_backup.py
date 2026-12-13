@@ -274,6 +274,46 @@ def test_backup_rejects_source_database_path_replacement(tmp_path):
         store.close()
 
 
+def test_backup_never_publishes_into_replacement_destination_directory(
+    tmp_path, monkeypatch
+):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    moved_directory = tmp_path / "original-backups"
+    replacement_directory = tmp_path / "replacement-backups"
+    replacement_directory.mkdir(mode=0o700)
+    os.chmod(replacement_directory, 0o700)
+    store = _open_store(app_directory)
+
+    original_verify = backup_module.AnchoredBackupDirectory.verify_path_identity
+    calls = 0
+
+    def replace_after_open(self):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            backup_directory.rename(moved_directory)
+            replacement_directory.rename(backup_directory)
+        return original_verify(self)
+
+    monkeypatch.setattr(
+        backup_module.AnchoredBackupDirectory,
+        "verify_path_identity",
+        replace_after_open,
+    )
+    try:
+        with pytest.raises(ReplicaBackupError, match="replaced"):
+            _create_backup(store, backup_directory)
+        assert list(backup_directory.iterdir()) == []
+        assert list(moved_directory.iterdir()) == []
+    finally:
+        store.close()
+
+
 def test_backup_rejects_wrong_key_and_creates_no_artifacts(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
