@@ -115,6 +115,7 @@ class ReplicaStore:
     ) -> None:
         self._db = connection
         self._database_path: Path | None = None
+        self._database_file_identity: tuple[int, int] | None = None
         self._encrypted = encrypted
         self.installation_id = _uuid(installation_id, "installation")
         self.key_version = _positive_int(key_version, "key version")
@@ -272,6 +273,7 @@ class ReplicaStore:
                 key_version=key_version,
             )
             store._database_path = db_path
+            store._database_file_identity = (db_stat.st_dev, db_stat.st_ino)
             return store
         except Exception:
             connection.close()
