@@ -164,7 +164,6 @@ def test_multiple_keychain_records_are_rejected_before_secret_read(keychain):
     assert keychain.kSecReturnData not in keychain.queries[0]
 
 
-@pytest.mark.parametrize("installation_id", ["not-a-uuid", str(uuid.uuid4()).upper()])
 def test_keychain_record_identity_must_match_requested_service_and_account(keychain):
     installation_id = str(uuid.uuid4())
     query = MacOSKeychainKeyStore()._query(keychain, installation_id, 1)
@@ -179,6 +178,7 @@ def test_keychain_record_identity_must_match_requested_service_and_account(keych
     assert len(keychain.queries) == 1
 
 
+@pytest.mark.parametrize("installation_id", ["not-a-uuid", str(uuid.uuid4()).upper()])
 def test_noncanonical_installation_id_is_rejected(installation_id, keychain):
     with pytest.raises(ValueError, match="canonical UUID"):
         MacOSKeychainKeyStore().get_key(installation_id)
