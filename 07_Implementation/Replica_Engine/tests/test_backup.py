@@ -125,6 +125,17 @@ def test_encrypted_backup_is_consistent_encrypted_and_manifested(tmp_path):
         assert manifest.database_size == database_path.stat().st_size
         assert manifest.database_sha256 == hashlib.sha256(database_path.read_bytes()).hexdigest()
 
+        inventory = backup_module.inspect_encrypted_backup_directory(
+            backup_directory,
+            source_directory=app_directory,
+        )
+        assert inventory.manifest_consistent_pairs == (
+            (database_path.name, manifest_path.name),
+        )
+        assert inventory.orphan_databases == ()
+        assert inventory.orphan_manifests == ()
+        assert inventory.invalid_pairs == ()
+
         saved_manifest = json.loads(manifest_path.read_text("utf-8"))
         assert saved_manifest == manifest.as_dict()
         assert KEY.hex() not in manifest_path.read_text("utf-8")
@@ -377,5 +388,13 @@ def test_manifest_publication_failure_preserves_database_for_reconciliation(
         assert any(name.endswith(".sqlcipher") for name in names)
         assert not any(name.endswith(".manifest.json") for name in names)
         assert not any(name.endswith(".tmp") for name in names)
+        inventory = backup_module.inspect_encrypted_backup_directory(
+            backup_directory,
+            source_directory=app_directory,
+        )
+        assert inventory.orphan_databases == tuple(
+            name for name in names if name.endswith(".sqlcipher")
+        )
+        assert inventory.manifest_consistent_pairs == ()
     finally:
         store.close()
