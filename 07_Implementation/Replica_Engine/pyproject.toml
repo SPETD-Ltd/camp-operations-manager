@@ -11,6 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 linux-key-store = ["SecretStorage==3.5.0"]
+macos-key-store = ["pyobjc-framework-Security==13.1"]
 
 [tool.setuptools.packages.find]
 include = ["camp_replica*"]
