@@ -122,9 +122,16 @@ class MacOSKeychainKeyStore:
                 "Multiple Keychain records exist for this replica key version."
             )
         attributes = matches[0]
-        if not isinstance(attributes, dict) or (
-            attributes.get(security.kSecAttrService) != query[security.kSecAttrService]
-            or attributes.get(security.kSecAttrAccount) != query[security.kSecAttrAccount]
+        try:
+            matched_service = attributes[security.kSecAttrService]
+            matched_account = attributes[security.kSecAttrAccount]
+        except (KeyError, TypeError, IndexError) as exc:
+            raise CredentialStoreIntegrityError(
+                "The Keychain returned a record with missing identity attributes."
+            ) from exc
+        if (
+            matched_service != query[security.kSecAttrService]
+            or matched_account != query[security.kSecAttrAccount]
         ):
             raise CredentialStoreIntegrityError(
                 "The Keychain returned a record with unexpected identity attributes."
