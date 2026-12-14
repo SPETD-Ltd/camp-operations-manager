@@ -3251,3 +3251,11 @@ The next validation design must account for durable deferred references, complet
 - Documented that custody-handover child lines must match the header's outgoing/incoming employees and the asset's current project/custodian state; missing-tool investigations snapshot the latest verified issue event line for the same asset.
 - The combined declarative inventory registry now contains **94 unique source-field declarations**, with no duplicate source-field keys found in the source scan.
 - Added regression coverage for the trigger-derived relationship metadata. Tests remain pending local execution.
+
+**Reference nullability reconciliation**
+
+- Reconciled all **94** warehouse reference declarations against the Replica Engine payload validator's entity-level and nested-line nullability rules.
+- Every registry entry now explicitly declares required (nullable=False) or optional (nullable=True) status. No unclassified nullability remains in this slice.
+- Added a regression test that compares every top-level and nested lines[] reference path directly against the payload validator's nullability declarations. Future serializer contract changes will therefore expose a stale relationship registry.
+- Current registry composition: 94 unique source-field declarations, 36 optional and 58 required references.
+- These are payload-level nullability facts, not a claim that every non-null reference target must be visible to every device. Scope and delivery entitlement still govern target availability.
