@@ -285,6 +285,8 @@ def record_sync_outbox_event(
                         and (
                             (
                                 entity_type in {
+                                    "task_status_history",
+                                    "task_dependency",
                                     "task_contributor",
                                     "task_assignment_history",
                                     "task_workforce_requirement",
