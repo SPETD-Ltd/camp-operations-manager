@@ -555,7 +555,7 @@ def pull_changes(
         max_length=128,
     ),
 ):
-    device = authenticate_sync_device(
+    current_auth, device = _begin_device_transaction(
         db=db,
         auth=auth,
         device_id=device_id,
@@ -570,9 +570,9 @@ def pull_changes(
     # A full replica is a deliberate company-wide data grant, separate from
     # the permission to register a device or submit inbound changes.
     require_company_permission(
-        db, auth, device.company_id, "sync.replica.full"
+        db, current_auth, device.company_id, "sync.replica.full"
     )
-    require_current_gm_snapshot_entitlement(db, device=device, auth=auth)
+    require_current_gm_snapshot_entitlement(db, device=device, auth=current_auth)
     if not 1 <= limit <= 500:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -642,7 +642,7 @@ def acknowledge_changes(
         max_length=128,
     ),
 ):
-    device = authenticate_sync_device(
+    current_auth, device = _begin_device_transaction(
         db=db,
         auth=auth,
         device_id=device_id,
@@ -655,9 +655,9 @@ def acknowledge_changes(
             detail="Scoped Android change acknowledgement is not enabled yet.",
         )
     require_company_permission(
-        db, auth, device.company_id, "sync.replica.full"
+        db, current_auth, device.company_id, "sync.replica.full"
     )
-    require_current_gm_snapshot_entitlement(db, device=device, auth=auth)
+    require_current_gm_snapshot_entitlement(db, device=device, auth=current_auth)
 
     if data.through_revision < device.last_acknowledged_revision:
         raise HTTPException(
