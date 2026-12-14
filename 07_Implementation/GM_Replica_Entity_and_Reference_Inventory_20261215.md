@@ -737,7 +737,7 @@ Two targets are explicitly marked external to the current 38-entity replica regi
 - `project_location`, referenced by `inventory_stock_request.project_location_id`.
 - `inventory_reorder_alert`, referenced by append-only alert acknowledgement events. The alert root/event tables are locally derived/backend-owned and are not independently delivered; acknowledgement records retain the external alert-cycle identity.
 
-The registry uses `nullable=None` when the field's delivery nullability has not yet been fully reconciled against the serializer contract. Unknown nullability is therefore explicit rather than guessed. The current structural tests check the complete inventory-family coverage, both external targets, and that unclassified nullability remains visible for later reconciliation.
+All 94 registry entries now carry explicit `nullable=True` or `nullable=False` metadata reconciled against the Replica Engine's entity-level and nested-line delivery nullability declarations. A regression test compares every registry source path against `_NULLABLE_FIELDS` and `_NULLABLE_NESTED_FIELDS`, so future serializer-nullability changes cannot silently leave the relationship map stale.
 
 This expanded map remains declarative. It does not prove every business-level invariant, and it does not yet validate live target existence, parent ownership, item equality beyond confirmed composite constraints, lifecycle status, or tombstone compatibility. Several tool workflow links still require trigger/service-level inspection because their semantics are not all represented by simple ORM foreign keys. The original issue transaction-line link on a return line has now been inspected and is recorded with its trigger-enforced company/item and posted-issue constraints.
 
