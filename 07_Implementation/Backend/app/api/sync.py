@@ -790,10 +790,17 @@ def pull_changes(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="A Task child event has no parent in the acknowledged GM replica. Install a replacement snapshot before continuing.",
                 )
+        response_change = SyncOutboxEventRead.model_validate(change)
+        response_updates = {"payload": payload}
+        if change.entity_type in {
+            "task_contributor",
+            "task_workforce_requirement",
+        }:
+            # The database retains the actor for auditability; the replica
+            # event envelope does not disclose that user's identity.
+            response_updates["actor_user_id"] = None
         delivered_changes.append(
-            SyncOutboxEventRead.model_validate(change).model_copy(
-                update={"payload": payload}
-            )
+            response_change.model_copy(update=response_updates)
         )
         if change.entity_type == "task" and change.operation_type == "create":
             task_creates_in_page.add(change.entity_id)
