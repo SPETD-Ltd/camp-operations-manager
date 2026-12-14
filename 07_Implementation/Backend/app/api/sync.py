@@ -51,6 +51,7 @@ from app.services.sync_delivery_ledger import (
     get_or_refresh_device_delivery_state,
     list_pending_device_deliveries,
     scan_android_device_outbox,
+    require_current_gm_snapshot_entitlement,
     validate_device_scope_manifest_if_date_changed,
 )
 from app.services.sync_snapshot import (
@@ -571,6 +572,7 @@ def pull_changes(
     require_company_permission(
         db, auth, device.company_id, "sync.replica.full"
     )
+    require_current_gm_snapshot_entitlement(db, device=device, auth=auth)
     if not 1 <= limit <= 500:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -655,6 +657,7 @@ def acknowledge_changes(
     require_company_permission(
         db, auth, device.company_id, "sync.replica.full"
     )
+    require_current_gm_snapshot_entitlement(db, device=device, auth=auth)
 
     if data.through_revision < device.last_acknowledged_revision:
         raise HTTPException(
