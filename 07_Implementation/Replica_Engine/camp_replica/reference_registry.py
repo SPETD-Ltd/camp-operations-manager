@@ -25,6 +25,8 @@ class ReferenceSpec:
 # strongest identity constraint confirmed by the backend model:
 #   company       target belongs to the same company
 #   company_item  target belongs to the same company and same inventory item
+# target_visibility describes whether the full GM projection guarantees the
+# target, whether independent policy may withhold it, or whether it is external.
 #
 # This is a mapping, not an instruction to reject a missing target during
 # individual event application. Target existence timing is a separate policy.
@@ -295,5 +297,7 @@ def validate_reference_registry(
             raise ValueError(f"Unsupported reference scope key: {spec.scope_key!r}")
         if spec.target_visibility not in {"required", "may_be_withheld", "external"}:
             raise ValueError(f"Unsupported target visibility: {spec.target_visibility!r}")
+        if spec.target_visibility == "external" and not spec.notes.strip():
+            raise ValueError("External reference targets require an explanatory note.")
         if spec.nullable is not None and not isinstance(spec.nullable, bool):
             raise ValueError("Reference nullability must be boolean or explicitly unclassified.")
