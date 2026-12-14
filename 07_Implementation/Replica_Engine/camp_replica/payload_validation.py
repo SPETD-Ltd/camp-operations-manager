@@ -416,6 +416,9 @@ def _validate_object(
             line_fields = set(nested_contracts[name])
             line_nullable = nested_nullable_fields.get(name, set())
 
+            aggregate_ids: set[str] = set()
+            aggregate_line_numbers: set[int] = set()
+
             for index, line in enumerate(value):
                 line_path = f"{path}.{name}[{index}]"
                 _validate_object(
@@ -429,6 +432,20 @@ def _validate_object(
                     nullable_fields=line_nullable,
                     nested_nullable_fields={},
                 )
+
+                # Nested rows are members of one delivered aggregate. Their
+                # identities and (where present) line positions must be unique.
+                line_id = line.get("id")
+                if line_id is not None:
+                    if line_id in aggregate_ids:
+                        _fail(line_path, "duplicate nested aggregate row id")
+                    aggregate_ids.add(line_id)
+
+                line_number = line.get("line_number")
+                if line_number is not None:
+                    if line_number in aggregate_line_numbers:
+                        _fail(line_path, "duplicate nested aggregate line_number")
+                    aggregate_line_numbers.add(line_number)
             continue
 
         if value is None:
