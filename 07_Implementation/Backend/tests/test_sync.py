@@ -1141,6 +1141,33 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     assert delta.json()["changes"][0]["payload"] == {"name": "Changed after GM snapshot"}
     assert delta.json()["changes"][0]["entity_revision"] == 2
 
+    # A changed effective permission set invalidates the GM delta baseline.
+    with SessionLocal() as db:
+        employee_read = db.scalar(
+            select(Permission).where(Permission.code == "employees.read")
+        )
+        assert employee_read is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == employee_read.id,
+            )
+        )
+        db.commit()
+
+    stale_delta = client.get(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=headers,
+    )
+    assert stale_delta.status_code == 409, stale_delta.text
+
+    stale_ack = client.post(
+        f"/api/v1/sync/devices/{device['id']}/acknowledge",
+        headers=headers,
+        json={"through_revision": 3},
+    )
+    assert stale_ack.status_code == 409, stale_ack.text
+
     # Android devices cannot use the full-company GM bootstrap route.
     android_credential = secrets.token_urlsafe(32)
     android_registration = client.post(
