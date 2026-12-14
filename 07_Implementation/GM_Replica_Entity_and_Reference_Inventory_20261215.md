@@ -518,3 +518,47 @@ The future typed projection layer must preserve these semantics:
 - Replaying the same event must remain idempotent; a changed replay must remain a hard integrity failure.
 
 The current local JSON merge behaviour is compatible with whole-field nested-array replacement, but it does not yet enforce child-row relational integrity. That is a later implementation stage.
+
+
+## 23. Record-scope resolver behaviour
+
+The policy's `scope_kind` is not merely a label. The backend implements a concrete SQL query for each kind in `build_sync_entity_scope_statement`. The following behaviours were confirmed from that resolver.
+
+### 23.1 Inventory scope
+
+- **Items:** company-wide catalogue records, gated by the relevant item-read permission.
+- **Locations:** company, exact-site or exact-project grants. A site/project grant applies only when the location carries the matching site/project reference.
+- **Stock transactions:** only posted transactions are delivered. The caller must also have item-read permission. A transaction is delivered only if it has movement lines and every non-null source and destination location endpoint is within the caller's stock-read scope. A transaction with any hidden endpoint is withheld as a whole; individual lines are not filtered out.
+- **Goods receipts, counts, adjustments and container reclassifications:** filtered by the visibility of their location; nested lines are loaded with the parent aggregate.
+- **Stock issues and returns:** filtered by their location; return lines are loaded with the parent.
+- **Stock requests:** project-scoped when a project is assigned; company-scope grant when no project is assigned.
+- **Reservations and reorder thresholds:** filtered by their location.
+- **Reorder alert acknowledgements:** resolved through the underlying alert and filtered by the alert's location. The alert itself remains outside the 38-entity replica registry.
+- **Transfers:** both source and destination locations must be visible. The entire transfer aggregate is withheld if either endpoint is outside scope.
+- **Transfer receipts and discrepancies:** resolved through the parent transfer; both original transfer endpoints must be visible.
+- **Tool assets:** current physical location scope takes precedence; when no location exists, current project scope is used; when neither exists, company permission scope is required.
+- **Tool events:** visible only when the associated current tool asset is visible under the same asset-scope rule.
+- **Custody handovers and missing-tool investigations:** project-scoped.
+
+These all-or-nothing rules are critical. A local replica cannot infer that a missing source or destination record is corrupt if the backend's current scope resolver intentionally withheld the entire parent aggregate.
+
+### 23.2 Organisation, employee and project scope
+
+- **Sites, departments, positions and reference catalogue records:** company-level domain permission, then same-company filtering.
+- **Employment assignments:** require a company-level `assignments.read` grant and then apply the saved assignment's site/department/project scope. The employee's assignment history must not be flattened into a single current project.
+- **Project/site assignments, project/department assignments and project team appointments:** project-scoped through the relevant project permission.
+- **Employees:** a company-level `employees.read` grant is sufficient. Otherwise, the employee must have at least one active effective-dated assignment and every active assignment must be covered by one of the caller's applicable site, department or project grants. An uncovered active assignment prevents employee delivery. This is intentionally conservative.
+- **Projects:** only active projects are included in the project-register scope, subject to project grants.
+- **Tasks:** task roots use project-scoped `tasks.read` and may remain visible on inactive projects. Task child entities are joined to their parent Task using matching Task ID, company ID and project ID, then constrained to the same authorised project scope. Dependency records join both endpoint Tasks.
+
+### 23.3 Implications for completeness and references
+
+A GM full-replica entitlement is not a licence to bypass the entity's domain resolver. The full snapshot must satisfy the explicit GM entitlement checks while still using the registered entity projection and serializer rules.
+
+The relationship validator must distinguish:
+- a genuinely missing required target inside a complete approved GM projection;
+- a target intentionally outside the 38-entity projection;
+- a reference redacted by explicit visibility state;
+- a parent aggregate withheld because one or more of its physical endpoints are outside the current resolver scope.
+
+For warehouse transactions and transfers, the backend currently uses all-or-nothing parent delivery specifically to avoid leaking partial movements. The local store must preserve that property rather than accepting a subset of a movement aggregate.
