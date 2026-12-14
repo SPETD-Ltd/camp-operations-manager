@@ -101,3 +101,12 @@ def test_every_warehouse_reference_declaration_passes_registry_validation():
     from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
 
     validate_reference_registry(ALL_INVENTORY_REFERENCE_SPECS)
+
+def test_stock_transaction_item_reference_is_required_but_movement_endpoints_are_optional():
+    by_field = {
+        spec.source_path.removeprefix("lines[]."): spec
+        for spec in INVENTORY_STOCK_TRANSACTION_REFERENCES
+    }
+    assert by_field["item_id"].nullable is False
+    assert by_field["from_location_id"].nullable is True
+    assert by_field["to_location_id"].nullable is True
