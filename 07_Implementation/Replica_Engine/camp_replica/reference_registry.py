@@ -42,11 +42,11 @@ INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].tool_asset_id",
-        "inventory_tool_asset", "id", "company", nullable=True,
+        "inventory_tool_asset", "id", "company_item", nullable=True,
         notes=(
-            "The backend FK proves company identity. The model does not add "
-            "a composite item FK between the asset and movement line; do not "
-            "silently strengthen this to same-item without auditing services."
+            "The FK proves company identity; the database trigger additionally "
+            "requires the asset item to match the movement item for exact-tool "
+            "issue/return movements."
         ),
     ),
     ReferenceSpec(
@@ -184,6 +184,15 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_stock_return", "returned_by_employee_id", "employee", "id", "company"),
     ReferenceSpec("inventory_stock_return", "received_by_employee_id", "employee", "id", "company"),
     ReferenceSpec("inventory_stock_return", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
+    ReferenceSpec(
+        "inventory_stock_return", "lines[].original_issue_transaction_line_id",
+        "inventory_stock_transaction", "lines[].id", "company_item",
+        notes=(
+            "Database trigger requires a matching posted issue movement, same "
+            "company/item, original issue aggregate and unit, with returnable "
+            "quantity still outstanding."
+        ),
+    ),
 
     ReferenceSpec("inventory_stock_transfer", "source_location_id", "inventory_location", "id", "company"),
     ReferenceSpec("inventory_stock_transfer", "destination_location_id", "inventory_location", "id", "company"),
