@@ -224,6 +224,8 @@ def api_context():
         "sync.connect",
         "sync.replica.full",
         "sync.manage",
+        "sync.delivery.task_contributor",
+        "sync.delivery.task_workforce_requirement",
     ]
     with SessionLocal() as db:
         # Insert the company first because the role has a company FK.
@@ -9898,7 +9900,13 @@ def test_sync_conflict_is_preserved_without_overwriting_inbound_change(api_conte
         assert change.status == "conflict"
 
 
-def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_context):
+def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_context, monkeypatch):
+    # This test isolates cursor/pagination behaviour. Snapshot entitlement is
+    # covered separately and is not the subject of this regression.
+    monkeypatch.setattr(
+        "app.api.sync.require_current_gm_snapshot_entitlement",
+        lambda db, *, device, auth: None,
+    )
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
     device_credential = "gm-sync-device-credential-2026-0001"
