@@ -333,3 +333,66 @@ The distinction between **receiving**, **accepting** and **applying** an inbound
 This is not a reason to change the policy defaults immediately. It is a requirement to keep the future GM replica contract precise: inbound transport receipt is not authority to apply arbitrary changes, and any eventual acceptance path must use the same domain services, permission checks, business invariants and transaction as an ordinary online write.
 
 Before GM desktop client implementation, explicitly decide whether employee/project inbound capability is still intended, identify its intended caller and workflow, and either implement and test that full vertical path or disable the capability until it exists. Do not generalise inbound writes to the other 36 entities as part of typed local projection work.
+
+
+## 17. Cross-domain targets and external-to-replica references
+
+The backend model inspection confirms that not every target of a delivered reference is itself one of the 38 registered replica entity types. This is expected in the current projection design and must be represented explicitly in the eventual reference registry.
+
+| Source reference | Backend target | In current 38-entity registry? | Handling observation |
+|---|---|---:|---|
+| Task `plan_revision_id` | `OperationalPlanRevision` | No | Task projection carries `plan_revision_visibility`; target requires operational-plan scope. |
+| Task `stage_id` | `OperationalWorkStage` | No | Carries `stage_visibility`; target is project/revision-bound. |
+| Task `activity_id` | `OperationalActivity` | No | Carries `activity_visibility`; backend FK also binds project and plan revision, and may bind stage. |
+| Task `project_location_id` | `ProjectLocation` | No | Carries `project_location_visibility`; visibility also checks the location's assignment to the Task's project. |
+| Workforce requirement `competency_definition_id` | `CompetencyDefinition` | No | Carries `competency_visibility`; separately permissioned catalogue target. |
+| Workforce requirement `authorisation_definition_id` | `AuthorisationDefinition` | No | Carries `authorisation_visibility`; separately permissioned catalogue target. |
+| Reorder alert acknowledgement `alert_id` | `InventoryReorderAlert` | No | Alert acknowledgement is registered, but the alert root itself is not in the 38-entity registry. Needs lifecycle/identity inspection. |
+
+By contrast, `required_position_id` points to the registered `position` entity. Task `project_id` and employee references point to registered `project` and `employee` entities, subject to their visibility and delivery rules.
+
+The absence of an external target from the replica must not automatically be treated as corruption. For visibility-sensitive references, the delivery contract's explicit state is authoritative. For non-visibility external references, the reference registry must define whether the target is intentionally not replicated, represented by a stable opaque identifier, or must be added to the approved projection in a future schema version.
+
+## 18. Verified composite invariants from operational models
+
+The following constraints were confirmed in the inspected SQLAlchemy model declarations:
+
+### Task aggregate
+
+- Task root is company-bound to its project.
+- Optional plan revision is bound to the same company and project.
+- Optional stage is bound to the same company, project and plan revision.
+- Optional activity is bound to the same company, project and plan revision; an additional constraint binds activity to the same stage when a stage is supplied.
+- Optional project location and responsible employee are company-bound.
+- Task status history, assignment history, contributors, dependencies and workforce requirements bind back to the Task using the same company and project.
+- Task dependency endpoints are independently constrained to Tasks in the same company and project.
+- Assignment-history employee references and contributor employee references are company-bound.
+- Workforce requirement position, competency and authorisation references are company-bound.
+
+### Reference catalogue
+
+- A reference item belongs to a category in the same company.
+- A reference item version belongs to an item in the same company and category.
+- An optional parent item for a version must belong to that same company and category.
+- This is stronger than checking that the category and item UUIDs independently exist.
+
+### Project relationships and locations
+
+- Project/site and project/department relationship rows bind both endpoints to the same company.
+- Project team appointments bind the project and employee to the same company.
+- Project locations bind their site to the same company.
+- Project-location assignments bind project and location to the same company.
+
+These composite constraints should be represented in the eventual declarative registry as multi-part invariants, not reduced to independent UUID existence checks.
+
+## 19. Consequences for the typed replica design
+
+The current 38-entity projection is not a complete mirror of every relational table in PostgreSQL. It is an intentionally approved operational projection.
+
+Therefore the future local schema should distinguish at least three kinds of relationship:
+
+1. **Replicated target:** the target is a registered entity and its delivery lifecycle is represented locally.
+2. **Nested aggregate target:** the target is a child row inside another registered aggregate, such as a stock transaction line or receipt line.
+3. **External/visibility-aware target:** the backend target exists outside the current replica projection, and the delivered contract either carries an explicit visibility state or deliberately retains only its identifier.
+
+The local implementation may use relational constraints for the first two categories where ordering and lifecycle semantics are proven. The third category needs an explicit projection/reference strategy and must not be given a misleading ordinary foreign key to a table that does not exist locally.
