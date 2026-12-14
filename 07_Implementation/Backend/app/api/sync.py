@@ -644,12 +644,37 @@ def _gm_child_event_payload(
                 "is_active": record.is_active,
                 "created_at": record.created_at.isoformat(),
             }
-        if change.payload != expected_marker:
-            mismatched_fields = sorted(
-                key
-                for key in set(change.payload) | set(expected_marker)
-                if change.payload.get(key) != expected_marker.get(key)
+        timestamp_matches = True
+        if change.entity_type == "task_status_history":
+            marker_timestamp = change.payload.get("changed_at")
+            try:
+                parsed_marker_timestamp = datetime.fromisoformat(marker_timestamp)
+                stored_timestamp = record.changed_at
+                timestamp_matches = (
+                    parsed_marker_timestamp.tzinfo is not None
+                    and stored_timestamp.tzinfo is not None
+                    and parsed_marker_timestamp.astimezone(timezone.utc)
+                    == stored_timestamp.astimezone(timezone.utc)
+                )
+            except (TypeError, ValueError):
+                timestamp_matches = False
+
+        mismatched_fields = sorted(
+            key
+            for key in set(change.payload) | set(expected_marker)
+            if (
+                key == "changed_at"
+                and change.entity_type == "task_status_history"
+                and not timestamp_matches
+            ) or (
+                not (
+                    key == "changed_at"
+                    and change.entity_type == "task_status_history"
+                )
+                and change.payload.get(key) != expected_marker.get(key)
             )
+        )
+        if mismatched_fields:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
