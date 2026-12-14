@@ -562,3 +562,42 @@ The relationship validator must distinguish:
 - a parent aggregate withheld because one or more of its physical endpoints are outside the current resolver scope.
 
 For warehouse transactions and transfers, the backend currently uses all-or-nothing parent delivery specifically to avoid leaking partial movements. The local store must preserve that property rather than accepting a subset of a movement aggregate.
+
+
+## 24. Delivery-payload nullability is not the same as database optionality
+
+The Replica Engine's `payload_validation.py` maintains entity-specific nullability rules derived from the backend delivery serializers. For a complete payload, fields not listed as nullable must be present and non-null. This is useful evidence about the delivered contract, but it is not by itself proof of the backend column's nullability or the relationship's lifecycle semantics.
+
+The following reference fields are nullable in the current complete delivery payload contract:
+
+| Entity | Nullable reference fields |
+|---|---|
+| `employment_assignment` | `department_id`, `project_id` |
+| `inventory_location` | `parent_location_id`, `site_id`, `project_id` |
+| `inventory_goods_receipt` | `stock_transaction_id` |
+| `inventory_stock_count` | `posted_transaction_id` |
+| `inventory_stock_adjustment` | `posted_transaction_id` |
+| `inventory_container_reclassification` | `posted_transaction_id` |
+| `inventory_stock_request` | `project_id`, `project_location_id` |
+| `inventory_stock_reservation` | `project_id` |
+| `inventory_stock_transfer` | `dispatch_transaction_id`, `dispatched_by_employee_id` |
+| `inventory_tool_asset` | `current_custodian_employee_id`, `current_location_id`, `current_project_id` |
+| `inventory_tool_event` | `custody_handover_line_id`, `from_employee_id`, `from_location_id`, `missing_investigation_id`, `project_id`, `stock_transaction_line_id`, `to_employee_id`, `to_location_id` |
+| `inventory_tool_missing_investigation` | `found_by_employee_id` |
+| `reference_item_version` | `parent_item_id` |
+| `task` | `activity_id`, `plan_revision_id`, `project_location_id`, `responsible_employee_id`, `stage_id` |
+| `task_assignment_history` | `new_employee_id`, `previous_employee_id` |
+| `task_contributor` | `employee_id` |
+| `task_workforce_requirement` | `authorisation_definition_id`, `competency_definition_id`, `required_position_id` |
+
+Nested stock transaction line references are also nullable by contract: source/destination locations, tool asset, and each optional source-document line/reservation link. Goods receipt `quantity_expected` and stock request `quantity_approved` are nullable nested scalar values.
+
+For Task references, nullability must always be interpreted together with the paired visibility marker. `none` means the optional reference is absent; `restricted` means the reference exists but its identity is not delivered; `visible` carries a UUID. Task contributor references use the current contract's `visible` / `restricted` marker states.
+
+For inventory, a nullable field may represent a legitimate lifecycle state, such as an unposted source document without a linked stock transaction, an unassigned stock request, or a tool asset not currently assigned to a location, project or custodian. These cases must be checked against the backend model and service lifecycle before the reference registry labels them optional or conditional.
+
+The reference registry must therefore record two separate properties:
+1. **Payload nullability:** whether the delivered field may be null under the current schema version.
+2. **Domain relationship rule:** whether null is valid at every lifecycle stage, only at particular stages, or only for particular movement/event types.
+
+Do not use a single `required: true/false` flag to collapse those distinct questions.
