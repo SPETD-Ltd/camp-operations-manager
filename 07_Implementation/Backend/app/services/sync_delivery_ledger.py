@@ -49,6 +49,30 @@ from app.sync_policy import SYNC_ENTITY_POLICIES, get_sync_entity_policy
 from app.authorization import require_company_permission
 
 
+GM_REQUIRED_REFERENCE_PERMISSIONS = (
+    "employees.read",
+    "operational_plans.read",
+    "project_locations.read",
+    "positions.read",
+    "competencies.read",
+    "authorisations.read",
+)
+
+
+def require_gm_replica_reference_permissions(
+    db: Session, *, auth: CurrentAuth, company_id: uuid.UUID
+) -> None:
+    """Require company-wide grants for every independently permissioned GM task reference.
+
+    A GM replica is a complete company cache, not a caller-filtered view.
+    Task serializers redact employee, plan, location and workforce-catalogue
+    references when their separate read grants are absent. That behaviour is
+    appropriate for scoped clients but must never produce a partial GM replica.
+    """
+    for permission_code in GM_REQUIRED_REFERENCE_PERMISSIONS:
+        require_company_permission(db, auth, company_id, permission_code)
+
+
 def begin_consistent_sync_snapshot_transaction(db: Session) -> None:
     """Restart a read-only preflight session as a PostgreSQL repeatable-read transaction.
 
