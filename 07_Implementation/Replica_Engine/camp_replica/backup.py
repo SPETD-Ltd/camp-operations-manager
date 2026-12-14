@@ -97,7 +97,18 @@ class BackupDirectoryInventory:
 
 def _parse_backup_manifest(payload: bytes, *, expected_database_name: str) -> dict[str, Any]:
     """Decode and validate manifest metadata independently of database presence."""
-    manifest = json.loads(payload.decode("utf-8"))
+    def reject_duplicate_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"manifest contains duplicate field: {key}")
+            result[key] = value
+        return result
+
+    manifest = json.loads(
+        payload.decode("utf-8"),
+        object_pairs_hook=reject_duplicate_fields,
+    )
     required_fields = {
         "format_version",
         "backup_filename",
