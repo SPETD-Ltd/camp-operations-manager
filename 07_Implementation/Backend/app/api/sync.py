@@ -597,17 +597,36 @@ def _gm_child_event_payload(
     auth: CurrentAuth,
     device: SyncDevice,
     change: SyncOutboxEvent,
-) -> tuple[dict | None, uuid.UUID]:
-    """Resolve a Task child against current recipient permissions, never its marker."""
+) -> tuple[dict | None, set[uuid.UUID]]:
+    """Resolve Task children against current recipient scope and installed parents."""
     record = resolve_sync_entity(
         db, auth, device.company_id, change.entity_type, change.entity_id
     )
-    task_id = record.task_id
-    if not _gm_parent_task_is_installed(db, device=device, task_id=task_id):
-        return None, task_id
+    if change.entity_type == "task_dependency":
+        parent_task_ids = {
+            record.prerequisite_task_id,
+            record.dependent_task_id,
+        }
+    else:
+        parent_task_ids = {record.task_id}
+
+    missing_parent_ids = {
+        task_id for task_id in parent_task_ids
+        if not _gm_parent_task_is_installed(
+            db, device=device, task_id=task_id
+        )
+    }
+    if missing_parent_ids:
+        return None, missing_parent_ids
+
+    # These child projections contain only approved operational fields and
+    # need no recipient-specific field resolution once both parent identities
+    # are installed.
+    if change.entity_type in {"task_status_history", "task_dependency"}:
+        return change.payload, set()
 
     if change.operation_type != "create":
-        return change.payload, task_id
+        return change.payload, set()
 
     if change.entity_type == "task_contributor":
         expected_marker = {
@@ -661,7 +680,7 @@ def _gm_child_event_payload(
             status_code=status.HTTP_409_CONFLICT,
             detail="A recipient-specific Task child projection is invalid. Replica recovery is required.",
         )
-    return projection, task_id
+    return projection, set()
 
 
 @router.get(
@@ -776,31 +795,36 @@ def pull_changes(
                 ),
             )
 
-    # Child rows are not allowed to outrun their parent Task. If a Task
-    # create is earlier in this same page, stop before its child event so the
-    # client can install and acknowledge the parent first. Otherwise a missing
-    # parent means the replica needs a replacement snapshot.
+    # Task child rows are not allowed to outrun their parent Tasks. If the
+    # missing parent create is earlier in this same page, stop before the child
+    # so the client can install and acknowledge the parent first. Otherwise a
+    # missing parent means the replica needs a replacement snapshot.
     delivered_changes = []
     task_creates_in_page: set[uuid.UUID] = set()
+    task_child_types = {
+        "task_status_history",
+        "task_assignment_history",
+        "task_dependency",
+        "task_contributor",
+        "task_workforce_requirement",
+    }
     for change in changes:
         payload = change.payload
-        if change.entity_type in {
-            "task_contributor",
-            "task_assignment_history",
-            "task_workforce_requirement",
-        }:
-            payload, parent_task_id = _gm_child_event_payload(
+        if change.entity_type in task_child_types:
+            payload, missing_parent_ids = _gm_child_event_payload(
                 db,
                 auth=current_auth,
                 device=device,
                 change=change,
             )
             if payload is None:
-                if parent_task_id in task_creates_in_page:
+                if missing_parent_ids and missing_parent_ids.issubset(
+                    task_creates_in_page
+                ):
                     break
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="A Task child event has no parent in the acknowledged GM replica. Install a replacement snapshot before continuing.",
+                    detail="A Task child event has a parent missing from the acknowledged GM replica. Install a replacement snapshot before continuing.",
                 )
         response_change = SyncOutboxEventRead.model_validate(change)
         response_updates = {"payload": payload}
