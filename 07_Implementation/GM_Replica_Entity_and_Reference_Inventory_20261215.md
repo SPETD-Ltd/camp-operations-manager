@@ -694,3 +694,23 @@ The current registry describes relationship identity only. It does not yet rejec
 **Implementation files:** `07_Implementation/Replica_Engine/camp_replica/reference_registry.py`; `07_Implementation/Replica_Engine/tests/test_reference_registry.py`.
 
 **Explicit limitation:** The new tests validate registry declaration integrity, not live cross-aggregate existence. No local foreign keys, snapshot rejection rules, delta rejection rules, backend constraints, permissions or production settings were changed.
+
+### Verified posting-event order and deferred-reference case
+
+A targeted inspection of `Backend/app/services/sync_events.py` and the eight stock-posting paths in `Backend/app/api/inventory.py` confirms that the posted stock transaction is emitted as one complete aggregate. The source-document aggregate is separately emitted or updated in the same database transaction.
+
+One important ordering exception is now proven:
+
+- Transfer receipt posting creates the receipt lines and stock transaction lines in one database transaction.
+- The API records the `inventory_stock_transaction` event first.
+- It then records the `inventory_stock_transfer_receipt` aggregate event.
+- Each stock transaction receipt movement can therefore reference a `transfer_receipt_line_id` whose parent aggregate has not yet appeared in the replica event stream.
+
+This is not corrupt backend data. It is a valid forward reference caused by event ordering. A validator that rejects every missing target immediately during each event application would reject this legitimate posting.
+
+The safe design must preserve the current atomic event/journal/cursor transaction while supporting deferred resolution. Candidate approaches are:
+- Keep unresolved reference obligations in a durable local pending-reference table and resolve them when the target aggregate arrives.
+- Validate all references against the complete installed snapshot before declaring the baseline ready.
+- Treat a still-unresolved reference at a defined recovery/consistency boundary as an integrity fault only when the target is expected and not intentionally withheld.
+
+Do not simply skip the reference, silently null it, reorder server events, or weaken revision continuity. The durable pending-reference approach needs careful tombstone, visibility, restart and batch-splitting semantics before implementation.
