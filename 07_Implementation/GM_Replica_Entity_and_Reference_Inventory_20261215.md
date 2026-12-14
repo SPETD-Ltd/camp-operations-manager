@@ -640,3 +640,57 @@ The same model-to-validator comparison found nullable `container_state` fields t
 These checks mirror declared backend constraints; they do not yet resolve referenced item/location/source-line IDs across aggregates. Cross-aggregate identity validation remains a separate stage.
 
 **Validation status:** Code and regression tests have been committed, but this new validator slice has not yet been run locally. Do not treat it as verified until the focused Replica Engine test file and then the full suite pass.
+
+## 13. Verified stock-transaction movement reference registry
+
+**Inspection status:** First declarative registry slice created. Enforcement is deliberately deferred.
+
+The Replica Engine now contains `camp_replica/reference_registry.py` with a typed, immutable declaration for each of the 13 reference fields carried by `inventory_stock_transaction.lines[]`. The registry is tested for duplicate declarations, supported scope-key vocabulary, and complete coverage of the movement-line reference fields.
+
+| Movement-line field | Target in replica | Backend identity constraint |
+|---|---|---|
+| `item_id` | `inventory_item.id` | Same company |
+| `from_location_id` | `inventory_location.id` | Same company |
+| `to_location_id` | `inventory_location.id` | Same company |
+| `tool_asset_id` | `inventory_tool_asset.id` | Same company |
+| `goods_receipt_line_id` | `inventory_goods_receipt.lines[].id` | Same company and item |
+| `stock_request_line_id` | `inventory_stock_request.lines[].id` | Same company and item |
+| `reservation_id` | `inventory_stock_reservation.id` | Same company and item |
+| `return_line_id` | `inventory_stock_return.lines[].id` | Same company and item |
+| `transfer_line_id` | `inventory_stock_transfer.lines[].id` | Same company and item |
+| `transfer_receipt_line_id` | `inventory_stock_transfer_receipt.lines[].id` | Same company and item |
+| `stock_count_line_id` | `inventory_stock_count.lines[].id` | Same company and item |
+| `stock_adjustment_line_id` | `inventory_stock_adjustment.lines[].id` | Same company and item |
+| `container_reclassification_line_id` | `inventory_container_reclassification.lines[].id` | Same company and item |
+
+The backend model declares company-scoped foreign keys for item, locations and tool asset. It declares composite company-and-item foreign keys for the nine source-document/reservation links. The tool-asset relationship is intentionally recorded as company-only at the FK layer; do not silently strengthen the declaration to same-item without separately proving the business invariant from the posting service and database triggers.
+
+### Reverse aggregate links confirmed in this pass
+
+The backend model and posting paths also establish reverse links from source-document roots to stock transaction roots:
+
+- Goods receipt: `stock_transaction_id`.
+- Stock count: `posted_transaction_id`.
+- Stock adjustment: `posted_transaction_id`.
+- Container reclassification: `posted_transaction_id`.
+- Stock issue: `stock_transaction_id`.
+- Stock return: `stock_transaction_id`.
+- Stock transfer: `dispatch_transaction_id`.
+- Stock transfer receipt: `stock_transaction_id`.
+
+These are company-scoped links to `inventory_stock_transaction.id`. Their lifecycle meaning differs: some are optional before posting, while posted/dispatch states require the corresponding transaction evidence. They must be represented as conditional lifecycle references, not universally required fields.
+
+### Event-ordering consequence
+
+A source document and its posted stock transaction are distinct aggregate events. Posting code links the records as part of the same database operation, but the replica receives an ordered outbox stream and applies one event at a time. A reference validator must therefore distinguish:
+
+1. A reference that is malformed or points to an incompatible known target.
+2. A reference whose target event has not yet been applied in the current delta batch.
+3. A reference whose target is legitimately outside the delivered projection.
+4. A reference to a target already represented by a tombstone.
+
+The current registry describes relationship identity only. It does not yet reject missing targets during individual event application. Snapshot-wide validation and transaction-aware delta validation remain separate design tasks.
+
+**Implementation files:** `07_Implementation/Replica_Engine/camp_replica/reference_registry.py`; `07_Implementation/Replica_Engine/tests/test_reference_registry.py`.
+
+**Explicit limitation:** The new tests validate registry declaration integrity, not live cross-aggregate existence. No local foreign keys, snapshot rejection rules, delta rejection rules, backend constraints, permissions or production settings were changed.
