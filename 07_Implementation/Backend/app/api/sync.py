@@ -613,7 +613,9 @@ def pull_changes(
                     "Replica recovery is required."
                 ),
             )
-        if change.operation_type == "create":
+        if not isinstance(change.payload, dict):
+            valid_payload = False
+        elif change.operation_type == "create":
             valid_payload = (
                 set(change.payload) == policy.delivery_fields
                 and change.payload.get("id") == str(change.entity_id)
