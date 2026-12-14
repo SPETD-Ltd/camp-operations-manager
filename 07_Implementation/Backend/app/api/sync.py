@@ -79,6 +79,19 @@ from app.sync_policy import SYNC_ENTITY_POLICIES
 router = APIRouter(prefix="/sync", tags=["Synchronisation"])
 
 
+def _sync_marker_timestamp_matches(marker_value: object, stored_value: datetime) -> bool:
+    """Compare timestamp markers by UTC instant, independent of ISO formatting."""
+    if not isinstance(marker_value, str) or not isinstance(stored_value, datetime):
+        return False
+    try:
+        parsed_value = datetime.fromisoformat(marker_value)
+    except ValueError:
+        return False
+    if parsed_value.tzinfo is None or stored_value.tzinfo is None:
+        return False
+    return parsed_value.astimezone(timezone.utc) == stored_value.astimezone(timezone.utc)
+
+
 def _begin_device_transaction(
     *,
     db: Session,
@@ -644,34 +657,19 @@ def _gm_child_event_payload(
                 "is_active": record.is_active,
                 "created_at": record.created_at.isoformat(),
             }
-        timestamp_matches = True
-        if change.entity_type == "task_status_history":
-            marker_timestamp = change.payload.get("changed_at")
-            try:
-                parsed_marker_timestamp = datetime.fromisoformat(marker_timestamp)
-                stored_timestamp = record.changed_at
-                timestamp_matches = (
-                    parsed_marker_timestamp.tzinfo is not None
-                    and stored_timestamp.tzinfo is not None
-                    and parsed_marker_timestamp.astimezone(timezone.utc)
-                    == stored_timestamp.astimezone(timezone.utc)
-                )
-            except (TypeError, ValueError):
-                timestamp_matches = False
-
+        timestamp_field = (
+            "changed_at" if change.entity_type == "task_status_history" else None
+        )
         mismatched_fields = sorted(
             key
             for key in set(change.payload) | set(expected_marker)
             if (
-                key == "changed_at"
-                and change.entity_type == "task_status_history"
-                and not timestamp_matches
-            ) or (
-                not (
-                    key == "changed_at"
-                    and change.entity_type == "task_status_history"
+                not _sync_marker_timestamp_matches(
+                    change.payload.get(key),
+                    getattr(record, key),
                 )
-                and change.payload.get(key) != expected_marker.get(key)
+                if key == timestamp_field
+                else change.payload.get(key) != expected_marker.get(key)
             )
         )
         if mismatched_fields:
@@ -722,12 +720,24 @@ def _gm_child_event_payload(
             detail="Unsupported Task child event requires replica recovery.",
         )
 
-    if change.payload != expected_marker:
-        mismatched_fields = sorted(
-            key
-            for key in set(change.payload) | set(expected_marker)
-            if change.payload.get(key) != expected_marker.get(key)
+    timestamp_fields = {
+        "task_contributor": "added_at",
+        "task_assignment_history": "assigned_at",
+    }
+    timestamp_field = timestamp_fields.get(change.entity_type)
+    mismatched_fields = sorted(
+        key
+        for key in set(change.payload) | set(expected_marker)
+        if (
+            not _sync_marker_timestamp_matches(
+                change.payload.get(key),
+                getattr(record, key),
+            )
+            if key == timestamp_field
+            else change.payload.get(key) != expected_marker.get(key)
         )
+    )
+    if mismatched_fields:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
