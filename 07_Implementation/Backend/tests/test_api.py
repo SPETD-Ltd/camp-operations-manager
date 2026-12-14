@@ -10003,6 +10003,117 @@ def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_con
 
 
 
+def test_gm_delta_resolves_task_contributor_for_recipient_and_redacts_actor(
+    api_context, monkeypatch
+):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+
+    project = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"GM-CHILD-{suffix}", "name": "GM child delivery test"},
+    )
+    assert project.status_code == 201, project.text
+    project_id = project.json()["id"]
+
+    task = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks",
+        headers=headers,
+        json={
+            "task_code": f"GM-TASK-{suffix}",
+            "title": "Test recipient-specific contributor delivery",
+            "category_code": "field_preparation",
+            "approval_required": False,
+            "verification_required": False,
+            "planned_start_date": today.isoformat(),
+            "target_completion_date": (today + timedelta(days=7)).isoformat(),
+        },
+    )
+    assert task.status_code == 201, task.text
+    task_id = task.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"GM-EMP-{suffix}",
+            first_name="Sync",
+            last_name="Worker",
+            is_active=True,
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = employee.id
+
+        employees_read_id = db.scalar(
+            select(Permission.id).where(Permission.code == "employees.read")
+        )
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == uuid.UUID(api_context["role_id"]),
+                RolePermission.permission_id == employees_read_id,
+            )
+        )
+        db.commit()
+
+    contributor = client.post(
+        f"/api/v1/companies/{company_id}/projects/{project_id}/tasks/{task_id}/contributors",
+        headers=headers,
+        json={
+            "employee_id": str(employee_id),
+            "contribution_role": "Sensitive role text",
+            "notes": "Sensitive contributor notes",
+        },
+    )
+    assert contributor.status_code == 201, contributor.text
+
+    credential = "gm-child-delivery-credential-2026-0001"
+    registration = client.post(
+        f"/api/v1/sync/companies/{company_id}/devices",
+        headers=headers,
+        json={
+            "installation_id": str(uuid.uuid4()),
+            "device_name": "GM child delivery test",
+            "device_type": "gm_desktop",
+            "platform": "Linux",
+            "app_version": "test",
+            "device_credential": credential,
+        },
+    )
+    assert registration.status_code == 201, registration.text
+
+    # Exercise recipient projection independently of snapshot installation.
+    # Parent ordering and snapshot entitlement have their own dedicated guards.
+    monkeypatch.setattr(
+        "app.api.sync.require_current_gm_snapshot_entitlement",
+        lambda db, *, device, auth: None,
+    )
+    monkeypatch.setattr(
+        "app.api.sync._gm_parent_task_is_installed",
+        lambda db, *, device, task_id: True,
+    )
+    pulled = client.get(
+        f"/api/v1/sync/devices/{registration.json()['id']}/changes",
+        headers={**headers, "X-Sync-Device-Token": credential},
+        params={"limit": 500},
+    )
+    assert pulled.status_code == 200, pulled.text
+
+    contributor_event = next(
+        item for item in pulled.json()["changes"]
+        if item["entity_type"] == "task_contributor"
+    )
+    assert contributor_event["payload"]["id"] == contributor.json()["id"]
+    assert contributor_event["payload"]["employee_id"] is None
+    assert contributor_event["payload"]["employee_visibility"] == "restricted"
+    assert contributor_event["actor_user_id"] is None
+    assert "notes" not in contributor_event["payload"]
+    assert "contribution_role" not in contributor_event["payload"]
+    assert "end_reason" not in contributor_event["payload"]
+
+
 def test_device_connection_permission_alone_cannot_pull_full_company_replica(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     role_id = uuid.UUID(api_context["role_id"])
