@@ -649,9 +649,12 @@ def test_organisation_reference_mutations_write_transactional_sync_events(
     assert deactivated.status_code == 200, deactivated.text
 
     expected_create_payload = {
+        "id": str(item_id),
+        "company_id": str(uuid.UUID(test_company["id"])),
         "code": f"SYNC-{entity_type.upper()}",
         "description": "Initial description",
         "name": f"Sync {entity_type.title()}",
+        "is_active": True,
         **create_extra,
     }
     with SessionLocal() as db:
@@ -2374,6 +2377,8 @@ def test_employment_assignment_lifecycle_and_audit(
     ]
     assert [event.entity_revision for event in assignment_events] == [1, 2, 3]
     assert assignment_events[0].payload == {
+        "id": assignment_id,
+        "company_id": api_context["company"]["id"],
         "employee_id": records["employee_id"],
         "site_id": records["site_id"],
         "department_id": records["department_id"],
@@ -6461,6 +6466,8 @@ def test_project_camp_and_department_relationships_are_dated_and_controlled(api_
         for event in site_events
     }
     assert site_event_map[(primary_camp.json()["id"], "create")] == {
+        "id": primary_camp.json()["id"],
+        "company_id": company_id,
         "project_id": project_id,
         "site_id": sites[0]["id"],
         "relationship_type": "primary",
@@ -6478,6 +6485,8 @@ def test_project_camp_and_department_relationships_are_dated_and_controlled(api_
         for event in department_events
     }
     assert department_event_map[(responsible_department.json()["id"], "create")] == {
+        "id": responsible_department.json()["id"],
+        "company_id": company_id,
         "project_id": project_id,
         "department_id": departments[0]["id"],
         "relationship_type": "responsible",
@@ -7245,7 +7254,11 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
             ).order_by(SyncOutboxEvent.company_revision)
         ).all()
         assert [event.operation_type for event in contributor_events] == ["create", "update"]
-        assert "employee_id" not in contributor_events[0].payload
+        assert contributor_events[0].payload == {
+            "project_id": project_id,
+            "task_id": task_id,
+            "added_at": contributor_events[0].payload["added_at"],
+        }
         assert contributor_events[1].payload["ended_at"] is not None
         for event in contributor_events:
             assert "notes" not in event.payload
@@ -7792,6 +7805,18 @@ def test_task_workforce_requirements_are_versioned_and_company_safe(api_context)
         }
         for event in events:
             assert not forbidden.intersection(event.payload)
+        assert events[0].payload == {
+            "project_id": project_id,
+            "task_id": task_id,
+            "requirement_code": "NURSERY-TEAM",
+            "version_number": 1,
+        }
+        assert events[2].payload == {
+            "project_id": project_id,
+            "task_id": task_id,
+            "requirement_code": "NURSERY-TEAM",
+            "version_number": 2,
+        }
 
 
 
@@ -9363,17 +9388,22 @@ def test_reference_data_mutations_write_transactional_sync_events(api_context):
             "create", "update"
         ]
         assert category_events[0].payload == {
+            "id": str(category_id),
+            "company_id": company_id,
             "allow_custom_values": True,
             "code": "SYNC_REFERENCE",
             "description": "Company reference data for sync testing.",
             "is_hierarchical": True,
             "name": "Sync reference category",
             "owner_module": "operations",
+            "is_active": True,
         }
         assert category_events[1].payload == {"is_active": False}
 
         assert len(item_events) == 1
         assert item_events[0].payload == {
+            "id": str(item_id),
+            "company_id": company_id,
             "category_id": str(category_id),
             "code": "SYNC_VALUE",
         }
@@ -9384,6 +9414,8 @@ def test_reference_data_mutations_write_transactional_sync_events(api_context):
         ]
         assert version_events[0].company_revision < version_events[1].company_revision
         assert version_events[0].payload == {
+            "id": str(first_version_id),
+            "company_id": company_id,
             "category_id": str(category_id),
             "change_reason": "Initial value for sync test.",
             "description": None,
@@ -9395,6 +9427,8 @@ def test_reference_data_mutations_write_transactional_sync_events(api_context):
             "version_number": 1,
         }
         assert version_events[1].payload == {
+            "id": str(second_version_id),
+            "company_id": company_id,
             "category_id": str(category_id),
             "change_reason": "Add description to the reference value.",
             "description": "Second effective version.",
@@ -9691,11 +9725,18 @@ def test_sync_and_review_event_tables_are_protected_as_append_only(api_context):
     actor_id = uuid.UUID(api_context["user_id"])
 
     with SessionLocal() as db:
+        project = Project(
+            company_id=company_id,
+            code=f"SYNC-APPEND-{uuid.uuid4().hex[:8].upper()}",
+            name="Append-only regression project",
+        )
+        db.add(project)
+        db.flush()
         event = record_sync_outbox_event(
             db,
             company_id=company_id,
             entity_type="project",
-            entity_id=uuid.uuid4(),
+            entity_id=project.id,
             operation_type="create",
             payload={"name": "Append-only regression"},
             actor_user_id=actor_id,
@@ -9734,10 +9775,17 @@ def test_sync_and_review_event_tables_are_protected_as_append_only(api_context):
 def test_sync_outbox_assigns_monotonic_company_and_entity_revisions(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     actor_id = uuid.UUID(api_context["user_id"])
-    entity_id = uuid.uuid4()
     now = datetime.now(timezone.utc)
 
     with SessionLocal() as db:
+        project = Project(
+            company_id=company_id,
+            code=f"SYNC-REV-{uuid.uuid4().hex[:8].upper()}",
+            name="Revision regression project",
+        )
+        db.add(project)
+        db.flush()
+        entity_id = project.id
         first = record_sync_outbox_event(
             db, company_id=company_id, entity_type="Project",
             entity_id=entity_id, operation_type="create",
@@ -9874,7 +9922,14 @@ def test_gm_device_pulls_pages_and_acknowledges_only_delivered_revisions(api_con
     }
 
     with SessionLocal() as db:
-        entity_id = uuid.uuid4()
+        project = Project(
+            company_id=company_id,
+            code=f"SYNC-PULL-{uuid.uuid4().hex[:8].upper()}",
+            name="GM delta regression project",
+        )
+        db.add(project)
+        db.flush()
+        entity_id = project.id
         now = datetime.now(timezone.utc)
         record_sync_outbox_event(
             db, company_id=company_id, entity_type="project",
