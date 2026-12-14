@@ -439,7 +439,10 @@ def test_backup_inventory_classifies_a_valid_orphan_manifest(tmp_path):
     assert inventory.invalid_pairs == ()
 
 
-@pytest.mark.parametrize("corruption", ["malformed-json", "symlink"])
+@pytest.mark.parametrize(
+    "corruption",
+    ["malformed-json", "duplicate-field", "symlink"],
+)
 def test_backup_inventory_rejects_invalid_orphan_manifest(tmp_path, corruption):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
@@ -460,6 +463,14 @@ def test_backup_inventory_rejects_invalid_orphan_manifest(tmp_path, corruption):
     database_path.unlink()
     if corruption == "malformed-json":
         manifest_path.write_bytes(b"{not-json")
+    elif corruption == "duplicate-field":
+        payload = manifest_path.read_text("utf-8")
+        payload = payload.replace(
+            '"format_version":1,',
+            '"format_version":1,"format_version":1,',
+            1,
+        )
+        manifest_path.write_text(payload, encoding="utf-8")
     else:
         external_file = tmp_path / "external-manifest.json"
         external_file.write_bytes(manifest_path.read_bytes())
