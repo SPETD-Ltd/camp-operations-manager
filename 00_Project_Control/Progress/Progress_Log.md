@@ -3224,3 +3224,14 @@ The next validation design must account for durable deferred references, complet
 - The new tests have not yet been run locally; request a focused registry test followed by the full Replica Engine suite after this work is ready for verification.
 
 **Next:** Continue the inventory relationship matrix across source-document headers, nested line ownership, transfer/return/tool event links and scope-sensitive targets. Then design the durable pending-reference lifecycle before adding enforcement.
+
+**Follow-up — inventory relationship registry expanded**
+
+- Expanded the declarative reference registry to **93 distinct source-field declarations** across the 19 inventory entity families, including nested aggregate children and reverse posting links.
+- Added coverage for locations, receipts, counts, adjustments, container reclassification, requests, reservations, issues, returns, transfers, discrepancies, tool assets/events/handovers/missing investigations, and reorder alert acknowledgements.
+- Explicitly marked `project_location` and `inventory_reorder_alert` as external targets because they are not independently delivered in the current 38-entity replica contract.
+- Changed nullability metadata to allow an explicit unclassified state. Required/optional semantics must be reconciled with the delivery serializers; unknown must not silently become optional or required.
+- Added tests for inventory-family coverage, external-target declarations and explicit unknown-nullability handling.
+- A targeted source scan found no duplicate source-field declarations across the combined registry.
+- The expanded registry is still a declarative map only. Business-rule/trigger links, parent/child ownership, lifecycle consistency, deferred resolution, and tombstone behaviour remain to be inspected before enforcement.
+- Tests have not yet been run locally. No backend source, schema, migration, production database or production configuration changed.
