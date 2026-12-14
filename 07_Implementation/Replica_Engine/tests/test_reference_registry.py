@@ -176,3 +176,23 @@ def test_return_line_original_issue_reference_uses_trigger_verified_company_item
     assert spec.target_path == "lines[].id"
     assert spec.scope_key == "company_item"
     assert "posted issue movement" in spec.notes
+
+def test_tool_event_references_record_trigger_verified_asset_and_lifecycle_links():
+    from camp_replica.reference_registry import INVENTORY_AGGREGATE_REFERENCES
+
+    by_key = {
+        (spec.source_entity, spec.source_path): spec
+        for spec in INVENTORY_AGGREGATE_REFERENCES
+    }
+    for field, expected_phrase in (
+        ("stock_transaction_line_id", "same tool asset"),
+        ("custody_handover_line_id", "same tool asset"),
+        ("missing_investigation_id", "same tool asset"),
+    ):
+        spec = by_key[("inventory_tool_event", field)]
+        assert spec.target_entity in {
+            "inventory_stock_transaction",
+            "inventory_tool_custody_handover",
+            "inventory_tool_missing_investigation",
+        }
+        assert expected_phrase in spec.notes
