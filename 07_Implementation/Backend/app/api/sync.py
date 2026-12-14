@@ -546,12 +546,12 @@ def receive_changes(
     )
 
 
-def _gm_parent_task_is_installed(
-    db: Session, *, device: SyncDevice, task_id: uuid.UUID
-) -> bool:
-    """Return whether this GM replica has acknowledged the parent Task identity."""
-    latest_snapshot_id = db.scalar(
-        select(SyncDeviceSnapshot.id)
+def _gm_installed_task_ids(
+    db: Session, *, device: SyncDevice
+) -> set[uuid.UUID]:
+    """Load the acknowledged GM replica's Task identity manifest once per page."""
+    snapshot = db.scalar(
+        select(SyncDeviceSnapshot)
         .where(
             SyncDeviceSnapshot.device_id == device.id,
             SyncDeviceSnapshot.company_id == device.company_id,
@@ -563,32 +563,37 @@ def _gm_parent_task_is_installed(
         )
         .limit(1)
     )
-    if latest_snapshot_id is not None:
-        in_snapshot = db.scalar(
-            select(SyncDeviceSnapshotItem.ordinal)
-            .where(
-                SyncDeviceSnapshotItem.snapshot_id == latest_snapshot_id,
-                SyncDeviceSnapshotItem.entity_type == "task",
-                SyncDeviceSnapshotItem.entity_id == task_id,
-            )
-            .limit(1)
+    if (
+        snapshot is None
+        or snapshot.snapshot_revision > device.last_acknowledged_revision
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An acknowledged GM snapshot is required before Task child delivery.",
         )
-        if in_snapshot is not None:
-            return True
 
-    # Tasks created after the installed snapshot become part of the replica
-    # only after their create event has itself been acknowledged.
-    return db.scalar(
-        select(SyncOutboxEvent.id)
-        .where(
-            SyncOutboxEvent.company_id == device.company_id,
-            SyncOutboxEvent.entity_type == "task",
-            SyncOutboxEvent.entity_id == task_id,
-            SyncOutboxEvent.operation_type == "create",
-            SyncOutboxEvent.company_revision <= device.last_acknowledged_revision,
-        )
-        .limit(1)
-    ) is not None
+    installed_ids = set(
+        db.scalars(
+            select(SyncDeviceSnapshotItem.entity_id).where(
+                SyncDeviceSnapshotItem.snapshot_id == snapshot.id,
+                SyncDeviceSnapshotItem.entity_type == "task",
+            )
+        ).all()
+    )
+    # Task roots created after the snapshot become installed only when their
+    # contiguous create event has been acknowledged by this device.
+    installed_ids.update(
+        db.scalars(
+            select(SyncOutboxEvent.entity_id).where(
+                SyncOutboxEvent.company_id == device.company_id,
+                SyncOutboxEvent.entity_type == "task",
+                SyncOutboxEvent.operation_type == "create",
+                SyncOutboxEvent.company_revision > snapshot.snapshot_revision,
+                SyncOutboxEvent.company_revision <= device.last_acknowledged_revision,
+            )
+        ).all()
+    )
+    return installed_ids
 
 
 def _gm_child_event_payload(
@@ -597,6 +602,7 @@ def _gm_child_event_payload(
     auth: CurrentAuth,
     device: SyncDevice,
     change: SyncOutboxEvent,
+    installed_task_ids: set[uuid.UUID],
 ) -> tuple[dict | None, set[uuid.UUID]]:
     """Resolve Task children against current recipient scope and installed parents."""
     record = resolve_sync_entity(
@@ -610,12 +616,7 @@ def _gm_child_event_payload(
     else:
         parent_task_ids = {record.task_id}
 
-    missing_parent_ids = {
-        task_id for task_id in parent_task_ids
-        if not _gm_parent_task_is_installed(
-            db, device=device, task_id=task_id
-        )
-    }
+    missing_parent_ids = parent_task_ids - installed_task_ids
     if missing_parent_ids:
         return None, missing_parent_ids
 
@@ -808,6 +809,11 @@ def pull_changes(
         "task_contributor",
         "task_workforce_requirement",
     }
+    installed_task_ids = (
+        _gm_installed_task_ids(db, device=device)
+        if any(change.entity_type in task_child_types for change in changes)
+        else set()
+    )
     for change in changes:
         payload = change.payload
         if change.entity_type in task_child_types:
@@ -816,6 +822,7 @@ def pull_changes(
                 auth=current_auth,
                 device=device,
                 change=change,
+                installed_task_ids=installed_task_ids,
             )
             if payload is None:
                 if missing_parent_ids and missing_parent_ids.issubset(
