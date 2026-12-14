@@ -28,7 +28,7 @@ def _normalise_entity_type(value: str) -> str:
 def _full_company_create_projection(
     db: Session, *, company_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID
 ) -> dict[str, Any]:
-    """Capture the complete safe GM projection at the business-event time."""
+    """Capture an immutable safe projection or approved Task child marker."""
     # Imported lazily so the outbox's policy/validation layer remains the
     # lower-level dependency during application startup.
     from app.models import (
