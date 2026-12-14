@@ -71,6 +71,12 @@ def _full_company_create_projection(
             "task_id": str(record.task_id),
             "added_at": record.added_at.isoformat(),
         }
+    if entity_type == "task_assignment_history":
+        return {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "assigned_at": record.assigned_at.isoformat(),
+        }
     if entity_type == "task_workforce_requirement":
         return {
             "project_id": str(record.project_id),
@@ -263,6 +269,7 @@ def record_sync_outbox_event(
                             (
                                 entity_type in {
                                     "task_contributor",
+                                    "task_assignment_history",
                                     "task_workforce_requirement",
                                 }
                                 and set(existing.payload) == policy.create_fields
