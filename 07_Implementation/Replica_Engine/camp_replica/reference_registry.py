@@ -220,20 +220,40 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_tool_event", "from_employee_id", "employee", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_event", "to_employee_id", "employee", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_event", "project_id", "project", "id", "company", nullable=True),
-    ReferenceSpec("inventory_tool_event", "stock_transaction_line_id", "inventory_stock_transaction", "lines[].id", "company", nullable=True),
-    ReferenceSpec("inventory_tool_event", "custody_handover_line_id", "inventory_tool_custody_handover", "lines[].id", "company", nullable=True),
-    ReferenceSpec("inventory_tool_event", "missing_investigation_id", "inventory_tool_missing_investigation", "id", "company", nullable=True),
+    ReferenceSpec(
+        "inventory_tool_event", "stock_transaction_line_id",
+        "inventory_stock_transaction", "lines[].id", "company", nullable=True,
+        notes="Event trigger requires the movement line to identify this same tool asset and match the issued/returned lifecycle.",
+    ),
+    ReferenceSpec(
+        "inventory_tool_event", "custody_handover_line_id",
+        "inventory_tool_custody_handover", "lines[].id", "company", nullable=True,
+        notes="Event trigger requires the handover line to identify this same tool asset and acknowledged handover.",
+    ),
+    ReferenceSpec(
+        "inventory_tool_event", "missing_investigation_id",
+        "inventory_tool_missing_investigation", "id", "company", nullable=True,
+        notes="Event trigger requires the investigation to identify this same tool asset and matching case lifecycle.",
+    ),
 
     ReferenceSpec("inventory_tool_custody_handover", "project_id", "project", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_custody_handover", "outgoing_employee_id", "employee", "id", "company"),
     ReferenceSpec("inventory_tool_custody_handover", "incoming_employee_id", "employee", "id", "company"),
-    ReferenceSpec("inventory_tool_custody_handover", "lines[].tool_asset_id", "inventory_tool_asset", "id", "company", nullable=False),
+    ReferenceSpec(
+        "inventory_tool_custody_handover", "lines[].tool_asset_id",
+        "inventory_tool_asset", "id", "company", nullable=False,
+        notes="Handover-line trigger checks the asset tag, issued state, project and outgoing custodian against the header.",
+    ),
     ReferenceSpec("inventory_tool_custody_handover", "lines[].from_employee_id", "employee", "id", "company"),
     ReferenceSpec("inventory_tool_custody_handover", "lines[].to_employee_id", "employee", "id", "company"),
 
     ReferenceSpec("inventory_tool_missing_investigation", "tool_asset_id", "inventory_tool_asset", "id", "company"),
     ReferenceSpec("inventory_tool_missing_investigation", "project_id", "project", "id", "company"),
-    ReferenceSpec("inventory_tool_missing_investigation", "last_issue_transaction_line_id", "inventory_stock_transaction", "lines[].id", "company"),
+    ReferenceSpec(
+        "inventory_tool_missing_investigation", "last_issue_transaction_line_id",
+        "inventory_stock_transaction", "lines[].id", "company",
+        notes="Investigation trigger requires this to be the latest verified issued-event line for the same tool asset.",
+    ),
     ReferenceSpec("inventory_tool_missing_investigation", "last_known_custodian_employee_id", "employee", "id", "company"),
     ReferenceSpec("inventory_tool_missing_investigation", "found_by_employee_id", "employee", "id", "company", nullable=True),
 
