@@ -312,3 +312,24 @@ Tool asset visibility is separately scope-sensitive: current location scope take
 4. Trace the company revision ordering of multi-event tool custody changes and the relationship between asset state and append-only tool events.
 5. Map every stock transaction source-line reference to its precise target nested aggregate, including company and item equality rules.
 6. Confirm how the delivered-entity cache and snapshot scope guarantee complete GM projections across every relationship needed for reference validation.
+
+
+## 16. Inbound-change policy clarification
+
+The policy inspection found that `employee` and `project` are the only two entries that currently inherit `SyncEntityPolicy.inbound_enabled=True`. Their policies also define explicit domain write permissions:
+
+- `employee`: create requires `employees.create`; update requires `employees.update`; delete is not supported.
+- `project`: create, update and delete require `projects.manage`.
+
+All other 36 policies explicitly disable inbound changes. All 38 policies have Android delivery disabled (the two entries that omit the flag inherit the dataclass default `android_enabled=False`).
+
+The distinction between **receiving**, **accepting** and **applying** an inbound change is important:
+
+1. The `POST /sync/devices/{device_id}/changes` route authenticates the registered device and submitting user, validates the payload against the entity policy, and stores a `SyncChange` with status `received`. It does not directly mutate the employee or project row in that route.
+2. `record_sync_outbox_event` contains an atomic acceptance mechanism for a source change. It requires the source change to match the company, device, entity, entity ID, operation, actor, timestamp and submitted payload. It also requires the source change still to be `received`.
+3. When the acceptance helper appends the matching outbox event, it marks the source change `accepted` in the same transaction. `record_sync_conflict` can instead preserve a received change as an open conflict.
+4. Repository search during this inspection found the acceptance/conflict helper definitions but no business API call sites passing `source_change_id` or invoking `record_sync_conflict`. Therefore, a complete active client-side business-write/acceptance workflow has not been established by this inspection.
+
+This is not a reason to change the policy defaults immediately. It is a requirement to keep the future GM replica contract precise: inbound transport receipt is not authority to apply arbitrary changes, and any eventual acceptance path must use the same domain services, permission checks, business invariants and transaction as an ordinary online write.
+
+Before GM desktop client implementation, explicitly decide whether employee/project inbound capability is still intended, identify its intended caller and workflow, and either implement and test that full vertical path or disable the capability until it exists. Do not generalise inbound writes to the other 36 entities as part of typed local projection work.
