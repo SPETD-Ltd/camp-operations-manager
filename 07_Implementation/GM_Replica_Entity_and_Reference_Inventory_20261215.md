@@ -473,3 +473,48 @@ The local relational model should support human-readable warehouse references fo
 A stock balance is a derived result of accepted movements and applicable state rules. It is not an independent editable quantity that can be silently overwritten. A correction must retain its count/adjustment source and resulting movement history.
 
 These are architectural requirements for the future warehouse client and replica projection. This document does not yet specify the final human-readable code format, barcode strategy, bin-label scheme or storekeeper screen workflow.
+
+
+## 22. Aggregate create and update semantics
+
+Inspection of the inventory projection modules, event producers and the local delta applier establishes the following current contract pattern:
+
+### 22.1 Create events
+
+A create event is captured as the full safe delivery projection from the stored backend record inside the caller's transaction. For inventory aggregate roots, that includes the complete approved nested child array, ordered deterministically by the relevant domain key.
+
+Examples:
+- Goods receipt, stock count, adjustment and container reclassification lines are sorted by `line_number`.
+- Stock request lines are sorted by `line_number`.
+- Stock return lines are sorted by `original_issue_transaction_line_id` and then stable line ID.
+- Transfer lines are sorted by `line_number`.
+- Transfer receipt lines are sorted by `transfer_line_id`.
+- Transfer discrepancy lines are sorted by `line_number`.
+- Custody handover lines are sorted by `asset_tag`.
+- Posted stock transaction lines are sorted by `line_number`.
+
+### 22.2 Update events
+
+Inventory updates are allowlisted field patches, not full replacement entity payloads. The local Replica Engine merges update fields into the existing entity projection. When an update includes a nested `lines` field, the server projection builders produce the complete current array for that aggregate; the array is therefore a whole-field replacement, not a per-line patch.
+
+Current API call-site inspection found examples such as:
+- Goods receipt posting updates status, linked stock transaction ID and posting timestamps.
+- Stock request submission updates status.
+- Stock count and adjustment cancellation update status and timestamps.
+- Transfer dispatch updates status, dispatch time/actor and linked dispatch transaction.
+- Tool custody events publish the resulting asset-state patch plus a separate append-only tool event.
+
+The policy allows line-array updates for stock counts and stock requests, but the exact set of current call sites that can change those lines still requires a complete mutation-coverage pass. Do not infer that a field is actively mutated merely because it appears in `update_fields`.
+
+### 22.3 Implications for local apply
+
+The future typed projection layer must preserve these semantics:
+
+- Root create installs the complete validated aggregate and all its nested rows atomically.
+- A scalar update changes only the allowlisted root fields.
+- A nested array update replaces that aggregate's complete child set atomically, after validating child identity uniqueness and all parent/item/source links.
+- A child removed from a replacement array must not silently disappear from historical movement records. The backend mutation rules and append-only/audit constraints must be checked before allowing child deletion or replacement.
+- Delta application, journal insertion and cursor advancement remain one SQLite transaction.
+- Replaying the same event must remain idempotent; a changed replay must remain a hard integrity failure.
+
+The current local JSON merge behaviour is compatible with whole-field nested-array replacement, but it does not yet enforce child-row relational integrity. That is a later implementation stage.
