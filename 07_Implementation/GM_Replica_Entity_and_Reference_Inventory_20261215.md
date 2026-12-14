@@ -663,7 +663,7 @@ The Replica Engine now contains `camp_replica/reference_registry.py` with a type
 | `stock_adjustment_line_id` | `inventory_stock_adjustment.lines[].id` | Same company and item |
 | `container_reclassification_line_id` | `inventory_container_reclassification.lines[].id` | Same company and item |
 
-The backend model declares company-scoped foreign keys for item, locations and tool asset. It declares composite company-and-item foreign keys for the nine source-document/reservation links. The tool-asset relationship is intentionally recorded as company-only at the FK layer; do not silently strengthen the declaration to same-item without separately proving the business invariant from the posting service and database triggers.
+The backend model declares company-scoped foreign keys for item, locations and tool asset. It declares composite company-and-item foreign keys for the nine source-document/reservation links. A deeper migration-trigger inspection established that exact-tool issue/return movements additionally require the tool asset's item to match the movement line's item. The registry therefore records the tool-asset relationship as company-and-item at the domain-invariant level, while retaining the distinction that the composite item check comes from a database trigger rather than the declared FK.
 
 ### Reverse aggregate links confirmed in this pass
 
@@ -739,3 +739,9 @@ Two targets are explicitly marked external to the current 38-entity replica regi
 The registry uses `nullable=None` when the field's delivery nullability has not yet been fully reconciled against the serializer contract. Unknown nullability is therefore explicit rather than guessed. The current structural tests check the complete inventory-family coverage, both external targets, and that unclassified nullability remains visible for later reconciliation.
 
 This expanded map remains declarative. It does not prove every business-level invariant, and it does not yet validate live target existence, parent ownership, item equality beyond confirmed composite constraints, lifecycle status, or tombstone compatibility. In particular, the original issue transaction line on a return line and several tool workflow links require trigger/service-level inspection because their semantics are not all represented by simple ORM foreign keys.
+
+### Trigger-level relationship verification correction
+
+A deeper inspection of the PostgreSQL trigger `campops_block_anonymous_individual_tool_movement` corrected the initial FK-only interpretation of `tool_asset_id`: for exact-tool issue and return movements, the trigger loads the asset by ID/company and rejects it unless its `item_id` equals the movement line's `item_id`. The registry now records this as a company-and-item domain invariant, while documenting that it is trigger-enforced rather than a composite FK.
+
+The same trigger review confirmed that a return line's `original_issue_transaction_line_id` is not protected by a simple declared FK, but its database trigger verifies the target movement belongs to the same company and item, is an issue movement under the linked original issue, is posted, has a matching unit, and has sufficient outstanding quantity. This nested reference is now included in the registry as a trigger-verified company-and-item relationship.
