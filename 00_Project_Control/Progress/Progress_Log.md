@@ -3235,3 +3235,10 @@ The next validation design must account for durable deferred references, complet
 - A targeted source scan found no duplicate source-field declarations across the combined registry.
 - The expanded registry is still a declarative map only. Business-rule/trigger links, parent/child ownership, lifecycle consistency, deferred resolution, and tombstone behaviour remain to be inspected before enforcement.
 - Tests have not yet been run locally. No backend source, schema, migration, production database or production configuration changed.
+
+**Trigger-level relationship verification correction**
+
+- Inspected the PostgreSQL trigger `campops_block_anonymous_individual_tool_movement`. Although the stock movement line's declared tool-asset FK is company-scoped, the trigger additionally requires the exact tool asset's `item_id` to match the movement line's `item_id` for issue/return movements. The registry now records the domain invariant as company-and-item, while identifying its trigger source accurately.
+- Inspected `campops_guard_inventory_stock_return_line`. The return line's `original_issue_transaction_line_id` is trigger-validated against the same company and item, original issue aggregate, posted issue transaction, movement type, unit and remaining returnable quantity. Added this nested reference to the registry with company-and-item scope.
+- Updated regression tests to preserve both trigger-derived rules.
+- This supersedes the earlier FK-only interpretation in this work session. No backend trigger, migration, production database or production configuration was changed.
