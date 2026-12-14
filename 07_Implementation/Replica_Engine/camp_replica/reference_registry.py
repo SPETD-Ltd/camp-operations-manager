@@ -16,7 +16,7 @@ class ReferenceSpec:
     target_entity: str
     target_path: str
     scope_key: str
-    nullable: bool = True
+    nullable: bool | None = None
     notes: str = ""
 
 
@@ -30,7 +30,7 @@ class ReferenceSpec:
 INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].item_id",
-        "inventory_item", "id", "company",
+        "inventory_item", "id", "company", nullable=False,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].from_location_id",
@@ -159,5 +159,5 @@ def validate_reference_registry(
             raise ValueError("Reference source and target paths must be non-empty.")
         if spec.scope_key not in {"company", "company_item"}:
             raise ValueError(f"Unsupported reference scope key: {spec.scope_key!r}")
-        if not isinstance(spec.nullable, bool):
-            raise ValueError("Reference nullability must be boolean.")
+        if spec.nullable is not None and not isinstance(spec.nullable, bool):
+            raise ValueError("Reference nullability must be boolean or explicitly unclassified.")
