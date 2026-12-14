@@ -61,6 +61,24 @@ def _full_company_create_projection(
             f"The '{entity_type}' create event does not resolve to its company record."
         )
 
+    # These two Task children deliberately store change markers, not
+    # recipient-specific projections. Their employee/catalogue references
+    # must be resolved only when a GM with the relevant permissions pulls the
+    # event. Keep the marker limited to the registered producer fields.
+    if entity_type == "task_contributor":
+        return {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "added_at": record.added_at.isoformat(),
+        }
+    if entity_type == "task_workforce_requirement":
+        return {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "requirement_code": record.requirement_code,
+            "version_number": record.version_number,
+        }
+
     context = None
     if entity_type == "task":
         employee_ids = (
@@ -241,9 +259,20 @@ def record_sync_outbox_event(
                     (
                         operation_type == "create"
                         and isinstance(existing.payload, dict)
-                        and set(existing.payload) == policy.delivery_fields
-                        and existing.payload.get("id") == str(entity_id)
-                        and existing.payload.get("company_id") == str(company_id)
+                        and (
+                            (
+                                entity_type in {
+                                    "task_contributor",
+                                    "task_workforce_requirement",
+                                }
+                                and set(existing.payload) == policy.create_fields
+                            )
+                            or (
+                                set(existing.payload) == policy.delivery_fields
+                                and existing.payload.get("id") == str(entity_id)
+                                and existing.payload.get("company_id") == str(company_id)
+                            )
+                        )
                     )
                     or (
                         operation_type != "create"
