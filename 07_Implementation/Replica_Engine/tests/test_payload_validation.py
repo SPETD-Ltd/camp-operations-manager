@@ -327,6 +327,14 @@ def test_workforce_requirement_nullable_timestamps_are_accepted():
 
 
 
+def test_posted_stock_transaction_requires_at_least_one_movement_line():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"] = []
+
+    with pytest.raises(PayloadValidationError, match="must contain at least one row"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
 def test_nested_aggregate_rejects_duplicate_row_ids():
     payload = make_payload("inventory_goods_receipt")
     duplicate = copy.deepcopy(payload["lines"][0])
