@@ -202,6 +202,12 @@ def record_sync_outbox_event(
                 and existing.actor_user_id == actor_user_id
                 and existing.origin_device_id == origin_device_id
                 and existing.schema_version == schema_version
+                and source_change.entity_type == entity_type
+                and source_change.entity_id == entity_id
+                and source_change.operation_type == operation_type
+                and source_change.payload == submitted_payload
+                and source_change.origin_user_id == actor_user_id
+                and source_change.occurred_at == occurred_at
             )
             if not same_event:
                 raise ValueError("The source change was already committed with different event contents.")
