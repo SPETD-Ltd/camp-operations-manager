@@ -1097,6 +1097,10 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
             occurred_at=datetime.now(timezone.utc),
         )
         db.commit()
+
+    # Read through a new session: the original event must remain frozen in
+    # PostgreSQL after the entity's later update has committed.
+    with SessionLocal() as db:
         original_create = db.scalar(
             select(SyncOutboxEvent).where(
                 SyncOutboxEvent.company_id == company_id,
