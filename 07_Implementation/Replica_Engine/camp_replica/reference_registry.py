@@ -34,15 +34,15 @@ INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].from_location_id",
-        "inventory_location", "id", "company",
+        "inventory_location", "id", "company", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].to_location_id",
-        "inventory_location", "id", "company",
+        "inventory_location", "id", "company", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].tool_asset_id",
-        "inventory_tool_asset", "id", "company",
+        "inventory_tool_asset", "id", "company", nullable=True,
         notes=(
             "The backend FK proves company identity. The model does not add "
             "a composite item FK between the asset and movement line; do not "
@@ -51,39 +51,39 @@ INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].goods_receipt_line_id",
-        "inventory_goods_receipt", "lines[].id", "company_item",
+        "inventory_goods_receipt", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].stock_request_line_id",
-        "inventory_stock_request", "lines[].id", "company_item",
+        "inventory_stock_request", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].reservation_id",
-        "inventory_stock_reservation", "id", "company_item",
+        "inventory_stock_reservation", "id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].return_line_id",
-        "inventory_stock_return", "lines[].id", "company_item",
+        "inventory_stock_return", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].transfer_line_id",
-        "inventory_stock_transfer", "lines[].id", "company_item",
+        "inventory_stock_transfer", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].transfer_receipt_line_id",
-        "inventory_stock_transfer_receipt", "lines[].id", "company_item",
+        "inventory_stock_transfer_receipt", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].stock_count_line_id",
-        "inventory_stock_count", "lines[].id", "company_item",
+        "inventory_stock_count", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].stock_adjustment_line_id",
-        "inventory_stock_adjustment", "lines[].id", "company_item",
+        "inventory_stock_adjustment", "lines[].id", "company_item", nullable=True,
     ),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].container_reclassification_line_id",
-        "inventory_container_reclassification", "lines[].id", "company_item",
+        "inventory_container_reclassification", "lines[].id", "company_item", nullable=True,
     ),
 )
 
@@ -133,12 +133,6 @@ INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
         notes="Required in the delivered posted receipt aggregate.",
     ),
 )
-
-ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
-    INVENTORY_STOCK_TRANSACTION_REFERENCES
-    + INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES
-)
-
 
 # Additional inventory aggregate references. These declarations map the
 # warehouse roots and nested children to the corresponding delivered entity
