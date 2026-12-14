@@ -3196,3 +3196,31 @@ A final authorization hardening pass was added after the initial handover comple
 - No production database, migration, or production configuration was touched.
 
 **Next:** Begin the verified warehouse cross-aggregate reference matrix and validation design. Map source-document child rows, item/company identity, locations, tool assets, reservations, and externally scoped references before implementing enforcement. Keep the branch isolated and do not merge to `main`.
+
+## 15 December 2026 — Warehouse reference registry and posting-order inspection
+
+**Status:** First declarative reference slice implemented and documented. Cross-aggregate enforcement remains deferred.
+
+**Work performed:**
+
+- Added `camp_replica/reference_registry.py` with immutable typed declarations for all 13 reference fields on `inventory_stock_transaction.lines[]`.
+- Added eight reverse source-document-to-stock-transaction root references, including their payload nullability and lifecycle notes.
+- Encoded the backend's confirmed identity distinctions: same-company references versus same-company-and-same-item source-document references.
+- Deliberately kept the tool-asset link at the backend-confirmed company scope. The database FK does not itself encode a composite same-item relationship, so the registry does not invent one.
+- Added `tests/test_reference_registry.py` for reference-field coverage, company/item scope declarations, tool-asset constraint accuracy, reverse posting-link coverage, duplicate detection and invalid registry metadata.
+- Extended `GM_Replica_Entity_and_Reference_Inventory_20261215.md` with the verified movement reference table, reverse posting links and event-ordering findings.
+
+**Important event-ordering finding:**
+
+Inspection of the actual API posting paths confirmed that transfer receipt posting emits the complete stock transaction event before the transfer-receipt aggregate event. The stock transaction can therefore contain a valid `transfer_receipt_line_id` whose target has not yet arrived in the local event stream. Immediate per-event missing-target rejection would incorrectly reject valid data.
+
+The next validation design must account for durable deferred references, complete-snapshot validation, visibility and tombstones, while preserving atomic delta journal/cursor commits and contiguous revision handling. No server event reordering or silent reference nulling is authorised.
+
+**Result and limitations:**
+
+- The new registry is declarative and structurally tested; it does not yet perform live cross-aggregate existence checks.
+- No local foreign keys or reference rejection rules were enabled.
+- No backend model, API, event producer, migration, permission, production database or production setting was changed.
+- The new tests have not yet been run locally; request a focused registry test followed by the full Replica Engine suite after this work is ready for verification.
+
+**Next:** Continue the inventory relationship matrix across source-document headers, nested line ownership, transfer/return/tool event links and scope-sensitive targets. Then design the durable pending-reference lifecycle before adding enforcement.
