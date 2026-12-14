@@ -396,3 +396,80 @@ Therefore the future local schema should distinguish at least three kinds of rel
 3. **External/visibility-aware target:** the backend target exists outside the current replica projection, and the delivered contract either carries an explicit visibility state or deliberately retains only its identifier.
 
 The local implementation may use relational constraints for the first two categories where ordering and lifecycle semantics are proven. The third category needs an explicit projection/reference strategy and must not be given a misleading ordinary foreign key to a table that does not exist locally.
+
+
+## 20. Inventory model constraint coverage and projection boundary
+
+A structured extraction of `Backend/app/models/inventory.py` identified **151 SQLAlchemy `ForeignKeyConstraint` declarations** across the inventory model module. This includes both business references and actor/audit references. The local replica must not attempt to reproduce all 151 as business foreign keys because many actor references target `company_memberships`, and those actor identities are intentionally excluded from the approved delivery payloads.
+
+The inventory source module also contains backend tables that are not among the 38 registered replica entity types, including:
+
+- `InventoryReorderAlert`
+- `InventoryReorderAlertEvent`
+- `InventoryToolMissingInvestigationNote`
+
+Their existence must not be confused with an approved replica entity. The reorder alert acknowledgement's `alert_id` target is therefore a known external-to-replica relationship at the current contract version.
+
+### 20.1 Nested child relationships that need composite local identity
+
+The following child aggregates are delivered nested inside their parent. Their backend rows have independent IDs and company-scoped parent/item constraints:
+
+| Nested child | Parent reference | Item reference | Other important reference |
+|---|---|---|---|
+| Goods receipt line | `goods_receipt_id` | `item_id` | Parent receipt and item must be in the same company. |
+| Stock count line | `count_id` | `item_id` | Parent count and item must be in the same company. |
+| Stock request line | `request_id` | `item_id` | Parent request and item must be in the same company. |
+| Stock return line | `return_id` | `item_id` | Parent return and item must be in the same company. |
+| Stock transfer line | `transfer_id` | `item_id` | Parent transfer and item must be in the same company. |
+| Transfer receipt line | `receipt_id` | Included in composite source link | `transfer_line_id + company_id + item_id` must match the exact dispatched transfer line. |
+| Stock adjustment line | `adjustment_id` | `item_id` | Parent adjustment and item must be in the same company. |
+| Container reclassification line | `reclassification_id` | `item_id` | Parent reclassification and item must be in the same company. |
+| Transfer discrepancy line | `discrepancy_id` | Included in composite source link | `transfer_line_id + company_id + item_id` must match the exact transfer line. |
+| Custody handover line | `handover_id` | N/A | Also references the exact tool asset and from/to employees. |
+| Stock transaction line | `transaction_id` | `item_id` | Also carries optional source-document links listed below. |
+
+### 20.2 Stock transaction line source-document integrity
+
+The PostgreSQL stock transaction line model enforces these company-and-item composite relationships:
+
+| Transaction line field | Referenced record | Additional equality requirement |
+|---|---|---|
+| `goods_receipt_line_id` | Goods receipt line | Same company and item |
+| `stock_request_line_id` | Stock request line | Same company and item |
+| `reservation_id` | Stock reservation | Same company and item |
+| `return_line_id` | Stock return line | Same company and item |
+| `transfer_line_id` | Stock transfer line | Same company and item |
+| `transfer_receipt_line_id` | Transfer receipt line | Same company and item |
+| `stock_count_line_id` | Stock count line | Same company and item |
+| `stock_adjustment_line_id` | Stock adjustment line | Same company and item |
+| `container_reclassification_line_id` | Container reclassification line | Same company and item |
+
+In addition, each stock transaction line is constrained to its parent transaction, item, optional tool asset and optional source/destination locations in the same company.
+
+These links are not interchangeable. For example, a transaction line for a particular item cannot point to a receipt line for another item merely because both records exist in the same company. The local reference validator must preserve this exact matching rule.
+
+### 20.3 Historical references and actor identity
+
+The backend inventory schema has many additional actor links to company memberships (created by, reviewed by, posted by, acknowledged by, cancelled by, resolved by and similar). The GM delivery contracts deliberately omit these membership/user actor fields.
+
+Therefore:
+
+- Do not add actor UUIDs to local operational payloads to make foreign-key enforcement easier.
+- Do not require a local company-membership table merely to mirror backend audit constraints.
+- Preserve the operational employee references that are explicitly included in delivery contracts.
+- Keep server-side audit attribution authoritative for actions performed on the server.
+- If future desktop-created actions need actor attribution, design that as a separate authenticated identity/command contract, not by copying hidden backend membership fields into the replica projection.
+
+## 21. Warehouse integrity design implications
+
+The warehouse domain should eventually use three connected but distinct identity layers:
+
+1. **Stable item identity:** one item record per real stock identity, shared across camps and projects.
+2. **Physical location identity:** hierarchical location IDs, with company-safe parent/site/project relationships.
+3. **Movement/source identity:** immutable transaction and source-document line IDs, retaining exact item and company linkage.
+
+The local relational model should support human-readable warehouse references for the interface, but those display codes must not replace UUID identity or exact line-level relationships.
+
+A stock balance is a derived result of accepted movements and applicable state rules. It is not an independent editable quantity that can be silently overwritten. A correction must retain its count/adjustment source and resulting movement history.
+
+These are architectural requirements for the future warehouse client and replica projection. This document does not yet specify the final human-readable code format, barcode strategy, bin-label scheme or storekeeper screen workflow.
