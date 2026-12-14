@@ -412,7 +412,6 @@ def test_process_death_after_database_publication_leaves_detectable_orphan(tmp_p
     assert inventory.manifest_consistent_pairs == ()
 
 
-@pytest.mark.parametrize("created_at", ["not-a-timestamp", "2026-12-14T10:00:00"])
 def test_backup_inventory_classifies_a_valid_orphan_manifest(tmp_path):
     app_directory = tmp_path / "application-data"
     app_directory.mkdir(mode=0o700)
@@ -477,6 +476,7 @@ def test_backup_inventory_rejects_invalid_orphan_manifest(tmp_path, corruption):
     assert inventory.invalid_pairs[0][1] == manifest_path.name
 
 
+@pytest.mark.parametrize("created_at", ["not-a-timestamp", "2026-12-14T10:00:00"])
 def test_backup_inventory_rejects_invalid_or_timezone_naive_manifest_timestamp(
     tmp_path, created_at
 ):
