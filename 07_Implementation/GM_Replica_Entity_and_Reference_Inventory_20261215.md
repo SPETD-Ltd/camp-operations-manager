@@ -746,3 +746,15 @@ This expanded map remains declarative. It does not prove every business-level in
 A deeper inspection of the PostgreSQL trigger `campops_block_anonymous_individual_tool_movement` corrected the initial FK-only interpretation of `tool_asset_id`: for exact-tool issue and return movements, the trigger loads the asset by ID/company and rejects it unless its `item_id` equals the movement line's `item_id`. The registry now records this as a company-and-item domain invariant, while documenting that it is trigger-enforced rather than a composite FK.
 
 The same trigger review confirmed that a return line's `original_issue_transaction_line_id` is not protected by a simple declared FK, but its database trigger verifies the target movement belongs to the same company and item, is an issue movement under the linked original issue, is posted, has a matching unit, and has sufficient outstanding quantity. This nested reference is now included in the registry as a trigger-verified company-and-item relationship.
+
+### Tool workflow trigger relationships inspected
+
+Additional trigger review covered the source identity of tool events and missing-tool investigations:
+
+- Issued/returned tool events must point to a stock transaction movement line that identifies the same tool asset and matches the posted issue/return lifecycle.
+- Handed-over events must point to a custody-handover child line for the same asset and an acknowledged handover.
+- Missing-reported/recovered/confirmed-lost events must point to the matching investigation for the same tool asset and case lifecycle.
+- Custody-handover child lines are checked against their parent header's outgoing/incoming employees and the asset's current project/custodian state.
+- A missing-tool investigation must snapshot the asset's current issued project/custodian and the latest verified issue event's stock transaction line.
+
+These invariants are recorded as notes on the corresponding registry entries. They are more specific than the declared company-scoped foreign keys and must not be mistaken for simple target-existence checks. The combined registry now contains **94** unique declarations after adding the trigger-verified return-line original-issue reference.
