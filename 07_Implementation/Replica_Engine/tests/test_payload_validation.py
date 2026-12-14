@@ -68,6 +68,31 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "inventory_stock_transaction":
+        payload["status"] = "posted"
+        payload["transaction_type"] = "receipt"
+        line = payload["lines"][0]
+        line.update({
+            "movement_type": "receipt",
+            "stock_condition": "available",
+            "from_location_id": None,
+            "to_location_id": uid(),
+            "quantity": "1.000",
+            "unit": "pcs",
+            "from_container_state": None,
+            "to_container_state": None,
+            "tool_asset_id": None,
+            "goods_receipt_line_id": None,
+            "stock_count_line_id": None,
+            "stock_adjustment_line_id": None,
+            "container_reclassification_line_id": None,
+            "reservation_id": None,
+            "return_line_id": None,
+            "transfer_line_id": None,
+            "transfer_receipt_line_id": None,
+            "stock_request_line_id": None,
+        })
+
     # Visibility markers and their paired references must agree.
     pairs = {
         "task": (
@@ -325,6 +350,109 @@ def test_workforce_requirement_nullable_timestamps_are_accepted():
 
     validate_delivery_payload("task_workforce_requirement", 1, payload)
 
+
+
+def test_stock_transaction_rejects_non_posted_projection():
+    payload = make_payload("inventory_stock_transaction")
+    payload["status"] = "draft"
+
+    with pytest.raises(PayloadValidationError, match="only posted stock transactions"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+@pytest.mark.parametrize("field,value,match", [
+    ("transaction_type", "purchase", "unsupported stock transaction type"),
+])
+def test_stock_transaction_rejects_invalid_transaction_type(field, value, match):
+    payload = make_payload("inventory_stock_transaction")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError, match=match):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+@pytest.mark.parametrize("field,value,match", [
+    ("movement_type", "purchase", "unsupported stock movement type"),
+    ("stock_condition", "lost", "unsupported stock condition"),
+    ("line_number", 0, "greater than zero"),
+    ("quantity", "0.000", "greater than zero"),
+    ("unit", "   ", "must not be empty"),
+    ("from_container_state", "partial", "must be full, empty or null"),
+])
+def test_stock_transaction_rejects_invalid_line_values(field, value, match):
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0][field] = value
+
+    with pytest.raises(PayloadValidationError, match=match):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_invalid_movement_location_shape():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0]["from_location_id"] = uid()
+
+    with pytest.raises(PayloadValidationError, match="location references do not match"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_return_without_source_return_line():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0]["movement_type"] = "return"
+
+    with pytest.raises(PayloadValidationError, match="return_line_id"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_individually_tracked_tool_quantity_above_one():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0]["tool_asset_id"] = uid()
+    payload["lines"][0]["quantity"] = "2.000"
+
+    with pytest.raises(PayloadValidationError, match="quantity one"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_invalid_container_reclassification_states():
+    payload = make_payload("inventory_stock_transaction")
+    line = payload["lines"][0]
+    line.update({
+        "movement_type": "container_reclassify",
+        "from_location_id": uid(),
+        "to_location_id": None,
+        "from_container_state": "full",
+        "to_container_state": "empty",
+    })
+
+    with pytest.raises(PayloadValidationError, match="location references do not match"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_both_count_and_adjustment_source_lines():
+    payload = make_payload("inventory_stock_transaction")
+    line = payload["lines"][0]
+    line["movement_type"] = "adjustment_in"
+    line["from_location_id"] = None
+    line["to_location_id"] = uid()
+    line["stock_count_line_id"] = uid()
+    line["stock_adjustment_line_id"] = uid()
+
+    with pytest.raises(PayloadValidationError, match="cannot reference both"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_stock_transaction_rejects_duplicate_tool_asset_within_aggregate():
+    payload = make_payload("inventory_stock_transaction")
+    first = payload["lines"][0]
+    first["tool_asset_id"] = uid()
+    first["quantity"] = "1.000"
+    second = copy.deepcopy(first)
+    second["id"] = uid()
+    second["line_number"] = 2
+    second["to_location_id"] = uid()
+    payload["lines"].append(second)
+
+    with pytest.raises(PayloadValidationError, match="duplicate source reference"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
 
 
 def test_posted_stock_transaction_requires_at_least_one_movement_line():
