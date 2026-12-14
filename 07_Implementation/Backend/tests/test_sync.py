@@ -1051,19 +1051,27 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
         db.add_all([project, site])
         db.flush()
         now = datetime.now(timezone.utc)
-        record_sync_outbox_event(
+        project_event = record_sync_outbox_event(
             db, company_id=company_id, entity_type="project",
             entity_id=project.id, operation_type="create",
             payload={"name": project.name}, actor_user_id=actor_id,
             occurred_at=now,
         )
-        record_sync_outbox_event(
+        site_event = record_sync_outbox_event(
             db, company_id=company_id, entity_type="site",
             entity_id=site.id, operation_type="create",
             payload={"code": site.code, "name": site.name, "description": site.description},
             actor_user_id=actor_id,
             occurred_at=now + timedelta(seconds=1),
         )
+        assert set(project_event.payload) == SYNC_ENTITY_POLICIES["project"].delivery_fields
+        assert project_event.payload["id"] == str(project.id)
+        assert project_event.payload["company_id"] == str(company_id)
+        assert project_event.payload["name"] == "Inactive historical project"
+        assert project_event.schema_version == 2
+        assert set(site_event.payload) == SYNC_ENTITY_POLICIES["site"].delivery_fields
+        assert site_event.payload["id"] == str(site.id)
+        assert site_event.payload["company_id"] == str(company_id)
         project_id, site_id = project.id, site.id
         db.commit()
 
@@ -1089,6 +1097,15 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
             occurred_at=datetime.now(timezone.utc),
         )
         db.commit()
+        original_create = db.scalar(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == company_id,
+                SyncOutboxEvent.entity_type == "project",
+                SyncOutboxEvent.entity_id == project_id,
+                SyncOutboxEvent.operation_type == "create",
+            )
+        )
+        assert original_create.payload["name"] == "Inactive historical project"
 
     page = client.get(
         f"/api/v1/sync/devices/{device['id']}/gm-snapshots/{snapshot['snapshot_id']}/pages",
