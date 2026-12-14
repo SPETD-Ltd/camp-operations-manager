@@ -229,3 +229,86 @@ The next revision is ready for implementation only when:
 - The proposed validation strategy has positive, negative, out-of-order, replay and tombstone tests.
 
 Until those criteria are met, the correct action is continued inspection and documentation, not premature enforcement.
+
+
+## 12. Delivery policy and scope registry cross-check
+
+A second inspection compared the 38 delivery-contract entity names with the backend `SYNC_ENTITY_POLICIES` entries. The policy registry defines a separate read permission and scope resolver kind for each entity. The values below are copied from the current backend policy declarations.
+
+| Entity | Read permission | Scope kind |
+|---|---|---|
+| `inventory_location` | `inventory.locations.read` | `inventory_location` |
+| `inventory_reorder_threshold` | `inventory.alerts.read` | `inventory_reorder_threshold` |
+| `inventory_reorder_alert_acknowledgement` | `inventory.alerts.read` | `inventory_reorder_alert_acknowledgement` |
+| `inventory_goods_receipt` | `inventory.receipts.read` | `inventory_goods_receipt` |
+| `inventory_stock_count` | `inventory.counts.read` | `inventory_stock_count` |
+| `inventory_stock_adjustment` | `inventory.adjustments.read` | `inventory_stock_adjustment` |
+| `inventory_container_reclassification` | `inventory.containers.read` | `inventory_container_reclassification` |
+| `inventory_stock_request` | `inventory.requests.read` | `inventory_stock_request` |
+| `inventory_stock_issue` | `inventory.issues.read` | `inventory_stock_issue` |
+| `inventory_stock_return` | `inventory.returns.read` | `inventory_stock_return` |
+| `inventory_stock_transfer` | `inventory.transfers.read` | `inventory_stock_transfer` |
+| `inventory_stock_transfer_receipt` | `inventory.transfers.read` | `inventory_stock_transfer_receipt` |
+| `inventory_stock_transfer_discrepancy` | `inventory.transfers.read` | `inventory_stock_transfer_discrepancy` |
+| `inventory_stock_reservation` | `inventory.reservations.read` | `inventory_stock_reservation` |
+| `inventory_stock_transaction` | `inventory.stock.read` | `inventory_stock_transaction` |
+| `inventory_tool_asset` | `inventory.tools.read` | `inventory_tool_asset` |
+| `inventory_tool_event` | `inventory.tools.read` | `inventory_tool_event` |
+| `inventory_tool_custody_handover` | `inventory.tools.read` | `inventory_tool_custody_handover` |
+| `inventory_tool_missing_investigation` | `inventory.tools.read` | `inventory_tool_missing_investigation` |
+| `inventory_item` | `inventory.items.read` | `inventory_item` |
+| `site` | `sites.read` | `site` |
+| `department` | `departments.read` | `department` |
+| `position` | `positions.read` | `position` |
+| `reference_category` | `reference_data.read` | `reference_category` |
+| `reference_item` | `reference_data.read` | `reference_item` |
+| `reference_item_version` | `reference_data.read` | `reference_item_version` |
+| `project_site_assignment` | `projects.read` | `project_site_assignment` |
+| `project_department_assignment` | `projects.read` | `project_department_assignment` |
+| `project_team_appointment` | `project_teams.read` | `project_team_appointment` |
+| `employment_assignment` | `assignments.read` | `employment_assignment` |
+| `employee` | `employees.read` | `employee` |
+| `project` | `projects.read` | `project` |
+| `task` | `tasks.read` | `task` |
+| `task_status_history` | `tasks.read` | `task_status_history` |
+| `task_workforce_requirement` | `tasks.read` | `task_workforce_requirement` |
+| `task_assignment_history` | `tasks.read` | `task_assignment_history` |
+| `task_contributor` | `tasks.read` | `task_contributor` |
+| `task_dependency` | `tasks.read` | `task_dependency` |
+
+The registry explicitly sets `android_enabled=False` and `inbound_enabled=False` for the inventory entities, Task entities, and most organisation/reference entities. The `employee` and `project` entries currently inherit dataclass defaults rather than spelling out those flags: `android_enabled=False` and `inbound_enabled=True`. This is recorded as a policy-review item, not interpreted here as evidence that an Android client or GM desktop business-write workflow is enabled. The inbound acceptance route, caller/device restrictions and producer paths must be traced before changing or relying on those defaults.
+
+## 13. Event producer observations
+
+Inspection of `Backend/app/services/sync_events.py` confirms several distinct event shapes:
+
+- Inventory goods receipt, stock count, stock adjustment and container reclassification use a shared control-event helper. Their create payloads are selected from explicit policy create fields; updates are restricted to each policy's update allowlist. The aggregate projection includes nested line arrays where the contract defines them.
+- Stock requests, reservations, issues, returns, transfers, transfer receipts and transfer discrepancies have dedicated event producer functions.
+- A posted stock transaction is emitted as one complete create aggregate. The producer requires `status == "posted"`, a non-null `posted_at`, and at least one movement line. Lines are loaded in ascending `line_number` order.
+- Tool custody changes emit the resulting tool-asset state and a separate append-only tool-event record. The producer verifies the asset exists in the same company before emitting either record.
+- Task roots and Task child records have separate event producers. Their reference visibility is handled by the sync delivery serializer rather than inferred from the raw online API DTOs.
+
+These distinctions matter for local validation. A stock transaction aggregate has its lines in one payload, but its source-document references may point to lines nested inside other independently delivered aggregates. The reference validator therefore needs explicit transaction-aware handling for dependencies that may arrive in different events.
+
+## 14. Additional visibility and scope findings
+
+The delivery serializer has explicit visibility-resolution helpers for Task references:
+
+- Task responsible employee IDs are checked through the authorised `employees.read` resolver.
+- Plan revision, stage and activity references depend on project-scoped `operational_plans.read`.
+- Project-location references depend on project-scoped `project_locations.read` and an assignment check tying the location to the Task's project.
+- Assignment-history and contributor employee references are resolved in batches through `employees.read`.
+- Workforce-requirement references independently use `positions.read`, `competencies.read` and `authorisations.read`.
+
+The serializer returns explicit visibility states for references that may be absent or restricted. A future replica registry must preserve these semantics exactly. A hidden target must not be misreported as a dangling or corrupt reference.
+
+Tool asset visibility is separately scope-sensitive: current location scope takes precedence when a current location exists; project scope is used when no current location exists but a current project does; company permission scope is used when neither is set. This is another reason not to assume that a GM delivery payload always contains every backend row that exists.
+
+## 15. Open inspection items
+
+1. Trace inbound acceptance for `employee` and `project` because their policies inherit `inbound_enabled=True`.
+2. Inspect each `scope_kind` resolver and document its exact record-level filter, especially inventory source-document relationships and tool-event visibility.
+3. Verify whether aggregate update payloads replace complete nested arrays or merge/patch them, and record the exact semantics for each inventory aggregate.
+4. Trace the company revision ordering of multi-event tool custody changes and the relationship between asset state and append-only tool events.
+5. Map every stock transaction source-line reference to its precise target nested aggregate, including company and item equality rules.
+6. Confirm how the delivered-entity cache and snapshot scope guarantee complete GM projections across every relationship needed for reference validation.
