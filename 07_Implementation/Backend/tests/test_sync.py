@@ -1199,7 +1199,7 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
         headers=headers,
     )
     assert blocked_create.status_code == 409, blocked_create.text
-    assert "complete registered entity projection" in blocked_create.json()["detail"]
+    assert "registered entity projection contract" in blocked_create.json()["detail"]
     with SessionLocal() as db:
         stored_device = db.get(SyncDevice, uuid.UUID(device["id"]))
         assert stored_device.last_delivered_revision == 3
