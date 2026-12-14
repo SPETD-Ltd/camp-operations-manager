@@ -180,7 +180,7 @@ class SyncOutboxEventRead(BaseModel):
     is_tombstone: bool
     schema_version: int
     payload: dict[str, Any]
-    actor_user_id: uuid.UUID
+    actor_user_id: uuid.UUID | None
     origin_device_id: uuid.UUID | None
     source_change_id: uuid.UUID | None
     occurred_at: datetime
