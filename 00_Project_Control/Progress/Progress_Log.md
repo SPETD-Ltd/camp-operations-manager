@@ -3125,3 +3125,16 @@ A final authorization hardening pass was added after the initial handover comple
 **Implementation code head at checkpoint:** `d2a326c902a7472dfd2c5a465cd8f43a4dbed96d` (the subsequent progress-log-only commit records this checkpoint).
 
 **Next:** Run the focused backend sync/policy/API tests in the local backend environment when the user can safely provide a test run, then the full backend suite. Inspect any failures before opening a draft PR. Keep Android delivery, inbound business writes, and production GM replica activation disabled.
+
+
+## 15 December 2026 — Replica integrity checkpoint and reference inventory
+
+**Status:** Documentation-only mapping checkpoint committed on `fix/gm-sync-event-contracts`. No production database or schema was changed.
+
+- The latest local Replica Engine regression run passed **99 tests** after pulling commits `098d6e3` and `f5665a0`. The two new tests verify rejection of duplicate nested aggregate row IDs and line numbers. The Python environment emitted two `sys.prefix` / `sys.exec_prefix` warnings because the Backend virtual environment was used from the sibling Replica Engine directory; the tests still passed.
+- The Backend API regression run passed **205 tests**. Combined verified local test count at this checkpoint: **304 passed**.
+- Added `07_Implementation/GM_Replica_Entity_and_Reference_Inventory_20261215.md`, recording all 38 registered GM replica entity types, nested inventory aggregate roots, first-pass reference candidates, confirmed examples of company-scoped inventory composite foreign keys, and the reasons immediate local foreign-key enforcement is not yet safe.
+- The inventory confirms that stock transaction lines can reference multiple source-document line types and that several of those links are company-and-item-aware. This is a critical invariant for future warehouse/replica validation.
+- The mapping is explicitly provisional. It does not authorise new validation rules, SQLite foreign keys, changes to backend constraints, Android delivery, or inbound replica writes.
+
+**Next:** Continue inspecting all 38 backend model/policy/serializer/event-producer paths. Build a verified declarative relationship matrix, including required/optional/conditional/visibility-sensitive semantics, external references, aggregate ownership, revision ordering and tombstone behaviour. Only after that matrix is reviewed should we implement snapshot/delta reference validation or typed relational projections.
