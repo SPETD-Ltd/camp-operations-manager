@@ -1153,11 +1153,13 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
         )
         db.add(incomplete_project)
         db.flush()
-        record_sync_outbox_event(
+        incomplete_event = record_sync_outbox_event(
             db, company_id=company_id, entity_type="project",
             entity_id=incomplete_project.id, operation_type="create",
             payload={"name": incomplete_project.name}, actor_user_id=actor_id,
         )
+        # Simulate a pre-fix legacy row already persisted with a partial create.
+        incomplete_event.payload = {"name": incomplete_project.name}
         db.commit()
 
     blocked_create = client.get(
