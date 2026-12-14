@@ -237,6 +237,19 @@ def record_sync_outbox_event(
                 and existing.actor_user_id == actor_user_id
                 and existing.origin_device_id == origin_device_id
                 and existing.schema_version == schema_version
+                and (
+                    (
+                        operation_type == "create"
+                        and isinstance(existing.payload, dict)
+                        and set(existing.payload) == policy.delivery_fields
+                        and existing.payload.get("id") == str(entity_id)
+                        and existing.payload.get("company_id") == str(company_id)
+                    )
+                    or (
+                        operation_type != "create"
+                        and existing.payload == submitted_payload
+                    )
+                )
                 and source_change.entity_type == entity_type
                 and source_change.entity_id == entity_id
                 and source_change.operation_type == operation_type
