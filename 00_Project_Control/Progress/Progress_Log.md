@@ -3145,3 +3145,12 @@ A final authorization hardening pass was added after the initial handover comple
 - Confirmed Android delivery is disabled for all 38 entities. The inventory, Task and most organisation/reference policies also explicitly disable inbound changes.
 - Identified an important exception requiring deliberate review: `employee` and `project` inherit `inbound_enabled=True` and define domain write permissions. The inbound HTTP route stores validated submissions as `received`; the separate outbox helper can atomically accept a matching source change or record a conflict. No business API call site using the source-change acceptance path was found during this inspection. This is a policy/workflow question to resolve before any GM client write capability is implemented; no policy was changed.
 - The reference inventory now also records aggregate event-producer behaviour, Task visibility resolution and the distinction between inbound receipt and domain acceptance.
+
+
+**Warehouse relationship deepening**
+- Inspected backend model constraints for Task, Task collaboration/workforce requirements, reference data, project relationships/locations and inventory.
+- Confirmed the Task model uses composite company/project/revision/stage relationships; Task dependency endpoints are constrained to the same company and project. Reference item versions are constrained to the same company and category as their item and optional parent.
+- Extracted **151 foreign-key constraint declarations** from the inventory model module. Documented the nested child-parent/item relationships and the nine stock-transaction source-document links that additionally enforce same-company and same-item identity.
+- Identified backend inventory tables that are intentionally outside the current 38-entity replica projection, including reorder-alert roots/events and missing-investigation notes. The reorder acknowledgement's alert reference therefore needs explicit external-target handling.
+- Recorded that many backend membership actor constraints are not delivery fields and must not be recreated by leaking actor UUIDs into the local replica.
+- No code, database schema, permissions, sync delivery flags or production settings were changed in this inspection stage.
