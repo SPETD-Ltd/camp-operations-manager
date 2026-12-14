@@ -1,0 +1,231 @@
+# GM Replica Entity and Reference Inventory
+
+**Document ID:** GM-REP-REF-001  
+**Version:** 0.1  
+**Status:** Initial inspection inventory; not an approved enforcement specification  
+**Inspection branch:** `fix/gm-sync-event-contracts`  
+**Inspection baseline:** `f5665a00914d4b5c054eab6303755da39a9dd7a0`  
+**Date:** 15 December 2026
+
+## 1. Purpose
+
+This document records the first structured inspection of the 38 entity types admitted by the GM replica schema and delivery-contract registries. Its purpose is to provide a reliable starting point for a later, explicit reference-integrity specification.
+
+It is deliberately an **inventory, not an instruction to enforce every apparent reference**. A field ending in `_id` may refer to an entity that is not part of the replica, may be nullable, may be redacted or may have visibility semantics. Some entities are delivered as aggregates with nested child rows rather than as separately registered replica entities.
+
+No new local foreign keys or cross-entity rejection rules are authorised by this document.
+
+## 2. Confirmed architecture at inspection
+
+The Replica Engine currently stores approved entities in its generic local entity projection. It already provides:
+
+- Fixed-page snapshot staging and manifest verification.
+- Atomic snapshot installation.
+- Transactional delta application and journal/cursor updates.
+- Company and entity revision continuity checks.
+- Exact replay idempotency and tombstones.
+- Per-entity schema allowlisting and payload validation.
+- SQLCipher-only production opening, with a test-only unencrypted adapter.
+
+The README explicitly identifies domain-specific relational projections and full aggregate-reference validation as outstanding. The local SQLite connection enables foreign-key enforcement, but that does not mean the current generic projection has domain foreign-key constraints.
+
+The backend is the authoritative source for domain relationships. Its PostgreSQL models use company-scoped composite foreign keys in many inventory relationships. Those constraints must inform the local design, but cannot be copied mechanically because replica delivery is aggregate-oriented and the local replica may encounter visibility, tombstone and event-ordering conditions.
+
+## 3. Classification vocabulary
+
+The following labels are used in this inspection:
+
+- **Root candidate:** an independently registered entity that appears to represent a domain record or aggregate header.
+- **Nested aggregate child:** a row carried inside a root payload's named array. It is not independently registered in the current replica schema.
+- **Reference candidate:** a field whose name or backend model indicates a relationship to another record.
+- **Visibility-sensitive:** a reference whose target may be withheld or represented using an explicit visibility marker.
+- **External-to-replica:** a reference that may point to a backend entity not currently included in the 38-entity GM projection.
+- **Unclassified:** relationship semantics require further inspection of backend models, constraints, serializers, event builders and lifecycle rules.
+
+These labels are provisional and do not define whether a reference is mandatory.
+
+## 4. Registered entity inventory
+
+The current delivery contract contains 38 registered entity types:
+
+| Domain | Registered entities |
+|---|---|
+| Organisation and workforce | `department`, `employee`, `employment_assignment`, `position`, `site` |
+| Projects and relationships | `project`, `project_department_assignment`, `project_site_assignment`, `project_team_appointment` |
+| Reference catalogues | `reference_category`, `reference_item`, `reference_item_version` |
+| Inventory and warehouse | `inventory_item`, `inventory_location`, `inventory_reorder_threshold`, `inventory_reorder_alert_acknowledgement`, `inventory_goods_receipt`, `inventory_stock_count`, `inventory_stock_adjustment`, `inventory_container_reclassification`, `inventory_stock_request`, `inventory_stock_reservation`, `inventory_stock_issue`, `inventory_stock_return`, `inventory_stock_transfer`, `inventory_stock_transfer_receipt`, `inventory_stock_transfer_discrepancy`, `inventory_stock_transaction`, `inventory_tool_asset`, `inventory_tool_event`, `inventory_tool_custody_handover`, `inventory_tool_missing_investigation` |
+| Task operations | `task`, `task_status_history`, `task_assignment_history`, `task_contributor`, `task_dependency`, `task_workforce_requirement` |
+
+The count is 38. The schema registry and backend policy registry were previously compared and matched at 38/38 entity types. This inventory does not change that registry.
+
+## 5. Root and nested aggregate structure
+
+The delivery contracts identify these aggregate roots with nested `lines` arrays:
+
+| Aggregate root | Nested child shape |
+|---|---|
+| `inventory_goods_receipt` | goods receipt lines |
+| `inventory_stock_count` | stock count lines |
+| `inventory_stock_adjustment` | stock adjustment lines |
+| `inventory_container_reclassification` | container reclassification lines |
+| `inventory_stock_request` | stock request lines |
+| `inventory_stock_return` | stock return lines |
+| `inventory_stock_transaction` | stock transaction lines |
+| `inventory_stock_transfer` | stock transfer lines |
+| `inventory_stock_transfer_receipt` | transfer receipt lines |
+| `inventory_stock_transfer_discrepancy` | discrepancy lines |
+| `inventory_tool_custody_handover` | custody handover lines |
+
+The child row IDs and line numbers are validated for uniqueness within each nested aggregate by the current payload validator. The latest Replica Engine change added explicit rejection of duplicate nested `id` and `line_number` values.
+
+**Important:** nested children must be treated as first-class domain records for relationship mapping, even though they are transported inside a parent aggregate. Their IDs are used by other records, notably stock transaction lines and tool events.
+
+## 6. First-pass relationship map
+
+This section records reference fields visible in the delivery contracts. It is not yet a complete relational map.
+
+### 6.1 Organisation, workforce and project records
+
+| Entity | Reference fields visible in delivery contract | Initial observations |
+|---|---|---|
+| `employment_assignment` | `employee_id`, `department_id`, `position_id`, `project_id`, `site_id` | Multiple organisational/project dimensions. Need effective-date and assignment lifecycle rules. |
+| `project_department_assignment` | `department_id`, `project_id` | Relationship aggregate between project and department. |
+| `project_site_assignment` | `project_id`, `site_id` | Relationship aggregate between project and site. |
+| `project_team_appointment` | `employee_id`, `project_id` | Project appointment with effective dates and responsibility fields. |
+| `task` | `project_id`, `responsible_employee_id`, `plan_revision_id`, `stage_id`, `activity_id`, `project_location_id` | Several references have corresponding visibility marker fields. They must not be treated as ordinary nullable references. |
+| `task_status_history` | `project_id`, `task_id` | Child history associated with a task. |
+| `task_assignment_history` | `project_id`, `task_id`, `previous_employee_id`, `new_employee_id` | Employee references each have visibility markers. |
+| `task_contributor` | `project_id`, `task_id`, `employee_id` | Employee reference has a visibility marker. |
+| `task_dependency` | `project_id`, `dependent_task_id`, `prerequisite_task_id` | Both task endpoints must be understood together; endpoint visibility and project boundaries matter. |
+| `task_workforce_requirement` | `project_id`, `task_id`, `required_position_id`, `competency_definition_id`, `authorisation_definition_id` | Catalogue references each have visibility markers and independent read permissions. |
+
+The Task visibility design explicitly distinguishes absent optional references from references that exist but are restricted. That distinction must survive local validation and typed projection design.
+
+### 6.2 Reference catalogues
+
+| Entity | Reference fields |
+|---|---|
+| `reference_item` | `category_id` |
+| `reference_item_version` | `category_id`, `item_id`, `parent_item_id` |
+
+The reference catalogue is a shared foundation for controlled values. Version history and parent/child item semantics need inspection before deciding whether local projections should use immediate foreign keys or deferred validation.
+
+### 6.3 Inventory and warehouse
+
+The contract-level inventory references are summarised below. Nested line fields are shown in brackets.
+
+| Entity | Reference fields visible in contract |
+|---|---|
+| `inventory_location` | `parent_location_id`, `site_id`, `project_id` |
+| `inventory_reorder_threshold` | `item_id`, `location_id` |
+| `inventory_reorder_alert_acknowledgement` | `alert_id`, `item_id`, `location_id`, `threshold_id` |
+| `inventory_goods_receipt` | `location_id`, `received_by_employee_id`, `stock_transaction_id`; lines: `item_id` |
+| `inventory_stock_count` | `location_id`, `counted_by_employee_id`, `posted_transaction_id`; lines: `item_id` |
+| `inventory_stock_adjustment` | `location_id`, `requested_by_employee_id`, `posted_transaction_id`; lines: `item_id` |
+| `inventory_container_reclassification` | `location_id`, `posted_transaction_id`; lines: `item_id` |
+| `inventory_stock_request` | `requested_by_employee_id`, `project_id`, `project_location_id`; lines: `item_id` |
+| `inventory_stock_reservation` | `item_id`, `location_id`, `project_id`, `request_line_id` |
+| `inventory_stock_issue` | `issued_to_employee_id`, `location_id`, `request_id`, `stock_transaction_id` |
+| `inventory_stock_return` | `location_id`, `original_issue_id`, `received_by_employee_id`, `returned_by_employee_id`, `stock_transaction_id`; lines: `item_id`, `original_issue_transaction_line_id` |
+| `inventory_stock_transfer` | `source_location_id`, `destination_location_id`, `dispatch_transaction_id`, `dispatched_by_employee_id`; lines: `item_id` |
+| `inventory_stock_transfer_receipt` | `transfer_id`, `received_by_employee_id`, `stock_transaction_id`; lines: `item_id`, `transfer_line_id` |
+| `inventory_stock_transfer_discrepancy` | `transfer_id`, `reported_by_employee_id`; lines: `item_id`, `transfer_line_id` |
+| `inventory_stock_transaction` | lines: `item_id`, `from_location_id`, `to_location_id`, `tool_asset_id`, `goods_receipt_line_id`, `stock_request_line_id`, `reservation_id`, `return_line_id`, `transfer_line_id`, `transfer_receipt_line_id`, `stock_count_line_id`, `stock_adjustment_line_id`, `container_reclassification_line_id` |
+| `inventory_tool_asset` | `item_id`, `current_custodian_employee_id`, `current_location_id`, `current_project_id` |
+| `inventory_tool_event` | `tool_asset_id`, `from_employee_id`, `to_employee_id`, `from_location_id`, `to_location_id`, `project_id`, `stock_transaction_line_id`, `custody_handover_line_id`, `missing_investigation_id` |
+| `inventory_tool_custody_handover` | `incoming_employee_id`, `outgoing_employee_id`, `project_id`; lines: `tool_asset_id`, `from_employee_id`, `to_employee_id` |
+| `inventory_tool_missing_investigation` | `tool_asset_id`, `project_id`, `last_issue_transaction_line_id`, `last_known_custodian_employee_id`, `found_by_employee_id` |
+
+### 6.4 Inventory relationship observations confirmed from backend models
+
+Inspection of `Backend/app/models/inventory.py` confirms that the PostgreSQL model uses company-scoped composite foreign keys for many important relationships. Examples include:
+
+- Inventory locations to parent locations, sites and projects.
+- Stock transaction lines to their parent transaction, item, source/destination locations and optional source-document lines.
+- Goods receipt headers to locations, receiving employees and their posted stock transaction; receipt lines to their header and item.
+- Stock request headers to requesting employees, projects and project locations; request lines to their header and item.
+- Stock count and adjustment records to their location, employee actors, posted transaction and line items.
+- Tool assets to their item, current location, current custodian and current project.
+- Tool events to their asset, employees, locations, project and relevant stock/custody/investigation records.
+- Custody handover lines to their handover, tool asset and employee identities.
+- Missing-tool investigations to the asset, project, last issue transaction line, custodian and finder.
+
+The stock transaction line model is especially important. It has composite company-and-item-aware references to source-document lines for goods receipts, stock requests, reservations, returns, transfers, transfer receipts, stock counts, adjustments and container reclassifications. This is stronger than merely checking that a UUID exists: the linked row must belong to the same company and item.
+
+This is a key invariant for the future replica reference registry.
+
+## 7. Why naive local foreign keys are unsafe
+
+A relational local store will eventually be useful, but applying ordinary immediate foreign keys to the current delivery stream could reject valid states.
+
+Potential causes include:
+
+1. **Aggregate transport:** a root and its child lines arrive together, while another aggregate may reference one of those child IDs.
+2. **Event ordering:** source and referencing aggregates may be created or updated in different transactions and delivered at different company revisions.
+3. **Visibility:** Task and employee/catalogue references may be deliberately redacted or marked restricted.
+4. **Tombstones:** a referenced record may be deleted or tombstoned while historical transactions must remain intelligible.
+5. **Optional links:** a field may be absent by design, not an integrity defect.
+6. **Historical records:** a transaction may refer to a source document that is no longer active but must remain traceable.
+7. **Cross-domain ownership:** inventory records can refer to employees, projects, sites and project locations, which are not all inventory-owned entities.
+8. **Snapshot completeness:** a valid snapshot must include the approved projection, not every database row in the company. Completeness must be defined against the GM delivery contract, not the whole PostgreSQL schema.
+
+The local engine must not weaken its atomic snapshot install, transactional delta apply, revision continuity, replay idempotency or tombstone guarantees to accommodate relationship checks.
+
+## 8. Required relationship classifications before enforcement
+
+Every candidate reference must eventually receive a declarative entry containing at least:
+
+- Source entity and field (including nested path where applicable).
+- Target entity or explicitly named external domain record.
+- Whether the source field is required, optional, conditional or visibility-aware.
+- Whether the target is expected in the GM replica registry.
+- Whether target identity must match company, item, project, site or parent aggregate.
+- Whether the reference is historical, current-state or lifecycle-dependent.
+- Whether a tombstoned target remains acceptable.
+- Whether validation is immediate, aggregate-local, snapshot-wide or deferred until a dependency becomes available.
+- Behaviour for missing, null, redacted, restricted and tombstoned targets.
+- Relevant backend constraint/model and event producer.
+- Positive and negative test cases.
+
+Do not infer mandatory status from a non-nullable field in a payload contract alone. The backend schema, actual serializer and aggregate lifecycle must all agree.
+
+## 9. Proposed implementation sequence
+
+1. Finish extracting all 38 entity policies and serializer behaviour.
+2. Inspect all relevant SQLAlchemy model declarations and PostgreSQL constraints, not only the inventory module.
+3. Inspect event producers to establish which records are emitted as complete aggregates and which are status/update events.
+4. Build a machine-readable reference registry from verified relationships.
+5. Add pure validation tests for registry correctness and relationship classification.
+6. Add snapshot-level validation only for relationships whose delivery completeness is proven.
+7. Add delta-time validation with transaction-aware handling of dependency creation, updates and tombstones.
+8. Design typed local projections and foreign keys around the proven registry, preserving generic journal/recovery guarantees.
+9. Run focused Replica Engine tests, then full local suites when requested.
+
+## 10. Explicit non-goals for this phase
+
+This document does not:
+
+- Enable Android sync.
+- Enable inbound replica writes.
+- Change backend database constraints.
+- Change delivery permissions or entity visibility.
+- Add typed SQLite tables.
+- Add local foreign keys.
+- Change event producers or delivery serializers.
+- Introduce financial or production entities into the GM replica.
+- Declare the warehouse model complete.
+
+## 11. Acceptance criteria for the next design revision
+
+The next revision is ready for implementation only when:
+
+- All 38 entity types have been classified.
+- Every reference candidate has a verified target or documented external target.
+- Nested aggregate child identity and ownership are mapped.
+- Company/item/project composite invariants are recorded.
+- Visibility and redaction semantics are explicit.
+- Event ordering and tombstone behaviour are documented.
+- No rule depends on an assumption that every backend record is present in the GM projection.
+- The proposed validation strategy has positive, negative, out-of-order, replay and tombstone tests.
+
+Until those criteria are met, the correct action is continued inspection and documentation, not premature enforcement.
