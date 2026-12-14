@@ -151,21 +151,7 @@ def record_sync_outbox_event(
                 "Create event input contains fields outside the producer allowlist: "
                 + ", ".join(sorted(unsupported_create_fields))
             )
-        # Store a complete immutable event-time projection, not the producer's
-        # partial create allowlist. GM replicas can then install the entity
-        # without a later read of mutable live database state.
-        payload = _full_company_create_projection(
-            db, company_id=company_id, entity_type=entity_type, entity_id=entity_id
-        )
     validate_sync_payload(entity_type, operation_type, payload, purpose="outbox")
-    try:
-        payload_size = len(
-            json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
-        )
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Synchronisation payload must be valid JSON data.") from exc
-    if payload_size > 262144:
-        raise ValueError("Synchronisation payload exceeds the 256 KB limit; media must use the separate file-transfer path.")
     if schema_version < 1:
         raise ValueError("Schema version must be positive.")
 
@@ -224,6 +210,24 @@ def record_sync_outbox_event(
             or source_change.occurred_at != occurred_at
         ):
             raise ValueError("The outbox event does not match its original device submission.")
+
+    if operation_type == "create":
+        # Capture the complete safe projection only after inbound idempotency
+        # has returned any already-committed event. This prevents a retry from
+        # reserialising a record that may have changed since the original event.
+        payload = _full_company_create_projection(
+            db, company_id=company_id, entity_type=entity_type, entity_id=entity_id
+        )
+        validate_sync_payload(entity_type, operation_type, payload, purpose="outbox")
+
+    try:
+        payload_size = len(
+            json.dumps(payload, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Synchronisation payload must be valid JSON data.") from exc
+    if payload_size > 262144:
+        raise ValueError("Synchronisation payload exceeds the 256 KB limit; media must use the separate file-transfer path.")
 
     sequence_table = SyncCompanySequence.__table__
     db.execute(
