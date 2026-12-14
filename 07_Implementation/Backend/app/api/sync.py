@@ -608,7 +608,13 @@ def pull_changes(
     for change in changes:
         if change.operation_type == "create":
             policy = SYNC_ENTITY_POLICIES.get(change.entity_type)
-            if policy is None or set(change.payload) != policy.delivery_fields:
+            if (
+                policy is None
+                or set(change.payload) != policy.delivery_fields
+                or change.payload.get("id") != str(change.entity_id)
+                or change.payload.get("company_id") != str(device.company_id)
+                or change.schema_version != policy.delivery_schema_version
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
