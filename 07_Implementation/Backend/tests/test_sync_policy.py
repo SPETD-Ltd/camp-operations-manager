@@ -58,7 +58,7 @@ def _ensure_role_permission(db, role_id, permission_id):
         )
     )
     if existing is None:
-        _ensure_role_permission(db, role_id, permission_id)
+        db.add(RolePermission(role_id=role_id, permission_id=permission_id))
 
 
 def test_every_sync_policy_permission_exists_in_catalogue():
