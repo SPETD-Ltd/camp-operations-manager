@@ -745,10 +745,10 @@ def pull_changes(
         ).limit(limit)
     ).all()
 
-    # Validate the complete registered event contract before advancing the
-    # company cursor. Creates are immutable full projections; updates are
-    # allowlisted patches; unsupported deletes and unknown schema versions fail
-    # closed rather than leaving the replica in a partially-applied state.
+    # Validate the registered event contract before advancing the company
+    # cursor. Ordinary creates are immutable full projections; sensitive Task
+    # child creates are safe markers resolved below for this recipient. Updates
+    # are allowlisted patches and unsupported events fail closed.
     for change in changes:
         policy = SYNC_ENTITY_POLICIES.get(change.entity_type)
         if policy is None or change.schema_version != policy.delivery_schema_version:
