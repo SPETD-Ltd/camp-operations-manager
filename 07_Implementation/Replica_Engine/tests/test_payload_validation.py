@@ -387,6 +387,32 @@ def test_stock_transaction_rejects_invalid_line_values(field, value, match):
         validate_delivery_payload("inventory_stock_transaction", 1, payload)
 
 
+def test_stock_transaction_accepts_each_backend_movement_location_shape():
+    cases = [
+        ("receipt", None, uid(), None, None),
+        ("issue", uid(), None, None, None),
+        ("transfer", uid(), uid(), None, None),
+        ("adjustment_in", None, uid(), None, None),
+        ("adjustment_out", uid(), None, None, None),
+        ("return", None, uid(), uid(), None),
+        ("consumption", uid(), None, None, None),
+        ("container_reclassify", uid(), None, None, ("full", "empty")),
+    ]
+
+    for movement, source, destination, return_line, states in cases:
+        payload = make_payload("inventory_stock_transaction")
+        line = payload["lines"][0]
+        line["movement_type"] = movement
+        line["from_location_id"] = source
+        line["to_location_id"] = destination
+        line["return_line_id"] = return_line
+        if movement == "container_reclassify":
+            line["to_location_id"] = source
+            line["from_container_state"], line["to_container_state"] = states
+
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
 def test_stock_transaction_rejects_invalid_movement_location_shape():
     payload = make_payload("inventory_stock_transaction")
     payload["lines"][0]["from_location_id"] = uid()
