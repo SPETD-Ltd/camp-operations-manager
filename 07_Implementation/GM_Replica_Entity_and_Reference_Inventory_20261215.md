@@ -758,3 +758,15 @@ Additional trigger review covered the source identity of tool events and missing
 - A missing-tool investigation must snapshot the asset's current issued project/custodian and the latest verified issue event's stock transaction line.
 
 These invariants are recorded as notes on the corresponding registry entries. They are more specific than the declared company-scoped foreign keys and must not be mistaken for simple target-existence checks. The combined registry now contains **94** unique declarations after adding the trigger-verified return-line original-issue reference.
+
+### Target availability classification for future validation
+
+Each of the 94 registry entries now has a target-availability classification:
+
+- `required` (50 entries): the GM snapshot contract should contain the target because the required company-wide entitlement or the same delivery scope guarantees it. A missing target is a candidate integrity fault, subject to event ordering.
+- `may_be_withheld` (42 entries): the target has an independent permission or scope resolver. A source record can be visible while its target projection is legitimately absent. Examples include location records under `inventory.locations.read` when a stock movement is visible under `inventory.stock.read`, and source documents governed by separate receipts/counts/returns/transfers permissions.
+- `external` (2 entries): the target is intentionally outside the 38-entity projection (`project_location` and `inventory_reorder_alert`).
+
+This classification is intentionally separate from field nullability and company/item identity. A non-null reference may still be withheld by policy. The two external references must not be treated as missing replica rows. Required-target validation must also account for the known transfer-receipt forward event reference before it can run during delta application.
+
+The classifications are conservative and are derived from the current GM snapshot builder, per-entity delivery gates, required company-wide GM reference grants, and the inventory scope resolvers. They must be rechecked whenever a policy's read permission, scope resolver, or GM entitlement contract changes.
