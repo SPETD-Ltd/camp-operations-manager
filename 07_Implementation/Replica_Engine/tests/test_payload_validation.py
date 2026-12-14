@@ -324,3 +324,23 @@ def test_workforce_requirement_nullable_timestamps_are_accepted():
     assert payload["updated_at"] is None
 
     validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+
+
+def test_nested_aggregate_rejects_duplicate_row_ids():
+    payload = make_payload("inventory_goods_receipt")
+    duplicate = copy.deepcopy(payload["lines"][0])
+    payload["lines"].append(duplicate)
+
+    with pytest.raises(PayloadValidationError, match="duplicate nested aggregate row id"):
+        validate_delivery_payload("inventory_goods_receipt", 1, payload)
+
+
+def test_nested_aggregate_rejects_duplicate_line_numbers():
+    payload = make_payload("inventory_goods_receipt")
+    second = copy.deepcopy(payload["lines"][0])
+    second["id"] = uid()
+    payload["lines"].append(second)
+
+    with pytest.raises(PayloadValidationError, match="duplicate nested aggregate line_number"):
+        validate_delivery_payload("inventory_goods_receipt", 1, payload)
