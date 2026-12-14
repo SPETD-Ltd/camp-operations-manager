@@ -163,6 +163,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.task_dependency" in PERMISSIONS
     assert "sync.delivery.task_contributor" in PERMISSIONS
     assert "sync.delivery.task_assignment_history" in PERMISSIONS
+    assert "sync.delivery.task_workforce_requirement" in PERMISSIONS
     assert "sync.delivery.employee" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.project" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.task" in ROLE_TEMPLATES["company_admin"]["permissions"]
@@ -170,6 +171,7 @@ def test_sync_delivery_permissions_are_entity_specific_and_in_admin_template():
     assert "sync.delivery.task_dependency" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.task_contributor" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "sync.delivery.task_assignment_history" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "sync.delivery.task_workforce_requirement" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "tasks.audit.read" in ROLE_TEMPLATES["company_admin"]["permissions"]
     assert "tasks.notes.read" in ROLE_TEMPLATES["company_admin"]["permissions"]
 
