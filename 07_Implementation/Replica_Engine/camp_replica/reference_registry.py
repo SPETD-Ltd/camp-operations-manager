@@ -147,21 +147,21 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_reorder_threshold", "location_id", "inventory_location", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_goods_receipt", "location_id", "inventory_location", "id", "company", nullable=False),
-    ReferenceSpec("inventory_goods_receipt", "received_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_goods_receipt", "received_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_goods_receipt", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_stock_count", "location_id", "inventory_location", "id", "company", nullable=False),
-    ReferenceSpec("inventory_stock_count", "counted_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_count", "counted_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_count", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_stock_adjustment", "location_id", "inventory_location", "id", "company", nullable=False),
-    ReferenceSpec("inventory_stock_adjustment", "requested_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_adjustment", "requested_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_adjustment", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_container_reclassification", "location_id", "inventory_location", "id", "company", nullable=False),
     ReferenceSpec("inventory_container_reclassification", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
-    ReferenceSpec("inventory_stock_request", "requested_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_request", "requested_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_request", "project_id", "project", "id", "company", nullable=True),
     ReferenceSpec(
         "inventory_stock_request", "project_location_id", "project_location", "id",
@@ -170,19 +170,19 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ),
     ReferenceSpec("inventory_stock_request", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
-    ReferenceSpec("inventory_stock_reservation", "request_line_id", "inventory_stock_request", "lines[].id", "company_item"),
+    ReferenceSpec("inventory_stock_reservation", "request_line_id", "inventory_stock_request", "lines[].id", "company_item", nullable=False),
     ReferenceSpec("inventory_stock_reservation", "item_id", "inventory_item", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_reservation", "location_id", "inventory_location", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_reservation", "project_id", "project", "id", "company", nullable=True),
 
-    ReferenceSpec("inventory_stock_issue", "request_id", "inventory_stock_request", "id", "company"),
-    ReferenceSpec("inventory_stock_issue", "location_id", "inventory_location", "id", "company"),
-    ReferenceSpec("inventory_stock_issue", "issued_to_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_issue", "request_id", "inventory_stock_request", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_issue", "location_id", "inventory_location", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_issue", "issued_to_employee_id", "employee", "id", "company", nullable=False),
 
-    ReferenceSpec("inventory_stock_return", "original_issue_id", "inventory_stock_issue", "id", "company"),
-    ReferenceSpec("inventory_stock_return", "location_id", "inventory_location", "id", "company"),
-    ReferenceSpec("inventory_stock_return", "returned_by_employee_id", "employee", "id", "company"),
-    ReferenceSpec("inventory_stock_return", "received_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_return", "original_issue_id", "inventory_stock_issue", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_return", "location_id", "inventory_location", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_return", "returned_by_employee_id", "employee", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_return", "received_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_return", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
     ReferenceSpec(
         "inventory_stock_return", "lines[].original_issue_transaction_line_id",
@@ -192,29 +192,29 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
             "company/item, original issue aggregate and unit, with returnable "
             "quantity still outstanding."
         ),
-    ),
+     nullable=False),
 
-    ReferenceSpec("inventory_stock_transfer", "source_location_id", "inventory_location", "id", "company"),
-    ReferenceSpec("inventory_stock_transfer", "destination_location_id", "inventory_location", "id", "company"),
+    ReferenceSpec("inventory_stock_transfer", "source_location_id", "inventory_location", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_transfer", "destination_location_id", "inventory_location", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_transfer", "dispatched_by_employee_id", "employee", "id", "company", nullable=True),
     ReferenceSpec("inventory_stock_transfer", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
 
-    ReferenceSpec("inventory_stock_transfer_receipt", "transfer_id", "inventory_stock_transfer", "id", "company"),
-    ReferenceSpec("inventory_stock_transfer_receipt", "received_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_transfer_receipt", "transfer_id", "inventory_stock_transfer", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_transfer_receipt", "received_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_transfer_receipt", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
-    ReferenceSpec("inventory_stock_transfer_receipt", "lines[].transfer_line_id", "inventory_stock_transfer", "lines[].id", "company_item"),
+    ReferenceSpec("inventory_stock_transfer_receipt", "lines[].transfer_line_id", "inventory_stock_transfer", "lines[].id", "company_item", nullable=False),
 
-    ReferenceSpec("inventory_stock_transfer_discrepancy", "transfer_id", "inventory_stock_transfer", "id", "company"),
-    ReferenceSpec("inventory_stock_transfer_discrepancy", "reported_by_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_stock_transfer_discrepancy", "transfer_id", "inventory_stock_transfer", "id", "company", nullable=False),
+    ReferenceSpec("inventory_stock_transfer_discrepancy", "reported_by_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_transfer_discrepancy", "lines[].item_id", "inventory_item", "id", "company", nullable=False),
-    ReferenceSpec("inventory_stock_transfer_discrepancy", "lines[].transfer_line_id", "inventory_stock_transfer", "lines[].id", "company_item"),
+    ReferenceSpec("inventory_stock_transfer_discrepancy", "lines[].transfer_line_id", "inventory_stock_transfer", "lines[].id", "company_item", nullable=False),
 
     ReferenceSpec("inventory_tool_asset", "item_id", "inventory_item", "id", "company", nullable=False),
     ReferenceSpec("inventory_tool_asset", "current_location_id", "inventory_location", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_asset", "current_custodian_employee_id", "employee", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_asset", "current_project_id", "project", "id", "company", nullable=True),
 
-    ReferenceSpec("inventory_tool_event", "tool_asset_id", "inventory_tool_asset", "id", "company"),
+    ReferenceSpec("inventory_tool_event", "tool_asset_id", "inventory_tool_asset", "id", "company", nullable=False),
     ReferenceSpec("inventory_tool_event", "from_location_id", "inventory_location", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_event", "to_location_id", "inventory_location", "id", "company", nullable=True),
     ReferenceSpec("inventory_tool_event", "from_employee_id", "employee", "id", "company", nullable=True),
@@ -236,34 +236,34 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
         notes="Event trigger requires the investigation to identify this same tool asset and matching case lifecycle.",
     ),
 
-    ReferenceSpec("inventory_tool_custody_handover", "project_id", "project", "id", "company", nullable=True),
-    ReferenceSpec("inventory_tool_custody_handover", "outgoing_employee_id", "employee", "id", "company"),
-    ReferenceSpec("inventory_tool_custody_handover", "incoming_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_tool_custody_handover", "project_id", "project", "id", "company", nullable=False),
+    ReferenceSpec("inventory_tool_custody_handover", "outgoing_employee_id", "employee", "id", "company", nullable=False),
+    ReferenceSpec("inventory_tool_custody_handover", "incoming_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec(
         "inventory_tool_custody_handover", "lines[].tool_asset_id",
         "inventory_tool_asset", "id", "company", nullable=False,
         notes="Handover-line trigger checks the asset tag, issued state, project and outgoing custodian against the header.",
     ),
-    ReferenceSpec("inventory_tool_custody_handover", "lines[].from_employee_id", "employee", "id", "company"),
-    ReferenceSpec("inventory_tool_custody_handover", "lines[].to_employee_id", "employee", "id", "company"),
+    ReferenceSpec("inventory_tool_custody_handover", "lines[].from_employee_id", "employee", "id", "company", nullable=False),
+    ReferenceSpec("inventory_tool_custody_handover", "lines[].to_employee_id", "employee", "id", "company", nullable=False),
 
-    ReferenceSpec("inventory_tool_missing_investigation", "tool_asset_id", "inventory_tool_asset", "id", "company"),
-    ReferenceSpec("inventory_tool_missing_investigation", "project_id", "project", "id", "company"),
+    ReferenceSpec("inventory_tool_missing_investigation", "tool_asset_id", "inventory_tool_asset", "id", "company", nullable=False),
+    ReferenceSpec("inventory_tool_missing_investigation", "project_id", "project", "id", "company", nullable=False),
     ReferenceSpec(
         "inventory_tool_missing_investigation", "last_issue_transaction_line_id",
         "inventory_stock_transaction", "lines[].id", "company",
         notes="Investigation trigger requires this to be the latest verified issued-event line for the same tool asset.",
-    ),
-    ReferenceSpec("inventory_tool_missing_investigation", "last_known_custodian_employee_id", "employee", "id", "company"),
+     nullable=False),
+    ReferenceSpec("inventory_tool_missing_investigation", "last_known_custodian_employee_id", "employee", "id", "company", nullable=False),
     ReferenceSpec("inventory_tool_missing_investigation", "found_by_employee_id", "employee", "id", "company", nullable=True),
 
     ReferenceSpec(
         "inventory_reorder_alert_acknowledgement", "alert_id", "inventory_reorder_alert",
         "id", "company", notes="Alert root is intentionally outside the 38-entity replica registry.",
-    ),
-    ReferenceSpec("inventory_reorder_alert_acknowledgement", "threshold_id", "inventory_reorder_threshold", "id", "company"),
-    ReferenceSpec("inventory_reorder_alert_acknowledgement", "item_id", "inventory_item", "id", "company"),
-    ReferenceSpec("inventory_reorder_alert_acknowledgement", "location_id", "inventory_location", "id", "company"),
+     nullable=False),
+    ReferenceSpec("inventory_reorder_alert_acknowledgement", "threshold_id", "inventory_reorder_threshold", "id", "company", nullable=False),
+    ReferenceSpec("inventory_reorder_alert_acknowledgement", "item_id", "inventory_item", "id", "company", nullable=False),
+    ReferenceSpec("inventory_reorder_alert_acknowledgement", "location_id", "inventory_location", "id", "company", nullable=False),
 )
 
 ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
