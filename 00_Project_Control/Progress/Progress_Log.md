@@ -3138,3 +3138,10 @@ A final authorization hardening pass was added after the initial handover comple
 - The mapping is explicitly provisional. It does not authorise new validation rules, SQLite foreign keys, changes to backend constraints, Android delivery, or inbound replica writes.
 
 **Next:** Continue inspecting all 38 backend model/policy/serializer/event-producer paths. Build a verified declarative relationship matrix, including required/optional/conditional/visibility-sensitive semantics, external references, aggregate ownership, revision ordering and tombstone behaviour. Only after that matrix is reviewed should we implement snapshot/delta reference validation or typed relational projections.
+
+
+**Follow-up inspection — policy and inbound boundary**
+- Cross-checked all 38 backend sync policies against the delivery inventory and recorded each entity's read permission and scope kind in the reference inventory document.
+- Confirmed Android delivery is disabled for all 38 entities. The inventory, Task and most organisation/reference policies also explicitly disable inbound changes.
+- Identified an important exception requiring deliberate review: `employee` and `project` inherit `inbound_enabled=True` and define domain write permissions. The inbound HTTP route stores validated submissions as `received`; the separate outbox helper can atomically accept a matching source change or record a conflict. No business API call site using the source-change acceptance path was found during this inspection. This is a policy/workflow question to resolve before any GM client write capability is implemented; no policy was changed.
+- The reference inventory now also records aggregate event-producer behaviour, Task visibility resolution and the distinction between inbound receipt and domain acceptance.
