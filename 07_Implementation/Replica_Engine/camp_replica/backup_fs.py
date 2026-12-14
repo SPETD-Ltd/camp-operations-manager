@@ -69,6 +69,24 @@ class AnchoredBackupDirectory:
                 raise BackupFilesystemError("The backup destination is not a directory.")
             if info.st_uid != os.getuid():
                 raise BackupFilesystemError("The backup destination is not owned by this user.")
+
+            # The path may have been redirected through a replaced parent
+            # component between the initial containment check and open().
+            # Verify that the descriptor still names the requested external
+            # directory before changing even its permissions.
+            self.identity = (info.st_dev, info.st_ino)
+            self._closed = False
+            self._verify_outside_source_directory()
+            path_info = os.stat(self.path, follow_symlinks=False)
+            if (
+                not stat.S_ISDIR(path_info.st_mode)
+                or (path_info.st_dev, path_info.st_ino) != self.identity
+                or path_info.st_uid != os.getuid()
+            ):
+                raise BackupFilesystemError(
+                    "The backup destination path changed while it was being opened."
+                )
+
             if stat.S_IMODE(info.st_mode) & 0o077:
                 if not restrict_permissions:
                     raise BackupFilesystemError(
@@ -78,8 +96,6 @@ class AnchoredBackupDirectory:
                 info = os.fstat(self.fd)
             if stat.S_IMODE(info.st_mode) != 0o700:
                 raise BackupFilesystemError("The backup destination could not be restricted to mode 0700.")
-            self.identity = (info.st_dev, info.st_ino)
-            self._closed = False
             self.verify_path_identity()
         except BackupFilesystemError:
             if getattr(self, "fd", None) is not None:
