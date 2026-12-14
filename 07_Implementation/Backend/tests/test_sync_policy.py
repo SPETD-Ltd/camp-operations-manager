@@ -49,6 +49,18 @@ def _submission(**overrides):
     return data
 
 
+def _ensure_role_permission(db, role_id, permission_id):
+    """Grant a test permission only when the role does not already have it."""
+    existing = db.scalar(
+        select(RolePermission.role_id).where(
+            RolePermission.role_id == role_id,
+            RolePermission.permission_id == permission_id,
+        )
+    )
+    if existing is None:
+        _ensure_role_permission(db, role_id, permission_id)
+
+
 def test_every_sync_policy_permission_exists_in_catalogue():
     for policy in SYNC_ENTITY_POLICIES.values():
         assert policy.delivery_permission in PERMISSIONS
@@ -1520,7 +1532,7 @@ def test_task_status_history_delta_requires_parent_task_in_device_manifest(api_c
                 )
                 db.add(permission)
                 db.flush()
-            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            _ensure_role_permission(db, role_id, permission.id)
         project = Project(
             company_id=company_id,
             code=f"HISTORY-PARENT-{uuid.uuid4().hex[:8]}",
@@ -1606,7 +1618,7 @@ def test_task_dependency_delta_requires_both_parent_tasks_in_device_manifest(api
                 )
                 db.add(permission)
                 db.flush()
-            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            _ensure_role_permission(db, role_id, permission.id)
         project = Project(
             company_id=company_id,
             code=f"DEPENDENCY-PARENT-{uuid.uuid4().hex[:8]}",
@@ -1698,7 +1710,7 @@ def test_task_assignment_history_delta_requires_parent_task_in_device_manifest(a
                 permission = Permission(code=code, name=description, description=description)
                 db.add(permission)
                 db.flush()
-            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            _ensure_role_permission(db, role_id, permission.id)
         project = Project(
             company_id=company_id, code=f"ASSIGN-PARENT-{uuid.uuid4().hex[:8]}",
             name="Assignment history parent cache test",
@@ -1778,7 +1790,7 @@ def test_task_contributor_delta_requires_parent_task_in_device_manifest(api_cont
                 permission = Permission(code=code, name=description, description=description)
                 db.add(permission)
                 db.flush()
-            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            _ensure_role_permission(db, role_id, permission.id)
         project = Project(
             company_id=company_id, code=f"CONTRIB-PARENT-{uuid.uuid4().hex[:8]}",
             name="Contributor parent cache test",
@@ -2134,12 +2146,7 @@ def test_android_outbox_scanner_skips_filtered_events_and_forces_snapshot_on_sco
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
         assert delivery_permission is not None
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=delivery_permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), delivery_permission.id)
         db.flush()
 
         from app.services.sync_delivery_ledger import get_or_refresh_device_delivery_state
@@ -2417,12 +2424,7 @@ def _enable_project_android_snapshot(db, context, monkeypatch):
         select(Permission).where(Permission.code == "sync.delivery.project")
     )
     assert permission is not None
-    db.add(
-        RolePermission(
-            role_id=uuid.UUID(context["role_id"]),
-            permission_id=permission.id,
-        )
-    )
+    _ensure_role_permission(db, uuid.UUID(context["role_id"]), permission.id)
     db.flush()
 
 
@@ -2815,12 +2817,7 @@ def test_android_snapshot_http_workflow_revalidates_and_commits_each_stage(
         delivery_permission = db.scalar(
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=delivery_permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), delivery_permission.id)
         device = SyncDevice(
             company_id=company_id,
             membership_id=uuid.UUID(api_context["membership_id"]),
@@ -2912,12 +2909,7 @@ def test_snapshot_page_endpoint_invalidates_before_sending_records_that_left_sco
         permission = db.scalar(
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), permission.id)
         device = SyncDevice(
             company_id=company_id,
             membership_id=uuid.UUID(api_context["membership_id"]),
@@ -3117,12 +3109,7 @@ def test_android_delta_http_workflow_is_sequenced_and_invalidates_on_scope_loss(
         permission = db.scalar(
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), permission.id)
         device = SyncDevice(
             company_id=company_id,
             membership_id=uuid.UUID(api_context["membership_id"]),
@@ -3444,12 +3431,7 @@ def test_android_delta_scan_revalidates_full_cache_manifest_after_date_change(
         delivery_permission = db.scalar(
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=delivery_permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), delivery_permission.id)
         device = _android_device_for_context(db, api_context)
         cached_project = Project(
             company_id=company_id,
@@ -3594,10 +3576,7 @@ def test_task_employee_reference_date_boundary_forces_cache_replacement(api_cont
             )
             db.add(delivery_permission)
             db.flush()
-        db.add(RolePermission(
-            role_id=uuid.UUID(api_context["role_id"]),
-            permission_id=delivery_permission.id,
-        ))
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), delivery_permission.id)
         project = Project(
             company_id=company_id, code=f"TASK-DATE-{uuid.uuid4().hex[:8]}",
             name="Task date-boundary project",
@@ -3848,12 +3827,7 @@ def test_sync_update_for_never_cached_record_requires_replacement_snapshot(
         permission = db.scalar(
             select(Permission).where(Permission.code == "sync.delivery.project")
         )
-        db.add(
-            RolePermission(
-                role_id=uuid.UUID(api_context["role_id"]),
-                permission_id=permission.id,
-            )
-        )
+        _ensure_role_permission(db, uuid.UUID(api_context["role_id"]), permission.id)
         db.flush()
         from app.services.sync_delivery_ledger import get_or_refresh_device_delivery_state
 
@@ -4036,7 +4010,7 @@ def test_workforce_requirement_catalogue_permissions_are_independent(api_context
                 assert context.visible_competency_ids == frozenset({competency.id})
                 assert not context.visible_authorisation_ids
 
-            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+            _ensure_role_permission(db, role_id, permission.id)
             db.flush()
         db.rollback()
 
@@ -4139,7 +4113,7 @@ def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
                     )
                 )
                 if existing is None:
-                    db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+                    _ensure_role_permission(db, role_id, permission.id)
         db.flush()
         for entity_type in entity_types:
             statement = build_sync_entity_scope_statement(
