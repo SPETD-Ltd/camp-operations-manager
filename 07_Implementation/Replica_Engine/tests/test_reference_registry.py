@@ -210,3 +210,26 @@ def test_tool_event_references_record_trigger_verified_asset_and_lifecycle_links
             "inventory_tool_missing_investigation",
         }
         assert expected_phrase in spec.notes
+
+def test_reference_target_visibility_distinguishes_required_withheld_and_external():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    by_key = {
+        (spec.source_entity, spec.source_path): spec
+        for spec in ALL_INVENTORY_REFERENCE_SPECS
+    }
+    assert by_key[("inventory_stock_transaction", "lines[].item_id")].target_visibility == "required"
+    assert by_key[("inventory_goods_receipt", "received_by_employee_id")].target_visibility == "required"
+    assert by_key[("inventory_stock_transfer_receipt", "transfer_id")].target_visibility == "required"
+    assert by_key[("inventory_stock_transaction", "lines[].from_location_id")].target_visibility == "may_be_withheld"
+    assert by_key[("inventory_stock_transaction", "lines[].tool_asset_id")].target_visibility == "may_be_withheld"
+    assert by_key[("inventory_stock_request", "project_location_id")].target_visibility == "external"
+    assert by_key[("inventory_reorder_alert_acknowledgement", "alert_id")].target_visibility == "external"
+
+
+def test_external_reference_targets_require_an_explanation():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    for spec in ALL_INVENTORY_REFERENCE_SPECS:
+        if spec.target_visibility == "external":
+            assert spec.notes.strip()
