@@ -829,6 +829,7 @@ def pull_changes(
         response_change = SyncOutboxEventRead.model_validate(change)
         response_updates = {"payload": payload}
         if change.entity_type in {
+            "task",
             "task_status_history",
             "task_assignment_history",
             "task_dependency",
