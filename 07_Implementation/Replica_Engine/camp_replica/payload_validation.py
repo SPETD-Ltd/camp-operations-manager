@@ -467,6 +467,121 @@ def _validate_object(
     _validate_visibility(entity_type, payload, path, complete=complete)
 
 
+def _validate_inventory_stock_transaction(payload: dict[str, Any]) -> None:
+    """Mirror the backend's posted stock transaction and line CHECK constraints."""
+    path = "inventory_stock_transaction"
+    if payload["status"] != "posted":
+        _fail(f"{path}.status", "only posted stock transactions may be delivered")
+
+    transaction_types = {
+        "receipt", "issue", "transfer", "adjustment",
+        "return", "consumption", "container_reclassification",
+    }
+    if payload["transaction_type"] not in transaction_types:
+        _fail(f"{path}.transaction_type", "unsupported stock transaction type")
+
+    lines = payload["lines"]
+    if not lines:
+        _fail(f"{path}.lines", "must contain at least one row")
+
+    movement_types = {
+        "receipt", "issue", "transfer", "adjustment_in",
+        "adjustment_out", "return", "consumption", "container_reclassify",
+    }
+    conditions = {"available", "quarantined", "damaged"}
+    container_states = {"full", "empty"}
+    unique_line_references = {
+        "tool_asset_id": set(),
+        "stock_count_line_id": set(),
+        "stock_adjustment_line_id": set(),
+        "container_reclassification_line_id": set(),
+    }
+
+    for index, line in enumerate(lines):
+        line_path = f"{path}.lines[{index}]"
+        movement = line["movement_type"]
+        if movement not in movement_types:
+            _fail(f"{line_path}.movement_type", "unsupported stock movement type")
+        if line["stock_condition"] not in conditions:
+            _fail(f"{line_path}.stock_condition", "unsupported stock condition")
+        if line["line_number"] <= 0:
+            _fail(f"{line_path}.line_number", "must be greater than zero")
+        quantity = Decimal(line["quantity"])
+        if quantity <= 0:
+            _fail(f"{line_path}.quantity", "must be greater than zero")
+        if line["tool_asset_id"] is not None and quantity != Decimal("1.000"):
+            _fail(f"{line_path}.quantity", "individually tracked tool movements must have quantity one")
+        if not line["unit"].strip():
+            _fail(f"{line_path}.unit", "must not be empty")
+
+        for field in ("from_container_state", "to_container_state"):
+            state = line[field]
+            if state is not None and state not in container_states:
+                _fail(f"{line_path}.{field}", "must be full, empty or null")
+
+        source = line["from_location_id"]
+        destination = line["to_location_id"]
+        if movement in {"receipt", "return", "adjustment_in"}:
+            valid_shape = source is None and destination is not None
+        elif movement in {"issue", "consumption", "adjustment_out"}:
+            valid_shape = source is not None and destination is None
+        elif movement == "transfer":
+            valid_shape = source is not None and destination is not None and source != destination
+        else:  # container_reclassify
+            valid_shape = source is not None and destination is not None and source == destination
+        if not valid_shape:
+            _fail(f"{line_path}", "location references do not match the movement type")
+
+        if (
+            source is not None
+            and destination is not None
+            and source == destination
+            and movement != "container_reclassify"
+        ):
+            _fail(f"{line_path}", "source and destination locations must differ")
+
+        from_state = line["from_container_state"]
+        to_state = line["to_container_state"]
+        if movement == "container_reclassify" and (
+            from_state is None or to_state is None or from_state == to_state
+        ):
+            _fail(f"{line_path}", "container reclassification requires different non-null container states")
+
+        if (movement == "return") != (line["return_line_id"] is not None):
+            _fail(f"{line_path}.return_line_id", "must be present only for return movements")
+
+        transfer_line = line["transfer_line_id"]
+        transfer_receipt_line = line["transfer_receipt_line_id"]
+        if transfer_line is not None and (
+            movement != "issue" or transfer_receipt_line is not None
+        ):
+            _fail(f"{line_path}.transfer_line_id", "is only valid for transfer issue movements")
+        if transfer_receipt_line is not None and (
+            movement != "receipt" or transfer_line is not None
+        ):
+            _fail(f"{line_path}.transfer_receipt_line_id", "is only valid for transfer receipt movements")
+
+        if line["stock_count_line_id"] is not None and movement not in {"adjustment_in", "adjustment_out"}:
+            _fail(f"{line_path}.stock_count_line_id", "is only valid for adjustment movements")
+        if line["stock_adjustment_line_id"] is not None and movement not in {"adjustment_in", "adjustment_out"}:
+            _fail(f"{line_path}.stock_adjustment_line_id", "is only valid for adjustment movements")
+        if line["container_reclassification_line_id"] is not None and movement != "container_reclassify":
+            _fail(f"{line_path}.container_reclassification_line_id", "is only valid for container reclassification")
+        if (
+            line["stock_count_line_id"] is not None
+            and line["stock_adjustment_line_id"] is not None
+        ):
+            _fail(f"{line_path}", "cannot reference both a stock count line and a stock adjustment line")
+
+        for field, seen in unique_line_references.items():
+            identifier = line[field]
+            if identifier is None:
+                continue
+            if identifier in seen:
+                _fail(f"{line_path}.{field}", "duplicate source reference within stock transaction")
+            seen.add(identifier)
+
+
 def _contract(entity_type: str, schema_version: int) -> dict[str, Any]:
     if not isinstance(entity_type, str) or entity_type.casefold() != entity_type:
         _fail("entity_type", "entity type must be canonical lowercase text")
@@ -503,6 +618,8 @@ def validate_delivery_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
+    if entity_type == "inventory_stock_transaction":
+        _validate_inventory_stock_transaction(payload)
 
 
 def validate_update_payload(
