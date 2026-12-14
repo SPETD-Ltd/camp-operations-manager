@@ -48,6 +48,7 @@ from app.security import (
 from app.services.audit import record_audit_event
 from app.services.sync_auth import authenticate_sync_device
 from app.services.sync_delivery import (
+    build_task_assignment_history_serialization_context,
     build_task_contributor_serialization_context,
     build_task_workforce_requirement_serialization_context,
     resolve_sync_entity,
@@ -617,6 +618,15 @@ def _gm_child_event_payload(
         context = build_task_contributor_serialization_context(
             db, auth, device.company_id, [record]
         )
+    elif change.entity_type == "task_assignment_history":
+        expected_marker = {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "assigned_at": record.assigned_at.isoformat(),
+        }
+        context = build_task_assignment_history_serialization_context(
+            db, auth, device.company_id, [record]
+        )
     elif change.entity_type == "task_workforce_requirement":
         expected_marker = {
             "project_id": str(record.project_id),
@@ -735,6 +745,7 @@ def pull_changes(
         elif change.operation_type == "create":
             if change.entity_type in {
                 "task_contributor",
+                "task_assignment_history",
                 "task_workforce_requirement",
             }:
                 valid_payload = set(change.payload) == policy.create_fields
@@ -775,6 +786,7 @@ def pull_changes(
         payload = change.payload
         if change.entity_type in {
             "task_contributor",
+            "task_assignment_history",
             "task_workforce_requirement",
         }:
             payload, parent_task_id = _gm_child_event_payload(
@@ -793,6 +805,9 @@ def pull_changes(
         response_change = SyncOutboxEventRead.model_validate(change)
         response_updates = {"payload": payload}
         if change.entity_type in {
+            "task_status_history",
+            "task_assignment_history",
+            "task_dependency",
             "task_contributor",
             "task_workforce_requirement",
         }:
