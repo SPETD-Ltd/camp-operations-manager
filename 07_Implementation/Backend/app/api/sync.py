@@ -599,6 +599,24 @@ def pull_changes(
         ).limit(limit)
     ).all()
 
+    # A GM replica applies create events as complete entity installations.
+    # The outbox currently contains legacy producers that emit only create
+    # allowlist fields; returning those would advance the company cursor while
+    # leaving the replica with an incomplete entity. Refuse the whole page
+    # before changing last_delivered_revision until every producer emits the
+    # immutable, event-time delivery projection.
+    for change in changes:
+        if change.operation_type == "create":
+            policy = SYNC_ENTITY_POLICIES.get(change.entity_type)
+            if policy is None or set(change.payload) != policy.delivery_fields:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "A GM create event does not contain the complete registered "
+                        "entity projection. Replica recovery is required."
+                    ),
+                )
+
     through_revision = (
         changes[-1].company_revision if changes else start_revision
     )
