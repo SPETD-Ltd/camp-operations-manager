@@ -10090,19 +10090,35 @@ def test_gm_delta_resolves_task_contributor_for_recipient_and_redacts_actor(
         "app.api.sync.require_current_gm_snapshot_entitlement",
         lambda db, *, device, auth: None,
     )
-    monkeypatch.setattr(
-        "app.api.sync._gm_parent_task_is_installed",
-        lambda db, *, device, task_id: True,
-    )
-    pulled = client.get(
+    device_headers = {**headers, "X-Sync-Device-Token": credential}
+    parent_page = client.get(
         f"/api/v1/sync/devices/{registration.json()['id']}/changes",
-        headers={**headers, "X-Sync-Device-Token": credential},
+        headers=device_headers,
         params={"limit": 500},
     )
-    assert pulled.status_code == 200, pulled.text
+    assert parent_page.status_code == 200, parent_page.text
+    assert any(item["entity_type"] == "task" for item in parent_page.json()["changes"])
+    assert not any(
+        item["entity_type"] == "task_contributor"
+        for item in parent_page.json()["changes"]
+    )
+    assert parent_page.json()["has_more"] is True
 
+    parent_ack = client.post(
+        f"/api/v1/sync/devices/{registration.json()['id']}/acknowledge",
+        headers=device_headers,
+        json={"through_revision": parent_page.json()["through_revision"]},
+    )
+    assert parent_ack.status_code == 200, parent_ack.text
+
+    child_page = client.get(
+        f"/api/v1/sync/devices/{registration.json()['id']}/changes",
+        headers=device_headers,
+        params={"limit": 500},
+    )
+    assert child_page.status_code == 200, child_page.text
     contributor_event = next(
-        item for item in pulled.json()["changes"]
+        item for item in child_page.json()["changes"]
         if item["entity_type"] == "task_contributor"
     )
     assert contributor_event["payload"]["id"] == contributor.json()["id"]
