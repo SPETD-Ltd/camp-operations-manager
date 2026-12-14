@@ -49,6 +49,7 @@ from app.services.sync_delivery import (
 )
 from app.services.sync_delivery_ledger import (
     build_device_policy_fingerprint,
+    require_gm_replica_reference_permissions,
     get_or_refresh_device_delivery_state,
     invalidate_device_delivery_state,
 )
@@ -643,6 +644,9 @@ def _current_gm_manifest(
 ) -> list[dict]:
     """Build the complete registered company-wide GM projection manifest."""
     require_company_permission(db, auth, company_id, "sync.replica.full")
+    require_gm_replica_reference_permissions(
+        db, auth=auth, company_id=company_id
+    )
     manifest: list[dict] = []
     manifest_bytes = 2
     for policy in sorted(
@@ -829,6 +833,9 @@ def list_gm_device_snapshot_page(
     if membership.id != device.membership_id:
         raise HTTPException(status_code=403, detail="Device is not authorised for this account.")
     require_company_permission(db, auth, device.company_id, "sync.replica.full")
+    require_gm_replica_reference_permissions(
+        db, auth=auth, company_id=device.company_id
+    )
     snapshot = db.scalar(
         select(SyncDeviceSnapshot).where(
             SyncDeviceSnapshot.id == snapshot_id,
@@ -846,6 +853,9 @@ def list_gm_device_snapshot_page(
     if snapshot.policy_fingerprint != fingerprint:
         snapshot.status = "invalidated"
         return {"invalidated": True, "reason": "entitlement_changed", "snapshot_id": snapshot.id}
+    require_gm_replica_reference_permissions(
+        db, auth=auth, company_id=device.company_id
+    )
     if snapshot.item_count and offset >= snapshot.item_count:
         raise HTTPException(status_code=416, detail="Snapshot page offset is beyond the manifest.")
     rows = db.scalars(
