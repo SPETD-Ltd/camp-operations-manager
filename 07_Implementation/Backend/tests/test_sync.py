@@ -1219,3 +1219,47 @@ def test_gm_snapshot_requires_full_replica_permission(api_context):
                 SyncDeviceSnapshot.device_id == uuid.UUID(device["id"])
             )
         ) is None
+
+@pytest.mark.parametrize(
+    "permission_code",
+    [
+        "employees.read",
+        "operational_plans.read",
+        "project_locations.read",
+        "positions.read",
+        "competencies.read",
+        "authorisations.read",
+    ],
+)
+def test_gm_snapshot_requires_all_company_wide_task_reference_permissions(
+    api_context, permission_code
+):
+    device = _register_device(api_context)
+    role_id = uuid.UUID(api_context["role_id"])
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == permission_code)
+        )
+        assert permission is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots",
+        headers=_device_headers(api_context, device),
+    )
+    assert response.status_code == 403, response.text
+
+    with SessionLocal() as db:
+        assert db.scalar(
+            select(SyncDeviceSnapshot.id).where(
+                SyncDeviceSnapshot.device_id == uuid.UUID(device["id"])
+            )
+        ) is None
+
