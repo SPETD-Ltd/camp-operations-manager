@@ -175,6 +175,13 @@ _NULLABLE_NESTED_FIELDS: dict[str, dict[str, set[str]]] = {
 }
 
 
+# A complete posted stock transaction is only delivered when it has at least
+# one movement line. The backend producer and scope resolver both enforce this.
+_NONEMPTY_NESTED_FIELDS: dict[str, set[str]] = {
+    "inventory_stock_transaction": {"lines"},
+}
+
+
 _BOOL_FIELDS = {
     "is_active", "is_current", "approval_required",
     "acknowledgement_required", "verification_required",
@@ -412,6 +419,8 @@ def _validate_object(
         if name in nested_contracts:
             if not isinstance(value, list):
                 _fail(f"{path}.{name}", "expected an array")
+            if name in _NONEMPTY_NESTED_FIELDS.get(entity_type, set()) and not value:
+                _fail(f"{path}.{name}", "must contain at least one row")
 
             line_fields = set(nested_contracts[name])
             line_nullable = nested_nullable_fields.get(name, set())
