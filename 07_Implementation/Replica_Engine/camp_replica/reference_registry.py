@@ -87,9 +87,62 @@ INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ),
 )
 
+# Reverse links from warehouse source-document roots to their posted movement
+# aggregate. These are lifecycle-dependent: nullable links are expected before
+# posting/dispatch, while the non-nullable delivery fields are emitted only
+# once their posting workflow has created the movement transaction.
+INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
+    ReferenceSpec(
+        "inventory_goods_receipt", "stock_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=True,
+        notes="Set by goods-receipt posting; nullable before posting.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_count", "posted_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=True,
+        notes="Set by count posting; nullable before posting.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_adjustment", "posted_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=True,
+        notes="Set by adjustment posting; nullable before posting.",
+    ),
+    ReferenceSpec(
+        "inventory_container_reclassification", "posted_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=True,
+        notes="Set by reclassification posting; nullable before posting.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_issue", "stock_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=False,
+        notes="Required in the delivered issue aggregate.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_return", "stock_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=False,
+        notes="Required in the delivered return aggregate.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_transfer", "dispatch_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=True,
+        notes="Required after dispatch; nullable for draft/cancelled transfers.",
+    ),
+    ReferenceSpec(
+        "inventory_stock_transfer_receipt", "stock_transaction_id",
+        "inventory_stock_transaction", "id", "company", nullable=False,
+        notes="Required in the delivered posted receipt aggregate.",
+    ),
+)
+
+ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
+    INVENTORY_STOCK_TRANSACTION_REFERENCES
+    + INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES
+)
+
+
 
 def validate_reference_registry(
-    specs: tuple[ReferenceSpec, ...] = INVENTORY_STOCK_TRANSACTION_REFERENCES,
+    specs: tuple[ReferenceSpec, ...] = ALL_INVENTORY_REFERENCE_SPECS,
 ) -> None:
     """Fail fast on malformed or duplicate declarative reference entries."""
     seen: set[tuple[str, str]] = set()
