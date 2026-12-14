@@ -75,3 +75,29 @@ def test_reference_registry_rejects_unknown_scope_key():
     )
     with pytest.raises(ValueError, match="Unsupported reference scope"):
         validate_reference_registry((invalid,))
+
+def test_reverse_posting_links_cover_all_warehouse_transaction_headers():
+    from camp_replica.reference_registry import (
+        INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES,
+    )
+
+    declared = {
+        (spec.source_entity, spec.source_path, spec.nullable)
+        for spec in INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES
+    }
+    assert declared == {
+        ("inventory_goods_receipt", "stock_transaction_id", True),
+        ("inventory_stock_count", "posted_transaction_id", True),
+        ("inventory_stock_adjustment", "posted_transaction_id", True),
+        ("inventory_container_reclassification", "posted_transaction_id", True),
+        ("inventory_stock_issue", "stock_transaction_id", False),
+        ("inventory_stock_return", "stock_transaction_id", False),
+        ("inventory_stock_transfer", "dispatch_transaction_id", True),
+        ("inventory_stock_transfer_receipt", "stock_transaction_id", False),
+    }
+
+
+def test_every_warehouse_reference_declaration_passes_registry_validation():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    validate_reference_registry(ALL_INVENTORY_REFERENCE_SPECS)
