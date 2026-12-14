@@ -599,29 +599,46 @@ def pull_changes(
         ).limit(limit)
     ).all()
 
-    # A GM replica applies create events as complete entity installations.
-    # The outbox currently contains legacy producers that emit only create
-    # allowlist fields; returning those would advance the company cursor while
-    # leaving the replica with an incomplete entity. Refuse the whole page
-    # before changing last_delivered_revision until every producer emits the
-    # immutable, event-time delivery projection.
+    # Validate the complete registered event contract before advancing the
+    # company cursor. Creates are immutable full projections; updates are
+    # allowlisted patches; unsupported deletes and unknown schema versions fail
+    # closed rather than leaving the replica in a partially-applied state.
     for change in changes:
+        policy = SYNC_ENTITY_POLICIES.get(change.entity_type)
+        if policy is None or change.schema_version != policy.delivery_schema_version:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A GM delta event uses an unknown entity or schema contract. "
+                    "Replica recovery is required."
+                ),
+            )
         if change.operation_type == "create":
-            policy = SYNC_ENTITY_POLICIES.get(change.entity_type)
-            if (
-                policy is None
-                or set(change.payload) != policy.delivery_fields
-                or change.payload.get("id") != str(change.entity_id)
-                or change.payload.get("company_id") != str(device.company_id)
-                or change.schema_version != policy.delivery_schema_version
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "A GM create event does not contain the complete registered "
-                        "entity projection. Replica recovery is required."
-                    ),
-                )
+            valid_payload = (
+                set(change.payload) == policy.delivery_fields
+                and change.payload.get("id") == str(change.entity_id)
+                and change.payload.get("company_id") == str(device.company_id)
+            )
+        elif change.operation_type == "update":
+            valid_payload = bool(change.payload) and not (
+                set(change.payload) - policy.update_fields
+            )
+        elif change.operation_type == "delete":
+            valid_payload = (
+                policy.delete_permission is not None
+                and change.is_tombstone is True
+                and change.payload in ({}, {"deleted": True})
+            )
+        else:
+            valid_payload = False
+        if not valid_payload:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A GM delta event does not match the registered entity projection "
+                    "contract. Replica recovery is required."
+                ),
+            )
 
     through_revision = (
         changes[-1].company_revision if changes else start_revision
