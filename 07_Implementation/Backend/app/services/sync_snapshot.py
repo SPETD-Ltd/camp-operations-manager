@@ -833,9 +833,6 @@ def list_gm_device_snapshot_page(
     if membership.id != device.membership_id:
         raise HTTPException(status_code=403, detail="Device is not authorised for this account.")
     require_company_permission(db, auth, device.company_id, "sync.replica.full")
-    require_gm_replica_reference_permissions(
-        db, auth=auth, company_id=device.company_id
-    )
     snapshot = db.scalar(
         select(SyncDeviceSnapshot).where(
             SyncDeviceSnapshot.id == snapshot_id,
@@ -917,6 +914,9 @@ def acknowledge_gm_device_snapshot(
     if membership.id != device.membership_id:
         raise HTTPException(status_code=403, detail="Device is not authorised for this account.")
     require_company_permission(db, auth, device.company_id, "sync.replica.full")
+    require_gm_replica_reference_permissions(
+        db, auth=auth, company_id=device.company_id
+    )
     snapshot = db.scalar(
         select(SyncDeviceSnapshot).where(
             SyncDeviceSnapshot.id == snapshot_id,
