@@ -310,12 +310,21 @@ def record_sync_outbox_event(
             raise ValueError("The outbox event does not match its original device submission.")
 
     if operation_type == "create":
-        # Capture the complete safe projection only after inbound idempotency
-        # has returned any already-committed event. This prevents a retry from
-        # reserialising a record that may have changed since the original event.
-        payload = _full_company_create_projection(
+        # Always resolve and validate the stored record and its company scope.
+        # Task-child creates deliberately retain their minimal central marker;
+        # recipient-specific projections are built only when delivering the
+        # event to an authorised device.
+        full_projection = _full_company_create_projection(
             db, company_id=company_id, entity_type=entity_type, entity_id=entity_id
         )
+        if entity_type in {
+            "task_contributor",
+            "task_assignment_history",
+            "task_workforce_requirement",
+        }:
+            payload = submitted_payload
+        else:
+            payload = full_projection
         validate_sync_payload(entity_type, operation_type, payload, purpose="outbox")
 
     try:
