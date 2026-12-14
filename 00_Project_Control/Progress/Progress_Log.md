@@ -3242,3 +3242,12 @@ The next validation design must account for durable deferred references, complet
 - Inspected `campops_guard_inventory_stock_return_line`. The return line's `original_issue_transaction_line_id` is trigger-validated against the same company and item, original issue aggregate, posted issue transaction, movement type, unit and remaining returnable quantity. Added this nested reference to the registry with company-and-item scope.
 - Updated regression tests to preserve both trigger-derived rules.
 - This supersedes the earlier FK-only interpretation in this work session. No backend trigger, migration, production database or production configuration was changed.
+
+**Further trigger review — tool custody and investigation relationships**
+
+- Added the trigger-verified return-line link to its original issue transaction movement line. The database trigger checks company/item identity, the linked original issue aggregate, posted issue transaction and movement type, unit, and remaining returnable quantity.
+- Corrected the tool-asset movement relationship: the declared FK is company-scoped, but the PostgreSQL trigger additionally enforces same-item identity for exact-tool issue/return movements.
+- Inspected tool-event triggers and documented same-asset/lifecycle checks for issue/return movement lines, custody-handover child lines and missing-investigation cases.
+- Documented that custody-handover child lines must match the header's outgoing/incoming employees and the asset's current project/custodian state; missing-tool investigations snapshot the latest verified issue event line for the same asset.
+- The combined declarative inventory registry now contains **94 unique source-field declarations**, with no duplicate source-field keys found in the source scan.
+- Added regression coverage for the trigger-derived relationship metadata. Tests remain pending local execution.
