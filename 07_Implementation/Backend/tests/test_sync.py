@@ -1141,6 +1141,35 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     assert delta.json()["changes"][0]["payload"] == {"name": "Changed after GM snapshot"}
     assert delta.json()["changes"][0]["entity_revision"] == 2
 
+    # An incomplete create must not be delivered or advance the cursor.
+    with SessionLocal() as db:
+        incomplete_project = Project(
+            company_id=company_id,
+            code=f"INCOMPLETE-{uuid.uuid4().hex[:8]}",
+            name="Incomplete create projection",
+            status="planned",
+            priority="normal",
+            is_active=True,
+        )
+        db.add(incomplete_project)
+        db.flush()
+        record_sync_outbox_event(
+            db, company_id=company_id, entity_type="project",
+            entity_id=incomplete_project.id, operation_type="create",
+            payload={"name": incomplete_project.name}, actor_user_id=actor_id,
+        )
+        db.commit()
+
+    blocked_create = client.get(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=headers,
+    )
+    assert blocked_create.status_code == 409, blocked_create.text
+    assert "complete registered entity projection" in blocked_create.json()["detail"]
+    with SessionLocal() as db:
+        stored_device = db.get(SyncDevice, uuid.UUID(device["id"]))
+        assert stored_device.last_delivered_revision == 3
+
     # A changed effective permission set invalidates the GM delta baseline.
     with SessionLocal() as db:
         employee_read = db.scalar(
