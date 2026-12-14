@@ -37,7 +37,9 @@ def test_directory_capability_rejects_parent_redirect_into_source_during_open(
     tmp_path, monkeypatch
 ):
     source = _private_directory(tmp_path / "source")
-    _private_directory(source / "backups")
+    source_backup_directory = source / "backups"
+    source_backup_directory.mkdir(mode=0o755)
+    os.chmod(source_backup_directory, 0o755)
     external_parent = _private_directory(tmp_path / "external-parent")
     destination = _private_directory(external_parent / "backups")
     moved_parent = tmp_path / "external-parent-original"
@@ -65,7 +67,10 @@ def test_directory_capability_rejects_parent_redirect_into_source_during_open(
         AnchoredBackupDirectory(destination, source)
 
     assert redirected
-    assert list((source / "backups").iterdir()) == []
+    assert list(source_backup_directory.iterdir()) == []
+    # A parent-component redirect must be rejected before the constructor
+    # changes permissions on a directory inside the live application data.
+    assert os.stat(source_backup_directory).st_mode & 0o777 == 0o755
 
 
 def test_directory_capability_remains_anchored_after_path_replacement(tmp_path):
