@@ -652,7 +652,7 @@ The Replica Engine now contains `camp_replica/reference_registry.py` with a type
 | `item_id` | `inventory_item.id` | Same company |
 | `from_location_id` | `inventory_location.id` | Same company |
 | `to_location_id` | `inventory_location.id` | Same company |
-| `tool_asset_id` | `inventory_tool_asset.id` | Same company |
+| `tool_asset_id` | `inventory_tool_asset.id` | Same company and item (trigger-enforced for exact-tool issue/return) |
 | `goods_receipt_line_id` | `inventory_goods_receipt.lines[].id` | Same company and item |
 | `stock_request_line_id` | `inventory_stock_request.lines[].id` | Same company and item |
 | `reservation_id` | `inventory_stock_reservation.id` | Same company and item |
@@ -717,7 +717,7 @@ Do not simply skip the reference, silently null it, reorder server events, or we
 
 ### Broader inventory-root and tool relationship map
 
-The declarative registry has now been expanded beyond stock transaction lines to cover the current inventory root families and their nested children. The combined registry contains **93 distinct source-field declarations** across the 19 inventory entity families (including the stock-transaction and reverse-posting references).
+The declarative registry has now been expanded beyond stock transaction lines to cover the current inventory root families and their nested children. The combined registry contains **94 distinct source-field declarations** across the 19 inventory entity families (including the stock-transaction and reverse-posting references).
 
 Coverage includes:
 - Location parent, site and project links.
@@ -731,6 +731,7 @@ Coverage includes:
 - Tool event links to assets, employees, locations, projects, stock movement lines, custody-handover lines and missing investigations.
 - Custody handover project/employee/asset relationships.
 - Missing-tool investigation asset/project/employee/stock movement relationships.
+- Stock-return child links to the exact original posted issue movement, with same-company/item and lifecycle/quantity checks supplied by a database trigger.
 
 Two targets are explicitly marked external to the current 38-entity replica registry:
 - `project_location`, referenced by `inventory_stock_request.project_location_id`.
@@ -738,7 +739,7 @@ Two targets are explicitly marked external to the current 38-entity replica regi
 
 The registry uses `nullable=None` when the field's delivery nullability has not yet been fully reconciled against the serializer contract. Unknown nullability is therefore explicit rather than guessed. The current structural tests check the complete inventory-family coverage, both external targets, and that unclassified nullability remains visible for later reconciliation.
 
-This expanded map remains declarative. It does not prove every business-level invariant, and it does not yet validate live target existence, parent ownership, item equality beyond confirmed composite constraints, lifecycle status, or tombstone compatibility. In particular, the original issue transaction line on a return line and several tool workflow links require trigger/service-level inspection because their semantics are not all represented by simple ORM foreign keys.
+This expanded map remains declarative. It does not prove every business-level invariant, and it does not yet validate live target existence, parent ownership, item equality beyond confirmed composite constraints, lifecycle status, or tombstone compatibility. Several tool workflow links still require trigger/service-level inspection because their semantics are not all represented by simple ORM foreign keys. The original issue transaction-line link on a return line has now been inspected and is recorded with its trigger-enforced company/item and posted-issue constraints.
 
 ### Trigger-level relationship verification correction
 
