@@ -143,6 +143,7 @@ def record_sync_outbox_event(
         raise ValueError("Unsupported synchronisation operation type.")
     if not isinstance(payload, dict):
         raise ValueError("Synchronisation payload must be a JSON object.")
+    submitted_payload = payload
     if operation_type == "create":
         unsupported_create_fields = set(payload) - policy.create_fields
         if unsupported_create_fields:
@@ -197,9 +198,10 @@ def record_sync_outbox_event(
                 existing.entity_type == entity_type
                 and existing.entity_id == entity_id
                 and existing.operation_type == operation_type
-                and existing.payload == payload
+                and existing.source_change_id == source_change_id
                 and existing.actor_user_id == actor_user_id
                 and existing.origin_device_id == origin_device_id
+                and existing.schema_version == schema_version
             )
             if not same_event:
                 raise ValueError("The source change was already committed with different event contents.")
@@ -211,7 +213,7 @@ def record_sync_outbox_event(
             source_change.entity_type != entity_type
             or source_change.entity_id != entity_id
             or source_change.operation_type != operation_type
-            or source_change.payload != payload
+            or source_change.payload != submitted_payload
             or source_change.origin_user_id != actor_user_id
             or source_change.occurred_at != occurred_at
         ):
