@@ -1174,13 +1174,24 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
         )
         db.add(incomplete_project)
         db.flush()
-        incomplete_event = record_sync_outbox_event(
-            db, company_id=company_id, entity_type="project",
-            entity_id=incomplete_project.id, operation_type="create",
-            payload={"name": incomplete_project.name}, actor_user_id=actor_id,
+        # Simulate a legacy partial create by inserting an already-malformed
+        # historical row. The append-only trigger correctly forbids mutating an
+        # event after insertion, so this test must not UPDATE the outbox row.
+        db.add(
+            SyncOutboxEvent(
+                company_id=company_id,
+                company_revision=4,
+                entity_type="project",
+                entity_id=incomplete_project.id,
+                entity_revision=1,
+                operation_type="create",
+                is_tombstone=False,
+                schema_version=SYNC_ENTITY_POLICIES["project"].delivery_schema_version,
+                payload={"name": incomplete_project.name},
+                actor_user_id=actor_id,
+                occurred_at=datetime.now(timezone.utc),
+            )
         )
-        # Simulate a pre-fix legacy row already persisted with a partial create.
-        incomplete_event.payload = {"name": incomplete_project.name}
         db.commit()
 
     blocked_create = client.get(
