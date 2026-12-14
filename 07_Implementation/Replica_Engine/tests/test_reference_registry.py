@@ -159,10 +159,24 @@ def test_registry_explicitly_marks_external_inventory_targets():
     }
 
 
-def test_unclassified_nullability_is_explicit_not_assumed():
+def test_reference_nullability_matches_delivery_payload_contracts():
+    from camp_replica.payload_validation import (
+        _NULLABLE_FIELDS,
+        _NULLABLE_NESTED_FIELDS,
+    )
     from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
 
-    assert any(spec.nullable is None for spec in ALL_INVENTORY_REFERENCE_SPECS)
+    for spec in ALL_INVENTORY_REFERENCE_SPECS:
+        if spec.source_path.startswith("lines[]."):
+            field = spec.source_path.removeprefix("lines[].")
+            expected = field in _NULLABLE_NESTED_FIELDS.get(
+                spec.source_entity, {}
+            ).get("lines", set())
+        else:
+            expected = spec.source_path in _NULLABLE_FIELDS[spec.source_entity]
+        assert spec.nullable is expected, (
+            spec.source_entity, spec.source_path, expected, spec.nullable
+        )
 
 def test_return_line_original_issue_reference_uses_trigger_verified_company_item_scope():
     from camp_replica.reference_registry import INVENTORY_AGGREGATE_REFERENCES
