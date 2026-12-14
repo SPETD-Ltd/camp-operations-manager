@@ -49,14 +49,14 @@ def test_source_document_line_references_require_company_and_item_identity():
         assert by_field[field].scope_key == "company_item"
 
 
-def test_tool_asset_reference_does_not_invent_item_composite_constraint():
+def test_tool_asset_reference_captures_trigger_enforced_item_identity():
     spec = next(
         item for item in INVENTORY_STOCK_TRANSACTION_REFERENCES
         if item.source_path == "lines[].tool_asset_id"
     )
     assert spec.target_entity == "inventory_tool_asset"
-    assert spec.scope_key == "company"
-    assert "does not add a composite item FK" in spec.notes
+    assert spec.scope_key == "company_item"
+    assert "database trigger additionally" in spec.notes
 
 
 def test_reference_registry_rejects_duplicate_source_paths():
@@ -163,3 +163,16 @@ def test_unclassified_nullability_is_explicit_not_assumed():
     from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
 
     assert any(spec.nullable is None for spec in ALL_INVENTORY_REFERENCE_SPECS)
+
+def test_return_line_original_issue_reference_uses_trigger_verified_company_item_scope():
+    from camp_replica.reference_registry import INVENTORY_AGGREGATE_REFERENCES
+
+    spec = next(
+        item for item in INVENTORY_AGGREGATE_REFERENCES
+        if item.source_path == "lines[].original_issue_transaction_line_id"
+        and item.source_entity == "inventory_stock_return"
+    )
+    assert spec.target_entity == "inventory_stock_transaction"
+    assert spec.target_path == "lines[].id"
+    assert spec.scope_key == "company_item"
+    assert "posted issue movement" in spec.notes
