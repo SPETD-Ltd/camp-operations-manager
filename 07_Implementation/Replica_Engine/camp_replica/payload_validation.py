@@ -67,7 +67,7 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
         "parent_location_id", "site_id", "project_id", "description",
         "created_at", "updated_at",
     },
-    "inventory_reorder_threshold": {"created_at", "updated_at"},
+    "inventory_reorder_threshold": {"container_state", "created_at", "updated_at"},
     "inventory_reorder_alert_acknowledgement": {"occurred_at"},
     "inventory_goods_receipt": {
         "received_at", "supplier_name", "supplier_delivery_reference",
@@ -91,7 +91,7 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
         "approved_at", "created_at", "updated_at",
     },
     "inventory_stock_reservation": {
-        "project_id", "released_at", "created_at", "updated_at",
+        "container_state", "project_id", "released_at", "created_at", "updated_at",
     },
     "inventory_stock_issue": {
         "acknowledged_at", "created_at", "updated_at",
@@ -158,14 +158,30 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
 # Nullability for each nested aggregate line type.
 _NULLABLE_NESTED_FIELDS: dict[str, dict[str, set[str]]] = {
     "inventory_goods_receipt": {
-        "lines": {"quantity_expected"},
+        "lines": {"quantity_expected", "container_state"},
     },
     "inventory_stock_request": {
-        "lines": {"quantity_approved"},
+        "lines": {"quantity_approved", "container_state"},
+    },
+    "inventory_stock_count": {
+        "lines": {"container_state"},
+    },
+    "inventory_stock_adjustment": {
+        "lines": {"container_state"},
+    },
+    "inventory_stock_return": {
+        "lines": {"container_state"},
+    },
+    "inventory_stock_transfer": {
+        "lines": {"container_state"},
+    },
+    "inventory_stock_transfer_receipt": {
+        "lines": {"container_state"},
     },
     "inventory_stock_transaction": {
         "lines": {
-            "from_location_id", "to_location_id", "tool_asset_id",
+            "from_location_id", "to_location_id", "from_container_state",
+            "to_container_state", "tool_asset_id",
             "goods_receipt_line_id", "stock_count_line_id",
             "stock_adjustment_line_id", "container_reclassification_line_id",
             "reservation_id", "return_line_id", "transfer_line_id",
