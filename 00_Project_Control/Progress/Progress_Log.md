@@ -3185,3 +3185,14 @@ A final authorization hardening pass was added after the initial handover comple
 - Compared optional SQLAlchemy inventory model fields with replica nullability declarations and corrected missing nullable container-state fields on reorder thresholds, reservations and nested line aggregates. This prevents valid backend projections containing null container state from being rejected locally.
 - Cross-aggregate reference existence, company/item equality against other aggregates, and global uniqueness across separate transactions are not implemented by this slice.
 - **Not yet tested locally.** Request a focused test run of `tests/test_payload_validation.py`, then the full Replica Engine suite if focused tests pass. No backend database or migrations were changed.
+
+**Stock transaction validator — local verification completed**
+
+- The focused payload-validation suite passed **88 tests**.
+- The complete Replica Engine suite then passed **115 tests**, with zero failures.
+- Both runs used the Backend virtual environment from the sibling Replica Engine directory. Python emitted harmless `sys.prefix` and `sys.exec_prefix` RuntimeWarnings about the relative virtual-environment path; they did not affect test execution.
+- This completes local verification of the posted stock-transaction aggregate validator and its nullability corrections within the Replica Engine test suite.
+- Cross-aggregate reference validation, global uniqueness across separate transactions, and typed relational projections remain outstanding. The successful test run does not imply those capabilities are implemented.
+- No production database, migration, or production configuration was touched.
+
+**Next:** Begin the verified warehouse cross-aggregate reference matrix and validation design. Map source-document child rows, item/company identity, locations, tool assets, reservations, and externally scoped references before implementing enforcement. Keep the branch isolated and do not merge to `main`.
