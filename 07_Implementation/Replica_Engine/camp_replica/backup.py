@@ -95,6 +95,64 @@ class BackupDirectoryInventory:
     unexpected_entries: tuple[str, ...]
 
 
+def _parse_backup_manifest(payload: bytes, *, expected_database_name: str) -> dict[str, Any]:
+    """Decode and validate manifest metadata independently of database presence."""
+    manifest = json.loads(payload.decode("utf-8"))
+    required_fields = {
+        "format_version",
+        "backup_filename",
+        "installation_id",
+        "key_version",
+        "created_at",
+        "database_size",
+        "database_sha256",
+        "last_applied_company_revision",
+        "last_acknowledged_company_revision",
+        "replica_state",
+    }
+    if not isinstance(manifest, dict) or set(manifest) != required_fields:
+        raise ValueError("manifest fields do not match the version-1 contract")
+    if type(manifest["format_version"]) is not int or manifest["format_version"] != 1:
+        raise ValueError("unsupported manifest format version")
+    if manifest["backup_filename"] != expected_database_name:
+        raise ValueError("manifest names a different database artifact")
+    try:
+        installation_id = str(uuid.UUID(manifest["installation_id"]))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("manifest installation ID is invalid") from exc
+    if installation_id != manifest["installation_id"]:
+        raise ValueError("manifest installation ID is not canonical")
+    if type(manifest["key_version"]) is not int or manifest["key_version"] < 1:
+        raise ValueError("manifest key version is invalid")
+    if not isinstance(manifest["created_at"], str) or not manifest["created_at"]:
+        raise ValueError("manifest creation timestamp is invalid")
+    try:
+        created_at = datetime.fromisoformat(manifest["created_at"])
+    except ValueError as exc:
+        raise ValueError("manifest creation timestamp is not valid ISO 8601") from exc
+    if created_at.tzinfo is None or created_at.utcoffset() is None:
+        raise ValueError("manifest creation timestamp must include a timezone")
+    if type(manifest["database_size"]) is not int or manifest["database_size"] < 1:
+        raise ValueError("manifest database size is invalid")
+    if (
+        not isinstance(manifest["database_sha256"], str)
+        or re.fullmatch(r"[0-9a-f]{64}", manifest["database_sha256"]) is None
+    ):
+        raise ValueError("manifest database digest is invalid")
+    for field in (
+        "last_applied_company_revision",
+        "last_acknowledged_company_revision",
+    ):
+        value = manifest[field]
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError(f"manifest {field} is invalid")
+    if manifest["replica_state"] is not None and not isinstance(
+        manifest["replica_state"], str
+    ):
+        raise ValueError("manifest replica state is invalid")
+    return manifest
+
+
 def inspect_encrypted_backup_directory(
     destination_directory: str | os.PathLike[str],
     *,
@@ -158,25 +216,31 @@ def inspect_encrypted_backup_directory(
             orphan_manifests: list[str] = []
             invalid: list[tuple[str, str, str]] = []
 
-            required_fields = {
-                "format_version",
-                "backup_filename",
-                "installation_id",
-                "key_version",
-                "created_at",
-                "database_size",
-                "database_sha256",
-                "last_applied_company_revision",
-                "last_acknowledged_company_revision",
-                "replica_state",
-            }
-
             for backup_id in sorted(set(databases) | set(manifests)):
                 database_name = databases.get(backup_id)
                 manifest_name = manifests.get(backup_id)
                 if database_name is None:
                     assert manifest_name is not None
-                    orphan_manifests.append(manifest_name)
+                    expected_database_name = f"replica-{backup_id}.sqlcipher"
+                    try:
+                        payload = anchored.read_bytes(
+                            manifest_name,
+                            link_alias=temporary_aliases.get((backup_id, "manifest")),
+                        )
+                        _parse_backup_manifest(
+                            payload,
+                            expected_database_name=expected_database_name,
+                        )
+                    except (
+                        BackupFilesystemError,
+                        OSError,
+                        UnicodeError,
+                        json.JSONDecodeError,
+                        ValueError,
+                    ) as exc:
+                        invalid.append(("", manifest_name, str(exc)))
+                    else:
+                        orphan_manifests.append(manifest_name)
                     continue
                 if manifest_name is None:
                     try:
@@ -199,48 +263,14 @@ def inspect_encrypted_backup_directory(
                         manifest_name,
                         link_alias=temporary_aliases.get((backup_id, "manifest")),
                     )
-                    manifest = json.loads(payload.decode("utf-8"))
-                    if not isinstance(manifest, dict) or set(manifest) != required_fields:
-                        raise ValueError("manifest fields do not match the version-1 contract")
-                    if type(manifest["format_version"]) is not int or manifest["format_version"] != 1:
-                        raise ValueError("unsupported manifest format version")
-                    if manifest["backup_filename"] != database_name:
-                        raise ValueError("manifest names a different database artifact")
-                    try:
-                        installation_id = str(uuid.UUID(manifest["installation_id"]))
-                    except (ValueError, TypeError, AttributeError) as exc:
-                        raise ValueError("manifest installation ID is invalid") from exc
-                    if installation_id != manifest["installation_id"]:
-                        raise ValueError("manifest installation ID is not canonical")
-                    if type(manifest["key_version"]) is not int or manifest["key_version"] < 1:
-                        raise ValueError("manifest key version is invalid")
-                    if not isinstance(manifest["created_at"], str) or not manifest["created_at"]:
-                        raise ValueError("manifest creation timestamp is invalid")
-                    try:
-                        created_at = datetime.fromisoformat(manifest["created_at"])
-                    except ValueError as exc:
-                        raise ValueError("manifest creation timestamp is not valid ISO 8601") from exc
-                    if created_at.tzinfo is None or created_at.utcoffset() is None:
-                        raise ValueError("manifest creation timestamp must include a timezone")
-                    if type(manifest["database_size"]) is not int or manifest["database_size"] != size:
+                    manifest = _parse_backup_manifest(
+                        payload,
+                        expected_database_name=database_name,
+                    )
+                    if manifest["database_size"] != size:
                         raise ValueError("manifest database size does not match")
-                    if (
-                        not isinstance(manifest["database_sha256"], str)
-                        or re.fullmatch(r"[0-9a-f]{64}", manifest["database_sha256"]) is None
-                        or manifest["database_sha256"] != digest
-                    ):
+                    if manifest["database_sha256"] != digest:
                         raise ValueError("manifest database digest does not match")
-                    for field in (
-                        "last_applied_company_revision",
-                        "last_acknowledged_company_revision",
-                    ):
-                        value = manifest[field]
-                        if value is not None and (type(value) is not int or value < 0):
-                            raise ValueError(f"manifest {field} is invalid")
-                    if manifest["replica_state"] is not None and not isinstance(
-                        manifest["replica_state"], str
-                    ):
-                        raise ValueError("manifest replica state is invalid")
                     consistent.append((database_name, manifest_name))
                 except (BackupFilesystemError, OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
                     invalid.append((database_name, manifest_name, str(exc)))
