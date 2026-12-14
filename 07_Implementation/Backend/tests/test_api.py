@@ -225,6 +225,7 @@ def api_context():
         "sync.replica.full",
         "sync.manage",
         "sync.delivery.task_contributor",
+        "sync.delivery.task_assignment_history",
         "sync.delivery.task_workforce_requirement",
     ]
     with SessionLocal() as db:
@@ -7486,6 +7487,11 @@ def test_operational_plan_revisions_preserve_proposals_and_management_decisions(
         ).all()
         assert len(assignment_events) == 1
         assert assignment_events[0].operation_type == "create"
+        assert assignment_events[0].payload == {
+            "project_id": project_id,
+            "task_id": task_id,
+            "assigned_at": assignment_events[0].payload["assigned_at"],
+        }
         assert "employee_id" not in assignment_events[0].payload
         assert "previous_employee_id" not in assignment_events[0].payload
         assert "new_employee_id" not in assignment_events[0].payload
