@@ -2167,13 +2167,21 @@ def test_android_outbox_scanner_skips_filtered_events_and_forces_snapshot_on_sco
 
         # Employee is registered but disabled, so its event must be scanned and
         # withheld without blocking later eligible project events.
+        filtered_employee = Employee(
+            company_id=company_id,
+            employee_number=f"SCAN-EMP-{uuid.uuid4().hex[:8]}",
+            first_name="Filtered",
+            last_name="Employee",
+        )
+        db.add(filtered_employee)
+        db.flush()
         record_sync_outbox_event(
             db,
             company_id=company_id,
             entity_type="employee",
-            entity_id=uuid.uuid4(),
+            entity_id=filtered_employee.id,
             operation_type="create",
-            payload={"first_name": "Filtered employee"},
+            payload={"first_name": filtered_employee.first_name},
             actor_user_id=auth.user.id,
         )
         project = Project(
@@ -3792,9 +3800,15 @@ def test_employee_and_assignment_mutations_emit_safe_scope_refresh_events(api_co
         assert [event.operation_type for event in events] == [
             "create", "update", "update", "update", "update", "update", "update"
         ]
-        assert set(events[0].payload) == {
-            "employee_number", "first_name", "last_name", "preferred_name"
-        }
+        assert set(events[0].payload) == SYNC_ENTITY_POLICIES["employee"].delivery_fields
+        assert events[0].payload["id"] == employee_id
+        assert events[0].payload["company_id"] == str(company_id)
+        assert events[0].payload["employee_number"] == "SYNC-EMP-01"
+        assert events[0].payload["first_name"] == "Alex"
+        assert events[0].payload["last_name"] == "Worker"
+        assert events[0].payload["preferred_name"] == "Al"
+        assert events[0].payload["is_active"] is True
+        assert "middle_name" not in events[0].payload
         assert "PrivateMiddleName" not in str(events[0].payload)
         assert events[1].payload == {"first_name": "Alexander"}
         assert events[2].payload == {"is_active": True}
