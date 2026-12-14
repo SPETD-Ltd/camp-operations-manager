@@ -3259,3 +3259,13 @@ The next validation design must account for durable deferred references, complet
 - Added a regression test that compares every top-level and nested lines[] reference path directly against the payload validator's nullability declarations. Future serializer contract changes will therefore expose a stale relationship registry.
 - Current registry composition: 94 unique source-field declarations, 36 optional and 58 required references.
 - These are payload-level nullability facts, not a claim that every non-null reference target must be visible to every device. Scope and delivery entitlement still govern target availability.
+
+**Target-availability classification**
+
+- Added a separate target-visibility classification to all 94 warehouse relationship declarations.
+- **50 required:** expected in the complete GM projection based on the current entitlement and matching delivery guarantees.
+- **42 may be withheld:** target entity has an independent read permission or scope resolver, so its absence is not automatically an integrity fault.
+- **2 external:** project locations and reorder-alert roots are outside the current 38-entity projection.
+- Added tests for required, scope-withheld and external examples, plus mandatory explanations for external targets.
+- This classification is separate from payload nullability and company/item identity. It is the basis for future deferred-reference handling, not yet an enforcement rule.
+- Required-target validation must still account for the proven transfer-receipt forward event reference. Policy and scope changes must trigger review of these classifications.
