@@ -3177,3 +3177,11 @@ A final authorization hardening pass was added after the initial handover comple
 - Documented nullable reference fields and nested transaction-line links. Explicitly separated delivery-payload nullability from backend database nullability and from lifecycle-dependent domain optionality.
 - Confirmed Task references require paired visibility markers: absent, visible and restricted references are distinct states; hidden references must not be treated as dangling UUIDs.
 - No implementation changes or tests required; this was a source-contract inspection.
+
+
+**First warehouse domain-validation slice — committed, awaiting local verification**
+- Added Replica Engine checks for the posted stock transaction aggregate, mirroring the backend model's transaction/line CHECK constraints: posted-only state, transaction/movement enumerations, non-empty lines, positive line numbers and quantities, non-empty units, stock condition/container-state values, movement location shape, return/transfer source-line shape, adjustment/reclassification link rules, tool quantity one, and within-aggregate uniqueness of tool/source-line references.
+- Added regression cases for invalid states and values, invalid movement/location combinations, source-link conflicts and duplicates, plus all eight valid movement location shapes.
+- Compared optional SQLAlchemy inventory model fields with replica nullability declarations and corrected missing nullable container-state fields on reorder thresholds, reservations and nested line aggregates. This prevents valid backend projections containing null container state from being rejected locally.
+- Cross-aggregate reference existence, company/item equality against other aggregates, and global uniqueness across separate transactions are not implemented by this slice.
+- **Not yet tested locally.** Request a focused test run of `tests/test_payload_validation.py`, then the full Replica Engine suite if focused tests pass. No backend database or migrations were changed.
