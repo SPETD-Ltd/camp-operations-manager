@@ -3154,3 +3154,10 @@ A final authorization hardening pass was added after the initial handover comple
 - Identified backend inventory tables that are intentionally outside the current 38-entity replica projection, including reorder-alert roots/events and missing-investigation notes. The reorder acknowledgement's alert reference therefore needs explicit external-target handling.
 - Recorded that many backend membership actor constraints are not delivery fields and must not be recreated by leaking actor UUIDs into the local replica.
 - No code, database schema, permissions, sync delivery flags or production settings were changed in this inspection stage.
+
+
+**Aggregate event semantics**
+- Inspected inventory projection builders and mutation event call sites. Create events capture complete safe aggregate projections with deterministic nested-line ordering.
+- Inventory update events are allowlisted patches. If a nested `lines` field is included, its projection builder supplies the complete current ordered array, so it is a whole-array replacement rather than a per-line patch. The local JSON delta merge replaces that field while retaining unrelated root fields.
+- Recorded the atomic apply requirements and the remaining mutation-coverage question for stock-count and stock-request line updates. Policy allowlists alone are not proof that a mutation path currently exists.
+- No implementation changes or new tests were needed for this documentation-only inspection.
