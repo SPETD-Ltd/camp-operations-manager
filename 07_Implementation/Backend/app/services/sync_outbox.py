@@ -25,6 +25,93 @@ def _normalise_entity_type(value: str) -> str:
     return value
 
 
+def _full_company_create_projection(
+    db: Session, *, company_id: uuid.UUID, entity_type: str, entity_id: uuid.UUID
+) -> dict[str, Any]:
+    """Capture the complete safe GM projection at the business-event time."""
+    # Imported lazily so the outbox's policy/validation layer remains the
+    # lower-level dependency during application startup.
+    from app.services.sync_delivery import (
+        SYNC_ENTITY_MODELS,
+        SyncSerializationContext,
+        serialize_sync_entity,
+    )
+
+    model = SYNC_ENTITY_MODELS.get(entity_type)
+    if model is None:
+        raise ValueError(
+            f"No immutable create projection model is registered for '{entity_type}'."
+        )
+
+    # The caller's business mutation and this event share one transaction.
+    # Flush first so newly-created aggregate roots and their child rows can be
+    # resolved and serialised from this exact transaction, never at pull time.
+    db.flush()
+    record = db.get(model, entity_id)
+    if record is None or record.company_id != company_id:
+        raise ValueError(
+            f"The '{entity_type}' create event does not resolve to its company record."
+        )
+
+    context = None
+    if entity_type == "task":
+        context = SyncSerializationContext(
+            visible_employee_ids=frozenset(
+                {record.responsible_employee_id}
+                if record.responsible_employee_id is not None else set()
+            ),
+            plan_project_ids=frozenset({record.project_id}),
+            location_project_ids=frozenset(
+                {record.project_id} if record.project_location_id is not None else set()
+            ),
+            visible_location_pairs=frozenset(
+                {(record.project_id, record.project_location_id)}
+                if record.project_location_id is not None else set()
+            ),
+        )
+    elif entity_type == "task_contributor":
+        context = SyncSerializationContext(
+            visible_employee_ids=frozenset(
+                {record.employee_id} if record.employee_id is not None else set()
+            )
+        )
+    elif entity_type == "task_assignment_history":
+        context = SyncSerializationContext(
+            visible_employee_ids=frozenset(
+                employee_id for employee_id in (
+                    record.previous_employee_id, record.new_employee_id
+                ) if employee_id is not None
+            )
+        )
+    elif entity_type == "task_workforce_requirement":
+        context = SyncSerializationContext(
+            visible_position_ids=frozenset(
+                {record.required_position_id}
+                if record.required_position_id is not None else set()
+            ),
+            visible_competency_ids=frozenset(
+                {record.competency_definition_id}
+                if record.competency_definition_id is not None else set()
+            ),
+            visible_authorisation_ids=frozenset(
+                {record.authorisation_definition_id}
+                if record.authorisation_definition_id is not None else set()
+            ),
+        )
+
+    projection = serialize_sync_entity(entity_type, record, context=context)
+    policy = get_sync_entity_policy(entity_type)
+    if set(projection) != policy.delivery_fields:
+        raise RuntimeError(
+            f"The '{entity_type}' create projection does not match its delivery contract."
+        )
+    if projection.get("id") != str(entity_id) or projection.get("company_id") != str(company_id):
+        raise RuntimeError(
+            f"The '{entity_type}' create projection has an invalid identity."
+        )
+    return projection
+
+
 def record_sync_outbox_event(
     db: Session,
     *,
@@ -37,7 +124,7 @@ def record_sync_outbox_event(
     occurred_at: datetime | None = None,
     origin_device_id: uuid.UUID | None = None,
     source_change_id: uuid.UUID | None = None,
-    schema_version: int = 1,
+    schema_version: int | None = None,
 ) -> SyncOutboxEvent:
     """Append one central change event inside the caller's transaction.
 
@@ -45,10 +132,30 @@ def record_sync_outbox_event(
     together. This function deliberately does not commit.
     """
     entity_type = _normalise_entity_type(entity_type)
+    policy = get_sync_entity_policy(entity_type)
+    if schema_version is None:
+        schema_version = policy.delivery_schema_version
+    elif schema_version != policy.delivery_schema_version:
+        raise ValueError(
+            "Synchronisation event schema version does not match the registered delivery contract."
+        )
     if operation_type not in {"create", "update", "delete"}:
         raise ValueError("Unsupported synchronisation operation type.")
     if not isinstance(payload, dict):
         raise ValueError("Synchronisation payload must be a JSON object.")
+    if operation_type == "create":
+        unsupported_create_fields = set(payload) - policy.create_fields
+        if unsupported_create_fields:
+            raise ValueError(
+                "Create event input contains fields outside the producer allowlist: "
+                + ", ".join(sorted(unsupported_create_fields))
+            )
+        # Store a complete immutable event-time projection, not the producer's
+        # partial create allowlist. GM replicas can then install the entity
+        # without a later read of mutable live database state.
+        payload = _full_company_create_projection(
+            db, company_id=company_id, entity_type=entity_type, entity_id=entity_id
+        )
     validate_sync_payload(entity_type, operation_type, payload, purpose="outbox")
     try:
         payload_size = len(
