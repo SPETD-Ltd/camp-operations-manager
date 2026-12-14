@@ -3122,6 +3122,6 @@ A final authorization hardening pass was added after the initial handover comple
 
 **Validation limitation:** No tests have been executed for this branch. GitHub Actions runs/retries remain intentionally disabled because the user's Actions allowance is exhausted. Do not describe this implementation as tested or production-ready. A full local backend test run and review of aggregate create-event producers are still required.
 
-**Current branch head:** `83f8ee20cf74620fe6492b8acd42be85f6e826b8`.
+**Current branch head:** `d2a326c902a7472dfd2c5a465cd8f43a4dbed96d`.
 
 **Next:** Run the focused backend sync/policy/API tests in the local backend environment when the user can safely provide a test run, then the full backend suite. Inspect any failures before opening a draft PR. Keep Android delivery, inbound business writes, and production GM replica activation disabled.
