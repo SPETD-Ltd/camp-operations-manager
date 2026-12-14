@@ -3101,3 +3101,27 @@ A final authorization hardening pass was added after the initial handover comple
 - No production database, company data or production configuration was changed.
 
 **Next:** Await the user's explicit merge decision for PR #8. Once integrated, rebase/revalidate PR #9 against the corrected main branch. Then design OS credential-store adapters and encrypted backup/recovery before enabling any local GM production replica.
+
+## 14 December 2026 — GM sync entitlement and immutable create-event contract
+
+**Status:** Safety and event-contract implementation advanced on isolated branch `fix/gm-sync-event-contracts`. Not yet locally tested, not opened as a PR, and not merged.
+
+**GM full-company entitlement**
+- GM snapshot creation, page reads and acknowledgement explicitly require the complete company-wide task-reference grants: `employees.read`, `operational_plans.read`, `project_locations.read`, `positions.read`, `competencies.read` and `authorisations.read`.
+- Snapshot and delta paths compare the effective permission fingerprint against the acknowledged snapshot baseline. GM delta pull and acknowledgement use the revalidated authentication/device context inside a repeatable-read transaction.
+- Regression tests remove each reference grant independently and verify snapshot creation fails closed; the existing GM delta test verifies changed permissions reject further pull and acknowledgement.
+
+**Immutable create-event projection**
+- `record_sync_outbox_event` now resolves the registered entity model and serializes the complete safe delivery projection inside the caller's still-uncommitted business transaction. The projection is stored in the outbox at event time. It is never reconstructed from mutable live state during pull.
+- All 38 registered entity policies were statically cross-checked against the model registry and explicit serializer branches: 38/38 mappings and 38/38 serializers.
+- Task, contributor, assignment-history and workforce-requirement references are marked visible only when the referenced records belong to the same company. The serializer continues to exclude non-delivery/private fields.
+- Event schema versions default to the current registered delivery schema. Create input remains constrained by each producer's create allowlist; the persisted outbox create payload is the full delivery projection.
+- Inbound idempotent retries return the already-committed event before attempting to serialise current entity state. Retry validation checks the original source submission and the stored projection's complete shape and identity.
+- GM delta pull validates each event's registered entity, schema version, operation-specific payload shape, and create identity before advancing the delivered cursor. A malformed or legacy partial create returns HTTP 409 without advancing the cursor.
+- Regression coverage checks full project/site create projections, schema version, immutability after a later project update, and rejection of a simulated legacy partial create without cursor advancement.
+
+**Validation limitation:** No tests have been executed for this branch. GitHub Actions runs/retries remain intentionally disabled because the user's Actions allowance is exhausted. Do not describe this implementation as tested or production-ready. A full local backend test run and review of aggregate create-event producers are still required.
+
+**Current branch head:** `83f8ee20cf74620fe6492b8acd42be85f6e826b8`.
+
+**Next:** Run the focused backend sync/policy/API tests in the local backend environment when the user can safely provide a test run, then the full backend suite. Inspect any failures before opening a draft PR. Keep Android delivery, inbound business writes, and production GM replica activation disabled.
