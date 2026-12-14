@@ -10105,7 +10105,11 @@ def test_gm_delta_resolves_task_contributor_for_recipient_and_redacts_actor(
         params={"limit": 500},
     )
     assert parent_page.status_code == 200, parent_page.text
-    assert any(item["entity_type"] == "task" for item in parent_page.json()["changes"])
+    task_event = next(
+        item for item in parent_page.json()["changes"]
+        if item["entity_type"] == "task"
+    )
+    assert task_event["actor_user_id"] is None
     assert not any(
         item["entity_type"] == "task_contributor"
         for item in parent_page.json()["changes"]
