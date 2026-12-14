@@ -110,3 +110,56 @@ def test_stock_transaction_item_reference_is_required_but_movement_endpoints_are
     assert by_field["item_id"].nullable is False
     assert by_field["from_location_id"].nullable is True
     assert by_field["to_location_id"].nullable is True
+
+def test_full_inventory_registry_covers_all_inventory_root_families():
+    from camp_replica.reference_registry import (
+        ALL_INVENTORY_REFERENCE_SPECS,
+    )
+
+    validate_reference_registry(ALL_INVENTORY_REFERENCE_SPECS)
+    source_entities = {spec.source_entity for spec in ALL_INVENTORY_REFERENCE_SPECS}
+    assert {
+        "inventory_location",
+        "inventory_reorder_threshold",
+        "inventory_reorder_alert_acknowledgement",
+        "inventory_goods_receipt",
+        "inventory_stock_count",
+        "inventory_stock_adjustment",
+        "inventory_container_reclassification",
+        "inventory_stock_request",
+        "inventory_stock_reservation",
+        "inventory_stock_issue",
+        "inventory_stock_return",
+        "inventory_stock_transfer",
+        "inventory_stock_transfer_receipt",
+        "inventory_stock_transfer_discrepancy",
+        "inventory_stock_transaction",
+        "inventory_tool_asset",
+        "inventory_tool_event",
+        "inventory_tool_custody_handover",
+        "inventory_tool_missing_investigation",
+    } <= source_entities
+
+
+def test_registry_explicitly_marks_external_inventory_targets():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    external = {
+        (spec.source_entity, spec.source_path, spec.target_entity)
+        for spec in ALL_INVENTORY_REFERENCE_SPECS
+        if spec.target_entity in {"project_location", "inventory_reorder_alert"}
+    }
+    assert external == {
+        ("inventory_stock_request", "project_location_id", "project_location"),
+        (
+            "inventory_reorder_alert_acknowledgement",
+            "alert_id",
+            "inventory_reorder_alert",
+        ),
+    }
+
+
+def test_unclassified_nullability_is_explicit_not_assumed():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    assert any(spec.nullable is None for spec in ALL_INVENTORY_REFERENCE_SPECS)
