@@ -723,9 +723,18 @@ def _gm_child_event_payload(
         )
 
     if change.payload != expected_marker:
+        mismatched_fields = sorted(
+            key
+            for key in set(change.payload) | set(expected_marker)
+            if change.payload.get(key) != expected_marker.get(key)
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A Task child change marker does not match its stored record. Replica recovery is required.",
+            detail=(
+                "A Task child change marker does not match its stored record. "
+                f"Entity: {change.entity_type}; mismatched fields: "
+                f"{', '.join(mismatched_fields)}. Replica recovery is required."
+            ),
         )
     projection = serialize_sync_entity(
         change.entity_type, record, context=context
