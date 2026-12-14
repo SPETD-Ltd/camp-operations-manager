@@ -31,6 +31,14 @@ def _full_company_create_projection(
     """Capture the complete safe GM projection at the business-event time."""
     # Imported lazily so the outbox's policy/validation layer remains the
     # lower-level dependency during application startup.
+    from app.models import (
+        AuthorisationDefinition,
+        CompetencyDefinition,
+        Employee,
+        Position,
+        Project,
+        ProjectLocationAssignment,
+    )
     from app.services.sync_delivery import (
         SYNC_ENTITY_MODELS,
         SyncSerializationContext,
@@ -55,47 +63,88 @@ def _full_company_create_projection(
 
     context = None
     if entity_type == "task":
+        employee_ids = (
+            {record.responsible_employee_id}
+            if record.responsible_employee_id is not None else set()
+        )
+        visible_employee_ids = frozenset(
+            db.scalars(
+                select(Employee.id).where(
+                    Employee.company_id == company_id,
+                    Employee.id.in_(employee_ids),
+                )
+            ).all()
+        ) if employee_ids else frozenset()
+        plan_project_ids = frozenset(
+            db.scalars(
+                select(Project.id).where(
+                    Project.company_id == company_id,
+                    Project.id == record.project_id,
+                )
+            ).all()
+        )
+        visible_location_pairs = frozenset(
+            (row.project_id, row.location_id)
+            for row in db.execute(
+                select(
+                    ProjectLocationAssignment.project_id,
+                    ProjectLocationAssignment.location_id,
+                ).where(
+                    ProjectLocationAssignment.company_id == company_id,
+                    ProjectLocationAssignment.project_id == record.project_id,
+                    ProjectLocationAssignment.location_id == record.project_location_id,
+                )
+            ).all()
+        ) if record.project_location_id is not None else frozenset()
         context = SyncSerializationContext(
-            visible_employee_ids=frozenset(
-                {record.responsible_employee_id}
-                if record.responsible_employee_id is not None else set()
-            ),
-            plan_project_ids=frozenset({record.project_id}),
+            visible_employee_ids=visible_employee_ids,
+            plan_project_ids=plan_project_ids,
             location_project_ids=frozenset(
-                {record.project_id} if record.project_location_id is not None else set()
+                {record.project_id} if visible_location_pairs else set()
             ),
-            visible_location_pairs=frozenset(
-                {(record.project_id, record.project_location_id)}
-                if record.project_location_id is not None else set()
-            ),
+            visible_location_pairs=visible_location_pairs,
         )
-    elif entity_type == "task_contributor":
-        context = SyncSerializationContext(
-            visible_employee_ids=frozenset(
-                {record.employee_id} if record.employee_id is not None else set()
-            )
-        )
-    elif entity_type == "task_assignment_history":
-        context = SyncSerializationContext(
-            visible_employee_ids=frozenset(
+    elif entity_type in {"task_contributor", "task_assignment_history"}:
+        employee_ids = (
+            {record.employee_id}
+            if entity_type == "task_contributor" and record.employee_id is not None
+            else {
                 employee_id for employee_id in (
                     record.previous_employee_id, record.new_employee_id
                 ) if employee_id is not None
-            )
+            }
+        )
+        visible_employee_ids = frozenset(
+            db.scalars(
+                select(Employee.id).where(
+                    Employee.company_id == company_id,
+                    Employee.id.in_(employee_ids),
+                )
+            ).all()
+        ) if employee_ids else frozenset()
+        context = SyncSerializationContext(
+            visible_employee_ids=visible_employee_ids
         )
     elif entity_type == "task_workforce_requirement":
+        def company_ids(model, value):
+            if value is None:
+                return frozenset()
+            return frozenset(
+                db.scalars(
+                    select(model.id).where(
+                        model.company_id == company_id,
+                        model.id == value,
+                    )
+                ).all()
+            )
+
         context = SyncSerializationContext(
-            visible_position_ids=frozenset(
-                {record.required_position_id}
-                if record.required_position_id is not None else set()
+            visible_position_ids=company_ids(Position, record.required_position_id),
+            visible_competency_ids=company_ids(
+                CompetencyDefinition, record.competency_definition_id
             ),
-            visible_competency_ids=frozenset(
-                {record.competency_definition_id}
-                if record.competency_definition_id is not None else set()
-            ),
-            visible_authorisation_ids=frozenset(
-                {record.authorisation_definition_id}
-                if record.authorisation_definition_id is not None else set()
+            visible_authorisation_ids=company_ids(
+                AuthorisationDefinition, record.authorisation_definition_id
             ),
         )
 
