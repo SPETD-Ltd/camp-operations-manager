@@ -620,10 +620,35 @@ def _gm_child_event_payload(
     if missing_parent_ids:
         return None, missing_parent_ids
 
-    # These child projections contain only approved operational fields and
-    # need no recipient-specific field resolution once both parent identities
-    # are installed.
+    # Status-history and dependency creates are also stored as minimal
+    # producer markers. Validate each marker against the stored row before
+    # returning it; updates remain allowlisted patches.
     if change.entity_type in {"task_status_history", "task_dependency"}:
+        if change.operation_type != "create":
+            return change.payload, set()
+        if change.entity_type == "task_status_history":
+            expected_marker = {
+                "project_id": str(record.project_id),
+                "task_id": str(record.task_id),
+                "previous_status": record.previous_status,
+                "new_status": record.new_status,
+                "changed_at": record.changed_at.isoformat(),
+            }
+        else:
+            expected_marker = {
+                "project_id": str(record.project_id),
+                "prerequisite_task_id": str(record.prerequisite_task_id),
+                "dependent_task_id": str(record.dependent_task_id),
+                "relationship_type": record.relationship_type,
+                "lag_days": record.lag_days,
+                "is_active": record.is_active,
+                "created_at": record.created_at.isoformat(),
+            }
+        if change.payload != expected_marker:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A Task child change marker does not match its stored record. Replica recovery is required.",
+            )
         return change.payload, set()
 
     if change.operation_type != "create":
@@ -764,6 +789,8 @@ def pull_changes(
             valid_payload = False
         elif change.operation_type == "create":
             if change.entity_type in {
+                "task_status_history",
+                "task_dependency",
                 "task_contributor",
                 "task_assignment_history",
                 "task_workforce_requirement",
