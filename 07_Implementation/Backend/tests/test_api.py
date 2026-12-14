@@ -226,6 +226,8 @@ def api_context():
         "sync.manage",
         "sync.delivery.task_contributor",
         "sync.delivery.task_assignment_history",
+        "sync.delivery.task_status_history",
+        "sync.delivery.task_dependency",
         "sync.delivery.task_workforce_requirement",
     ]
     with SessionLocal() as db:
