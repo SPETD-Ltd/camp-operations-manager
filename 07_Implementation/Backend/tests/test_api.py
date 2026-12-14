@@ -10098,6 +10098,12 @@ def test_gm_delta_resolves_task_contributor_for_recipient_and_redacts_actor(
         "app.api.sync.require_current_gm_snapshot_entitlement",
         lambda db, *, device, auth: None,
     )
+    monkeypatch.setattr(
+        "app.api.sync._gm_installed_task_ids",
+        lambda db, *, device: (
+            {uuid.UUID(task_id)} if device.last_acknowledged_revision else set()
+        ),
+    )
     device_headers = {**headers, "X-Sync-Device-Token": credential}
     parent_page = client.get(
         f"/api/v1/sync/devices/{registration.json()['id']}/changes",
