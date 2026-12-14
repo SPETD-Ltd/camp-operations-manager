@@ -224,6 +224,8 @@ def api_context():
         "sync.connect",
         "sync.replica.full",
         "sync.manage",
+        "sync.delivery.project",
+        "sync.delivery.task",
         "sync.delivery.task_contributor",
         "sync.delivery.task_assignment_history",
         "sync.delivery.task_status_history",
