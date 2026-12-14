@@ -154,6 +154,51 @@ def build_device_policy_fingerprint(
     return hashlib.sha256(canonical).hexdigest()
 
 
+def require_current_gm_snapshot_entitlement(
+    db: Session, *, device: SyncDevice, auth: CurrentAuth
+) -> None:
+    """Refuse GM deltas when the installed snapshot's grants have changed.
+
+    The legacy GM feed is a contiguous company-revision stream, so it cannot
+    silently filter individual events. Its permission boundary is the complete
+    acknowledged GM snapshot. Every pull and acknowledgement must therefore
+    match the current effective-permission fingerprint to that baseline.
+    """
+    if device.device_type != "gm_desktop":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The full-company entitlement check is reserved for GM devices.",
+        )
+
+    snapshot = db.scalar(
+        select(SyncDeviceSnapshot)
+        .where(
+            SyncDeviceSnapshot.device_id == device.id,
+            SyncDeviceSnapshot.company_id == device.company_id,
+            SyncDeviceSnapshot.status == "acknowledged",
+        )
+        .order_by(
+            SyncDeviceSnapshot.snapshot_revision.desc(),
+            SyncDeviceSnapshot.created_at.desc(),
+        )
+        .limit(1)
+    )
+    if snapshot is None or snapshot.snapshot_revision > device.last_acknowledged_revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A complete acknowledged GM snapshot is required before delta delivery.",
+        )
+
+    current_fingerprint = build_device_policy_fingerprint(
+        db, user_id=auth.user.id, company_id=device.company_id
+    )
+    if snapshot.policy_fingerprint != current_fingerprint:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="GM replica permissions changed. Install a replacement snapshot before continuing.",
+        )
+
+
 def get_or_refresh_device_delivery_state(
     db: Session, *, device: SyncDevice, auth: CurrentAuth
 ) -> SyncDeviceDeliveryState:
