@@ -601,3 +601,19 @@ The reference registry must therefore record two separate properties:
 2. **Domain relationship rule:** whether null is valid at every lifecycle stage, only at particular stages, or only for particular movement/event types.
 
 Do not use a single `required: true/false` flag to collapse those distinct questions.
+
+
+## 25. Reorder alert acknowledgement is a deliberate projection exception
+
+The reorder-alert projection builder documents that automatic alert detection is derived locally. The replica receives the threshold configuration and a separate acknowledgement event projection, not the backend `InventoryReorderAlert` root or its full event history.
+
+The acknowledgement projection contains:
+- Its own event ID and company ID.
+- The backend alert ID.
+- Threshold, item and location IDs.
+- Event type and occurrence time.
+- Available quantity and minimum quantity at acknowledgement.
+
+The scope resolver joins the acknowledgement event to the backend alert and checks the alert's current location visibility before delivery.
+
+This confirms that `alert_id` is intentionally an external-to-replica reference under the current 38-entity contract, not a missing entity that should automatically be added to the local database. The local design should treat the alert as a derived operational view from item/location balances and thresholds, while preserving the acknowledgement event and its opaque backend alert-cycle identity. Whether a local acknowledgement should suppress an alert until a new threshold cycle begins must be specified against the warehouse alert lifecycle before implementation.
