@@ -3170,3 +3170,10 @@ A final authorization hardening pass was added after the initial handover comple
 - Employee delivery is conservative: without company-wide employees.read, every active effective-dated assignment must be covered by the caller's applicable site/department/project grant. Task child delivery is parent-joined and project-scoped; dependency records require both endpoint Tasks.
 - These rules confirm that reference integrity must account for intentional aggregate withholding and visibility markers, not just missing UUIDs.
 - Documentation only; no policy, resolver, schema or code changes.
+
+
+**Payload nullability and visibility inspection**
+- Compared all 38 delivery-contract reference fields with the Replica Engine's entity-specific nullable-field registry.
+- Documented nullable reference fields and nested transaction-line links. Explicitly separated delivery-payload nullability from backend database nullability and from lifecycle-dependent domain optionality.
+- Confirmed Task references require paired visibility markers: absent, visible and restricted references are distinct states; hidden references must not be treated as dangling UUIDs.
+- No implementation changes or tests required; this was a source-contract inspection.
