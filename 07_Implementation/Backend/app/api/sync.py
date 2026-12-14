@@ -16,6 +16,7 @@ from app.models import (
     SyncDeviceDeliveryState,
     SyncDeviceDeliveryEntry,
     SyncDeviceSnapshot,
+    SyncDeviceSnapshotItem,
     SyncOutboxEvent,
 )
 from app.schemas.sync import (
@@ -26,6 +27,7 @@ from app.schemas.sync import (
     SyncDeviceRegister,
     SyncDeviceCredentialRotate,
     SyncChangePullRead,
+    SyncOutboxEventRead,
     SyncChangeAcknowledgeRequest,
     SyncChangeAcknowledgeRead,
     SyncDeviceDeltaPullRead,
@@ -45,6 +47,12 @@ from app.security import (
 )
 from app.services.audit import record_audit_event
 from app.services.sync_auth import authenticate_sync_device
+from app.services.sync_delivery import (
+    build_task_contributor_serialization_context,
+    build_task_workforce_requirement_serialization_context,
+    resolve_sync_entity,
+    serialize_sync_entity,
+)
 from app.services.sync_delivery_ledger import (
     acknowledge_device_delivery,
     begin_consistent_sync_snapshot_transaction,
@@ -537,6 +545,115 @@ def receive_changes(
     )
 
 
+def _gm_parent_task_is_installed(
+    db: Session, *, device: SyncDevice, task_id: uuid.UUID
+) -> bool:
+    """Return whether this GM replica has acknowledged the parent Task identity."""
+    latest_snapshot_id = db.scalar(
+        select(SyncDeviceSnapshot.id)
+        .where(
+            SyncDeviceSnapshot.device_id == device.id,
+            SyncDeviceSnapshot.company_id == device.company_id,
+            SyncDeviceSnapshot.status == "acknowledged",
+        )
+        .order_by(
+            SyncDeviceSnapshot.snapshot_revision.desc(),
+            SyncDeviceSnapshot.created_at.desc(),
+        )
+        .limit(1)
+    )
+    if latest_snapshot_id is not None:
+        in_snapshot = db.scalar(
+            select(SyncDeviceSnapshotItem.ordinal)
+            .where(
+                SyncDeviceSnapshotItem.snapshot_id == latest_snapshot_id,
+                SyncDeviceSnapshotItem.entity_type == "task",
+                SyncDeviceSnapshotItem.entity_id == task_id,
+            )
+            .limit(1)
+        )
+        if in_snapshot is not None:
+            return True
+
+    # Tasks created after the installed snapshot become part of the replica
+    # only after their create event has itself been acknowledged.
+    return db.scalar(
+        select(SyncOutboxEvent.id)
+        .where(
+            SyncOutboxEvent.company_id == device.company_id,
+            SyncOutboxEvent.entity_type == "task",
+            SyncOutboxEvent.entity_id == task_id,
+            SyncOutboxEvent.operation_type == "create",
+            SyncOutboxEvent.company_revision <= device.last_acknowledged_revision,
+        )
+        .limit(1)
+    ) is not None
+
+
+def _gm_child_event_payload(
+    db: Session,
+    *,
+    auth: CurrentAuth,
+    device: SyncDevice,
+    change: SyncOutboxEvent,
+) -> tuple[dict | None, uuid.UUID]:
+    """Resolve a Task child against current recipient permissions, never its marker."""
+    record = resolve_sync_entity(
+        db, auth, device.company_id, change.entity_type, change.entity_id
+    )
+    task_id = record.task_id
+    if not _gm_parent_task_is_installed(db, device=device, task_id=task_id):
+        return None, task_id
+
+    if change.operation_type != "create":
+        return change.payload, task_id
+
+    if change.entity_type == "task_contributor":
+        expected_marker = {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "added_at": record.added_at.isoformat(),
+        }
+        context = build_task_contributor_serialization_context(
+            db, auth, device.company_id, [record]
+        )
+    elif change.entity_type == "task_workforce_requirement":
+        expected_marker = {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "requirement_code": record.requirement_code,
+            "version_number": record.version_number,
+        }
+        context = build_task_workforce_requirement_serialization_context(
+            db, auth, device.company_id, [record]
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unsupported Task child event requires replica recovery.",
+        )
+
+    if change.payload != expected_marker:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A Task child change marker does not match its stored record. Replica recovery is required.",
+        )
+    projection = serialize_sync_entity(
+        change.entity_type, record, context=context
+    )
+    policy = SYNC_ENTITY_POLICIES[change.entity_type]
+    if (
+        set(projection) != policy.delivery_fields
+        or projection.get("id") != str(change.entity_id)
+        or projection.get("company_id") != str(device.company_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A recipient-specific Task child projection is invalid. Replica recovery is required.",
+        )
+    return projection, task_id
+
+
 @router.get(
     "/devices/{device_id}/changes",
     response_model=SyncChangePullRead,
@@ -616,11 +733,17 @@ def pull_changes(
         if not isinstance(change.payload, dict):
             valid_payload = False
         elif change.operation_type == "create":
-            valid_payload = (
-                set(change.payload) == policy.delivery_fields
-                and change.payload.get("id") == str(change.entity_id)
-                and change.payload.get("company_id") == str(device.company_id)
-            )
+            if change.entity_type in {
+                "task_contributor",
+                "task_workforce_requirement",
+            }:
+                valid_payload = set(change.payload) == policy.create_fields
+            else:
+                valid_payload = (
+                    set(change.payload) == policy.delivery_fields
+                    and change.payload.get("id") == str(change.entity_id)
+                    and change.payload.get("company_id") == str(device.company_id)
+                )
         elif change.operation_type == "update":
             valid_payload = bool(change.payload) and not (
                 set(change.payload) - policy.update_fields
@@ -642,10 +765,44 @@ def pull_changes(
                 ),
             )
 
+    # Child rows are not allowed to outrun their parent Task. If a Task
+    # create is earlier in this same page, stop before its child event so the
+    # client can install and acknowledge the parent first. Otherwise a missing
+    # parent means the replica needs a replacement snapshot.
+    delivered_changes = []
+    task_creates_in_page: set[uuid.UUID] = set()
+    for change in changes:
+        payload = change.payload
+        if change.entity_type in {
+            "task_contributor",
+            "task_workforce_requirement",
+        }:
+            payload, parent_task_id = _gm_child_event_payload(
+                db,
+                auth=current_auth,
+                device=device,
+                change=change,
+            )
+            if payload is None:
+                if parent_task_id in task_creates_in_page:
+                    break
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="A Task child event has no parent in the acknowledged GM replica. Install a replacement snapshot before continuing.",
+                )
+        delivered_changes.append(
+            SyncOutboxEventRead.model_validate(change).model_copy(
+                update={"payload": payload}
+            )
+        )
+        if change.entity_type == "task" and change.operation_type == "create":
+            task_creates_in_page.add(change.entity_id)
+
     through_revision = (
-        changes[-1].company_revision if changes else start_revision
+        delivered_changes[-1].company_revision
+        if delivered_changes else start_revision
     )
-    if changes:
+    if delivered_changes:
         device.last_delivered_revision = max(
             device.last_delivered_revision, through_revision
         )
@@ -664,7 +821,7 @@ def pull_changes(
         after_revision=start_revision,
         through_revision=through_revision,
         has_more=has_more,
-        changes=changes,
+        changes=delivered_changes,
     )
 
 
