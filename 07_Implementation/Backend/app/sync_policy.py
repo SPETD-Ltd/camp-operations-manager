@@ -1000,7 +1000,9 @@ def validate_sync_payload(
             f"Operation '{operation_type}' is not supported for sync entity '{policy.entity_type}'."
         )
     if operation_type == "create":
-        allowed_fields = policy.create_fields
+        allowed_fields = (
+            policy.delivery_fields if purpose == "outbox" else policy.create_fields
+        )
     elif operation_type == "update":
         allowed_fields = policy.update_fields
     elif operation_type == "delete":
