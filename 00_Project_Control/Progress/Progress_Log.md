@@ -3161,3 +3161,12 @@ A final authorization hardening pass was added after the initial handover comple
 - Inventory update events are allowlisted patches. If a nested `lines` field is included, its projection builder supplies the complete current ordered array, so it is a whole-array replacement rather than a per-line patch. The local JSON delta merge replaces that field while retaining unrelated root fields.
 - Recorded the atomic apply requirements and the remaining mutation-coverage question for stock-count and stock-request line updates. Policy allowlists alone are not proof that a mutation path currently exists.
 - No implementation changes or new tests were needed for this documentation-only inspection.
+
+
+**Record-level scope resolver inspection**
+- Mapped the concrete SQL scope resolver for all current policy families. Key findings are recorded in the reference inventory document.
+- Warehouse stock transactions are posted-only and all-or-nothing: the caller needs item-read access, and every non-null source/destination location on every movement line must be visible. Transfers similarly require visibility of both source and destination locations. Transfer receipts/discrepancies inherit scope through the parent transfer.
+- Tool events inherit visibility from the current tool asset; tool assets resolve by current location, then project, then company scope. Requests without a project use company scope; project-linked requests use project scope.
+- Employee delivery is conservative: without company-wide employees.read, every active effective-dated assignment must be covered by the caller's applicable site/department/project grant. Task child delivery is parent-joined and project-scoped; dependency records require both endpoint Tasks.
+- These rules confirm that reference integrity must account for intentional aggregate withholding and visibility markers, not just missing UUIDs.
+- Documentation only; no policy, resolver, schema or code changes.
