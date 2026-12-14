@@ -413,6 +413,70 @@ def test_process_death_after_database_publication_leaves_detectable_orphan(tmp_p
 
 
 @pytest.mark.parametrize("created_at", ["not-a-timestamp", "2026-12-14T10:00:00"])
+def test_backup_inventory_classifies_a_valid_orphan_manifest(tmp_path):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        manifest = _create_backup(store, backup_directory)
+    finally:
+        store.close()
+
+    database_path = backup_directory / manifest.backup_filename
+    manifest_path = backup_directory / manifest.backup_filename.replace(
+        ".sqlcipher", ".manifest.json"
+    )
+    database_path.unlink()
+
+    inventory = backup_module.inspect_encrypted_backup_directory(
+        backup_directory,
+        source_directory=app_directory,
+    )
+    assert inventory.orphan_manifests == (manifest_path.name,)
+    assert inventory.invalid_pairs == ()
+
+
+@pytest.mark.parametrize("corruption", ["malformed-json", "symlink"])
+def test_backup_inventory_rejects_invalid_orphan_manifest(tmp_path, corruption):
+    app_directory = tmp_path / "application-data"
+    app_directory.mkdir(mode=0o700)
+    os.chmod(app_directory, 0o700)
+    backup_directory = tmp_path / "external-backups"
+    backup_directory.mkdir(mode=0o700)
+    os.chmod(backup_directory, 0o700)
+    store = _open_store(app_directory)
+    try:
+        manifest = _create_backup(store, backup_directory)
+    finally:
+        store.close()
+
+    database_path = backup_directory / manifest.backup_filename
+    manifest_path = backup_directory / manifest.backup_filename.replace(
+        ".sqlcipher", ".manifest.json"
+    )
+    database_path.unlink()
+    if corruption == "malformed-json":
+        manifest_path.write_bytes(b"{not-json")
+    else:
+        external_file = tmp_path / "external-manifest.json"
+        external_file.write_bytes(manifest_path.read_bytes())
+        manifest_path.unlink()
+        manifest_path.symlink_to(external_file)
+
+    inventory = backup_module.inspect_encrypted_backup_directory(
+        backup_directory,
+        source_directory=app_directory,
+    )
+    assert inventory.orphan_manifests == ()
+    assert len(inventory.invalid_pairs) == 1
+    assert inventory.invalid_pairs[0][0] == ""
+    assert inventory.invalid_pairs[0][1] == manifest_path.name
+
+
 def test_backup_inventory_rejects_invalid_or_timezone_naive_manifest_timestamp(
     tmp_path, created_at
 ):
