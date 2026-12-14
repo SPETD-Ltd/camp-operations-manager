@@ -617,3 +617,26 @@ The acknowledgement projection contains:
 The scope resolver joins the acknowledgement event to the backend alert and checks the alert's current location visibility before delivery.
 
 This confirms that `alert_id` is intentionally an external-to-replica reference under the current 38-entity contract, not a missing entity that should automatically be added to the local database. The local design should treat the alert as a derived operational view from item/location balances and thresholds, while preserving the acknowledgement event and its opaque backend alert-cycle identity. Whether a local acknowledgement should suppress an alert until a new threshold cycle begins must be specified against the warehouse alert lifecycle before implementation.
+
+
+## 26. First domain-validator implementation slice
+
+A first implementation slice has now been added to the Replica Engine for the posted stock transaction aggregate. It mirrors the backend model's declared transaction and line checks:
+
+- Only posted transaction projections are accepted; the scope resolver and event producer both deliver posted transactions only.
+- Transaction type and movement type are restricted to the backend's enumerated values.
+- At least one movement line is required.
+- Line number and quantity must be positive; units must be non-empty.
+- Stock condition and container-state values are restricted to the backend's allowed values.
+- Each movement type must have the correct source/destination location shape.
+- Container reclassification must use the same location and different non-null container states.
+- Return movements must link to a return line; transfer source-line links must match the correct issue/receipt movement types.
+- Count, adjustment and container-reclassification source links are restricted to their allowed movement types; count and adjustment source links cannot both be set.
+- Individually tracked tool movements must have quantity one.
+- Tool asset and selected source-line references cannot be duplicated within one transaction aggregate.
+
+The same model-to-validator comparison found nullable `container_state` fields that were not represented in the Replica Engine's nullable policy. The policy has been corrected for reorder thresholds, stock reservations, and the relevant nested inventory line aggregates, including stock transaction from/to container states. This matters because the backend serializers intentionally emit null for those optional states.
+
+These checks mirror declared backend constraints; they do not yet resolve referenced item/location/source-line IDs across aggregates. Cross-aggregate identity validation remains a separate stage.
+
+**Validation status:** Code and regression tests have been committed, but this new validator slice has not yet been run locally. Do not treat it as verified until the focused Replica Engine test file and then the full suite pass.
