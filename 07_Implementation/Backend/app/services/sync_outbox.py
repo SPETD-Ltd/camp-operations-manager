@@ -61,10 +61,27 @@ def _full_company_create_projection(
             f"The '{entity_type}' create event does not resolve to its company record."
         )
 
-    # These two Task children deliberately store change markers, not
-    # recipient-specific projections. Their employee/catalogue references
-    # must be resolved only when a GM with the relevant permissions pulls the
-    # event. Keep the marker limited to the registered producer fields.
+    # Task children deliberately store producer-approved change markers,
+    # not full delivery projections. Recipient-specific projections are built
+    # only when an authorised GM pulls the event.
+    if entity_type == "task_status_history":
+        return {
+            "project_id": str(record.project_id),
+            "task_id": str(record.task_id),
+            "previous_status": record.previous_status,
+            "new_status": record.new_status,
+            "changed_at": record.changed_at.isoformat(),
+        }
+    if entity_type == "task_dependency":
+        return {
+            "project_id": str(record.project_id),
+            "prerequisite_task_id": str(record.prerequisite_task_id),
+            "dependent_task_id": str(record.dependent_task_id),
+            "relationship_type": record.relationship_type,
+            "lag_days": record.lag_days,
+            "is_active": record.is_active,
+            "created_at": record.created_at.isoformat(),
+        }
     if entity_type == "task_contributor":
         return {
             "project_id": str(record.project_id),
