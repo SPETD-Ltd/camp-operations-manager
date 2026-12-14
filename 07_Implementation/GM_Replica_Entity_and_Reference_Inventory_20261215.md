@@ -714,3 +714,28 @@ The safe design must preserve the current atomic event/journal/cursor transactio
 - Treat a still-unresolved reference at a defined recovery/consistency boundary as an integrity fault only when the target is expected and not intentionally withheld.
 
 Do not simply skip the reference, silently null it, reorder server events, or weaken revision continuity. The durable pending-reference approach needs careful tombstone, visibility, restart and batch-splitting semantics before implementation.
+
+### Broader inventory-root and tool relationship map
+
+The declarative registry has now been expanded beyond stock transaction lines to cover the current inventory root families and their nested children. The combined registry contains **93 distinct source-field declarations** across the 19 inventory entity families (including the stock-transaction and reverse-posting references).
+
+Coverage includes:
+- Location parent, site and project links.
+- Reorder threshold item/location links and acknowledgement references.
+- Goods receipt, stock count, adjustment and container reclassification header/location/actor/item links.
+- Stock request employee/project/project-location/item links.
+- Reservation request-line/item/location/project links.
+- Issue and return links to request, issue, employee, location and transaction aggregates.
+- Transfer, transfer receipt and discrepancy parent, location, employee and nested line links.
+- Tool asset item/location/custodian/project links.
+- Tool event links to assets, employees, locations, projects, stock movement lines, custody-handover lines and missing investigations.
+- Custody handover project/employee/asset relationships.
+- Missing-tool investigation asset/project/employee/stock movement relationships.
+
+Two targets are explicitly marked external to the current 38-entity replica registry:
+- `project_location`, referenced by `inventory_stock_request.project_location_id`.
+- `inventory_reorder_alert`, referenced by append-only alert acknowledgement events. The alert root/event tables are locally derived/backend-owned and are not independently delivered; acknowledgement records retain the external alert-cycle identity.
+
+The registry uses `nullable=None` when the field's delivery nullability has not yet been fully reconciled against the serializer contract. Unknown nullability is therefore explicit rather than guessed. The current structural tests check the complete inventory-family coverage, both external targets, and that unclassified nullability remains visible for later reconciliation.
+
+This expanded map remains declarative. It does not prove every business-level invariant, and it does not yet validate live target existence, parent ownership, item equality beyond confirmed composite constraints, lifecycle status, or tombstone compatibility. In particular, the original issue transaction line on a return line and several tool workflow links require trigger/service-level inspection because their semantics are not all represented by simple ORM foreign keys.
