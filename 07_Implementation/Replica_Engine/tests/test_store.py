@@ -512,3 +512,65 @@ def test_snapshot_rejects_payload_from_another_company():
             page_size=1,
             items=[value],
         )
+
+def _make_pre_reference_index_database(path, *, entity_type="employee", payload=None):
+    db = sqlite3.connect(path, isolation_level=None)
+    store = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+    value = employee_payload() if payload is None else payload
+    store._db.execute(
+        "INSERT INTO replica_entities VALUES (?, ?, 1, 0, ?, 0)",
+        (entity_type, value["id"], json.dumps(value, sort_keys=True, separators=(",", ":"))),
+    )
+    store.close()
+
+    legacy = sqlite3.connect(path, isolation_level=None)
+    legacy.execute("DROP TABLE replica_reference_links")
+    legacy.execute("DROP TABLE replica_reference_targets")
+    legacy.execute("PRAGMA user_version = 0")
+    legacy.close()
+
+
+def test_legacy_local_store_rebuilds_reference_index_before_opening(tmp_path):
+    path = tmp_path / "legacy-replica.sqlite"
+    _make_pre_reference_index_database(path)
+
+    db = sqlite3.connect(path, isolation_level=None)
+    upgraded = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    target = db.execute(
+        "SELECT target_entity_type, target_id, target_path, root_entity_id, company_id "
+        "FROM replica_reference_targets"
+    ).fetchone()
+    assert target == ("employee", ENTITY, "id", ENTITY, COMPANY)
+    assert upgraded.reference_status_counts() == {
+        "resolved": 0, "pending": 0, "external": 0,
+    }
+    upgraded.close()
+
+
+def test_legacy_local_store_upgrade_fails_closed_and_rolls_back_on_missing_required_target(tmp_path):
+    path = tmp_path / "legacy-invalid-replica.sqlite"
+    transaction_id = str(uuid.uuid4())
+    missing_item_id = str(uuid.uuid4())
+    payload = {
+        "id": transaction_id,
+        "company_id": COMPANY,
+        "lines": [{"id": str(uuid.uuid4()), "item_id": missing_item_id}],
+    }
+    _make_pre_reference_index_database(
+        path, entity_type="inventory_stock_transaction", payload=payload,
+    )
+
+    db = sqlite3.connect(path, isolation_level=None)
+    with pytest.raises(ReplicaIntegrityError, match="fresh complete snapshot"):
+        ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM replica_reference_targets").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM replica_reference_links").fetchone()[0] == 0
+    assert db.execute(
+        "SELECT COUNT(*) FROM replica_entities WHERE entity_type = 'inventory_stock_transaction'"
+    ).fetchone()[0] == 1
+    db.close()
+
