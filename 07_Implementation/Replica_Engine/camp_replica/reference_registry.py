@@ -1,4 +1,4 @@
-"""Declarative inventory reference map consumed by GM replica validation.
+"""Declarative reference map consumed by GM replica validation.
 
 This module records backend relationships and their delivery semantics.
 The durable reference index applies these declarations at snapshot/delta
@@ -269,6 +269,58 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_reorder_alert_acknowledgement", "location_id", "inventory_location", "id", "company", nullable=False),
 )
 
+
+TASK_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
+    ReferenceSpec(
+        "task", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_status_history", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_status_history", "task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_assignment_history", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_assignment_history", "task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_contributor", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_contributor", "task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_dependency", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_dependency", "dependent_task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_dependency", "prerequisite_task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_workforce_requirement", "project_id", "project", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_workforce_requirement", "task_id", "task", "id", "company",
+        nullable=False, target_visibility="required",
+    ),
+)
+
 ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
     INVENTORY_STOCK_TRANSACTION_REFERENCES
     + INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES
@@ -277,8 +329,14 @@ ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
 
 
 
+
+
+ALL_REPLICA_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
+    ALL_INVENTORY_REFERENCE_SPECS + TASK_REFERENCE_SPECS
+)
+
 def validate_reference_registry(
-    specs: tuple[ReferenceSpec, ...] = ALL_INVENTORY_REFERENCE_SPECS,
+    specs: tuple[ReferenceSpec, ...] = ALL_REPLICA_REFERENCE_SPECS,
 ) -> None:
     """Fail fast on malformed or duplicate declarative reference entries."""
     seen: set[tuple[str, str]] = set()
