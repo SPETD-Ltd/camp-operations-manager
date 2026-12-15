@@ -594,6 +594,14 @@ def test_stock_reservation_defers_pending_request_line_reference():
         "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
         ("inventory_stock_reservation", reservation["id"], "request_line_id", "root"),
     )
+    tx = json.loads(db.execute(
+        "SELECT payload_json FROM replica_entities WHERE entity_type='inventory_stock_transaction'"
+    ).fetchone()[0])
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_transaction", tx["id"],
+         "lines[].stock_request_line_id", tx["lines"][0]["id"]),
+    )
     validate_stock_request_issue_documents(db)
     put_line_target(db, "inventory_stock_request", line["id"], request["id"],
                     request["company_id"], line["item_id"])
