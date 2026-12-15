@@ -25,10 +25,11 @@ def uid():
     return str(uuid.uuid4())
 
 
-def make_store():
+def make_store(schemas=None):
     db = sqlite3.connect(":memory:", isolation_level=None)
     return ReplicaStore.from_connection_for_tests(
-        db, supported_schemas={"employee": {1}, "project": {1}}
+        db,
+        supported_schemas=schemas or {"employee": {1}, "project": {1}},
     )
 
 
