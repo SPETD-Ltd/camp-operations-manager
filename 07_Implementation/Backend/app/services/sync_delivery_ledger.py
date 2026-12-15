@@ -59,18 +59,67 @@ GM_REQUIRED_REFERENCE_PERMISSIONS = (
 )
 
 
+def gm_replica_required_permissions() -> frozenset[str]:
+    """Return every domain read permission needed for a complete GM projection."""
+    return frozenset(
+        {policy.read_permission for policy in SYNC_ENTITY_POLICIES.values()}
+        | set(GM_REQUIRED_REFERENCE_PERMISSIONS)
+    )
+
+
+def require_gm_replica_company_permissions(
+    db: Session, *, auth: CurrentAuth, company_id: uuid.UUID
+) -> None:
+    """Require all GM projection read permissions at company scope in one query.
+
+    GM deltas are a contiguous company-wide event stream. A scoped read grant
+    can be sufficient for an ordinary endpoint while silently producing only
+    part of a snapshot. That partial baseline must never authorise the full
+    company stream, even when its permission fingerprint remains unchanged.
+    """
+    required = gm_replica_required_permissions()
+    membership = db.scalar(
+        select(CompanyMembership).where(
+            CompanyMembership.user_id == auth.user.id,
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.is_active.is_(True),
+        )
+    )
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+
+    granted = set(
+        db.scalars(
+            select(Permission.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .join(Role, Role.id == RolePermission.role_id)
+            .join(MembershipRole, MembershipRole.role_id == Role.id)
+            .where(
+                MembershipRole.membership_id == membership.id,
+                MembershipRole.company_id == company_id,
+                MembershipRole.is_active.is_(True),
+                MembershipRole.scope_type == "company",
+                Role.company_id == company_id,
+                Role.is_system_role.is_(False),
+                Permission.code.in_(required),
+            )
+            .distinct()
+        ).all()
+    )
+    if granted != required:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Complete company-wide read permissions are required for a GM replica.",
+        )
+
+
 def require_gm_replica_reference_permissions(
     db: Session, *, auth: CurrentAuth, company_id: uuid.UUID
 ) -> None:
-    """Require company-wide grants for every independently permissioned GM task reference.
-
-    A GM replica is a complete company cache, not a caller-filtered view.
-    Task serializers redact employee, plan, location and workforce-catalogue
-    references when their separate read grants are absent. That behaviour is
-    appropriate for scoped clients but must never produce a partial GM replica.
-    """
-    for permission_code in GM_REQUIRED_REFERENCE_PERMISSIONS:
-        require_company_permission(db, auth, company_id, permission_code)
+    """Backward-compatible alias for the complete GM projection entitlement."""
+    require_gm_replica_company_permissions(
+        db, auth=auth, company_id=company_id
+    )
 
 
 def begin_consistent_sync_snapshot_transaction(db: Session) -> None:
