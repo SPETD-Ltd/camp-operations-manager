@@ -907,6 +907,10 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock issue {issue_id} points to a request from another company."
             )
+        if request.get("status") not in {"approved", "partially_approved", "fulfilled"}:
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} points to a request that was not approved."
+            )
 
         for movement in transaction.get("lines", []):
             line_id = movement.get("stock_request_line_id")
