@@ -405,13 +405,22 @@ def _pending_source_target(
     ).fetchone() is not None
 
 
-def validate_tool_custody_events(db: Any) -> None:
+def validate_tool_custody_events(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
     """Validate immutable tool events against their delivered source records.
 
     Historical asset state and actor-user identity are intentionally not
     compared: the asset projection is post-event state and actor IDs are not
     delivered to the GM replica.
     """
+    if changed_entity_type is not None and changed_entity_type not in {
+        "inventory_tool_event", "inventory_stock_transaction",
+        "inventory_stock_issue", "inventory_stock_return",
+        "inventory_stock_request", "inventory_tool_custody_handover",
+        "inventory_tool_missing_investigation",
+    }:
+        return
     events = _entities(db, "inventory_tool_event")
     assets = {
         value["id"]: value for value in _entities(db, "inventory_tool_asset")
