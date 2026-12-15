@@ -30,6 +30,7 @@ from .cross_document_validation import (
     validate_container_reclassification_documents,
     validate_receipt_count_adjustment_documents,
     validate_stock_request_issue_documents,
+    validate_transfer_discrepancy_documents,
 )
 from .reference_index import (
     ReferenceIndexError,
@@ -328,6 +329,7 @@ class ReplicaStore:
                 validate_container_reclassification_documents(db)
                 validate_receipt_count_adjustment_documents(db)
                 validate_stock_request_issue_documents(db)
+                validate_transfer_discrepancy_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Cannot upgrade local replica reference index: {exc}. "
@@ -704,6 +706,9 @@ class ReplicaStore:
                         db, changed_entity_type=entity_type
                     )
                     validate_stock_request_issue_documents(
+                        db, changed_entity_type=entity_type
+                    )
+                    validate_transfer_discrepancy_documents(
                         db, changed_entity_type=entity_type
                     )
                 except CrossDocumentValidationError as exc:
