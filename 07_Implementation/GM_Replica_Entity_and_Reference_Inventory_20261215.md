@@ -822,3 +822,13 @@ The pending state is intentionally conservative: a target that remains unavailab
 - `tests/test_store.py`
 
 The new local SQLite tables are created idempotently during store initialisation; no backend migration or production database change is involved. Tests have been added for manifest-order independence, required-target rejection, pending resolution across a later delta, company/item mismatch, external references, duplicate nested IDs, target removal/tombstones, and atomic rollback. These tests have not yet been run on the user's local environment.
+
+### Local-store upgrade/recovery release gate
+
+The reference index is derived from the active entity projections and is populated during snapshot installation. A local database created by an older Replica Engine version will not automatically have complete reference rows merely because the new tables are created on open.
+
+Before production activation, one of these must be implemented and tested:
+- A versioned local-store upgrade that rebuilds the target/link indexes from the active projections inside a transaction, or
+- A forced fresh server snapshot before the upgraded client is allowed to resume delta sync.
+
+Until that upgrade path exists, do not enable production delta sync against a pre-reference-index local database. This is not currently a production risk because the GM replica remains disabled and the work is still a development foundation.
