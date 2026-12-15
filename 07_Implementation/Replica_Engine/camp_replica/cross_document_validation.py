@@ -793,3 +793,314 @@ def validate_container_reclassification_documents(
             raise CrossDocumentValidationError(
                 f"Container reclassification {record_id} does not match every source line exactly once."
             )
+
+
+def validate_receipt_count_adjustment_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
+    """Validate posted goods receipts, stock counts and standalone adjustments."""
+    relevant = {
+        "inventory_goods_receipt", "inventory_stock_count",
+        "inventory_stock_adjustment", "inventory_stock_transaction",
+    }
+    if changed_entity_type is not None and changed_entity_type not in relevant:
+        return
+
+    transactions = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transaction")
+    }
+
+    # Goods receipts post only accepted quantities. Rejected quantities never
+    # create stock movements; an entirely rejected receipt has no transaction.
+    for receipt in _entities(db, "inventory_goods_receipt"):
+        receipt_id = receipt["id"]
+        lines = receipt.get("lines", [])
+        accepted_total = sum(
+            (float(line.get("quantity_accepted", "0")) for line in lines), 0.0
+        )
+        transaction_id = receipt.get("stock_transaction_id")
+        if receipt.get("status") == "posted" and not transaction_id:
+            raise CrossDocumentValidationError(
+                f"Posted goods receipt {receipt_id} has no ledger transaction link."
+            )
+        if receipt.get("status") == "rejected":
+            if accepted_total != 0 or transaction_id is not None:
+                raise CrossDocumentValidationError(
+                    f"Rejected goods receipt {receipt_id} contains accepted stock or a ledger transaction."
+                )
+            continue
+        if not transaction_id:
+            continue
+        transaction = transactions.get(transaction_id)
+        if transaction is None:
+            continue
+        if transaction.get("transaction_type") != "receipt":
+            raise CrossDocumentValidationError(
+                f"Goods receipt {receipt_id} is linked to a non-receipt transaction."
+            )
+        if receipt.get("status") == "posted" and transaction.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Posted goods receipt {receipt_id} is linked to an unposted transaction."
+            )
+        if transaction.get("status") != "posted":
+            continue
+        expected = {
+            line["id"]: line for line in lines
+            if float(line.get("quantity_accepted", "0")) > 0
+        }
+        movements = transaction.get("lines", [])
+        if len(movements) != len(expected):
+            raise CrossDocumentValidationError(
+                f"Posted receipt transaction for {receipt_id} does not contain exactly one movement per accepted receipt line."
+            )
+        matched: set[str] = set()
+        delivery_incomplete = False
+        for movement in movements:
+            line_id = movement.get("goods_receipt_line_id")
+            if movement.get("movement_type") != "receipt" or not line_id:
+                raise CrossDocumentValidationError(
+                    f"Posted receipt transaction for {receipt_id} contains a movement without a goods-receipt line link."
+                )
+            target_root = _target_root(
+                db, "inventory_goods_receipt", line_id, "lines[].id"
+            )
+            if target_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].goods_receipt_line_id", movement["id"],
+                ):
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Posted receipt transaction for {receipt_id} references an unknown receipt line."
+                )
+            if target_root != receipt_id:
+                raise CrossDocumentValidationError(
+                    f"Receipt transaction for {receipt_id} contains a movement from another receipt."
+                )
+            source = expected.get(line_id)
+            if source is None:
+                raise CrossDocumentValidationError(
+                    f"Receipt transaction for {receipt_id} includes a line with no accepted quantity."
+                )
+            if line_id in matched:
+                raise CrossDocumentValidationError(
+                    f"Receipt transaction for {receipt_id} repeats an accepted receipt line."
+                )
+            matched.add(line_id)
+            if (
+                movement.get("item_id") != source.get("item_id")
+                or movement.get("quantity") != source.get("quantity_accepted")
+                or movement.get("unit") != source.get("unit")
+                or movement.get("stock_condition") != source.get("stock_condition")
+                or movement.get("to_container_state") != source.get("container_state")
+                or movement.get("from_container_state") is not None
+                or movement.get("from_location_id") is not None
+                or movement.get("to_location_id") != receipt.get("location_id")
+                or any(movement.get(field) is not None for field in (
+                    "tool_asset_id", "stock_request_line_id", "reservation_id",
+                    "return_line_id", "transfer_line_id", "transfer_receipt_line_id",
+                    "stock_count_line_id", "stock_adjustment_line_id",
+                    "container_reclassification_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Receipt movement for {receipt_id} does not match its accepted source line and receiving location."
+                )
+        if not delivery_incomplete and matched != set(expected):
+            raise CrossDocumentValidationError(
+                f"Posted receipt transaction for {receipt_id} does not match every accepted line exactly once."
+            )
+
+    # A stock count with no variance is legitimately posted without a ledger
+    # transaction. Otherwise exactly one adjustment movement represents each
+    # non-zero variance; zero-variance lines must never create movements.
+    for count in _entities(db, "inventory_stock_count"):
+        count_id = count["id"]
+        if count.get("status") != "posted":
+            continue
+        lines = count.get("lines", [])
+        variances = {
+            line["id"]: line
+            for line in lines
+            if line.get("counted_quantity") != line.get("system_quantity")
+        }
+        transaction_id = count.get("posted_transaction_id")
+        if not transaction_id:
+            if variances:
+                raise CrossDocumentValidationError(
+                    f"Posted stock count {count_id} has variances but no adjustment transaction."
+                )
+            continue
+        transaction = transactions.get(transaction_id)
+        if transaction is None:
+            continue
+        if transaction.get("transaction_type") != "adjustment":
+            raise CrossDocumentValidationError(
+                f"Stock count {count_id} is linked to a non-adjustment transaction."
+            )
+        if transaction.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Posted stock count {count_id} is linked to an unposted adjustment transaction."
+            )
+        movements = transaction.get("lines", [])
+        if len(movements) != len(variances) or not variances:
+            raise CrossDocumentValidationError(
+                f"Stock count transaction for {count_id} does not contain exactly one movement per non-zero variance."
+            )
+        matched: set[str] = set()
+        delivery_incomplete = False
+        for movement in movements:
+            line_id = movement.get("stock_count_line_id")
+            if not line_id or movement.get("movement_type") not in {"adjustment_in", "adjustment_out"}:
+                raise CrossDocumentValidationError(
+                    f"Stock count transaction for {count_id} contains a movement without a count-line adjustment link."
+                )
+            target_root = _target_root(
+                db, "inventory_stock_count", line_id, "lines[].id"
+            )
+            if target_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].stock_count_line_id", movement["id"],
+                ):
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Stock count transaction for {count_id} references an unknown count line."
+                )
+            if target_root != count_id:
+                raise CrossDocumentValidationError(
+                    f"Stock count transaction for {count_id} contains a movement from another count."
+                )
+            source = variances.get(line_id)
+            if source is None:
+                raise CrossDocumentValidationError(
+                    f"Stock count transaction for {count_id} includes a zero-variance or unknown count line."
+                )
+            if line_id in matched:
+                raise CrossDocumentValidationError(
+                    f"Stock count transaction for {count_id} repeats a variance line."
+                )
+            matched.add(line_id)
+            try:
+                variance = float(source["counted_quantity"]) - float(source["system_quantity"])
+            except (TypeError, ValueError, KeyError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} contains an invalid quantity."
+                ) from exc
+            inbound = variance > 0
+            if (
+                movement.get("item_id") != source.get("item_id")
+                or movement.get("quantity") != format(abs(variance), ".3f")
+                or movement.get("unit") != source.get("unit")
+                or movement.get("stock_condition") != source.get("stock_condition")
+                or movement.get("movement_type") != ("adjustment_in" if inbound else "adjustment_out")
+                or movement.get("from_location_id") != (None if inbound else count.get("location_id"))
+                or movement.get("to_location_id") != (count.get("location_id") if inbound else None)
+                or movement.get("from_container_state") != (None if inbound else source.get("container_state"))
+                or movement.get("to_container_state") != (source.get("container_state") if inbound else None)
+                or any(movement.get(field) is not None for field in (
+                    "tool_asset_id", "goods_receipt_line_id", "stock_request_line_id",
+                    "reservation_id", "return_line_id", "transfer_line_id",
+                    "transfer_receipt_line_id", "stock_adjustment_line_id",
+                    "container_reclassification_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Count adjustment movement for {count_id} does not match its non-zero variance and location."
+                )
+        if not delivery_incomplete and matched != set(variances):
+            raise CrossDocumentValidationError(
+                f"Stock count transaction for {count_id} does not reconcile every non-zero variance exactly once."
+            )
+
+    # Standalone adjustments have one movement per source line. Their direction
+    # determines whether stock enters or leaves the authorised location.
+    for adjustment in _entities(db, "inventory_stock_adjustment"):
+        adjustment_id = adjustment["id"]
+        transaction_id = adjustment.get("posted_transaction_id")
+        if adjustment.get("status") == "posted" and not transaction_id:
+            raise CrossDocumentValidationError(
+                f"Posted stock adjustment {adjustment_id} has no ledger transaction link."
+            )
+        if not transaction_id:
+            continue
+        transaction = transactions.get(transaction_id)
+        if transaction is None:
+            continue
+        if transaction.get("transaction_type") != "adjustment":
+            raise CrossDocumentValidationError(
+                f"Stock adjustment {adjustment_id} is linked to a non-adjustment transaction."
+            )
+        if adjustment.get("status") == "posted" and transaction.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Posted stock adjustment {adjustment_id} is linked to an unposted transaction."
+            )
+        if transaction.get("status") != "posted":
+            continue
+        source_lines = adjustment.get("lines", [])
+        movements = transaction.get("lines", [])
+        if not source_lines or len(movements) != len(source_lines):
+            raise CrossDocumentValidationError(
+                f"Posted adjustment transaction for {adjustment_id} does not contain exactly one movement per adjustment line."
+            )
+        matched: set[str] = set()
+        delivery_incomplete = False
+        for movement in movements:
+            line_id = movement.get("stock_adjustment_line_id")
+            if not line_id or movement.get("movement_type") not in {"adjustment_in", "adjustment_out"}:
+                raise CrossDocumentValidationError(
+                    f"Posted adjustment transaction for {adjustment_id} contains a movement without an adjustment-line link."
+                )
+            target_root = _target_root(
+                db, "inventory_stock_adjustment", line_id, "lines[].id"
+            )
+            if target_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].stock_adjustment_line_id", movement["id"],
+                ):
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Posted adjustment transaction for {adjustment_id} references an unknown adjustment line."
+                )
+            if target_root != adjustment_id:
+                raise CrossDocumentValidationError(
+                    f"Adjustment transaction for {adjustment_id} contains a movement from another adjustment."
+                )
+            source = _line(adjustment, line_id)
+            if source is None:
+                continue
+            if line_id in matched:
+                raise CrossDocumentValidationError(
+                    f"Adjustment transaction for {adjustment_id} repeats an adjustment line."
+                )
+            matched.add(line_id)
+            inbound = source.get("direction") == "increase"
+            if (
+                source.get("direction") not in {"increase", "decrease"}
+                or movement.get("item_id") != source.get("item_id")
+                or movement.get("quantity") != source.get("quantity")
+                or movement.get("unit") != source.get("unit")
+                or movement.get("stock_condition") != source.get("stock_condition")
+                or movement.get("movement_type") != ("adjustment_in" if inbound else "adjustment_out")
+                or movement.get("from_location_id") != (None if inbound else adjustment.get("location_id"))
+                or movement.get("to_location_id") != (adjustment.get("location_id") if inbound else None)
+                or movement.get("from_container_state") != (None if inbound else source.get("container_state"))
+                or movement.get("to_container_state") != (source.get("container_state") if inbound else None)
+                or any(movement.get(field) is not None for field in (
+                    "tool_asset_id", "goods_receipt_line_id", "stock_request_line_id",
+                    "reservation_id", "return_line_id", "transfer_line_id",
+                    "transfer_receipt_line_id", "stock_count_line_id",
+                    "container_reclassification_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Adjustment movement for {adjustment_id} does not match its source line and direction."
+                )
+        if not delivery_incomplete and matched != {line["id"] for line in source_lines}:
+            raise CrossDocumentValidationError(
+                f"Posted adjustment transaction for {adjustment_id} does not match every adjustment line exactly once."
+            )
