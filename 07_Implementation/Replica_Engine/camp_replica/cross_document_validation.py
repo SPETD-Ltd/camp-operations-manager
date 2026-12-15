@@ -797,6 +797,79 @@ def validate_container_reclassification_documents(
 
 
 
+def validate_transfer_discrepancy_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
+    """Validate transfer-loss lines against their owning dispatched transfer lines."""
+    relevant = {"inventory_stock_transfer_discrepancy", "inventory_stock_transfer"}
+    if changed_entity_type is not None and changed_entity_type not in relevant:
+        return
+
+    transfers = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transfer")
+    }
+    for discrepancy in _entities(db, "inventory_stock_transfer_discrepancy"):
+        discrepancy_id = discrepancy["id"]
+        transfer_id = discrepancy.get("transfer_id")
+        transfer = transfers.get(transfer_id)
+        if transfer is None:
+            continue
+        if transfer.get("company_id") != discrepancy.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} and its transfer belong to different companies."
+            )
+
+        seen_transfer_lines: set[str] = set()
+        for line in discrepancy.get("lines", []):
+            line_id = line["id"]
+            transfer_line_id = line.get("transfer_line_id")
+            if not transfer_line_id:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} contains a line without a transfer-line link."
+                )
+            target_root = _target_root(
+                db, "inventory_stock_transfer", transfer_line_id, "lines[].id"
+            )
+            if target_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transfer_discrepancy", discrepancy_id,
+                    "lines[].transfer_line_id", line_id,
+                ):
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} references an unknown transfer line."
+                )
+            if target_root != transfer_id:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} contains a line from another transfer."
+                )
+            if transfer_line_id in seen_transfer_lines:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} repeats a transfer line."
+                )
+            seen_transfer_lines.add(transfer_line_id)
+            source = _line(transfer, transfer_line_id)
+            if source is None:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} cannot resolve its indexed transfer line."
+                )
+            try:
+                quantity_lost = Decimal(str(line.get("quantity_lost")))
+                quantity_dispatched = Decimal(str(source.get("quantity_dispatched")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} contains an invalid quantity."
+                ) from exc
+            if (
+                quantity_lost <= 0
+                or quantity_dispatched <= 0
+                or quantity_lost > quantity_dispatched
+                or line.get("item_id") != source.get("item_id")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} line does not match its dispatched transfer line."
+                )
+
 def validate_stock_request_issue_documents(
     db: Any, *, changed_entity_type: str | None = None
 ) -> None:
