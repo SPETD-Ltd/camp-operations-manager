@@ -262,17 +262,28 @@ def test_task_reference_registry_covers_project_and_task_parent_links():
     }
     expected = {
         ("task", "project_id", "project", "required"),
+        ("task", "responsible_employee_id", "employee", "may_be_withheld"),
+        ("task", "plan_revision_id", "operational_plan_revision", "external"),
+        ("task", "stage_id", "operational_work_stage", "external"),
+        ("task", "activity_id", "operational_activity", "external"),
+        ("task", "project_location_id", "project_location", "external"),
         ("task_status_history", "project_id", "project", "required"),
         ("task_status_history", "task_id", "task", "required"),
         ("task_assignment_history", "project_id", "project", "required"),
         ("task_assignment_history", "task_id", "task", "required"),
+        ("task_assignment_history", "previous_employee_id", "employee", "may_be_withheld"),
+        ("task_assignment_history", "new_employee_id", "employee", "may_be_withheld"),
         ("task_contributor", "project_id", "project", "required"),
         ("task_contributor", "task_id", "task", "required"),
+        ("task_contributor", "employee_id", "employee", "may_be_withheld"),
         ("task_dependency", "project_id", "project", "required"),
         ("task_dependency", "dependent_task_id", "task", "required"),
         ("task_dependency", "prerequisite_task_id", "task", "required"),
         ("task_workforce_requirement", "project_id", "project", "required"),
         ("task_workforce_requirement", "task_id", "task", "required"),
+        ("task_workforce_requirement", "required_position_id", "position", "may_be_withheld"),
+        ("task_workforce_requirement", "competency_definition_id", "competency_definition", "external"),
+        ("task_workforce_requirement", "authorisation_definition_id", "authorisation_definition", "external"),
     }
     assert declared == expected
     assert len(declared) == len(TASK_REFERENCE_SPECS)
@@ -295,3 +306,21 @@ def test_reference_extractor_indexes_task_project_and_parent_task_links():
         ("task", task_id, "id"),
     }
     assert all(link.target_visibility == "required" for link in links)
+
+
+def test_task_reference_nullability_matches_delivery_contracts():
+    from camp_replica.payload_validation import _NULLABLE_FIELDS
+    from camp_replica.reference_registry import TASK_REFERENCE_SPECS
+
+    for spec in TASK_REFERENCE_SPECS:
+        assert spec.nullable is (
+            spec.source_path in _NULLABLE_FIELDS[spec.source_entity]
+        ), (spec.source_entity, spec.source_path)
+
+
+def test_task_external_reference_targets_are_explained():
+    from camp_replica.reference_registry import TASK_REFERENCE_SPECS
+
+    external = [spec for spec in TASK_REFERENCE_SPECS if spec.target_visibility == "external"]
+    assert len(external) == 6
+    assert all(spec.notes.strip() for spec in external)
