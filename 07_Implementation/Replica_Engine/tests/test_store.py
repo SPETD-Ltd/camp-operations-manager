@@ -587,3 +587,46 @@ def test_local_store_rejects_a_newer_schema_version(tmp_path):
     assert newer_db.execute("PRAGMA user_version").fetchone()[0] == 2
     newer_db.close()
 
+
+
+
+def test_snapshot_install_runs_transfer_discrepancy_validation_atomically(monkeypatch):
+    store = make_store()
+    install(store)
+
+    second = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "Replacement"})]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=second,
+        snapshot_revision=11,
+        item_count=1,
+        manifest_digest=digest,
+        page_size=1,
+    )
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values)
+
+    from camp_replica.cross_document_validation import CrossDocumentValidationError
+
+    def reject_transfer_discrepancies(db):
+        raise CrossDocumentValidationError("invalid transfer discrepancy")
+
+    monkeypatch.setattr(
+        "camp_replica.store.validate_transfer_discrepancy_documents",
+        reject_transfer_discrepancies,
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="Snapshot reference integrity validation failed"):
+        store.install_snapshot(second)
+
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert store.get_entity("employee", values[0]["entity_id"]) is None
+    staged_status = store._db.execute(
+        "SELECT status FROM snapshot_staging WHERE snapshot_id = ?",
+        (second,),
+    ).fetchone()[0]
+    assert staged_status == "receiving"
