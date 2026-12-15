@@ -60,7 +60,9 @@ def _source_occurrences(
 ) -> list[tuple[str, Any, str | None]]:
     if spec.source_path.startswith("lines[]."):
         field = spec.source_path.removeprefix("lines[].")
-        lines = payload.get("lines")
+        if "lines" not in payload:
+            return []
+        lines = payload["lines"]
         if not isinstance(lines, list):
             raise ReferenceValidationError(
                 f"{spec.source_entity}.lines must be an array for {spec.source_path}."
@@ -154,7 +156,9 @@ def extract_entity_reference_targets(
         ))
 
     if "lines[].id" in paths:
-        lines = payload.get("lines")
+        if "lines" not in payload:
+            return targets
+        lines = payload["lines"]
         if not isinstance(lines, list):
             raise ReferenceValidationError(
                 f"{entity_type}.lines must be an array for nested target indexing."
