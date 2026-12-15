@@ -269,3 +269,204 @@ def test_container_reclassification_defers_pending_source_line_then_resolves():
     put_line_target(db, "inventory_container_reclassification", line["id"], record["id"],
                     record["company_id"], line["item_id"])
     validate_container_reclassification_documents(db)
+
+
+
+def source_document_fixture():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE replica_entities (
+            entity_type TEXT, entity_id TEXT, schema_version INTEGER,
+            entity_revision INTEGER, payload_json TEXT, is_tombstone INTEGER,
+            PRIMARY KEY(entity_type, entity_id)
+        );
+        CREATE TABLE replica_reference_targets (
+            target_entity_type TEXT, target_id TEXT, target_path TEXT,
+            root_entity_id TEXT, company_id TEXT, item_id TEXT,
+            PRIMARY KEY(target_entity_type, target_id, target_path)
+        );
+        CREATE TABLE replica_reference_links (
+            source_entity_type TEXT, source_entity_id TEXT, source_path TEXT,
+            source_occurrence_id TEXT, status TEXT
+        );
+    """)
+    company, item, location, receipt_id, receipt_tx_id, receipt_line_id, receipt_move_id = [
+        uid() for _ in range(7)
+    ]
+    receipt_line = {
+        "id": receipt_line_id, "item_id": item, "quantity_received": "3.000",
+        "quantity_accepted": "2.000", "quantity_rejected": "1.000",
+        "unit": "pcs", "stock_condition": "available", "container_state": None,
+    }
+    receipt = {
+        "id": receipt_id, "company_id": company, "location_id": location,
+        "status": "posted", "stock_transaction_id": receipt_tx_id,
+        "lines": [receipt_line],
+    }
+    receipt_tx = {
+        "id": receipt_tx_id, "company_id": company,
+        "transaction_type": "receipt", "status": "posted",
+        "lines": [{
+            "id": receipt_move_id, "movement_type": "receipt", "item_id": item,
+            "quantity": "2.000", "unit": "pcs", "stock_condition": "available",
+            "to_container_state": None, "from_container_state": None,
+            "from_location_id": None, "to_location_id": location,
+            "goods_receipt_line_id": receipt_line_id,
+            "tool_asset_id": None, "stock_request_line_id": None,
+            "reservation_id": None, "return_line_id": None,
+            "transfer_line_id": None, "transfer_receipt_line_id": None,
+            "stock_count_line_id": None, "stock_adjustment_line_id": None,
+            "container_reclassification_line_id": None,
+        }],
+    }
+    count_id, count_tx_id, count_line_id, count_move_id = [uid() for _ in range(4)]
+    count_line = {
+        "id": count_line_id, "item_id": item, "system_quantity": "5.000",
+        "counted_quantity": "7.000", "unit": "pcs",
+        "stock_condition": "available", "container_state": None,
+    }
+    count = {
+        "id": count_id, "company_id": company, "location_id": location,
+        "status": "posted", "posted_transaction_id": count_tx_id,
+        "lines": [count_line],
+    }
+    count_tx = {
+        "id": count_tx_id, "company_id": company,
+        "transaction_type": "adjustment", "status": "posted",
+        "lines": [{
+            "id": count_move_id, "movement_type": "adjustment_in",
+            "item_id": item, "quantity": "2.000", "unit": "pcs",
+            "stock_condition": "available", "from_location_id": None,
+            "to_location_id": location, "from_container_state": None,
+            "to_container_state": None, "stock_count_line_id": count_line_id,
+            "tool_asset_id": None, "goods_receipt_line_id": None,
+            "stock_request_line_id": None, "reservation_id": None,
+            "return_line_id": None, "transfer_line_id": None,
+            "transfer_receipt_line_id": None, "stock_adjustment_line_id": None,
+            "container_reclassification_line_id": None,
+        }],
+    }
+    adjustment_id, adjustment_tx_id, adjustment_line_id, adjustment_move_id = [uid() for _ in range(4)]
+    adjustment_line = {
+        "id": adjustment_line_id, "item_id": item, "direction": "decrease",
+        "quantity": "1.000", "unit": "pcs", "stock_condition": "available",
+        "container_state": None,
+    }
+    adjustment = {
+        "id": adjustment_id, "company_id": company, "location_id": location,
+        "status": "posted", "posted_transaction_id": adjustment_tx_id,
+        "lines": [adjustment_line],
+    }
+    adjustment_tx = {
+        "id": adjustment_tx_id, "company_id": company,
+        "transaction_type": "adjustment", "status": "posted",
+        "lines": [{
+            "id": adjustment_move_id, "movement_type": "adjustment_out",
+            "item_id": item, "quantity": "1.000", "unit": "pcs",
+            "stock_condition": "available", "from_location_id": location,
+            "to_location_id": None, "from_container_state": None,
+            "to_container_state": None, "stock_adjustment_line_id": adjustment_line_id,
+            "tool_asset_id": None, "goods_receipt_line_id": None,
+            "stock_request_line_id": None, "reservation_id": None,
+            "return_line_id": None, "transfer_line_id": None,
+            "transfer_receipt_line_id": None, "stock_count_line_id": None,
+            "container_reclassification_line_id": None,
+        }],
+    }
+    for entity_type, payload in (
+        ("inventory_goods_receipt", receipt),
+        ("inventory_stock_transaction", receipt_tx),
+        ("inventory_stock_count", count),
+        ("inventory_stock_transaction", count_tx),
+        ("inventory_stock_adjustment", adjustment),
+        ("inventory_stock_transaction", adjustment_tx),
+    ):
+        put_entity(db, entity_type, payload)
+    put_line_target(db, "inventory_goods_receipt", receipt_line_id, receipt_id, company, item)
+    put_line_target(db, "inventory_stock_count", count_line_id, count_id, company, item)
+    put_line_target(db, "inventory_stock_adjustment", adjustment_line_id, adjustment_id, company, item)
+    return db, receipt, receipt_tx, count, count_tx, adjustment, adjustment_tx
+
+
+def test_valid_receipt_count_and_adjustment_movements_match_source_documents():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_ = source_document_fixture()
+    validate_receipt_count_adjustment_documents(db)
+
+
+def test_goods_receipt_rejects_movement_quantity_not_equal_to_accepted_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, transaction, *_ = source_document_fixture()
+    transaction["lines"][0]["quantity"] = "3.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="accepted source line"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_goods_receipt_defers_pending_line_reference():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, transaction, *_ = source_document_fixture()
+    line_id = receipt["lines"][0]["id"]
+    db.execute(
+        "DELETE FROM replica_reference_targets WHERE target_entity_type='inventory_goods_receipt'"
+    )
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_transaction", transaction["id"],
+         "lines[].goods_receipt_line_id", transaction["lines"][0]["id"]),
+    )
+    validate_receipt_count_adjustment_documents(db)
+    put_line_target(db, "inventory_goods_receipt", line_id, receipt["id"],
+                    receipt["company_id"], receipt["lines"][0]["item_id"])
+    validate_receipt_count_adjustment_documents(db)
+
+
+def test_posted_stock_count_allows_zero_variance_without_transaction():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["posted_transaction_id"] = None
+    count["lines"][0]["counted_quantity"] = count["lines"][0]["system_quantity"]
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_movement_for_wrong_variance_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, _, transaction, *_ = source_document_fixture()
+    transaction["lines"][0]["quantity"] = "1.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="non-zero variance"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_adjustment_rejects_wrong_movement_direction():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, transaction = source_document_fixture()
+    transaction["lines"][0]["movement_type"] = "adjustment_in"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="source line and direction"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_adjustment_rejects_wrong_location():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, transaction = source_document_fixture()
+    transaction["lines"][0]["from_location_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="source line and direction"):
+        validate_receipt_count_adjustment_documents(db)
