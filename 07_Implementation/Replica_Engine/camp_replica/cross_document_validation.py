@@ -7,6 +7,7 @@ outside this validator.
 from __future__ import annotations
 
 import json
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 
@@ -815,9 +816,15 @@ def validate_receipt_count_adjustment_documents(
     for receipt in _entities(db, "inventory_goods_receipt"):
         receipt_id = receipt["id"]
         lines = receipt.get("lines", [])
-        accepted_total = sum(
-            (float(line.get("quantity_accepted", "0")) for line in lines), 0.0
-        )
+        try:
+            accepted_total = sum(
+                (Decimal(str(line.get("quantity_accepted", "0"))) for line in lines),
+                Decimal("0"),
+            )
+        except InvalidOperation as exc:
+            raise CrossDocumentValidationError(
+                f"Goods receipt {receipt_id} contains an invalid accepted quantity."
+            ) from exc
         transaction_id = receipt.get("stock_transaction_id")
         if receipt.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
@@ -846,7 +853,7 @@ def validate_receipt_count_adjustment_documents(
             continue
         expected = {
             line["id"]: line for line in lines
-            if float(line.get("quantity_accepted", "0")) > 0
+            if Decimal(str(line.get("quantity_accepted", "0"))) > 0
         }
         movements = transaction.get("lines", [])
         if len(movements) != len(expected):
@@ -984,8 +991,11 @@ def validate_receipt_count_adjustment_documents(
                 )
             matched.add(line_id)
             try:
-                variance = float(source["counted_quantity"]) - float(source["system_quantity"])
-            except (TypeError, ValueError, KeyError) as exc:
+                variance = (
+                    Decimal(str(source["counted_quantity"]))
+                    - Decimal(str(source["system_quantity"]))
+                )
+            except (TypeError, ValueError, KeyError, InvalidOperation) as exc:
                 raise CrossDocumentValidationError(
                     f"Stock count {count_id} contains an invalid quantity."
                 ) from exc
