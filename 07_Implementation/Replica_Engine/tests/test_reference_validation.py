@@ -138,3 +138,23 @@ def test_external_targets_are_not_looked_up():
     unresolved = validate_entity_references("inventory_stock_request", payload, lookup)
     assert unresolved == []
     assert calls == []
+
+
+def test_absent_nested_lines_are_treated_as_no_reference_occurrences():
+    company_id, request_id, project_location_id = [uid() for _ in range(3)]
+    payload = {
+        "id": request_id,
+        "company_id": company_id,
+        "project_location_id": project_location_id,
+    }
+
+    assert extract_entity_reference_links("inventory_stock_request", payload) == []
+    assert extract_entity_reference_targets("inventory_stock_request", payload) == []
+
+
+def test_present_non_array_nested_lines_are_still_rejected():
+    payload = {"id": uid(), "company_id": uid(), "lines": None}
+    with pytest.raises(ReferenceValidationError, match="lines must be an array"):
+        extract_entity_reference_links("inventory_stock_request", payload)
+    with pytest.raises(ReferenceValidationError, match="lines must be an array"):
+        extract_entity_reference_targets("inventory_stock_request", payload)
