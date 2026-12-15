@@ -426,3 +426,20 @@ def test_delta_rejects_duplicate_nested_target_ids_within_one_aggregate():
             entity_id=receipt_id,
             payload=receipt,
         )
+
+
+def test_external_reference_index_accepts_payload_without_nested_lines():
+    store = make_store()
+    company_id, request_id, project_location_id = uid(), uid(), uid()
+    request = {
+        "id": request_id,
+        "company_id": company_id,
+        "project_location_id": project_location_id,
+    }
+    rebuild_reference_index(
+        store._db,
+        [("inventory_stock_request", request_id, request)],
+    )
+    assert store.reference_status_counts() == {
+        "resolved": 0, "pending": 0, "external": 1
+    }
