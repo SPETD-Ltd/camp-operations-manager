@@ -9,19 +9,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .reference_registry import ALL_INVENTORY_REFERENCE_SPECS, ReferenceSpec
+from .reference_registry import ALL_REPLICA_REFERENCE_SPECS, ReferenceSpec
 
 
 _SPECS_BY_SOURCE: dict[str, tuple[ReferenceSpec, ...]] = {}
 _TARGET_PATHS_BY_ENTITY: dict[str, frozenset[str]] = {}
-for _entity_type in {spec.source_entity for spec in ALL_INVENTORY_REFERENCE_SPECS}:
+for _entity_type in {spec.source_entity for spec in ALL_REPLICA_REFERENCE_SPECS}:
     _SPECS_BY_SOURCE[_entity_type] = tuple(
-        spec for spec in ALL_INVENTORY_REFERENCE_SPECS
+        spec for spec in ALL_REPLICA_REFERENCE_SPECS
         if spec.source_entity == _entity_type
     )
-for _entity_type in {spec.target_entity for spec in ALL_INVENTORY_REFERENCE_SPECS}:
+for _entity_type in {spec.target_entity for spec in ALL_REPLICA_REFERENCE_SPECS}:
     _TARGET_PATHS_BY_ENTITY[_entity_type] = frozenset(
-        spec.target_path for spec in ALL_INVENTORY_REFERENCE_SPECS
+        spec.target_path for spec in ALL_REPLICA_REFERENCE_SPECS
         if spec.target_entity == _entity_type
     )
 
