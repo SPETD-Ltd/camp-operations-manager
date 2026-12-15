@@ -3263,8 +3263,8 @@ The next validation design must account for durable deferred references, complet
 **Target-availability classification**
 
 - Added a separate target-visibility classification to all 94 warehouse relationship declarations.
-- **50 required:** expected in the complete GM projection based on the current entitlement and matching delivery guarantees.
-- **42 may be withheld:** target entity has an independent read permission or scope resolver, so its absence is not automatically an integrity fault.
+- **51 required:** expected in the complete GM projection based on the current entitlement and matching delivery guarantees.
+- **41 may be withheld:** target entity has an independent read permission or scope resolver, so its absence is not automatically an integrity fault.
 - **2 external:** project locations and reorder-alert roots are outside the current 38-entity projection.
 - Added tests for required, scope-withheld and external examples, plus mandatory explanations for external targets.
 - This classification is separate from payload nullability and company/item identity. It is the basis for future deferred-reference handling, not yet an enforcement rule.
