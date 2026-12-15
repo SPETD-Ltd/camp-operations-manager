@@ -101,6 +101,10 @@ def _replace_targets(
         (target.target_id, target.target_path): target
         for target in new_targets
     }
+    if len(new_keys) != len(new_targets):
+        raise ReferenceIndexError(
+            f"{entity_type} contains duplicate reference target IDs within one aggregate."
+        )
     if payload is None:
         pending = db.execute(
             "SELECT 1 FROM replica_reference_links "
