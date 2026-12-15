@@ -199,3 +199,48 @@ def test_missing_report_event_must_match_open_investigation():
         add_entity(db, kind, value)
     with pytest.raises(CrossDocumentValidationError, match="investigation lifecycle"):
         validate_tool_custody_events(db)
+
+
+def test_valid_tool_return_event_matches_posted_return_movement():
+    db = db_with_tables()
+    company, asset_id, item_id, tx_id, movement_id = [uid() for _ in range(5)]
+    return_id, return_line_id, location_id = uid(), uid(), uid()
+    occurred = "2026-12-15T17:00:00+11:00"
+    asset = {
+        "id": asset_id, "company_id": company, "item_id": item_id,
+        "status": "in_stock", "current_location_id": location_id,
+        "current_custodian_employee_id": None, "current_project_id": None,
+    }
+    movement = {
+        "id": movement_id, "movement_type": "return", "tool_asset_id": asset_id,
+        "item_id": item_id, "quantity": "1.000", "return_line_id": return_line_id,
+        "to_location_id": location_id,
+    }
+    tx = {
+        "id": tx_id, "company_id": company, "transaction_type": "return",
+        "status": "posted", "lines": [movement],
+    }
+    return_line = {"id": return_line_id, "item_id": item_id}
+    return_doc = {
+        "id": return_id, "company_id": company, "status": "posted",
+        "stock_transaction_id": tx_id, "returned_at": occurred,
+        "lines": [return_line],
+    }
+    event = {
+        "id": uid(), "company_id": company, "tool_asset_id": asset_id,
+        "event_type": "returned", "stock_transaction_line_id": movement_id,
+        "from_employee_id": uid(), "to_employee_id": None,
+        "from_location_id": None, "to_location_id": location_id,
+        "project_id": None, "occurred_at": occurred,
+        "custody_handover_line_id": None, "missing_investigation_id": None,
+    }
+    for kind, value in (
+        ("inventory_tool_asset", asset),
+        ("inventory_stock_transaction", tx),
+        ("inventory_stock_return", return_doc),
+        ("inventory_tool_event", event),
+    ):
+        add_entity(db, kind, value)
+    add_target(db, "inventory_stock_transaction", movement_id, tx_id, company, item_id)
+    add_target(db, "inventory_stock_return", return_line_id, return_id, company, item_id)
+    validate_tool_custody_events(db)
