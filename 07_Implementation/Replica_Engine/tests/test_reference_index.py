@@ -3,7 +3,7 @@ import uuid
 
 import pytest
 
-from camp_replica import ReplicaStore, manifest_sha256
+from camp_replica import ReplicaIntegrityError, ReplicaStore, manifest_sha256
 from camp_replica.payload_validation import (
     _BOOL_FIELDS,
     _CONTRACTS,
@@ -375,8 +375,8 @@ def test_store_persists_pending_reference_and_resolves_it_in_later_delta():
     }
 
     location_payload = _delivery_payload("inventory_location")
-    location_payload.update({"id": location_id, "company_id": company_id})
-    change = {
+    location_payload.update({"id": location_id, "company_id": uid()})
+    invalid_change = {
         "id": uid(),
         "company_revision": 11,
         "entity_type": "inventory_location",
@@ -392,7 +392,17 @@ def test_store_persists_pending_reference_and_resolves_it_in_later_delta():
         "occurred_at": "2026-12-15T00:00:00+11:00",
         "recorded_at": "2026-12-15T00:00:01+11:00",
     }
-    assert store.apply_delta_batch([change]) == 11
+    with pytest.raises(ReplicaIntegrityError):
+        store.apply_delta_batch([invalid_change])
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("inventory_location", location_id) is None
+    assert store.reference_status_counts() == {
+        "resolved": 1, "pending": 1, "external": 0
+    }
+
+    location_payload["company_id"] = company_id
+    valid_change = dict(invalid_change, id=uid(), payload=location_payload)
+    assert store.apply_delta_batch([valid_change]) == 11
     assert store.reference_status_counts() == {
         "resolved": 2, "pending": 0, "external": 0
     }
