@@ -391,3 +391,244 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} does not match every receipt line exactly once."
             )
+
+
+def _pending_source_target(
+    db: Any, source_entity: str, source_id: str, source_path: str,
+    occurrence_id: str,
+) -> bool:
+    return db.execute(
+        "SELECT 1 FROM replica_reference_links "
+        "WHERE source_entity_type=? AND source_entity_id=? AND source_path=? "
+        "AND source_occurrence_id=? AND status='pending'",
+        (source_entity, source_id, source_path, occurrence_id),
+    ).fetchone() is not None
+
+
+def validate_tool_custody_events(db: Any) -> None:
+    """Validate immutable tool events against their delivered source records.
+
+    Historical asset state and actor-user identity are intentionally not
+    compared: the asset projection is post-event state and actor IDs are not
+    delivered to the GM replica.
+    """
+    events = _entities(db, "inventory_tool_event")
+    assets = {
+        value["id"]: value for value in _entities(db, "inventory_tool_asset")
+    }
+    transactions = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transaction")
+    }
+    issues = _entities(db, "inventory_stock_issue")
+    requests = {
+        value["id"]: value for value in _entities(db, "inventory_stock_request")
+    }
+    returns = _entities(db, "inventory_stock_return")
+    handovers = {
+        value["id"]: value for value in _entities(db, "inventory_tool_custody_handover")
+    }
+    investigations = {
+        value["id"]: value for value in _entities(db, "inventory_tool_missing_investigation")
+    }
+
+    issue_by_transaction = {
+        value["stock_transaction_id"]: value for value in issues
+    }
+    return_by_id = {value["id"]: value for value in returns}
+
+    for event in events:
+        event_id = event["id"]
+        asset = assets.get(event["tool_asset_id"])
+        if asset is None:
+            continue
+        event_type = event["event_type"]
+
+        if event_type == "registered":
+            if (
+                event.get("stock_transaction_line_id") is not None
+                or event.get("custody_handover_line_id") is not None
+                or event.get("missing_investigation_id") is not None
+                or event.get("from_location_id") is not None
+                or event.get("from_employee_id") is not None
+                or event.get("to_employee_id") is not None
+                or event.get("occurred_at") != asset.get("registered_at")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Tool registration event {event_id} does not match its immutable registration timestamp/source shape."
+                )
+            continue
+
+        if event_type in {"issued", "returned"}:
+            line_id = event.get("stock_transaction_line_id")
+            if not line_id:
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} is missing its stock transaction line."
+                )
+            tx_id = _target_root(
+                db, "inventory_stock_transaction", line_id, "lines[].id"
+            )
+            if tx_id is None:
+                if _pending_source_target(
+                    db, "inventory_tool_event", event_id,
+                    "stock_transaction_line_id", "root",
+                ):
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} references an unknown stock movement line."
+                )
+            tx = transactions.get(tx_id)
+            if tx is None:
+                continue
+            movement = _line(tx, line_id)
+            if movement is None or movement.get("tool_asset_id") != asset["id"]:
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} movement does not identify the same tool asset."
+                )
+            if movement.get("item_id") != asset.get("item_id") or movement.get("quantity") != "1.000":
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} movement does not match the asset item and single-unit quantity."
+                )
+            if event_type == "issued":
+                issue = issue_by_transaction.get(tx_id)
+                if (
+                    tx.get("transaction_type") != "issue"
+                    or tx.get("status") != "posted"
+                    or movement.get("movement_type") != "issue"
+                    or issue is None
+                    or issue.get("status") not in {"posted", "acknowledged"}
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Tool issue event {event_id} does not belong to a posted issue workflow."
+                    )
+                request = requests.get(issue.get("request_id"))
+                if request is None:
+                    continue
+                if (
+                    event.get("from_location_id") != issue.get("location_id")
+                    or event.get("to_location_id") is not None
+                    or event.get("to_employee_id") != issue.get("issued_to_employee_id")
+                    or event.get("project_id") != request.get("project_id")
+                    or event.get("occurred_at") != issue.get("issued_at")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Tool issue event {event_id} does not match its issue header and project."
+                    )
+            else:
+                return_line_id = movement.get("return_line_id")
+                if (
+                    tx.get("transaction_type") != "return"
+                    or tx.get("status") != "posted"
+                    or movement.get("movement_type") != "return"
+                    or not return_line_id
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Tool return event {event_id} does not belong to a posted return movement."
+                    )
+                return_id = _target_root(
+                    db, "inventory_stock_return", return_line_id, "lines[].id"
+                )
+                if return_id is None:
+                    if _pending_source_target(
+                        db, "inventory_stock_transaction", tx_id,
+                        "lines[].return_line_id", movement["id"],
+                    ):
+                        continue
+                    raise CrossDocumentValidationError(
+                        f"Tool return event {event_id} references an unknown return line."
+                    )
+                return_doc = return_by_id.get(return_id)
+                if return_doc is None:
+                    continue
+                if (
+                    return_doc.get("status") != "posted"
+                    or return_doc.get("stock_transaction_id") != tx_id
+                    or event.get("to_location_id") != movement.get("to_location_id")
+                    or event.get("to_employee_id") is not None
+                    or event.get("occurred_at") != return_doc.get("returned_at")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Tool return event {event_id} does not match its posted return document."
+                    )
+            continue
+
+        if event_type == "handed_over":
+            line_id = event.get("custody_handover_line_id")
+            if not line_id:
+                raise CrossDocumentValidationError(
+                    f"Tool handover event {event_id} is missing its handover line."
+                )
+            handover_id = _target_root(
+                db, "inventory_tool_custody_handover", line_id, "lines[].id"
+            )
+            if handover_id is None:
+                if _pending_source_target(
+                    db, "inventory_tool_event", event_id,
+                    "custody_handover_line_id", "root",
+                ):
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Tool handover event {event_id} references an unknown handover line."
+                )
+            handover = handovers.get(handover_id)
+            if handover is None:
+                continue
+            line = _line(handover, line_id)
+            if line is None:
+                continue
+            if (
+                handover.get("status") != "acknowledged"
+                or line.get("tool_asset_id") != asset["id"]
+                or line.get("from_employee_id") != handover.get("outgoing_employee_id")
+                or line.get("to_employee_id") != handover.get("incoming_employee_id")
+                or event.get("from_employee_id") != line.get("from_employee_id")
+                or event.get("to_employee_id") != line.get("to_employee_id")
+                or event.get("project_id") != handover.get("project_id")
+                or event.get("from_location_id") is not None
+                or event.get("to_location_id") is not None
+                or event.get("stock_transaction_line_id") is not None
+                or event.get("occurred_at") != handover.get("acknowledged_at")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Tool handover event {event_id} does not match its acknowledged handover and line."
+                )
+            continue
+
+        if event_type in {"missing_reported", "recovered", "missing_confirmed_lost"}:
+            investigation_id = event.get("missing_investigation_id")
+            investigation = investigations.get(investigation_id)
+            if investigation is None:
+                continue
+            expected_status = {
+                "missing_reported": "open",
+                "recovered": "recovered",
+                "missing_confirmed_lost": "confirmed_lost",
+            }[event_type]
+            expected_time = (
+                investigation.get("reported_at")
+                if event_type == "missing_reported"
+                else investigation.get("resolved_at")
+            )
+            expected_to_employee = (
+                investigation.get("last_known_custodian_employee_id")
+                if event_type == "recovered" else None
+            )
+            if (
+                investigation.get("tool_asset_id") != asset["id"]
+                or investigation.get("status") != expected_status
+                or event.get("project_id") != investigation.get("project_id")
+                or event.get("from_employee_id") != investigation.get("last_known_custodian_employee_id")
+                or event.get("to_employee_id") != expected_to_employee
+                or event.get("from_location_id") is not None
+                or event.get("to_location_id") is not None
+                or event.get("stock_transaction_line_id") is not None
+                or event.get("custody_handover_line_id") is not None
+                or event.get("occurred_at") != expected_time
+            ):
+                raise CrossDocumentValidationError(
+                    f"Tool missing/recovery event {event_id} does not match its investigation lifecycle."
+                )
+            continue
+
+        raise CrossDocumentValidationError(
+            f"Tool event {event_id} uses an event type without a verified replica source workflow."
+        )
