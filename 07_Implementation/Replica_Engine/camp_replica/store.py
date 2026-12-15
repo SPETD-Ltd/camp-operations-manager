@@ -354,6 +354,10 @@ class ReplicaStore:
                 raise ReplicaIntegrityError("Snapshot is not in a receiving state.")
             if (snapshot_revision, item_count, manifest_digest) != (stage[0], stage[1], stage[2]):
                 raise ReplicaIntegrityError("Snapshot page metadata does not match the staged manifest.")
+            stage_company_id = db.execute(
+                "SELECT company_id FROM snapshot_staging WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()[0]
             expected_count = min(page_size, max(stage[1] - offset, 0))
             if page_size != stage[3] or expected_count == 0 or len(items) != expected_count:
                 raise ReplicaIntegrityError("Snapshot page size or item count is invalid.")
@@ -374,6 +378,10 @@ class ReplicaStore:
                 if not isinstance(item["payload"], dict):
                     raise ReplicaIntegrityError("Snapshot payload must be a JSON object.")
                 _validate_delivery(entity_type, item["schema_version"], item["payload"])
+                if item["payload"].get("company_id") != stage_company_id:
+                    raise ReplicaIntegrityError(
+                        "Snapshot payload company does not match its staged company."
+                    )
                 if item["payload"]["id"] != entity_id:
                     raise ReplicaIntegrityError(
                         "Snapshot payload identity does not match its item envelope."
@@ -592,6 +600,10 @@ class ReplicaStore:
                             )
                         payload = json.loads(row[2])
                         tombstone = 1
+                if payload.get("company_id") != company_id:
+                    raise ReplicaIntegrityError(
+                        "Delta payload company does not match the active replica."
+                    )
                 db.execute(
                     "INSERT INTO replica_entities VALUES (?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(entity_type, entity_id) DO UPDATE SET schema_version=excluded.schema_version, "
