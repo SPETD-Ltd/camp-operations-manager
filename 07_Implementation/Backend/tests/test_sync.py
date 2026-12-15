@@ -1297,10 +1297,30 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
             user_id=actor_id,
             company_id=company_id,
         )
-        stored_snapshot = db.get(
+        # Represent a pre-existing legacy acknowledged snapshot by inserting
+        # a row with the historical incomplete-permission fingerprint. Never
+        # mutate a staged manifest: PostgreSQL deliberately makes those fields
+        # immutable after insertion.
+        previous_snapshot = db.get(
             SyncDeviceSnapshot, uuid.UUID(snapshot["snapshot_id"])
         )
-        stored_snapshot.policy_fingerprint = current_fingerprint
+        legacy_acknowledged_at = datetime.now(timezone.utc)
+        db.add(
+            SyncDeviceSnapshot(
+                id=uuid.uuid4(),
+                device_id=uuid.UUID(device["id"]),
+                company_id=company_id,
+                policy_epoch=previous_snapshot.policy_epoch,
+                policy_fingerprint=current_fingerprint,
+                snapshot_revision=2,
+                status="acknowledged",
+                item_count=2,
+                manifest_sha256="a" * 64,
+                created_at=legacy_acknowledged_at,
+                expires_at=legacy_acknowledged_at + timedelta(days=1),
+                acknowledged_at=legacy_acknowledged_at,
+            )
+        )
         db.commit()
 
     blocked_incomplete_delta = client.get(
