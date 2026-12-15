@@ -394,6 +394,42 @@ def test_valid_receipt_count_and_adjustment_movements_match_source_documents():
     validate_receipt_count_adjustment_documents(db)
 
 
+def test_goods_receipt_rejects_transaction_from_another_company():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, transaction, *_ = source_document_fixture()
+    transaction["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="belong to different companies"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_transaction_from_another_company():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, transaction, *_ = source_document_fixture()
+    transaction["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="belong to different companies"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_adjustment_rejects_transaction_from_another_company():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, transaction = source_document_fixture()
+    transaction["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="belong to different companies"):
+        validate_receipt_count_adjustment_documents(db)
+
+
 def test_goods_receipt_rejects_movement_quantity_not_equal_to_accepted_quantity():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
     db, _, transaction, *_ = source_document_fixture()
