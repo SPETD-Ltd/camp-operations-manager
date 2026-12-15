@@ -230,12 +230,12 @@ def build_device_policy_fingerprint(
 def require_current_gm_snapshot_entitlement(
     db: Session, *, device: SyncDevice, auth: CurrentAuth
 ) -> None:
-    """Refuse GM deltas when the installed snapshot's grants have changed.
+    """Refuse GM deltas unless the snapshot and current grants are complete.
 
     The legacy GM feed is a contiguous company-revision stream, so it cannot
     silently filter individual events. Its permission boundary is the complete
-    acknowledged GM snapshot. Every pull and acknowledgement must therefore
-    match the current effective-permission fingerprint to that baseline.
+    acknowledged GM snapshot. Every pull and acknowledgement must retain all
+    required company-wide read grants and match the baseline fingerprint.
     """
     if device.device_type != "gm_desktop":
         raise HTTPException(
