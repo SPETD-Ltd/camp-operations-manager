@@ -93,6 +93,10 @@ def transfer_fixture():
             "stock_request_line_id": None, "reservation_id": None, "return_line_id": None,
         }],
     }
+    add_entity(db, "inventory_item", {
+        "id": item, "company_id": company,
+        "stock_method": "full_empty_containers", "base_unit": "drum",
+    })
     for entity_type, payload in (
         ("inventory_stock_transfer", transfer),
         ("inventory_stock_transfer_receipt", receipt),
@@ -203,6 +207,19 @@ def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
         (json.dumps(discrepancy), discrepancy["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_fractional_full_empty_container_loss():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["lines"][0]["quantity_lost"] = "1.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="fractional quantity"):
         validate_transfer_discrepancy_documents(db)
 
 
