@@ -1,0 +1,150 @@
+import json
+import sqlite3
+import uuid
+
+import pytest
+
+from camp_replica.cross_document_validation import (
+    CrossDocumentValidationError,
+    validate_stock_transfer_documents,
+)
+
+
+def uid():
+    return str(uuid.uuid4())
+
+
+def add_entity(db, entity_type, payload):
+    db.execute(
+        "INSERT INTO replica_entities VALUES (?, ?, 1, 1, ?, 0)",
+        (entity_type, payload["id"], json.dumps(payload)),
+    )
+
+
+def add_target(db, entity_type, target_id, root_id, company_id, item_id):
+    db.execute(
+        "INSERT INTO replica_reference_targets VALUES (?, ?, 'lines[].id', ?, ?, ?)",
+        (entity_type, target_id, root_id, company_id, item_id),
+    )
+
+
+def transfer_fixture():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE replica_entities (
+            entity_type TEXT, entity_id TEXT, schema_version INTEGER,
+            entity_revision INTEGER, payload_json TEXT, is_tombstone INTEGER,
+            PRIMARY KEY(entity_type, entity_id)
+        );
+        CREATE TABLE replica_reference_targets (
+            target_entity_type TEXT, target_id TEXT, target_path TEXT,
+            root_entity_id TEXT, company_id TEXT, item_id TEXT,
+            PRIMARY KEY(target_entity_type, target_id, target_path)
+        );
+        CREATE TABLE replica_reference_links (
+            source_entity_type TEXT, source_entity_id TEXT, source_path TEXT,
+            source_occurrence_id TEXT, status TEXT
+        );
+    """)
+    company, item, transfer_id, transfer_line_id = [uid() for _ in range(4)]
+    dispatch_id, dispatch_movement_id = uid(), uid()
+    receipt_id, receipt_line_id, receipt_tx_id, receipt_movement_id = [uid() for _ in range(4)]
+    source, destination = uid(), uid()
+    transfer_line = {
+        "id": transfer_line_id, "item_id": item, "quantity_dispatched": "4.000",
+        "unit": "drum", "stock_condition": "available", "container_state": "full",
+    }
+    transfer = {
+        "id": transfer_id, "company_id": company, "status": "partially_received",
+        "source_location_id": source, "destination_location_id": destination,
+        "dispatch_transaction_id": dispatch_id, "lines": [transfer_line],
+    }
+    dispatch = {
+        "id": dispatch_id, "company_id": company, "transaction_type": "issue",
+        "status": "posted", "lines": [{
+            "id": dispatch_movement_id, "movement_type": "issue",
+            "transfer_line_id": transfer_line_id, "item_id": item,
+            "quantity": "4.000", "unit": "drum", "stock_condition": "available",
+            "from_container_state": "full", "to_container_state": None,
+            "from_location_id": source, "to_location_id": None,
+            "transfer_receipt_line_id": None, "goods_receipt_line_id": None,
+            "stock_request_line_id": None, "reservation_id": None, "return_line_id": None,
+        }],
+    }
+    receipt_line = {
+        "id": receipt_line_id, "item_id": item, "transfer_line_id": transfer_line_id,
+        "quantity_received": "2.000", "stock_condition": "available",
+        "container_state": "full",
+    }
+    receipt = {
+        "id": receipt_id, "company_id": company, "transfer_id": transfer_id,
+        "stock_transaction_id": receipt_tx_id, "status": "posted",
+        "lines": [receipt_line],
+    }
+    receipt_tx = {
+        "id": receipt_tx_id, "company_id": company, "transaction_type": "receipt",
+        "status": "posted", "lines": [{
+            "id": receipt_movement_id, "movement_type": "receipt",
+            "transfer_receipt_line_id": receipt_line_id, "item_id": item,
+            "quantity": "2.000", "unit": "drum", "stock_condition": "available",
+            "to_container_state": "full", "from_container_state": None,
+            "from_location_id": None, "to_location_id": destination,
+            "transfer_line_id": None, "goods_receipt_line_id": None,
+            "stock_request_line_id": None, "reservation_id": None, "return_line_id": None,
+        }],
+    }
+    for entity_type, payload in (
+        ("inventory_stock_transfer", transfer),
+        ("inventory_stock_transfer_receipt", receipt),
+        ("inventory_stock_transaction", dispatch),
+        ("inventory_stock_transaction", receipt_tx),
+    ):
+        add_entity(db, entity_type, payload)
+    add_target(db, "inventory_stock_transfer", transfer_line_id, transfer_id, company, item)
+    add_target(db, "inventory_stock_transfer_receipt", receipt_line_id, receipt_id, company, item)
+    return db, transfer, receipt, receipt_tx
+
+
+def test_valid_transfer_dispatch_and_partial_receipt_match_source_documents():
+    db, *_ = transfer_fixture()
+    validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_movement_to_wrong_destination():
+    db, _, _, receipt_tx = transfer_fixture()
+    receipt_tx["lines"][0]["to_location_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(receipt_tx), receipt_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="destination location"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_line_from_another_transfer():
+    db, _, receipt, _ = transfer_fixture()
+    other_transfer_id = uid()
+    db.execute(
+        "UPDATE replica_reference_targets SET root_entity_id=? "
+        "WHERE target_entity_type='inventory_stock_transfer' AND target_id=?",
+        (other_transfer_id, receipt["lines"][0]["transfer_line_id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="another transfer"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_dispatch_rejects_wrong_source_location():
+    db, transfer, _, _ = transfer_fixture()
+    dispatch_id = transfer["dispatch_transaction_id"]
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (dispatch_id,),
+    ).fetchone()
+    dispatch = json.loads(row[0])
+    dispatch["lines"][0]["from_location_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(dispatch), dispatch_id),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="source location"):
+        validate_stock_transfer_documents(db)
