@@ -796,6 +796,206 @@ def validate_container_reclassification_documents(
             )
 
 
+
+def validate_stock_request_issue_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
+    """Validate request, reservation and posted-issue movement relationships.
+
+    Quantity totals across issue history are intentionally not recomputed here:
+    a GM replica may have independently withheld historical records.
+    """
+    relevant = {
+        "inventory_stock_request", "inventory_stock_reservation",
+        "inventory_stock_issue", "inventory_stock_transaction",
+    }
+    if changed_entity_type is not None and changed_entity_type not in relevant:
+        return
+
+    requests = {
+        value["id"]: value for value in _entities(db, "inventory_stock_request")
+    }
+    reservations = {
+        value["id"]: value for value in _entities(db, "inventory_stock_reservation")
+    }
+    transactions = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transaction")
+    }
+
+    # Reservations are valid only against the exact approved request line,
+    # item, unit, container state and project that created the commitment.
+    for reservation in reservations.values():
+        reservation_id = reservation["id"]
+        line_id = reservation.get("request_line_id")
+        request_root = _target_root(
+            db, "inventory_stock_request", line_id, "lines[].id"
+        ) if line_id else None
+        if request_root is None:
+            if _pending_source_target(
+                db, "inventory_stock_reservation", reservation_id,
+                "request_line_id", reservation_id,
+            ):
+                continue
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} references an unknown request line."
+            )
+        request = requests.get(request_root)
+        if request is None:
+            continue
+        request_line = _line(request, line_id)
+        if request_line is None:
+            continue
+        try:
+            quantity = Decimal(str(reservation.get("quantity_reserved")))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} has an invalid quantity."
+            ) from exc
+        if (
+            quantity <= 0
+            or request_line.get("item_id") != reservation.get("item_id")
+            or request_line.get("unit", "").casefold() != reservation.get("unit", "").casefold()
+            or request_line.get("container_state") != reservation.get("container_state")
+            or request.get("project_id") != reservation.get("project_id")
+            or reservation.get("stock_condition") != "available"
+        ):
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} does not match its approved request line."
+            )
+        if request_line.get("quantity_approved") is None:
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} points to a request line without an approved quantity."
+            )
+        try:
+            approved = Decimal(str(request_line["quantity_approved"]))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise CrossDocumentValidationError(
+                f"Stock request line {line_id} has an invalid approved quantity."
+            ) from exc
+        if approved <= 0 or quantity > approved:
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} exceeds its approved request-line quantity."
+            )
+
+    issues = _entities(db, "inventory_stock_issue")
+    for issue in issues:
+        issue_id = issue["id"]
+        transaction_id = issue.get("stock_transaction_id")
+        transaction = transactions.get(transaction_id)
+        if transaction is None:
+            continue
+        if transaction.get("transaction_type") != "issue":
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} is linked to a non-issue transaction."
+            )
+        if transaction.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} is linked to an unposted transaction."
+            )
+        if issue.get("status") not in {"posted", "acknowledged"}:
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} has an invalid delivered lifecycle status."
+            )
+        if transaction.get("company_id") != issue.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} and its transaction belong to different companies."
+            )
+        request = requests.get(issue.get("request_id"))
+        if request is None:
+            continue
+        if request.get("company_id") != issue.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} points to a request from another company."
+            )
+
+        for movement in transaction.get("lines", []):
+            line_id = movement.get("stock_request_line_id")
+            if movement.get("movement_type") != "issue" or not line_id:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} contains a movement without its request-line link."
+                )
+            request_root = _target_root(
+                db, "inventory_stock_request", line_id, "lines[].id"
+            )
+            if request_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].stock_request_line_id", movement["id"],
+                ):
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} references an unknown request line."
+                )
+            if request_root != request["id"]:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} contains a movement from another stock request."
+                )
+            request_line = _line(request, line_id)
+            if request_line is None:
+                continue
+            try:
+                movement_quantity = Decimal(str(movement.get("quantity")))
+                approved_quantity = Decimal(str(request_line.get("quantity_approved")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} or request line {line_id} has an invalid quantity."
+                ) from exc
+            if (
+                movement_quantity <= 0
+                or approved_quantity <= 0
+                or movement_quantity > approved_quantity
+                or movement.get("item_id") != request_line.get("item_id")
+                or movement.get("unit", "").casefold() != request_line.get("unit", "").casefold()
+                or movement.get("from_container_state") != request_line.get("container_state")
+                or movement.get("to_container_state") is not None
+                or movement.get("stock_condition") != "available"
+                or movement.get("from_location_id") != issue.get("location_id")
+                or movement.get("to_location_id") is not None
+                or any(movement.get(field) is not None for field in (
+                    "goods_receipt_line_id", "return_line_id", "transfer_line_id",
+                    "transfer_receipt_line_id", "stock_count_line_id",
+                    "stock_adjustment_line_id", "container_reclassification_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} movement does not match its request line and issue location."
+                )
+
+            reservation_id = movement.get("reservation_id")
+            if reservation_id is None:
+                continue
+            reservation = reservations.get(reservation_id)
+            if reservation is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].reservation_id", movement["id"],
+                ):
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} references an unknown reservation."
+                )
+            if (
+                reservation.get("request_line_id") != line_id
+                or reservation.get("item_id") != movement.get("item_id")
+                or reservation.get("location_id") != issue.get("location_id")
+                or reservation.get("unit", "").casefold() != movement.get("unit", "").casefold()
+                or reservation.get("container_state") != movement.get("from_container_state")
+                or reservation.get("stock_condition") != movement.get("stock_condition")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} movement does not match its reservation."
+                )
+            try:
+                reserved_quantity = Decimal(str(reservation.get("quantity_reserved")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock reservation {reservation_id} has an invalid quantity."
+                ) from exc
+            if movement_quantity > reserved_quantity:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} movement exceeds its reservation quantity."
+                )
+
 def validate_receipt_count_adjustment_documents(
     db: Any, *, changed_entity_type: str | None = None
 ) -> None:
