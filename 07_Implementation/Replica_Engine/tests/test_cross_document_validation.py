@@ -145,3 +145,127 @@ def test_pending_return_line_target_is_not_treated_as_a_contradiction():
         (return_tx["id"], return_tx["lines"][0]["id"]),
     )
     validate_stock_return_documents(db)
+
+
+def reclassification_fixture():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE replica_entities (
+            entity_type TEXT, entity_id TEXT, schema_version INTEGER,
+            entity_revision INTEGER, payload_json TEXT, is_tombstone INTEGER,
+            PRIMARY KEY(entity_type, entity_id)
+        );
+        CREATE TABLE replica_reference_targets (
+            target_entity_type TEXT, target_id TEXT, target_path TEXT,
+            root_entity_id TEXT, company_id TEXT, item_id TEXT,
+            PRIMARY KEY(target_entity_type, target_id, target_path)
+        );
+        CREATE TABLE replica_reference_links (
+            source_entity_type TEXT, source_entity_id TEXT, source_path TEXT,
+            source_occurrence_id TEXT, status TEXT
+        );
+    """)
+    company, item, record_id, transaction_id, line_id, movement_id, location_id = [
+        uid() for _ in range(7)
+    ]
+    source_line = {
+        "id": line_id, "item_id": item, "quantity": "1.000", "unit": "drum",
+        "from_container_state": "full", "to_container_state": "empty",
+    }
+    record = {
+        "id": record_id, "company_id": company, "location_id": location_id,
+        "status": "posted", "posted_transaction_id": transaction_id,
+        "lines": [source_line],
+    }
+    transaction = {
+        "id": transaction_id, "company_id": company,
+        "transaction_type": "container_reclassification", "status": "posted",
+        "lines": [{
+            "id": movement_id, "movement_type": "container_reclassify",
+            "item_id": item, "quantity": "1.000", "unit": "drum",
+            "from_location_id": location_id, "to_location_id": location_id,
+            "stock_condition": "available", "from_container_state": "full",
+            "to_container_state": "empty",
+            "container_reclassification_line_id": line_id,
+            "tool_asset_id": None, "goods_receipt_line_id": None,
+            "stock_request_line_id": None, "reservation_id": None,
+            "return_line_id": None, "transfer_line_id": None,
+            "transfer_receipt_line_id": None, "stock_count_line_id": None,
+            "stock_adjustment_line_id": None,
+        }],
+    }
+    put_entity(db, "inventory_container_reclassification", record)
+    put_entity(db, "inventory_stock_transaction", transaction)
+    put_line_target(db, "inventory_container_reclassification", line_id, record_id, company, item)
+    return db, record, transaction, source_line
+
+
+def test_valid_container_reclassification_matches_exact_movement():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, *_ = reclassification_fixture()
+    validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_wrong_transaction_type():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, _, transaction, _ = reclassification_fixture()
+    transaction["transaction_type"] = "adjustment"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="non-reclassification transaction"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_wrong_quantity():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, _, transaction, _ = reclassification_fixture()
+    transaction["lines"][0]["quantity"] = "2.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its source line"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_wrong_location():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, _, transaction, _ = reclassification_fixture()
+    transaction["lines"][0]["to_location_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its source line"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_missing_movement():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, _, transaction, _ = reclassification_fixture()
+    transaction["lines"] = []
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="exactly one movement"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_defers_pending_source_line_then_resolves():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, transaction, line = reclassification_fixture()
+    db.execute(
+        "DELETE FROM replica_reference_targets WHERE target_entity_type='inventory_container_reclassification'"
+    )
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_transaction", transaction["id"],
+         "lines[].container_reclassification_line_id", transaction["lines"][0]["id"]),
+    )
+    validate_container_reclassification_documents(db)
+    put_line_target(db, "inventory_container_reclassification", line["id"], record["id"],
+                    record["company_id"], line["item_id"])
+    validate_container_reclassification_documents(db)
