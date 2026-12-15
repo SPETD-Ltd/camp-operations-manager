@@ -3441,3 +3441,18 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification:** After pulling commit 2a743be, the user ran the focused Replica Engine regression suite (**190 passed in 0.43s**) and the full available suite (**190 passed in 0.42s**). The two SQLCipher-dependent modules remain excluded because `sqlcipher3` is not installed in the current local environment.
 
 **Safety boundary:** Replica Engine code, tests and implementation documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled; no merge to `main` was made.
+
+
+## 15 December 2026 — Transfer receipt/loss cumulative validation and regression checkpoint
+
+- Extended transfer discrepancy validation to recompute cumulative posted receipt plus posted confirmed-loss quantities per dispatched transfer line, matching the backend's serialized posting invariant. A cumulative overrun is rejected; equality with dispatched quantity is allowed.
+- When a transfer-line reference is explicitly pending, cumulative validation marks that transfer incomplete and defers the aggregate calculation until the target arrives. The validator continues to reject unknown references and cross-transfer ownership.
+- Enforced whole-number loss quantities for inventory items whose stock method is `full_empty_containers`, using the delivered inventory-item stock method rather than guessing from item names or units.
+- Added regression coverage for cumulative receipt/loss overrun, exact-dispatch equality, revalidation when a receipt delta arrives, fractional full/empty-container loss and pending transfer-line references.
+- Two successive failures in the initial focused run were traced to test-fixture setup: one updated the wrong receipt row, and one keyed a pending nested reference by the target ID instead of the source occurrence's line ID. The fixtures were corrected; no production validator change was needed for those failures.
+
+**Local verification:** After pulling commit `8040b66`, the user ran the focused suite covering transfer cross-document validation, general cross-document validation, reference registry, reference validation, reference index and store tests: **101 passed in 0.31s**. This is a focused six-module run, not a claim that the entire Replica Engine suite or the two SQLCipher-dependent modules were run.
+
+**Safety boundary:** Replica Engine tests, validation and documentation only. No backend migration, PostgreSQL schema, production database, production data or production configuration changed. Production delta sync remains disabled; no merge to `main` was made.
+
+**Next:** Continue source-backed review of remaining warehouse document lifecycle invariants. Inspect backend posting rules, delivery projections and reference visibility before adding checks; preserve pending-reference semantics and avoid history-wide arithmetic without proven completeness/order guarantees.
