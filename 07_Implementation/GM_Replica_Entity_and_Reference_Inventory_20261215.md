@@ -770,3 +770,55 @@ Each of the 94 registry entries now has a target-availability classification:
 This classification is intentionally separate from field nullability and company/item identity. A non-null reference may still be withheld by policy. The two external references must not be treated as missing replica rows. Required-target validation must also account for the known transfer-receipt forward event reference before it can run during delta application.
 
 The classifications are conservative and are derived from the current GM snapshot builder, per-entity delivery gates, required company-wide GM reference grants, and the inventory scope resolvers. They must be rechecked whenever a policy's read permission, scope resolver, or GM entitlement contract changes.
+
+## 14. Durable local cross-aggregate reference index
+
+**Status:** Implemented in the Replica Engine; local regression execution pending.
+
+The reference registry is now consumed by two database-independent extraction/validation helpers and a durable SQLite reference index.
+
+### Stored structures
+
+- `replica_reference_targets` indexes each referenced aggregate root ID and each referenced nested `lines[].id`, retaining target entity type, target path, owning aggregate root, company ID and item ID where present.
+- `replica_reference_links` records source aggregate/child identity, source field, target entity/ID/path, company/item identity expectation, scope key, target-availability classification and resolution status.
+- Statuses are `resolved`, `pending` and `external`. Pending means the target is not currently available in the replica because it may be scope-withheld or may arrive in a later event. External is deliberately not looked up.
+
+### Snapshot behaviour
+
+Snapshot installation builds the target index in a first pass and validates source links in a second pass. Manifest ordering therefore does not affect relationship resolution.
+
+- Missing `required` targets fail snapshot installation.
+- Available targets are checked for company identity and, where declared, item identity.
+- Missing `may_be_withheld` targets are durably recorded as pending.
+- External targets are recorded without requiring a local target row.
+- Duplicate nested target IDs across aggregates are rejected.
+
+### Delta behaviour
+
+Reference-index changes occur inside the same local transaction as the entity projection mutation, event journal insertion and company cursor advancement.
+
+- Source updates replace their outbound reference rows.
+- Target creates/updates populate root and nested target IDs, validate any pending inbound links, and resolve them when the target becomes available.
+- A company/item mismatch rejects the event and rolls back the entity mutation, journal and cursor together.
+- A target with resolved inbound references cannot be removed or tombstoned. A tombstone cannot leave a pending reference silently unresolved.
+- Pending/resolved/external counts are available through `ReplicaStore.reference_status_counts()`.
+
+The store also now checks that every complete snapshot payload and every resulting delta entity payload belongs to the active replica company. This closes a local cross-company payload-integrity gap at both ingestion boundaries.
+
+### Explicit validation boundary
+
+The current durable index verifies target entity/path, company identity and same-item identity where the registry declares it. It does **not** yet encode every cross-field database-trigger invariant, such as same-tool-asset linkage across tool events, parent aggregate identity for every posting line, return lifecycle/unit/quantity rules, or full custody-state consistency. Those remain separately documented business-integrity checks and must not be assumed merely because a reference row is marked resolved.
+
+The pending state is intentionally conservative: a target that remains unavailable may be withheld by its independent permission/scope policy. It is not automatically treated as corrupt, and it is not silently nulled.
+
+**Implementation files:**
+- `camp_replica/reference_registry.py`
+- `camp_replica/reference_validation.py`
+- `camp_replica/reference_index.py`
+- `camp_replica/store.py`
+- `tests/test_reference_registry.py`
+- `tests/test_reference_validation.py`
+- `tests/test_reference_index.py`
+- `tests/test_store.py`
+
+The new local SQLite tables are created idempotently during store initialisation; no backend migration or production database change is involved. Tests have been added for manifest-order independence, required-target rejection, pending resolution across a later delta, company/item mismatch, external references, duplicate nested IDs, target removal/tombstones, and atomic rollback. These tests have not yet been run on the user's local environment.
