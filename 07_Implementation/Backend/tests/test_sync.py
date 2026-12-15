@@ -17,6 +17,7 @@ from app.models import (
 )
 from app.models.audit import AuditLog
 from app.services.sync_outbox import record_sync_outbox_event
+from app.services.sync_delivery_ledger import gm_replica_required_permissions
 from app.services.sync_events import (
     record_inventory_item_sync_event,
     record_organisation_reference_sync_event,
@@ -1246,6 +1247,80 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     )
     assert stale_ack.status_code == 409, stale_ack.text
 
+    # Simulate an already-acknowledged legacy snapshot whose stored fingerprint
+    # was created under an incomplete permission set. Matching fingerprints
+    # must not substitute for the complete company-wide entitlement check.
+    with SessionLocal() as db:
+        inventory_tools_read = db.scalar(
+            select(Permission).where(Permission.code == "inventory.tools.read")
+        )
+        delivery_gate = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.site")
+        )
+        assert inventory_tools_read is not None
+        assert delivery_gate is not None
+        db.add(RolePermission(
+            role_id=role_id, permission_id=delivery_gate.id
+        ))
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == inventory_tools_read.id,
+            )
+        )
+        scoped_role = Role(
+            company_id=company_id,
+            code=f"gm_scoped_tools_{uuid.uuid4().hex[:8]}",
+            name="Project-scoped tool reader",
+            is_system_role=False,
+        )
+        db.add(scoped_role)
+        db.flush()
+        db.add_all([
+            RolePermission(
+                role_id=scoped_role.id,
+                permission_id=inventory_tools_read.id,
+            ),
+            MembershipRole(
+                company_id=company_id,
+                membership_id=uuid.UUID(api_context["membership_id"]),
+                role_id=scoped_role.id,
+                scope_type="project",
+                project_id=project_id,
+                is_active=True,
+            ),
+        ])
+        db.flush()
+        from app.services.sync_delivery_ledger import build_device_policy_fingerprint
+        current_fingerprint = build_device_policy_fingerprint(
+            db,
+            user_id=actor_id,
+            company_id=company_id,
+        )
+        stored_snapshot = db.get(
+            SyncDeviceSnapshot, uuid.UUID(snapshot["snapshot_id"])
+        )
+        stored_snapshot.policy_fingerprint = current_fingerprint
+        db.commit()
+
+    blocked_incomplete_delta = client.get(
+        f"/api/v1/sync/devices/{device['id']}/changes",
+        headers=headers,
+    )
+    assert blocked_incomplete_delta.status_code == 403, blocked_incomplete_delta.text
+
+    blocked_incomplete_ack = client.post(
+        f"/api/v1/sync/devices/{device['id']}/acknowledge",
+        headers=headers,
+        json={"through_revision": 3},
+    )
+    assert blocked_incomplete_ack.status_code == 403, blocked_incomplete_ack.text
+
+    with SessionLocal() as db:
+        stored_device = db.get(SyncDevice, uuid.UUID(device["id"]))
+        assert stored_device.last_delivered_revision == 3
+        assert stored_device.last_acknowledged_revision == 2
+
     # Android devices cannot use the full-company GM bootstrap route.
     android_credential = secrets.token_urlsafe(32)
     android_registration = client.post(
@@ -1316,12 +1391,7 @@ def test_gm_projection_permission_contract_covers_every_policy_and_catalogue_ent
 
 @pytest.mark.parametrize(
     "permission_code",
-    sorted(
-        __import__(
-            "app.services.sync_delivery_ledger",
-            fromlist=["gm_replica_required_permissions"],
-        ).gm_replica_required_permissions()
-    ),
+    sorted(gm_replica_required_permissions()),
 )
 def test_gm_snapshot_requires_every_company_wide_projection_read_permission(
     api_context, permission_code
