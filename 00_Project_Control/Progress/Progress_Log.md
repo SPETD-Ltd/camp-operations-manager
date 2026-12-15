@@ -3411,3 +3411,8 @@ The reference-index implementation remains locally verified at **151/151 tests**
 **Safety boundary:** Local Replica Engine code, tests and documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. New tests have not yet been run on the user's machine.
 
 **Next:** Review the three invariant validators together for edge cases, complete static checks and request one coherent local regression run. Do not enable production delta sync until that run passes and remaining known exclusions are accepted/documented.
+
+
+**Tool-event review refinement:** The missing-investigation validator also verifies the recorded last-issue line against a posted quantity-one issue movement for the same asset/item when that target is available. Handover lines are checked against the asset's immutable tag. Generated tool events may precede their corresponding posted/acknowledged header delta, so checks defer while the header remains in its legitimate prior state and rerun when that header family changes. This avoids rejecting a valid stream solely because related rows arrived in a different order.
+
+The three new focused test modules currently contain 14 tests in total. They have not yet been executed locally; the next verification request will include them with the complete Replica Engine suite.
