@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from camp_replica.schema_registry import SUPPORTED_ENTITY_SCHEMAS
 from camp_replica.payload_validation import (
     _BOOL_FIELDS,
     _DATE_FIELDS,
@@ -26,6 +27,12 @@ CONTRACTS = json.loads(
     (Path(__file__).resolve().parents[1] / "camp_replica" / "delivery_contracts.json")
     .read_text(encoding="utf-8")
 )
+
+
+def test_client_schema_registry_matches_delivery_contract_versions():
+    assert set(SUPPORTED_ENTITY_SCHEMAS) == set(CONTRACTS)
+    for entity, contract in CONTRACTS.items():
+        assert SUPPORTED_ENTITY_SCHEMAS[entity] == frozenset({contract["schema_version"]})
 
 
 def test_nullability_registry_covers_exactly_the_delivery_entities():
