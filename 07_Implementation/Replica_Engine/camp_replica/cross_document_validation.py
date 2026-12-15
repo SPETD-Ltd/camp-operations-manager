@@ -833,7 +833,7 @@ def validate_stock_request_issue_documents(
         if request_root is None:
             if _pending_source_target(
                 db, "inventory_stock_reservation", reservation_id,
-                "request_line_id", reservation_id,
+                "request_line_id", "root",
             ):
                 continue
             raise CrossDocumentValidationError(
