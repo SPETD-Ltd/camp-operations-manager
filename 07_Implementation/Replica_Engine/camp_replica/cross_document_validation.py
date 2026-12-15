@@ -1545,3 +1545,47 @@ def validate_receipt_count_adjustment_documents(
             raise CrossDocumentValidationError(
                 f"Posted adjustment transaction for {adjustment_id} does not match every adjustment line exactly once."
             )
+
+
+def validate_task_relationship_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
+    """Validate project ownership across delivered Task child aggregates.
+
+    The reference index verifies that each Task target exists and belongs to
+    the same company. These checks enforce the additional composite invariant
+    that each child and both endpoints of a dependency belong to the same
+    project. A target that is not currently available is left to the durable
+    reference index's required/pending rules.
+    """
+    relevant = {
+        "task", "task_status_history", "task_assignment_history",
+        "task_contributor", "task_dependency", "task_workforce_requirement",
+    }
+    if changed_entity_type is not None and changed_entity_type not in relevant:
+        return
+
+    child_types = (
+        "task_status_history", "task_assignment_history",
+        "task_contributor", "task_workforce_requirement",
+    )
+    for entity_type in child_types:
+        for child in _entities(db, entity_type):
+            task = _entity(db, "task", child["task_id"])
+            if task is None:
+                continue
+            if child.get("project_id") != task.get("project_id"):
+                raise CrossDocumentValidationError(
+                    f"{entity_type} {child['id']} and its task belong to different projects."
+                )
+
+    for dependency in _entities(db, "task_dependency"):
+        project_id = dependency.get("project_id")
+        for field in ("dependent_task_id", "prerequisite_task_id"):
+            task = _entity(db, "task", dependency[field])
+            if task is None:
+                continue
+            if task.get("project_id") != project_id:
+                raise CrossDocumentValidationError(
+                    f"Task dependency {dependency['id']} references a task from another project."
+                )
