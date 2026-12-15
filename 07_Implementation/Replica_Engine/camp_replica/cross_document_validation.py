@@ -812,6 +812,9 @@ def validate_transfer_discrepancy_documents(
     transfers = {
         value["id"]: value for value in _entities(db, "inventory_stock_transfer")
     }
+    items = {
+        value["id"]: value for value in _entities(db, "inventory_item")
+    }
     for discrepancy in _entities(db, "inventory_stock_transfer_discrepancy"):
         discrepancy_id = discrepancy["id"]
         transfer_id = discrepancy.get("transfer_id")
@@ -872,6 +875,15 @@ def validate_transfer_discrepancy_documents(
             ):
                 raise CrossDocumentValidationError(
                     f"Transfer discrepancy {discrepancy_id} line does not match its dispatched transfer line."
+                )
+            item = items.get(line.get("item_id"))
+            if (
+                item is not None
+                and item.get("stock_method") == "full_empty_containers"
+                and quantity_lost != quantity_lost.to_integral_value()
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} uses a fractional quantity for a full/empty container item."
                 )
 
     # The backend serializes receipt/loss posting and enforces this per transfer
