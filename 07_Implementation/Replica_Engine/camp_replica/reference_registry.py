@@ -276,6 +276,30 @@ TASK_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
         nullable=False, target_visibility="required",
     ),
     ReferenceSpec(
+        "task", "responsible_employee_id", "employee", "id", "company",
+        nullable=True, target_visibility="may_be_withheld",
+    ),
+    ReferenceSpec(
+        "task", "plan_revision_id", "operational_plan_revision", "id", "company",
+        nullable=True, notes="Operational plan revisions are outside the 38-entity replica registry.",
+        target_visibility="external",
+    ),
+    ReferenceSpec(
+        "task", "stage_id", "operational_work_stage", "id", "company",
+        nullable=True, notes="Operational work stages are outside the 38-entity replica registry.",
+        target_visibility="external",
+    ),
+    ReferenceSpec(
+        "task", "activity_id", "operational_activity", "id", "company",
+        nullable=True, notes="Operational activities are outside the 38-entity replica registry.",
+        target_visibility="external",
+    ),
+    ReferenceSpec(
+        "task", "project_location_id", "project_location", "id", "company",
+        nullable=True, notes="Project locations are outside the 38-entity replica registry.",
+        target_visibility="external",
+    ),
+    ReferenceSpec(
         "task_status_history", "project_id", "project", "id", "company",
         nullable=False, target_visibility="required",
     ),
@@ -292,12 +316,24 @@ TASK_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
         nullable=False, target_visibility="required",
     ),
     ReferenceSpec(
+        "task_assignment_history", "previous_employee_id", "employee", "id", "company",
+        nullable=True, target_visibility="may_be_withheld",
+    ),
+    ReferenceSpec(
+        "task_assignment_history", "new_employee_id", "employee", "id", "company",
+        nullable=True, target_visibility="may_be_withheld",
+    ),
+    ReferenceSpec(
         "task_contributor", "project_id", "project", "id", "company",
         nullable=False, target_visibility="required",
     ),
     ReferenceSpec(
         "task_contributor", "task_id", "task", "id", "company",
         nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_contributor", "employee_id", "employee", "id", "company",
+        nullable=True, target_visibility="may_be_withheld",
     ),
     ReferenceSpec(
         "task_dependency", "project_id", "project", "id", "company",
@@ -318,6 +354,20 @@ TASK_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "task_workforce_requirement", "task_id", "task", "id", "company",
         nullable=False, target_visibility="required",
+    ),
+    ReferenceSpec(
+        "task_workforce_requirement", "required_position_id", "position", "id", "company",
+        nullable=True, target_visibility="may_be_withheld",
+    ),
+    ReferenceSpec(
+        "task_workforce_requirement", "competency_definition_id", "competency_definition", "id", "company",
+        nullable=True, notes="Competency definitions are outside the 38-entity replica registry.",
+        target_visibility="external",
+    ),
+    ReferenceSpec(
+        "task_workforce_requirement", "authorisation_definition_id", "authorisation_definition", "id", "company",
+        nullable=True, notes="Authorisation definitions are outside the 38-entity replica registry.",
+        target_visibility="external",
     ),
 )
 
