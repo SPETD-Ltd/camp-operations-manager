@@ -1212,15 +1212,26 @@ def validate_receipt_count_adjustment_documents(
     for receipt in _entities(db, "inventory_goods_receipt"):
         receipt_id = receipt["id"]
         lines = receipt.get("lines", [])
-        try:
-            accepted_total = sum(
-                (Decimal(str(line.get("quantity_accepted", "0"))) for line in lines),
-                Decimal("0"),
-            )
-        except InvalidOperation as exc:
-            raise CrossDocumentValidationError(
-                f"Goods receipt {receipt_id} contains an invalid accepted quantity."
-            ) from exc
+        accepted_total = Decimal("0")
+        for line in lines:
+            try:
+                quantity_received = Decimal(str(line.get("quantity_received")))
+                quantity_accepted = Decimal(str(line.get("quantity_accepted")))
+                quantity_rejected = Decimal(str(line.get("quantity_rejected")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Goods receipt {receipt_id} contains an invalid line quantity."
+                ) from exc
+            if (
+                quantity_received <= 0
+                or quantity_accepted < 0
+                or quantity_rejected < 0
+                or quantity_accepted + quantity_rejected != quantity_received
+            ):
+                raise CrossDocumentValidationError(
+                    f"Goods receipt {receipt_id} line does not reconcile received, accepted and rejected quantities."
+                )
+            accepted_total += quantity_accepted
         transaction_id = receipt.get("stock_transaction_id")
         if receipt.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
