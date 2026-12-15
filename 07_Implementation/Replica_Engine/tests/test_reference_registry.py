@@ -235,3 +235,19 @@ def test_external_reference_targets_require_an_explanation():
     for spec in ALL_INVENTORY_REFERENCE_SPECS:
         if spec.target_visibility == "external":
             assert spec.notes.strip()
+
+def test_reference_target_visibility_classification_totals_are_complete():
+    from camp_replica.reference_registry import ALL_INVENTORY_REFERENCE_SPECS
+
+    counts = {
+        visibility: sum(
+            spec.target_visibility == visibility
+            for spec in ALL_INVENTORY_REFERENCE_SPECS
+        )
+        for visibility in ("required", "may_be_withheld", "external")
+    }
+    assert counts == {
+        "required": 51,
+        "may_be_withheld": 41,
+        "external": 2,
+    }
