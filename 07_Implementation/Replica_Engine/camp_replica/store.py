@@ -31,6 +31,7 @@ from .cross_document_validation import (
     validate_receipt_count_adjustment_documents,
     validate_stock_request_issue_documents,
     validate_transfer_discrepancy_documents,
+    validate_task_relationship_documents,
 )
 from .reference_index import (
     ReferenceIndexError,
@@ -330,6 +331,7 @@ class ReplicaStore:
                 validate_receipt_count_adjustment_documents(db)
                 validate_stock_request_issue_documents(db)
                 validate_transfer_discrepancy_documents(db)
+                validate_task_relationship_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Cannot upgrade local replica reference index: {exc}. "
@@ -548,6 +550,7 @@ class ReplicaStore:
                 validate_receipt_count_adjustment_documents(db)
                 validate_stock_request_issue_documents(db)
                 validate_transfer_discrepancy_documents(db)
+                validate_task_relationship_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Snapshot reference integrity validation failed: {exc}"
@@ -710,6 +713,9 @@ class ReplicaStore:
                         db, changed_entity_type=entity_type
                     )
                     validate_transfer_discrepancy_documents(
+                        db, changed_entity_type=entity_type
+                    )
+                    validate_task_relationship_documents(
                         db, changed_entity_type=entity_type
                     )
                 except CrossDocumentValidationError as exc:
