@@ -101,6 +101,16 @@ def _replace_targets(
         (target.target_id, target.target_path): target
         for target in new_targets
     }
+    if payload is None:
+        pending = db.execute(
+            "SELECT 1 FROM replica_reference_links "
+            "WHERE target_entity_type=? AND target_id=? AND status='pending' LIMIT 1",
+            (entity_type, entity_id),
+        ).fetchone()
+        if pending:
+            raise ReferenceIndexError(
+                f"Cannot tombstone {entity_type} {entity_id} while replica references remain pending."
+            )
     old_rows = db.execute(
         "SELECT target_id, target_path FROM replica_reference_targets "
         "WHERE target_entity_type=? AND root_entity_id=?",
