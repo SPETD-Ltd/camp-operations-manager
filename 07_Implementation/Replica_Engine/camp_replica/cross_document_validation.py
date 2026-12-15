@@ -58,11 +58,6 @@ def validate_stock_return_documents(db: Any) -> None:
     returns = _entities(db, "inventory_stock_return")
     transactions = _entities(db, "inventory_stock_transaction")
     transaction_by_id = {value["id"]: value for value in transactions}
-    issues_by_transaction = {
-        value["stock_transaction_id"]: value
-        for value in _entities(db, "inventory_stock_issue")
-    }
-
     for return_doc in returns:
         return_id = return_doc["id"]
         issue_doc = _entity(db, "inventory_stock_issue", return_doc["original_issue_id"])
@@ -121,13 +116,30 @@ def validate_stock_return_documents(db: Any) -> None:
                 f"Posted return transaction for {return_id} does not contain exactly one movement per return line."
             )
         matched: set[str] = set()
+        delivery_incomplete = False
         for movement in movement_lines:
             line_id = movement.get("return_line_id")
+            if movement.get("movement_type") != "return" or not line_id:
+                raise CrossDocumentValidationError(
+                    f"Posted return transaction for {return_id} contains a movement without a return-line link."
+                )
             target_root = _target_root(
                 db, "inventory_stock_return", line_id, "lines[].id"
-            ) if line_id else None
+            )
             if target_root is None:
-                continue
+                pending = db.execute(
+                    "SELECT 1 FROM replica_reference_links "
+                    "WHERE source_entity_type='inventory_stock_transaction' "
+                    "AND source_entity_id=? AND source_path='lines[].return_line_id' "
+                    "AND source_occurrence_id=? AND status='pending'",
+                    (return_tx["id"], movement["id"]),
+                ).fetchone()
+                if pending:
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Posted return transaction for {return_id} references an unknown return line."
+                )
             if target_root != return_id:
                 raise CrossDocumentValidationError(
                     f"Return transaction for {return_id} contains a movement from another return."
@@ -153,7 +165,7 @@ def validate_stock_return_documents(db: Any) -> None:
                 raise CrossDocumentValidationError(
                     f"Return movement for {return_id} does not match its return line and receiving location."
                 )
-        if len(matched) != len(return_lines):
-            # A withheld nested target remains pending in the reference index.
-            # Do not turn incomplete delivery into a false contradiction.
-            continue
+        if not delivery_incomplete and len(matched) != len(return_lines):
+            raise CrossDocumentValidationError(
+                f"Posted return transaction for {return_id} does not match every return line exactly once."
+            )
