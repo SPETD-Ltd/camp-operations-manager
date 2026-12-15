@@ -801,7 +801,11 @@ def validate_transfer_discrepancy_documents(
     db: Any, *, changed_entity_type: str | None = None
 ) -> None:
     """Validate transfer-loss lines against their owning dispatched transfer lines."""
-    relevant = {"inventory_stock_transfer_discrepancy", "inventory_stock_transfer"}
+    relevant = {
+        "inventory_stock_transfer_discrepancy",
+        "inventory_stock_transfer_receipt",
+        "inventory_stock_transfer",
+    }
     if changed_entity_type is not None and changed_entity_type not in relevant:
         return
 
@@ -868,6 +872,80 @@ def validate_transfer_discrepancy_documents(
             ):
                 raise CrossDocumentValidationError(
                     f"Transfer discrepancy {discrepancy_id} line does not match its dispatched transfer line."
+                )
+
+    # The backend serializes receipt/loss posting and enforces this per transfer
+    # line across every posted receipt and every posted discrepancy. Recompute
+    # the same invariant from the complete GM-visible projection.
+    received_or_lost: dict[tuple[str, str], Decimal] = {}
+    incomplete_transfers: set[str] = set()
+    for entity_type, quantity_field in (
+        ("inventory_stock_transfer_receipt", "quantity_received"),
+        ("inventory_stock_transfer_discrepancy", "quantity_lost"),
+    ):
+        for document in _entities(db, entity_type):
+            if document.get("status") != "posted":
+                continue
+            document_id = document["id"]
+            transfer_id = document.get("transfer_id")
+            if transfer_id not in transfers:
+                continue
+            for line in document.get("lines", []):
+                line_id = line["id"]
+                transfer_line_id = line.get("transfer_line_id")
+                if not transfer_line_id:
+                    raise CrossDocumentValidationError(
+                        f"Posted {entity_type} {document_id} contains a line without a transfer-line link."
+                    )
+                target_root = _target_root(
+                    db, "inventory_stock_transfer", transfer_line_id, "lines[].id"
+                )
+                if target_root is None:
+                    if _pending_source_target(
+                        db, entity_type, document_id,
+                        "lines[].transfer_line_id", line_id,
+                    ):
+                        incomplete_transfers.add(transfer_id)
+                        continue
+                    raise CrossDocumentValidationError(
+                        f"Posted {entity_type} {document_id} references an unknown transfer line."
+                    )
+                if target_root != transfer_id:
+                    raise CrossDocumentValidationError(
+                        f"Posted {entity_type} {document_id} contains a line from another transfer."
+                    )
+                source = _line(transfers[transfer_id], transfer_line_id)
+                if source is None:
+                    incomplete_transfers.add(transfer_id)
+                    continue
+                try:
+                    quantity = Decimal(str(line.get(quantity_field)))
+                except (InvalidOperation, TypeError, ValueError) as exc:
+                    raise CrossDocumentValidationError(
+                        f"Posted {entity_type} {document_id} contains an invalid quantity."
+                    ) from exc
+                if quantity <= 0 or line.get("item_id") != source.get("item_id"):
+                    raise CrossDocumentValidationError(
+                        f"Posted {entity_type} {document_id} line does not match its dispatched transfer line."
+                    )
+                key = (transfer_id, transfer_line_id)
+                received_or_lost[key] = received_or_lost.get(key, Decimal("0")) + quantity
+
+    for transfer_id, transfer in transfers.items():
+        if transfer_id in incomplete_transfers:
+            continue
+        for transfer_line in transfer.get("lines", []):
+            key = (transfer_id, transfer_line["id"])
+            total_closed = received_or_lost.get(key, Decimal("0"))
+            try:
+                quantity_dispatched = Decimal(str(transfer_line.get("quantity_dispatched")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} contains an invalid dispatched quantity."
+                ) from exc
+            if total_closed > quantity_dispatched:
+                raise CrossDocumentValidationError(
+                    f"Posted receipts and losses exceed the dispatched quantity for transfer {transfer_id} line {transfer_line['id']}."
                 )
 
 def validate_stock_request_issue_documents(
