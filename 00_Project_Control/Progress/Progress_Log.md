@@ -3305,3 +3305,11 @@ The next validation design must account for durable deferred references, complet
 - The new reference tables are created idempotently, but an existing pre-index local database would not have its old projections indexed automatically.
 - Before production activation, implement and test either a versioned transactional index rebuild from the active projections or a forced fresh server snapshot before delta sync resumes.
 - Production GM replica remains disabled, so this is a documented future release gate rather than a current production incident.
+
+**Repository checkpoint after reference-index implementation**
+
+- Working branch: `fix/gm-sync-event-contracts`.
+- Working branch HEAD: `1b72c329f079bc57ac068a9b1f621dbe9f5f27e4`.
+- Compared with `main`: **153 commits ahead, 0 behind**.
+- `main` remains at `20bf32e90d3cb2b786c04d52433dd1d5780f635d`; no merge or intended main-branch change has been made.
+- Local reference-index tests remain unexecuted. The prior full Replica Engine result of 115 passing tests predates this implementation.
