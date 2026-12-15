@@ -309,7 +309,7 @@ def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     db.execute(
         "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
         ("inventory_stock_transfer_receipt", receipt["id"],
-         "lines[].transfer_line_id", line["id"]),
+         "lines[].transfer_line_id", receipt["lines"][0]["id"]),
     )
     validate_transfer_discrepancy_documents(db)
     add_target(db, "inventory_stock_transfer", line["transfer_line_id"],
