@@ -3382,3 +3382,17 @@ The reference-index implementation remains locally verified at **151/151 tests**
 **Safety boundary:** Local Replica Engine code and documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. These tests have not yet been run on the user's machine.
 
 **Next:** Inspect and implement transfer dispatch/receipt cross-document rules, then tool-asset/custody linkage. Request one coherent local regression run after the next implementation batch.
+
+
+## 15 December 2026 — Transfer cross-document invariant slice
+
+- Added deterministic validation for transfer dispatch and transfer receipt workflows in `cross_document_validation.py`.
+- Dispatch movements must belong to the linked transfer, match its line item/quantity/unit/condition/container state and source location, and be the expected posted issue transaction before the transfer is considered dispatched.
+- Receipt lines must belong to the same transfer as their referenced transfer lines. Posted receipt movements must match receipt-line item/quantity/unit/condition/container state and the transfer destination; unrelated movement links are rejected.
+- Posted receipts cannot belong to an undispatched transfer. Forward references to transfer-receipt lines remain pending when the durable index marks them pending.
+- Delta validation is limited to relevant transfer/receipt/stock-transaction event families; snapshots and local-store upgrades validate the complete available projection.
+- Added focused tests for valid dispatch/partial receipt, wrong destination, cross-transfer line ownership and wrong dispatch source location.
+
+**Safety boundary:** Local Replica Engine code, tests and documentation only. No backend migrations, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. The new tests have not yet been run on the user's machine.
+
+**Next:** Implement individually tracked tool-asset and custody-event source linkage, then request one coherent local regression run covering the full Replica Engine suite.
