@@ -178,3 +178,199 @@ def validate_stock_return_documents(
             raise CrossDocumentValidationError(
                 f"Posted return transaction for {return_id} does not match every return line exactly once."
             )
+
+
+def validate_stock_transfer_documents(db: Any) -> None:
+    """Validate transfer dispatch and receipt source-document relationships."""
+    transfers = _entities(db, "inventory_stock_transfer")
+    transactions = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transaction")
+    }
+    receipts = _entities(db, "inventory_stock_transfer_receipt")
+
+    for transfer in transfers:
+        transfer_id = transfer["id"]
+        dispatch_id = transfer.get("dispatch_transaction_id")
+        if dispatch_id:
+            dispatch = transactions.get(dispatch_id)
+            if dispatch is not None:
+                if dispatch.get("transaction_type") != "issue":
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} is linked to a non-issue dispatch transaction."
+                    )
+                transfer_lines = transfer.get("lines", [])
+                movement_lines = dispatch.get("lines", [])
+                if dispatch.get("status") == "posted":
+                    if not transfer_lines or len(transfer_lines) != len(movement_lines):
+                        raise CrossDocumentValidationError(
+                            f"Transfer {transfer_id} dispatch transaction does not contain exactly one movement per transfer line."
+                        )
+                matched: set[str] = set()
+                delivery_incomplete = False
+                for movement in movement_lines:
+                    line_id = movement.get("transfer_line_id")
+                    if movement.get("movement_type") != "issue" or not line_id:
+                        raise CrossDocumentValidationError(
+                            f"Transfer {transfer_id} dispatch contains a movement without a transfer-line link."
+                        )
+                    target_root = _target_root(
+                        db, "inventory_stock_transfer", line_id, "lines[].id"
+                    )
+                    if target_root is None:
+                        pending = db.execute(
+                            "SELECT 1 FROM replica_reference_links "
+                            "WHERE source_entity_type='inventory_stock_transaction' "
+                            "AND source_entity_id=? AND source_path='lines[].transfer_line_id' "
+                            "AND source_occurrence_id=? AND status='pending'",
+                            (dispatch_id, movement["id"]),
+                        ).fetchone()
+                        if pending:
+                            delivery_incomplete = True
+                            continue
+                        raise CrossDocumentValidationError(
+                            f"Transfer {transfer_id} dispatch references an unknown transfer line."
+                        )
+                    if target_root != transfer_id:
+                        raise CrossDocumentValidationError(
+                            f"Transfer {transfer_id} dispatch contains a movement from another transfer."
+                        )
+                    source_line = _line(transfer, line_id)
+                    if source_line is None:
+                        continue
+                    if line_id in matched:
+                        raise CrossDocumentValidationError(
+                            f"Transfer {transfer_id} dispatch repeats a transfer line."
+                        )
+                    matched.add(line_id)
+                    if (
+                        movement.get("item_id") != source_line.get("item_id")
+                        or movement.get("quantity") != source_line.get("quantity_dispatched")
+                        or movement.get("unit") != source_line.get("unit")
+                        or movement.get("stock_condition") != source_line.get("stock_condition")
+                        or movement.get("from_container_state") != source_line.get("container_state")
+                        or movement.get("to_container_state") is not None
+                        or movement.get("from_location_id") != transfer.get("source_location_id")
+                        or movement.get("to_location_id") is not None
+                        or any(movement.get(field) is not None for field in (
+                            "transfer_receipt_line_id", "goods_receipt_line_id",
+                            "stock_request_line_id", "reservation_id", "return_line_id",
+                        ))
+                    ):
+                        raise CrossDocumentValidationError(
+                            f"Transfer dispatch movement for {transfer_id} does not match its transfer line and source location."
+                        )
+                if dispatch.get("status") == "posted" and not delivery_incomplete and len(matched) != len(transfer_lines):
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} dispatch does not match every transfer line exactly once."
+                    )
+        elif transfer.get("status") in {"in_transit", "partially_received", "received"}:
+            raise CrossDocumentValidationError(
+                f"Dispatched transfer {transfer_id} has no dispatch transaction link."
+            )
+
+    for receipt in receipts:
+        receipt_id = receipt["id"]
+        transfer_id = receipt["transfer_id"]
+        transfer = _entity(db, "inventory_stock_transfer", transfer_id)
+        if transfer is None:
+            continue
+        for receipt_line in receipt.get("lines", []):
+            transfer_line_id = receipt_line["transfer_line_id"]
+            target_root = _target_root(
+                db, "inventory_stock_transfer", transfer_line_id, "lines[].id"
+            )
+            if target_root is None:
+                continue
+            if target_root != transfer_id:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} references a line from another transfer."
+                )
+            transfer_line = _line(transfer, transfer_line_id)
+            if transfer_line is not None and (
+                receipt_line.get("item_id") != transfer_line.get("item_id")
+                or receipt_line.get("container_state") != transfer_line.get("container_state")
+                or receipt_line.get("stock_condition") != transfer_line.get("stock_condition")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} line does not match its dispatched transfer line."
+                )
+
+        receipt_tx = transactions.get(receipt["stock_transaction_id"])
+        if receipt_tx is None:
+            continue
+        if receipt_tx.get("transaction_type") != "receipt":
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} is linked to a non-receipt transaction."
+            )
+        if receipt.get("status") == "posted" and receipt_tx.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Posted transfer receipt {receipt_id} is linked to an unposted transaction."
+            )
+        if receipt_tx.get("status") != "posted":
+            continue
+        receipt_lines = receipt.get("lines", [])
+        movement_lines = receipt_tx.get("lines", [])
+        if not receipt_lines or len(receipt_lines) != len(movement_lines):
+            raise CrossDocumentValidationError(
+                f"Posted transfer receipt {receipt_id} does not contain exactly one movement per receipt line."
+            )
+        matched: set[str] = set()
+        delivery_incomplete = False
+        for movement in movement_lines:
+            line_id = movement.get("transfer_receipt_line_id")
+            if movement.get("movement_type") != "receipt" or not line_id:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} contains a movement without a receipt-line link."
+                )
+            target_root = _target_root(
+                db, "inventory_stock_transfer_receipt", line_id, "lines[].id"
+            )
+            if target_root is None:
+                pending = db.execute(
+                    "SELECT 1 FROM replica_reference_links "
+                    "WHERE source_entity_type='inventory_stock_transaction' "
+                    "AND source_entity_id=? AND source_path='lines[].transfer_receipt_line_id' "
+                    "AND source_occurrence_id=? AND status='pending'",
+                    (receipt_tx["id"], movement["id"]),
+                ).fetchone()
+                if pending:
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} references an unknown receipt line."
+                )
+            if target_root != receipt_id:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} contains a movement from another receipt."
+                )
+            source_line = _line(receipt, line_id)
+            if source_line is None:
+                continue
+            transfer_line = _line(transfer, source_line["transfer_line_id"])
+            if line_id in matched:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} repeats a receipt line."
+                )
+            matched.add(line_id)
+            if (
+                transfer_line is None
+                or movement.get("item_id") != source_line.get("item_id")
+                or movement.get("quantity") != source_line.get("quantity_received")
+                or movement.get("unit") != transfer_line.get("unit")
+                or movement.get("stock_condition") != source_line.get("stock_condition")
+                or movement.get("to_container_state") != source_line.get("container_state")
+                or movement.get("from_container_state") is not None
+                or movement.get("from_location_id") is not None
+                or movement.get("to_location_id") != transfer.get("destination_location_id")
+                or any(movement.get(field) is not None for field in (
+                    "transfer_line_id", "goods_receipt_line_id",
+                    "stock_request_line_id", "reservation_id", "return_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt movement for {receipt_id} does not match its receipt line and destination location."
+                )
+        if not delivery_incomplete and len(matched) != len(receipt_lines):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} does not match every receipt line exactly once."
+            )
