@@ -913,3 +913,12 @@ No PostgreSQL trigger, backend migration, production database or production conf
 **Transfer cumulative receipt/loss refinement (15 December 2026):** The validator now recomputes, per dispatched transfer line, the sum of quantities on all delivered posted receipts and all delivered posted confirmed-loss discrepancy records. The combined quantity may equal but may not exceed the dispatched quantity. This mirrors the backend's serialized receipt/loss posting invariant and is applied to the complete GM-visible projection. If a relevant transfer-line target is explicitly pending, the aggregate check for that transfer is deferred until the target arrives; unknown references remain errors. For items whose delivered `stock_method` is `full_empty_containers`, confirmed-loss quantities must be whole numbers. This rule is based on the item's declared stock method, not a name/unit heuristic.
 
 **Verification checkpoint:** After commit `8040b66`, the user locally ran the six focused modules for transfer cross-document validation, general cross-document validation, reference registry, reference validation, reference index and store: **101 passed in 0.31s**. This records the focused run only; it does not claim the entire Replica Engine suite or the SQLCipher-dependent modules were run in this checkpoint.
+
+
+### 15.6 Task aggregate project ownership
+
+**Implemented:** The local Replica Engine now checks the composite project relationship between each delivered Task child and its parent Task. Status-history, assignment-history, contributor and workforce-requirement records must carry the same `project_id` as their referenced Task. Both endpoints of a task dependency must also belong to the dependency's declared project.
+
+These checks complement, rather than duplicate, the durable reference index: the index establishes target existence and company identity, while this validator enforces the additional same-project invariant confirmed in the backend model constraints. A target that is not currently available is left to the reference index's required/pending lifecycle rules.
+
+The validator runs during legacy reference-index rebuild, complete snapshot installation and relevant delta application. A Task project change therefore revalidates existing child records; a mismatch rejects the operation atomically. Regression coverage includes valid relationships, each child family, both dependency endpoints, Task updates, unrelated-event filtering and unavailable targets.
