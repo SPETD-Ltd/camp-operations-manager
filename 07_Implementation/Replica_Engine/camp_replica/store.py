@@ -535,6 +535,7 @@ class ReplicaStore:
                 )
                 validate_stock_return_documents(db)
                 validate_stock_transfer_documents(db)
+                validate_tool_custody_events(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Snapshot reference integrity validation failed: {exc}"
