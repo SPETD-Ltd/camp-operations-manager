@@ -406,6 +406,21 @@ def test_goods_receipt_rejects_movement_quantity_not_equal_to_accepted_quantity(
         validate_receipt_count_adjustment_documents(db)
 
 
+def test_goods_receipt_rejects_inconsistent_received_accepted_and_rejected_quantities():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["lines"][0]["quantity_rejected"] = "0.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not reconcile received, accepted and rejected quantities",
+    ):
+        validate_receipt_count_adjustment_documents(db)
+
+
 def test_goods_receipt_defers_pending_line_reference():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
     db, receipt, transaction, *_ = source_document_fixture()
