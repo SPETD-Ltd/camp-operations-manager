@@ -22,6 +22,10 @@ from .payload_validation import (
     validate_delivery_payload,
     validate_update_payload,
 )
+from .cross_document_validation import (
+    CrossDocumentValidationError,
+    validate_stock_return_documents,
+)
 from .reference_index import (
     ReferenceIndexError,
     rebuild_reference_index,
@@ -313,7 +317,8 @@ class ReplicaStore:
                 entities.append((entity_type, entity_id, payload))
             try:
                 rebuild_reference_index(db, entities)
-            except ReferenceIndexError as exc:
+                validate_stock_return_documents(db)
+            except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Cannot upgrade local replica reference index: {exc}. "
                     "A fresh complete snapshot is required before delta sync can resume."
@@ -524,7 +529,8 @@ class ReplicaStore:
                         for item in items
                     ),
                 )
-            except ReferenceIndexError as exc:
+                validate_stock_return_documents(db)
+            except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Snapshot reference integrity validation failed: {exc}"
                 ) from exc
@@ -665,6 +671,12 @@ class ReplicaStore:
                 except ReferenceIndexError as exc:
                     raise ReplicaIntegrityError(
                         f"Invalid {entity_type} reference relationships: {exc}"
+                    ) from exc
+                try:
+                    validate_stock_return_documents(db)
+                except CrossDocumentValidationError as exc:
+                    raise ReplicaIntegrityError(
+                        f"Invalid stock return cross-document relationships: {exc}"
                     ) from exc
                 db.execute(
                     "INSERT INTO replica_event_journal VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
