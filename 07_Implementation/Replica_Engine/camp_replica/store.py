@@ -27,6 +27,7 @@ from .cross_document_validation import (
     validate_stock_return_documents,
     validate_stock_transfer_documents,
     validate_tool_custody_events,
+    validate_container_reclassification_documents,
 )
 from .reference_index import (
     ReferenceIndexError,
@@ -322,6 +323,7 @@ class ReplicaStore:
                 validate_stock_return_documents(db)
                 validate_stock_transfer_documents(db)
                 validate_tool_custody_events(db)
+                validate_container_reclassification_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Cannot upgrade local replica reference index: {exc}. "
@@ -536,6 +538,7 @@ class ReplicaStore:
                 validate_stock_return_documents(db)
                 validate_stock_transfer_documents(db)
                 validate_tool_custody_events(db)
+                validate_container_reclassification_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Snapshot reference integrity validation failed: {exc}"
@@ -686,6 +689,9 @@ class ReplicaStore:
                         db, changed_entity_type=entity_type
                     )
                     validate_tool_custody_events(
+                        db, changed_entity_type=entity_type
+                    )
+                    validate_container_reclassification_documents(
                         db, changed_entity_type=entity_type
                     )
                 except CrossDocumentValidationError as exc:
