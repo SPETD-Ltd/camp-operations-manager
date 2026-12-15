@@ -46,6 +46,7 @@ def test_task_children_and_dependency_endpoints_share_their_task_project():
     project_id = uid()
     first = task(project_id)
     second = task(project_id)
+    second["company_id"] = first["company_id"]
     add(db, "task", first)
     add(db, "task", second)
 
