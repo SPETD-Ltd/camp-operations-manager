@@ -1,36 +1,51 @@
-# Camp Operations Manager — Local Replica Engine
+# Camp Operations Manager: Local Replica Engine
 
-**Status: Phase B foundation, not production-enabled.** This package implements a durable local snapshot staging/install path and a contiguous, idempotent delta journal. It does not yet provide the desktop UI, network transport, OS credential-store integration, domain-specific relational projections, or full aggregate-reference validation.
+**Status: Phase B foundation, not production-enabled.** This package provides durable local snapshot staging and installation, a contiguous idempotent delta journal, payload validation, and a durable cross-aggregate reference index. It is not yet integrated into the desktop application and must not be used as a production company-data store until the release gates below are complete.
 
 ## Security boundary
 
-Production opening is deliberately SQLCipher-only via `ReplicaStore.open_encrypted()`. It requires a 32-byte random key supplied by a future Linux/macOS OS-key-store adapter. It refuses to fall back to standard SQLite if SQLCipher is unavailable. `from_connection_for_tests()` is for automated tests only and creates an unencrypted in-memory database. Never use it for company data.
+Production opening is deliberately SQLCipher-only through `ReplicaStore.open_encrypted()`. The method imports `sqlcipher3`, requires a 32-byte random key, and refuses to fall back to standard SQLite. The test-only `from_connection_for_tests()` adapter uses ordinary SQLite in memory and must never be exposed by a production application entry point.
 
-The client registry explicitly mirrors all 38 backend GM delivery entity policies at schema version 1. The backend policy map was compared directly during this implementation.
+**Packaging remains a release gate:** the Replica Engine's `pyproject.toml` does not yet declare the SQLCipher runtime dependency or a supported-platform installation lock. A production installer must supply and verify the approved SQLCipher build before encrypted storage can be enabled. The operating-system credential-store adapter and key lifecycle are also not implemented.
 
-The current development machine does not have a Python SQLCipher driver installed. Therefore no production local database can yet be created with this package. Selecting and packaging a maintained SQLCipher driver, OS key storage, and encrypted backup flow are release gates.
+The client schema registry currently mirrors all 38 backend GM delivery entity policies at schema version 1. The registry and delivery-contract metadata have automated conformance tests.
 
 ## Implemented guarantees
 
 - Fixed-page snapshot staging with exact ordinal, identity, schema, page-envelope metadata and page checks.
 - Canonical UTF-8 JSON manifest SHA-256 compatible with the server snapshot implementation.
 - Idempotent page retry; conflicting replay is rejected.
-- Atomic replacement of active local entity projections only after complete manifest verification.
-- Explicit `awaiting_snapshot_ack` state; deltas are blocked until the exact snapshot acknowledgement is recorded locally.
-- Transactional delta journal, entity projection mutation, and applied-cursor update.
+- Atomic snapshot replacement only after complete manifest verification.
+- Snapshot-wide two-pass reference indexing, independent of manifest ordering.
+- Durable reference-link states for resolved, pending (visibility/order may withhold the target), and external references.
+- Company and same-item identity checks for declared references; duplicate nested target IDs are rejected.
+- Transactional delta journal, entity projection mutation, reference-index mutation, and applied-cursor update.
 - Contiguous company and entity revision checks; exact duplicate event replay is idempotent; unknown or changed replays stop sync.
 - Partial update payloads are merged; deletes are retained as tombstones.
-- Explicit entity/schema allowlist supplied by the application; unknown schema fails closed.
-- Full synchronous commits and foreign-key enforcement.
+- Explicit entity/schema allowlist and per-entity payload validation; unknown schema fails closed.
+- Cross-document validation for stock returns, stock transfers and receipts, transfer discrepancies and confirmed losses, tool custody events, stock requests/reservations/issues, goods receipts, stock counts, stock adjustments, and container reclassification.
+- Cross-document checks run within the same transaction as snapshot installation, legacy-store index rebuild, or relevant delta application. Failed validation rolls back the affected operation.
+- Versioned local-store schema migration and fail-closed rebuilding of reference indexes for legacy stores.
+- Full synchronous commits and SQLite foreign-key enforcement.
 
-## Remaining before desktop integration
+The validators intentionally enforce only deterministic relationships available in the approved GM projection. They do not claim to validate history-wide stock totals, backend-only actor identities, or historical state transitions where the required complete history is not guaranteed.
 
-1. Register and test the full approved entity/schema registry from the backend policy definitions.
-2. Add per-entity payload validators, typed relational projections, and aggregate/foreign-key validation.
-3. Package SQLCipher for supported Linux/macOS targets and verify encryption with integration tests.
-4. Add OS key-store adapters, device credential storage, encrypted backups, and restore reconciliation.
-5. Add authenticated HTTP transport for GM snapshot/page/ack and the versioned delta contract.
-6. Add process-crash, disk-full, corruption, and cross-platform integration tests.
-7. Integrate with the Linux/macOS application shells. Keep Android and inbound writes disabled.
+## Remaining before production desktop integration
 
-The test-only SQLite adapter must never be exposed by a production application entry point.
+1. Declare and lock the approved SQLCipher runtime dependency for every supported Linux/macOS platform; verify encrypted file creation, ciphertext at rest, key rejection, and reopen/persistence in the release build.
+2. Implement Linux/macOS OS-key-store adapters, device credential storage, key rotation/recovery policy, encrypted backups, and restore reconciliation.
+3. Add authenticated HTTP transport for GM snapshot/page/acknowledgement and the versioned delta contract.
+4. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests.
+5. Complete the desktop application integration and operational recovery UX.
+6. Decide whether typed local relational projections are needed for query performance and application ergonomics. Do not weaken the generic journal, snapshot, transaction, or reference-index guarantees.
+7. Keep Android delivery and inbound replica writes disabled until separately specified, authorised, and tested.
+
+## Validation boundary
+
+The backend PostgreSQL models, constraints, triggers, serializers and delivery policies remain authoritative. Local validation is a defensive replica-integrity layer, not a replacement for backend enforcement.
+
+A reference marked pending is not automatically corrupt: the target may be withheld by its independent permission/scope policy or may arrive in a later delta. A pending reference must be retained and rechecked when relevant target data arrives. External references are tracked without requiring the target in the local replica.
+
+History-wide quantities, reservation availability, actor separation requiring user/membership data, and comparisons of historical events against today's mutable asset state remain outside the current validation boundary. Do not infer these guarantees from a reference being marked resolved.
+
+The package is still a development foundation. Production sync must remain disabled until dependency packaging, key management, transport, recovery, integration testing, and application-level controls are complete.
