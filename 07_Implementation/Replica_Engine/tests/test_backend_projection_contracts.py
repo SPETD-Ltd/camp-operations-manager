@@ -187,14 +187,15 @@ def _inline_projection_keys(serializer_tree: ast.Module, entity: str) -> set[str
         test = ast.unparse(node.test)
         if f'"{entity}"' not in test and f"'{entity}'" not in test:
             continue
-        for child in ast.walk(node):
-            if not isinstance(child, ast.Assign):
-                continue
-            if any(
-                isinstance(target, ast.Name) and target.id == "projection"
-                for target in child.targets
-            ) and isinstance(child.value, ast.Dict):
-                matching.append(child.value)
+        for statement in node.body:
+            for child in ast.walk(statement):
+                if not isinstance(child, ast.Assign):
+                    continue
+                if any(
+                    isinstance(target, ast.Name) and target.id == "projection"
+                    for target in child.targets
+                ) and isinstance(child.value, ast.Dict):
+                    matching.append(child.value)
     assert len(matching) == 1, (
         f"Expected one inline serializer projection for {entity}"
     )
