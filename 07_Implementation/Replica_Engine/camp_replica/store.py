@@ -274,6 +274,51 @@ class ReplicaStore:
             );
             """
         )
+        self._upgrade_local_schema()
+
+    def _upgrade_local_schema(self) -> None:
+        """Version and transactionally rebuild derived indexes for older stores.
+
+        Reference indexes are derived from active entity projections. A store
+        created before those indexes existed must not resume delta sync with
+        empty derived tables.
+        """
+        current_version = 1
+        version = self._db.execute("PRAGMA user_version").fetchone()[0]
+        if version > current_version:
+            raise UnsupportedSchemaError(
+                f"Local replica schema version {version} is newer than supported version {current_version}."
+            )
+        if version == current_version:
+            return
+
+        with self._transaction() as db:
+            rows = db.execute(
+                "SELECT entity_type, entity_id, payload_json "
+                "FROM replica_entities WHERE is_tombstone = 0 "
+                "ORDER BY entity_type, entity_id"
+            ).fetchall()
+            entities: list[tuple[str, str, dict[str, Any]]] = []
+            for entity_type, entity_id, payload_json in rows:
+                try:
+                    payload = json.loads(payload_json)
+                except (TypeError, ValueError) as exc:
+                    raise ReplicaIntegrityError(
+                        f"Cannot upgrade local replica: {entity_type} {entity_id} has invalid stored JSON."
+                    ) from exc
+                if not isinstance(payload, dict):
+                    raise ReplicaIntegrityError(
+                        f"Cannot upgrade local replica: {entity_type} {entity_id} is not a JSON object."
+                    )
+                entities.append((entity_type, entity_id, payload))
+            try:
+                rebuild_reference_index(db, entities)
+            except ReferenceIndexError as exc:
+                raise ReplicaIntegrityError(
+                    f"Cannot upgrade local replica reference index: {exc}. "
+                    "A fresh complete snapshot is required before delta sync can resume."
+                ) from exc
+            db.execute(f"PRAGMA user_version = {current_version}")
 
     def close(self) -> None:
         self._db.close()
