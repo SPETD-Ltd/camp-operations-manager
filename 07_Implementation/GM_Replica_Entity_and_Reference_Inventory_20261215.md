@@ -773,7 +773,7 @@ The classifications are conservative and are derived from the current GM snapsho
 
 ## 14. Durable local cross-aggregate reference index
 
-**Status:** Implemented in the Replica Engine; local regression execution pending.
+**Status:** Implemented in the Replica Engine; focused and full local regression suites passed (151 tests each).
 
 The reference registry is now consumed by two database-independent extraction/validation helpers and a durable SQLite reference index.
 
@@ -821,7 +821,7 @@ The pending state is intentionally conservative: a target that remains unavailab
 - `tests/test_reference_index.py`
 - `tests/test_store.py`
 
-The new local SQLite tables are created idempotently during store initialisation; no backend migration or production database change is involved. Tests have been added for manifest-order independence, required-target rejection, pending resolution across a later delta, company/item mismatch, external references, duplicate nested IDs, target removal/tombstones, and atomic rollback. These tests have not yet been run on the user's local environment.
+The new local SQLite tables are created idempotently during store initialisation; no backend migration or production database change is involved. Tests have been added for manifest-order independence, required-target rejection, pending resolution across a later delta, company/item mismatch, external references, duplicate nested IDs, target removal/tombstones, and atomic rollback. These tests passed in the user's local environment on 15 December 2026: 151 focused tests and 151 total Replica Engine tests.
 
 ### Local-store upgrade/recovery release gate
 
@@ -832,3 +832,60 @@ Before production activation, one of these must be implemented and tested:
 - A forced fresh server snapshot before the upgraded client is allowed to resume delta sync.
 
 Until that upgrade path exists, do not enable production delta sync against a pre-reference-index local database. This is not currently a production risk because the GM replica remains disabled and the work is still a development foundation.
+
+
+## 15. Source-backed cross-field trigger invariant matrix
+
+**Status:** Inspection documented; enforcement not yet implemented. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
+
+### 15.1 Stock issue and reservation workflows
+
+Backend trigger inspection confirms:
+
+- A physical issue must reference a posted `issue` stock transaction and a stock request in an approved, partially approved or fulfilled state.
+- Every movement in that issue transaction must be an `issue`, draw from the issue header's location, and reference a line belonging to the header's stock request with matching company and item.
+- The issue header's employee recipient and the request approver/physical issuer separation are additional workflow facts. User membership/actor identities are not part of the current 38-entity projection, so the replica must not claim to validate those actor-separation rules unless the delivery contract is deliberately extended.
+- A reservation must refer to an approved request line; match its item, unit, container state and (when specified) project; and use the item's base unit. A reservation-backed movement must be an issue against the same request line, item, location, stock condition, container state and unit.
+- Reservation closure as fulfilled requires posted issue quantities to cover the reserved quantity. Request approval limits and aggregate reserved-stock availability are ledger-wide calculations, not simple foreign-key checks. They require a complete and correctly ordered transaction history and should not be approximated from partial or scope-filtered projections.
+
+### 15.2 Transfers and transfer receipts
+
+Backend trigger inspection confirms:
+
+- A transfer starts as draft. Its lines must use the item's base unit; full/empty-container items require a container state and whole quantities, while other items must not carry container state.
+- A transfer dispatch movement must match the transfer line's item, quantity, unit, condition and container state; it must be an issue from the transfer source location, with no unrelated movement links.
+- Dispatch is only complete when the linked transaction is posted, has the expected issue type, and contains exactly the movements corresponding to the transfer's lines.
+- A receipt line must belong to a draft receipt for a dispatched transfer, and its transfer-line target must belong to that same transfer and match item/container state. Cumulative received quantity must not exceed dispatched quantity.
+- A receipt movement must match its receipt line's item, quantity, unit, condition, container state and destination location, and the posted receipt transaction must contain exactly the movements for that receipt.
+- Transfer lifecycle state (`in_transit`, `partially_received`, `received`) is tied to cumulative posted receipt quantities. It cannot be safely validated from an isolated transfer or receipt event without the relevant complete receipt history.
+
+The existing reference index already permits a transfer-receipt movement's forward reference to arrive before the receipt aggregate. Cross-field checks must preserve this event-ordering behaviour and must not convert a legitimate pending reference into a false rejection.
+
+### 15.3 Returns
+
+Backend trigger inspection confirms:
+
+- A return line belongs to a draft return whose `original_issue_id` must identify the same issue aggregate that owns the referenced original issue transaction line.
+- The original movement must belong to a posted `issue` transaction and a posted/acknowledged issue; it must be an `issue` movement with matching company, item and unit.
+- Total quantities across already-posted returns for the original issue line must not exceed the original issued quantity. This is a history-wide sum and is not reducible to checking the current return aggregate alone.
+- A return transaction movement must point to a line in the same return aggregate, match item, quantity, unit, stock condition and container state, and receive stock at the return header's location with no source location.
+- Posting a return transaction requires a linked draft return and a one-to-one complete match between return lines and return movements. The linked return and transaction then move through their controlled posting lifecycle.
+
+### 15.4 Individually tracked tools and custody
+
+Backend trigger inspection confirms:
+
+- An exact-tool stock movement must identify an asset for the same company and inventory item. An issued event must point to an issue movement line that identifies that same asset, have quantity one, and match the posted issue transaction, issue header, recipient, project, location, actor and issue timestamp.
+- A returned event must point to a return movement line for the same asset, have quantity one, and match the posted return transaction, return header, current custodian/project and receiving location.
+- A handover line must belong to a pending handover and match its outgoing/incoming employees. Its asset tag, issued status, project and current custodian must match the asset at handover creation.
+- A handed-over event must reference that same asset's handover line, require the header to be independently acknowledged, and match the header/line employees, project, acknowledgement actor and timestamp.
+- A missing investigation must snapshot an issued asset's current project and custodian and the latest verified issued event's movement-line ID. Missing/recovery/loss events must reference the same asset's investigation and match its status, project, custodian and resolution evidence.
+- Tool events are append-only. The current asset row represents the state after applying the event, so historical event validation must not naively compare every old event against today's asset state. The replica needs to distinguish immutable event-to-source linkage from event-time state transitions.
+
+### 15.5 Enforcement boundaries and implementation order
+
+The first safe enforcement slice should validate deterministic aggregate relationships and field equality using the existing target index plus complete root payloads: parent ownership of nested line targets; issue/return/transfer source-document linkage; same-tool-asset identity; and movement-to-document field equality. A validator must run when either side changes, not only when the source link is first ingested, and it must remain inside the store's existing SQLite transaction so a failure rolls back projection, journal and cursor together.
+
+The following must remain explicitly out of scope until completeness and ordering guarantees are proven: aggregate quantities across all historical returns/receipts/issues; reservation/availability totals; “latest event” selection if the full ordered event history is not guaranteed; actor separation requiring user/membership records; and comparisons against current asset state for historical events. Scope-withheld targets remain pending rather than being treated as contradictory evidence.
+
+No PostgreSQL trigger, backend migration, production database or production configuration was changed during this inspection.
