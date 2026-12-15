@@ -179,7 +179,14 @@ def test_missing_report_event_must_match_open_investigation():
     project, custodian = uid(), uid()
     reported = "2026-12-15T09:00:00+11:00"
     asset = {"id": asset_id, "company_id": company, "item_id": item_id}
-    last_issue_line_id = uid()
+    issue_tx_id, last_issue_line_id = uid(), uid()
+    issue_tx = {
+        "id": issue_tx_id, "company_id": company, "transaction_type": "issue",
+        "status": "posted", "lines": [{
+            "id": last_issue_line_id, "movement_type": "issue",
+            "tool_asset_id": asset_id, "item_id": item_id, "quantity": "1.000",
+        }],
+    }
     investigation = {
         "id": investigation_id, "company_id": company, "tool_asset_id": asset_id,
         "project_id": project, "last_issue_transaction_line_id": last_issue_line_id,
@@ -196,15 +203,12 @@ def test_missing_report_event_must_match_open_investigation():
     }
     for kind, value in (
         ("inventory_tool_asset", asset),
+        ("inventory_stock_transaction", issue_tx),
         ("inventory_tool_missing_investigation", investigation),
         ("inventory_tool_event", event),
     ):
         add_entity(db, kind, value)
-    db.execute(
-        "INSERT INTO replica_reference_links VALUES "
-        "('inventory_tool_missing_investigation', ?, 'last_issue_transaction_line_id', 'root', 'pending')",
-        (investigation_id,),
-    )
+    add_target(db, "inventory_stock_transaction", last_issue_line_id, issue_tx_id, company, item_id)
     with pytest.raises(CrossDocumentValidationError, match="investigation lifecycle"):
         validate_tool_custody_events(db)
 
