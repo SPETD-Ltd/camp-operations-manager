@@ -503,11 +503,17 @@ def validate_tool_custody_events(
                     tx.get("transaction_type") != "issue"
                     or tx.get("status") != "posted"
                     or movement.get("movement_type") != "issue"
-                    or issue is None
-                    or issue.get("status") not in {"posted", "acknowledged"}
                 ):
                     raise CrossDocumentValidationError(
-                        f"Tool issue event {event_id} does not belong to a posted issue workflow."
+                        f"Tool issue event {event_id} does not belong to a posted issue transaction."
+                    )
+                # The issue aggregate can be a later delivery than its movement
+                # and generated tool event. Revalidate when it arrives.
+                if issue is None:
+                    continue
+                if issue.get("status") not in {"posted", "acknowledged"}:
+                    raise CrossDocumentValidationError(
+                        f"Tool issue event {event_id} points to an issue that is not posted or acknowledged."
                     )
                 request = requests.get(issue.get("request_id"))
                 if request is None:
