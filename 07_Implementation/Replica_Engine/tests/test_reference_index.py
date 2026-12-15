@@ -216,3 +216,24 @@ def test_duplicate_nested_target_identity_across_aggregates_is_rejected():
                 ("inventory_goods_receipt", second_id, second),
             ],
         )
+
+def test_tombstone_cannot_leave_a_pending_reference_unresolved():
+    store = make_store()
+    company_id, item_id, location_id = uid(), uid(), uid()
+    transaction = stock_transaction(company_id, item_id, location_id=location_id)
+    item = {"id": item_id, "company_id": company_id}
+    rebuild_reference_index(
+        store._db,
+        [
+            ("inventory_stock_transaction", transaction["id"], transaction),
+            ("inventory_item", item_id, item),
+        ],
+    )
+
+    with pytest.raises(ReferenceIndexError, match="pending"):
+        update_reference_index(
+            store._db,
+            entity_type="inventory_location",
+            entity_id=location_id,
+            payload=None,
+        )
