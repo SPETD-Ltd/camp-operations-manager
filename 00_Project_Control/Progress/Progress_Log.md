@@ -3299,3 +3299,9 @@ The next validation design must account for durable deferred references, complet
 - All implementation work remains on `fix/gm-sync-event-contracts`; no merge to `main` is intended.
 
 **Next:** Perform a complete source review, then run the focused reference-registry/validation/index tests and the full Replica Engine suite locally. Fix any failures before extending trigger-level cross-field checks.
+
+**Local-store upgrade release gate recorded**
+
+- The new reference tables are created idempotently, but an existing pre-index local database would not have its old projections indexed automatically.
+- Before production activation, implement and test either a versioned transactional index rebuild from the active projections or a forced fresh server snapshot before delta sync resumes.
+- Production GM replica remains disabled, so this is a documented future release gate rather than a current production incident.
