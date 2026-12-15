@@ -3416,3 +3416,17 @@ The reference-index implementation remains locally verified at **151/151 tests**
 **Tool-event review refinement:** The missing-investigation validator also verifies the recorded last-issue line against a posted quantity-one issue movement for the same asset/item when that target is available. Handover lines are checked against the asset's immutable tag. Generated tool events may precede their corresponding posted/acknowledged header delta, so checks defer while the header remains in its legitimate prior state and rerun when that header family changes. This avoids rejecting a valid stream solely because related rows arrived in a different order.
 
 The three new focused test modules currently contain 14 tests in total. They have not yet been executed locally; the next verification request will include them with the complete Replica Engine suite.
+
+## 15 December 2026 — Stock request, reservation and issue cross-document validation
+
+- Added validate_stock_request_issue_documents to the Replica Engine cross-document validator.
+- Stock reservations are checked against their owning request line for item, unit, container state, project, positive reserved quantity, available stock condition and approved quantity. A request-line reference that is explicitly pending remains deferred and is rechecked when its target arrives.
+- Posted stock issues are checked against their linked posted issue transaction and owning stock request. Each movement must be an issue from the issue header's location and point to a line in that same request, with matching item, unit, quantity bounds, stock condition and container state.
+- When an issue movement uses a reservation, the reservation must match the same request line, item, location, unit, stock condition and container state, and the movement quantity cannot exceed the reservation quantity.
+- Wired the validator into local-store upgrade, complete snapshot installation and relevant delta events, inside the existing SQLite transaction.
+- Added five regression tests covering valid request/reservation/issue relationships, wrong request-line ownership, wrong reservation location, pending references and missing request-line links.
+- The backend request and reservation projections were inspected to confirm the delivered fields. History-wide reservation fulfilment, available-stock totals and actor separation remain outside the replica validator because they require complete ledger history or identities not delivered to the GM replica.
+
+**Local verification:** After pulling commit 1482a94, the user ran the focused regression suite (**186 passed in 0.43s**) and the full available Replica Engine suite (**186 passed in 0.39s**). The two SQLCipher-dependent modules remain excluded because sqlcipher3 is not installed in the current local environment.
+
+**Safety boundary:** Replica Engine code, tests and implementation documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled; no merge to main was made.
