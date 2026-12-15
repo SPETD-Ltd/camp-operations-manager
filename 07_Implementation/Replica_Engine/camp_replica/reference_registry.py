@@ -146,7 +146,7 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_location", "site_id", "site", "id", "company", nullable=True, target_visibility="required"),
     ReferenceSpec("inventory_location", "project_id", "project", "id", "company", nullable=True, target_visibility="required"),
 
-    ReferenceSpec("inventory_reorder_threshold", "item_id", "inventory_item", "id", "company", nullable=False),
+    ReferenceSpec("inventory_reorder_threshold", "item_id", "inventory_item", "id", "company", nullable=False, target_visibility="required"),
     ReferenceSpec("inventory_reorder_threshold", "location_id", "inventory_location", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_goods_receipt", "location_id", "inventory_location", "id", "company", nullable=False),
