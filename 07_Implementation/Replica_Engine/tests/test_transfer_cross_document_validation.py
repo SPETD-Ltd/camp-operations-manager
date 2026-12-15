@@ -206,6 +206,66 @@ def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
         validate_transfer_discrepancy_documents(db)
 
 
+def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over_dispatch():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, _, _ = discrepancy_fixture()
+    second_id, second_line_id = uid(), uid()
+    second_line = {
+        "id": second_line_id, "line_number": 1,
+        "transfer_line_id": transfer["lines"][0]["id"],
+        "item_id": transfer["lines"][0]["item_id"],
+        "quantity_lost": "2.000",
+    }
+    second = {
+        "id": second_id, "company_id": transfer["company_id"],
+        "transfer_id": transfer["id"], "status": "posted",
+        "lines": [second_line],
+    }
+    add_entity(db, "inventory_stock_transfer_discrepancy", second)
+    add_target(db, "inventory_stock_transfer_discrepancy", second_line_id,
+               second_id, transfer["company_id"], second_line["item_id"])
+    # Each loss is individually below the dispatched quantity (4), but the
+    # posted receipt (2) plus both losses (1 + 2) exceeds it.
+    with pytest.raises(CrossDocumentValidationError, match="receipts and losses exceed"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispatch():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, _, _ = discrepancy_fixture()
+    second_id, second_line_id = uid(), uid()
+    second_line = {
+        "id": second_line_id, "line_number": 1,
+        "transfer_line_id": transfer["lines"][0]["id"],
+        "item_id": transfer["lines"][0]["item_id"],
+        "quantity_lost": "1.000",
+    }
+    second = {
+        "id": second_id, "company_id": transfer["company_id"],
+        "transfer_id": transfer["id"], "status": "posted",
+        "lines": [second_line],
+    }
+    add_entity(db, "inventory_stock_transfer_discrepancy", second)
+    add_target(db, "inventory_stock_transfer_discrepancy", second_line_id,
+               second_id, transfer["company_id"], second_line["item_id"])
+    validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_receipt_delta_revalidates_cumulative_loss_limit():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, receipt, _ = discrepancy_fixture()
+    receipt["lines"][0]["quantity_received"] = "3.001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="receipts and losses exceed"):
+        validate_transfer_discrepancy_documents(
+            db, changed_entity_type="inventory_stock_transfer_receipt"
+        )
+
+
 def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, discrepancy, line = discrepancy_fixture()
