@@ -301,3 +301,5 @@ def validate_reference_registry(
             raise ValueError("External reference targets require an explanatory note.")
         if not isinstance(spec.nullable, bool):
             raise ValueError("Reference nullability must be boolean.")
+
+validate_reference_registry()
