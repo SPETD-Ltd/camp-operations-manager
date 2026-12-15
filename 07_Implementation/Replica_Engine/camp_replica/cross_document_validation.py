@@ -180,8 +180,15 @@ def validate_stock_return_documents(
             )
 
 
-def validate_stock_transfer_documents(db: Any) -> None:
+def validate_stock_transfer_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
     """Validate transfer dispatch and receipt source-document relationships."""
+    if changed_entity_type is not None and changed_entity_type not in {
+        "inventory_stock_transfer", "inventory_stock_transfer_receipt",
+        "inventory_stock_transaction",
+    }:
+        return
     transfers = _entities(db, "inventory_stock_transfer")
     transactions = {
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
