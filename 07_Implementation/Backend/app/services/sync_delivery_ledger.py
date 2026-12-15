@@ -243,6 +243,13 @@ def require_current_gm_snapshot_entitlement(
             detail="The full-company entitlement check is reserved for GM devices.",
         )
 
+    # A matching fingerprint only proves that grants have not changed. It does
+    # not prove that the original snapshot was complete. Recheck the required
+    # company-wide projection permissions on every GM delta pull/acknowledgement.
+    require_gm_replica_company_permissions(
+        db, auth=auth, company_id=device.company_id
+    )
+
     snapshot = db.scalar(
         select(SyncDeviceSnapshot)
         .where(
