@@ -6,7 +6,6 @@ are resolved automatically if a later snapshot/delta makes them available.
 """
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
@@ -231,6 +230,15 @@ def rebuild_reference_index(
     try:
         for entity_type, entity_id, payload in values:
             for target in extract_entity_reference_targets(entity_type, payload):
+                prior = db.execute(
+                    "SELECT root_entity_id FROM replica_reference_targets "
+                    "WHERE target_entity_type=? AND target_id=? AND target_path=?",
+                    (target.entity_type, target.target_id, target.target_path),
+                ).fetchone()
+                if prior is not None:
+                    raise ReferenceIndexError(
+                        f"Duplicate reference target identity {target.entity_type}:{target.target_id}."
+                    )
                 db.execute(
                     "INSERT INTO replica_reference_targets "
                     "(target_entity_type, target_id, target_path, root_entity_id, company_id, item_id) "
@@ -242,12 +250,8 @@ def rebuild_reference_index(
                 )
         for entity_type, entity_id, payload in values:
             _replace_source_links(db, entity_type, entity_id, payload)
-    except (ReferenceValidationError, sqlite3.IntegrityError) as exc:
-        if isinstance(exc, ReferenceValidationError):
-            raise ReferenceIndexError(str(exc)) from exc
-        raise ReferenceIndexError(
-            "Snapshot contains duplicate or conflicting reference target identities."
-        ) from exc
+    except ReferenceValidationError as exc:
+        raise ReferenceIndexError(str(exc)) from exc
 
 
 def update_reference_index(
@@ -262,12 +266,8 @@ def update_reference_index(
         _replace_source_links(db, entity_type, entity_id, None)
         _replace_targets(db, entity_type, entity_id, payload)
         _replace_source_links(db, entity_type, entity_id, payload)
-    except (ReferenceValidationError, sqlite3.IntegrityError) as exc:
-        if isinstance(exc, ReferenceValidationError):
-            raise ReferenceIndexError(str(exc)) from exc
-        raise ReferenceIndexError(
-            "Entity update creates duplicate or conflicting reference target identities."
-        ) from exc
+    except ReferenceValidationError as exc:
+        raise ReferenceIndexError(str(exc)) from exc
 
 
 def reference_status_counts(db: Any) -> dict[str, int]:
