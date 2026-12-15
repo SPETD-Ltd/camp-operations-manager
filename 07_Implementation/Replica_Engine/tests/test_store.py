@@ -574,3 +574,16 @@ def test_legacy_local_store_upgrade_fails_closed_and_rolls_back_on_missing_requi
     ).fetchone()[0] == 1
     db.close()
 
+def test_local_store_rejects_a_newer_schema_version(tmp_path):
+    path = tmp_path / "future-replica.sqlite"
+    db = sqlite3.connect(path, isolation_level=None)
+    store = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+    db.execute("PRAGMA user_version = 2")
+    store.close()
+
+    newer_db = sqlite3.connect(path, isolation_level=None)
+    with pytest.raises(UnsupportedSchemaError, match="newer than supported"):
+        ReplicaStore.from_connection_for_tests(newer_db, supported_schemas=SCHEMAS)
+    assert newer_db.execute("PRAGMA user_version").fetchone()[0] == 2
+    newer_db.close()
+
