@@ -511,6 +511,8 @@ def validate_tool_custody_events(
                 # and generated tool event. Revalidate when it arrives.
                 if issue is None:
                     continue
+                if issue.get("status") == "draft":
+                    continue
                 if issue.get("status") not in {"posted", "acknowledged"}:
                     raise CrossDocumentValidationError(
                         f"Tool issue event {event_id} points to an issue that is not posted or acknowledged."
@@ -554,8 +556,12 @@ def validate_tool_custody_events(
                 return_doc = return_by_id.get(return_id)
                 if return_doc is None:
                     continue
+                if return_doc.get("status") == "draft":
+                    # The return-posted header event may follow its generated
+                    # tool event in the company revision stream.
+                    continue
                 if (
-                    return_doc.get("status") != "posted"
+                    return_doc.get("status") not in {"posted", "acknowledged"}
                     or return_doc.get("stock_transaction_id") != tx_id
                     or event.get("to_location_id") != movement.get("to_location_id")
                     or event.get("to_employee_id") is not None
@@ -589,6 +595,9 @@ def validate_tool_custody_events(
                 continue
             line = _line(handover, line_id)
             if line is None:
+                continue
+            if handover.get("status") == "pending":
+                # The acknowledgement header delta can trail its generated event.
                 continue
             if (
                 handover.get("status") != "acknowledged"
@@ -642,6 +651,13 @@ def validate_tool_custody_events(
                         raise CrossDocumentValidationError(
                             f"Tool investigation {investigation_id} last issue movement does not match its asset."
                         )
+            if (
+                event_type != "missing_reported"
+                and investigation.get("status") == "open"
+                and investigation.get("resolved_at") is None
+            ):
+                # Defer until the investigation's resolution delta arrives.
+                continue
             expected_status = {
                 "missing_reported": "open",
                 "recovered": "recovered",
