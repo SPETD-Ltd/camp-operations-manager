@@ -763,8 +763,8 @@ These invariants are recorded as notes on the corresponding registry entries. Th
 
 Each of the 94 registry entries now has a target-availability classification:
 
-- `required` (50 entries): the GM snapshot contract should contain the target because the required company-wide entitlement or the same delivery scope guarantees it. A missing target is a candidate integrity fault, subject to event ordering.
-- `may_be_withheld` (42 entries): the target has an independent permission or scope resolver. A source record can be visible while its target projection is legitimately absent. Examples include location records under `inventory.locations.read` when a stock movement is visible under `inventory.stock.read`, and source documents governed by separate receipts/counts/returns/transfers permissions.
+- `required` (51 entries): the GM snapshot contract should contain the target because the required company-wide entitlement or the same delivery scope guarantees it. A missing target is a candidate integrity fault, subject to event ordering.
+- `may_be_withheld` (41 entries): the target has an independent permission or scope resolver. A source record can be visible while its target projection is legitimately absent. Examples include location records under `inventory.locations.read` when a stock movement is visible under `inventory.stock.read`, and source documents governed by separate receipts/counts/returns/transfers permissions.
 - `external` (2 entries): the target is intentionally outside the 38-entity projection (`project_location` and `inventory_reorder_alert`).
 
 This classification is intentionally separate from field nullability and company/item identity. A non-null reference may still be withheld by policy. The two external references must not be treated as missing replica rows. Required-target validation must also account for the known transfer-receipt forward event reference before it can run during delta application.
