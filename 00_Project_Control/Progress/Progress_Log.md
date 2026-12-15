@@ -3368,3 +3368,17 @@ The reference-index implementation remains locally verified at **151/151 tests**
 - No production PostgreSQL database, backend migration, or production configuration was changed.
 
 **Next:** Continue source-backed cross-field invariant implementation, prioritising same-asset consistency and source-document line ownership for stock transactions, returns and custody workflows. Keep production delta sync disabled pending completion and verification of the broader invariant set.
+
+
+## 15 December 2026 — First cross-document invariant slice
+
+- Added `cross_document_validation.py` and wired it into snapshot installation, local-store schema upgrade, and every delta event after reference-index mutation.
+- The first enforced workflow is controlled stock returns: original issue movement ownership and lifecycle, return/transaction type linkage, posted-state consistency, return movement parent ownership, and exact movement-to-return-line field matching.
+- Pending references explicitly marked pending by the durable index remain pending; they are not misclassified as contradictory records.
+- Added focused tests for a valid return, a return line attached to the wrong original issue transaction, movement quantity mismatch, and an incorrectly typed linked transaction.
+- Validation remains atomic with the existing SQLite projection, journal and cursor transaction.
+- Updated Section 15 of `07_Implementation/GM_Replica_Entity_and_Reference_Inventory_20261215.md` to distinguish implemented return checks from remaining transfer and tool-custody work.
+
+**Safety boundary:** Local Replica Engine code and documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. These tests have not yet been run on the user's machine.
+
+**Next:** Inspect and implement transfer dispatch/receipt cross-document rules, then tool-asset/custody linkage. Request one coherent local regression run after the next implementation batch.
