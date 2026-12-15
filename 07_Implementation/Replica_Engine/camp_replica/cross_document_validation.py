@@ -692,3 +692,104 @@ def validate_tool_custody_events(
         raise CrossDocumentValidationError(
             f"Tool event {event_id} uses an event type without a verified replica source workflow."
         )
+
+
+def validate_container_reclassification_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
+    """Validate posted full-to-empty container reclassification movements."""
+    if changed_entity_type is not None and changed_entity_type not in {
+        "inventory_container_reclassification", "inventory_stock_transaction",
+    }:
+        return
+
+    records = _entities(db, "inventory_container_reclassification")
+    transactions = {
+        value["id"]: value for value in _entities(db, "inventory_stock_transaction")
+    }
+    for record in records:
+        record_id = record["id"]
+        transaction_id = record.get("posted_transaction_id")
+        if transaction_id is None:
+            if record.get("status") == "posted":
+                raise CrossDocumentValidationError(
+                    f"Posted container reclassification {record_id} has no ledger transaction link."
+                )
+            continue
+        transaction = transactions.get(transaction_id)
+        if transaction is None:
+            continue
+        if transaction.get("transaction_type") != "container_reclassification":
+            raise CrossDocumentValidationError(
+                f"Container reclassification {record_id} is linked to a non-reclassification transaction."
+            )
+        if record.get("status") == "posted" and transaction.get("status") != "posted":
+            raise CrossDocumentValidationError(
+                f"Posted container reclassification {record_id} is linked to an unposted transaction."
+            )
+        if transaction.get("status") != "posted":
+            continue
+
+        source_lines = record.get("lines", [])
+        movements = transaction.get("lines", [])
+        if not source_lines or len(source_lines) != len(movements):
+            raise CrossDocumentValidationError(
+                f"Posted container reclassification {record_id} does not contain exactly one movement per source line."
+            )
+
+        matched: set[str] = set()
+        delivery_incomplete = False
+        for movement in movements:
+            line_id = movement.get("container_reclassification_line_id")
+            if movement.get("movement_type") != "container_reclassify" or not line_id:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} contains a movement without its source-line link."
+                )
+            target_root = _target_root(
+                db, "inventory_container_reclassification", line_id, "lines[].id"
+            )
+            if target_root is None:
+                if _pending_source_target(
+                    db, "inventory_stock_transaction", transaction_id,
+                    "lines[].container_reclassification_line_id", movement["id"],
+                ):
+                    delivery_incomplete = True
+                    continue
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} references an unknown source line."
+                )
+            if target_root != record_id:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} contains a movement from another document."
+                )
+            source_line = _line(record, line_id)
+            if source_line is None:
+                continue
+            if line_id in matched:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} repeats a source line."
+                )
+            matched.add(line_id)
+            if (
+                movement.get("item_id") != source_line.get("item_id")
+                or movement.get("quantity") != source_line.get("quantity")
+                or movement.get("unit") != source_line.get("unit")
+                or movement.get("from_location_id") != record.get("location_id")
+                or movement.get("to_location_id") != record.get("location_id")
+                or movement.get("stock_condition") != "available"
+                or movement.get("from_container_state") != source_line.get("from_container_state")
+                or movement.get("to_container_state") != source_line.get("to_container_state")
+                or movement.get("tool_asset_id") is not None
+                or any(movement.get(field) is not None for field in (
+                    "goods_receipt_line_id", "stock_request_line_id", "reservation_id",
+                    "return_line_id", "transfer_line_id", "transfer_receipt_line_id",
+                    "stock_count_line_id", "stock_adjustment_line_id",
+                ))
+            ):
+                raise CrossDocumentValidationError(
+                    f"Container reclassification movement for {record_id} does not match its source line and location."
+                )
+        if not delivery_incomplete and len(matched) != len(source_lines):
+            raise CrossDocumentValidationError(
+                f"Container reclassification {record_id} does not match every source line exactly once."
+            )
