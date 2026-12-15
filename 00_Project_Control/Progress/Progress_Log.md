@@ -3313,3 +3313,18 @@ The next validation design must account for durable deferred references, complet
 - Compared with `main`: **153 commits ahead, 0 behind**.
 - `main` remains at `20bf32e90d3cb2b786c04d52433dd1d5780f635d`; no merge or intended main-branch change has been made.
 - Local reference-index tests remain unexecuted. The prior full Replica Engine result of 115 passing tests predates this implementation.
+
+
+## 15 December 2026 — Reference-index local verification passed
+
+**Status:** Focused and complete Replica Engine test suites passed locally after pulling commit `a0f014a` on `fix/gm-sync-event-contracts`.
+
+- Focused tests: **151 passed in 0.33s**.
+- Complete Replica Engine suite: **151 passed in 0.32s**.
+- Both commands completed with zero failures.
+- The test correction confirms that an inventory stock request with no `lines` still contributes its root `id` as a target, while producing no nested line-item targets. Its external `project_location_id` source reference remains present as expected.
+- Python emitted `sys.prefix` and `sys.exec_prefix` RuntimeWarnings because the Backend virtual environment is invoked from the sibling Replica Engine directory. These did not affect either test run; cleanup is deferred.
+
+This is the first user-confirmed local full-suite verification of the durable reference-index implementation. It does not remove the pre-index local-store upgrade release gate, and it does not certify the not-yet-implemented cross-field trigger invariants. No production database, backend migration, production setting or `main` branch was changed.
+
+**Next:** Continue the source-backed cross-field invariant review and implementation, then design and test the transactional local-store index rebuild/upgrade path before any production activation.
