@@ -2730,3 +2730,19 @@ This is a server-side bootstrap milestone only. There is still no Linux/macOS lo
 - No production database, production data or production configuration was changed.
 
 **Immediate next action:** Wait for the user's explicit merge decision on PR #8. After it is integrated, rebase and revalidate PR #9 against the corrected main branch. Then implement OS credential-store and encrypted backup/recovery design before enabling local GM production replicas.
+
+---
+
+# Latest checkpoint — 15 December 2026, GM Replica cross-document validation
+
+- Active development branch: `fix/gm-sync-event-contracts`. Do not merge to `main` before the planned January 2027 review and verification window.
+- The Replica Engine now enforces source-backed cross-document relationships for stock returns, transfer dispatch and receipts, tool custody events, stock requests/reservations/issues, and transfer discrepancy/confirmed-loss records. Container reclassification, goods receipts, stock counts and standalone stock adjustments are also covered.
+- The durable reference index and cross-document validators run within the local SQLite transaction during snapshot installation, local-store upgrades and relevant delta application. Explicitly pending references remain deferred where delivery order or permission scope can legitimately withhold targets.
+- Latest verified branch commit before documentation-only checkpoint updates: `2a743be` (transfer discrepancy and confirmed-loss validation).
+- User locally verified **190 focused tests (0.43s)** and **190 full available Replica Engine tests (0.42s)** after pulling `2a743be`.
+- The local run excludes `tests/test_backup.py` and `tests/test_sqlcipher_integration.py` because the local environment does not have `sqlcipher3`. This does not supersede the earlier separate multi-platform SQLCipher CI evidence, but those two modules were not exercised in this local run.
+- History-wide totals requiring complete ledger history, scope-withheld records, and actor/user checks whose identities are not delivered remain explicitly outside the validator's claims. Production delta sync remains disabled.
+- No backend migration, PostgreSQL schema, production database, production data or production configuration changed. No merge to `main` was made.
+- Project Progress Log and GM Replica Entity and Reference Inventory have been updated with the 190-test milestone and fifth invariant slice.
+
+**Next:** Continue a source-backed audit of remaining warehouse document lifecycle invariants. Inspect backend triggers, delivery projections and reference visibility before adding checks; preserve pending-reference semantics and avoid history-wide arithmetic without proven completeness/order guarantees. Keep changes on the active development branch and request local verification in coherent batches.
