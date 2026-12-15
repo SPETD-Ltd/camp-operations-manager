@@ -270,7 +270,12 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
 
 def test_transfer_receipt_delta_revalidates_cumulative_loss_limit():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
-    db, _, receipt, _ = discrepancy_fixture()
+    db, _, _, _ = discrepancy_fixture()
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_stock_transfer_receipt'"
+    ).fetchone()
+    receipt = json.loads(row[0])
     receipt["lines"][0]["quantity_received"] = "3.001"
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
@@ -294,6 +299,16 @@ def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     db.execute(
         "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
         ("inventory_stock_transfer_discrepancy", discrepancy["id"],
+         "lines[].transfer_line_id", line["id"]),
+    )
+    receipt_row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_stock_transfer_receipt'"
+    ).fetchone()
+    receipt = json.loads(receipt_row[0])
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_transfer_receipt", receipt["id"],
          "lines[].transfer_line_id", line["id"]),
     )
     validate_transfer_discrepancy_documents(db)
