@@ -148,3 +148,78 @@ def test_transfer_dispatch_rejects_wrong_source_location():
     )
     with pytest.raises(CrossDocumentValidationError, match="source location"):
         validate_stock_transfer_documents(db)
+
+
+def discrepancy_fixture():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, _, _ = transfer_fixture()
+    discrepancy_id, line_id = uid(), uid()
+    line = {
+        "id": line_id, "line_number": 1,
+        "transfer_line_id": transfer["lines"][0]["id"],
+        "item_id": transfer["lines"][0]["item_id"],
+        "quantity_lost": "1.000",
+    }
+    discrepancy = {
+        "id": discrepancy_id, "company_id": transfer["company_id"],
+        "transfer_id": transfer["id"], "status": "posted",
+        "lines": [line],
+    }
+    add_entity(db, "inventory_stock_transfer_discrepancy", discrepancy)
+    add_target(db, "inventory_stock_transfer_discrepancy", line_id,
+               discrepancy_id, transfer["company_id"], line["item_id"])
+    return db, transfer, discrepancy, line
+
+
+def test_valid_transfer_discrepancy_line_matches_dispatched_transfer_line():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, *_ = discrepancy_fixture()
+    validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_line_from_another_transfer():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, _, _ = discrepancy_fixture()
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities WHERE entity_type='inventory_stock_transfer_discrepancy'"
+    ).fetchone()
+    discrepancy = json.loads(row[0])
+    db.execute(
+        "UPDATE replica_reference_targets SET root_entity_id=? "
+        "WHERE target_entity_type='inventory_stock_transfer' AND target_id=?",
+        (uid(), discrepancy["lines"][0]["transfer_line_id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="another transfer"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["lines"][0]["quantity_lost"] = "5.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_defers_pending_transfer_line_reference():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, line = discrepancy_fixture()
+    db.execute(
+        "DELETE FROM replica_reference_targets "
+        "WHERE target_entity_type='inventory_stock_transfer' AND target_id=?",
+        (line["transfer_line_id"],),
+    )
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_transfer_discrepancy", discrepancy["id"],
+         "lines[].transfer_line_id", line["id"]),
+    )
+    validate_transfer_discrepancy_documents(db)
+    add_target(db, "inventory_stock_transfer", line["transfer_line_id"],
+               transfer["id"], transfer["company_id"], line["item_id"])
+    validate_transfer_discrepancy_documents(db)
