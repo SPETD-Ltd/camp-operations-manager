@@ -3430,3 +3430,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification:** After pulling commit 1482a94, the user ran the focused regression suite (**186 passed in 0.43s**) and the full available Replica Engine suite (**186 passed in 0.39s**). The two SQLCipher-dependent modules remain excluded because sqlcipher3 is not installed in the current local environment.
 
 **Safety boundary:** Replica Engine code, tests and implementation documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled; no merge to main was made.
+
+## 15 December 2026 — Transfer discrepancy and confirmed-loss cross-document validation
+
+- Added deterministic validation for transfer discrepancy and confirmed-loss records against their owning transfer and dispatched transfer lines.
+- Discrepancy references must resolve to a line belonging to the same transfer; reported loss quantities cannot exceed the quantity dispatched on that line. Explicitly pending forward references remain deferred and are rechecked when the target arrives.
+- Wired the checks into the Replica Engine's existing cross-document validation path so snapshot installation, local-store upgrade and relevant delta changes receive the same protection.
+- Added four regression tests covering valid discrepancy/loss relationships, cross-transfer line rejection, loss quantity ceilings and pending-reference resolution.
+
+**Local verification:** After pulling commit 2a743be, the user ran the focused Replica Engine regression suite (**190 passed in 0.43s**) and the full available suite (**190 passed in 0.42s**). The two SQLCipher-dependent modules remain excluded because `sqlcipher3` is not installed in the current local environment.
+
+**Safety boundary:** Replica Engine code, tests and implementation documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled; no merge to `main` was made.
