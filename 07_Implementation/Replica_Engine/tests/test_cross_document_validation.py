@@ -1,0 +1,126 @@
+import json
+import sqlite3
+import uuid
+
+import pytest
+
+from camp_replica.cross_document_validation import (
+    CrossDocumentValidationError,
+    validate_stock_return_documents,
+)
+
+
+def uid():
+    return str(uuid.uuid4())
+
+
+def put_entity(db, entity_type, payload):
+    db.execute(
+        "INSERT INTO replica_entities VALUES (?, ?, 1, 1, ?, 0)",
+        (entity_type, payload["id"], json.dumps(payload)),
+    )
+
+
+def put_line_target(db, entity_type, line_id, root_id, company_id, item_id):
+    db.execute(
+        "INSERT INTO replica_reference_targets VALUES (?, ?, 'lines[].id', ?, ?, ?)",
+        (entity_type, line_id, root_id, company_id, item_id),
+    )
+
+
+def fixture():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE replica_entities (
+            entity_type TEXT, entity_id TEXT, schema_version INTEGER,
+            entity_revision INTEGER, payload_json TEXT, is_tombstone INTEGER,
+            PRIMARY KEY(entity_type, entity_id)
+        );
+        CREATE TABLE replica_reference_targets (
+            target_entity_type TEXT, target_id TEXT, target_path TEXT,
+            root_entity_id TEXT, company_id TEXT, item_id TEXT,
+            PRIMARY KEY(target_entity_type, target_id, target_path)
+        );
+    """)
+    company, item, issue_id, issue_tx_id, issue_line_id = [uid() for _ in range(5)]
+    return_id, return_tx_id, return_line_id, return_movement_id = [uid() for _ in range(4)]
+    issue_tx = {
+        "id": issue_tx_id, "company_id": company, "transaction_type": "issue",
+        "status": "posted", "lines": [{
+            "id": issue_line_id, "movement_type": "issue", "item_id": item,
+            "unit": "pcs", "quantity": "2.000",
+        }],
+    }
+    issue = {
+        "id": issue_id, "company_id": company, "stock_transaction_id": issue_tx_id,
+        "status": "acknowledged",
+    }
+    return_line = {
+        "id": return_line_id, "item_id": item,
+        "original_issue_transaction_line_id": issue_line_id,
+        "quantity_returned": "1.000", "unit": "pcs",
+        "stock_condition": "available", "container_state": None,
+    }
+    return_doc = {
+        "id": return_id, "company_id": company, "original_issue_id": issue_id,
+        "stock_transaction_id": return_tx_id, "location_id": uid(),
+        "status": "posted", "lines": [return_line],
+    }
+    return_tx = {
+        "id": return_tx_id, "company_id": company, "transaction_type": "return",
+        "status": "posted", "lines": [{
+            "id": return_movement_id, "movement_type": "return", "item_id": item,
+            "quantity": "1.000", "unit": "pcs", "stock_condition": "available",
+            "to_container_state": None, "from_location_id": None,
+            "to_location_id": return_doc["location_id"], "return_line_id": return_line_id,
+        }],
+    }
+    for entity_type, payload in (
+        ("inventory_stock_transaction", issue_tx),
+        ("inventory_stock_transaction", return_tx),
+        ("inventory_stock_issue", issue),
+        ("inventory_stock_return", return_doc),
+    ):
+        put_entity(db, entity_type, payload)
+    put_line_target(db, "inventory_stock_transaction", issue_line_id, issue_tx_id, company, item)
+    put_line_target(db, "inventory_stock_return", return_line_id, return_id, company, item)
+    return db, issue_tx, return_doc, return_tx, return_line
+
+
+def test_valid_posted_return_matches_original_issue_and_return_movement():
+    db, *_ = fixture()
+    validate_stock_return_documents(db)
+
+
+def test_return_rejects_original_issue_line_owned_by_another_transaction():
+    db, issue_tx, return_doc, _, _ = fixture()
+    other_tx_id = uid()
+    db.execute(
+        "UPDATE replica_reference_targets SET root_entity_id=? "
+        "WHERE target_entity_type='inventory_stock_transaction' AND target_id=?",
+        (other_tx_id, issue_tx["lines"][0]["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="outside its original issue"):
+        validate_stock_return_documents(db)
+
+
+def test_return_rejects_movement_quantity_that_disagrees_with_return_line():
+    db, _, _, return_tx, _ = fixture()
+    return_tx["lines"][0]["quantity"] = "1.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(return_tx), return_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its return line"):
+        validate_stock_return_documents(db)
+
+
+def test_return_rejects_transaction_linked_to_wrong_transaction_type():
+    db, _, _, return_tx, _ = fixture()
+    return_tx["transaction_type"] = "receipt"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(return_tx), return_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="non-return transaction"):
+        validate_stock_return_documents(db)
