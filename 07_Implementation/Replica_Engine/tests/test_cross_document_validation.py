@@ -470,3 +470,144 @@ def test_stock_adjustment_rejects_wrong_location():
     )
     with pytest.raises(CrossDocumentValidationError, match="source line and direction"):
         validate_receipt_count_adjustment_documents(db)
+
+
+def stock_request_issue_fixture():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE replica_entities (
+            entity_type TEXT, entity_id TEXT, schema_version INTEGER,
+            entity_revision INTEGER, payload_json TEXT, is_tombstone INTEGER,
+            PRIMARY KEY(entity_type, entity_id)
+        );
+        CREATE TABLE replica_reference_targets (
+            target_entity_type TEXT, target_id TEXT, target_path TEXT,
+            root_entity_id TEXT, company_id TEXT, item_id TEXT,
+            PRIMARY KEY(target_entity_type, target_id, target_path)
+        );
+        CREATE TABLE replica_reference_links (
+            source_entity_type TEXT, source_entity_id TEXT, source_path TEXT,
+            source_occurrence_id TEXT, status TEXT
+        );
+    """)
+    company, item, request_id, request_line_id, reservation_id, issue_id, tx_id, movement_id, location_id = [
+        uid() for _ in range(9)
+    ]
+    request_line = {
+        "id": request_line_id, "item_id": item,
+        "quantity_requested": "5.000", "quantity_approved": "5.000",
+        "unit": "pcs", "container_state": None,
+    }
+    stock_request = {
+        "id": request_id, "company_id": company, "status": "approved",
+        "project_id": None, "lines": [request_line],
+    }
+    reservation = {
+        "id": reservation_id, "company_id": company,
+        "request_line_id": request_line_id, "item_id": item,
+        "location_id": location_id, "project_id": None,
+        "quantity_reserved": "2.000", "unit": "pcs",
+        "stock_condition": "available", "container_state": None,
+        "status": "active",
+    }
+    issue = {
+        "id": issue_id, "company_id": company, "request_id": request_id,
+        "location_id": location_id, "stock_transaction_id": tx_id,
+        "status": "posted",
+    }
+    transaction = {
+        "id": tx_id, "company_id": company,
+        "transaction_type": "issue", "status": "posted",
+        "lines": [{
+            "id": movement_id, "movement_type": "issue", "item_id": item,
+            "quantity": "2.000", "unit": "pcs", "stock_condition": "available",
+            "from_location_id": location_id, "to_location_id": None,
+            "from_container_state": None, "to_container_state": None,
+            "stock_request_line_id": request_line_id,
+            "reservation_id": reservation_id, "tool_asset_id": None,
+            "goods_receipt_line_id": None, "return_line_id": None,
+            "transfer_line_id": None, "transfer_receipt_line_id": None,
+            "stock_count_line_id": None, "stock_adjustment_line_id": None,
+            "container_reclassification_line_id": None,
+        }],
+    }
+    for entity_type, payload in (
+        ("inventory_stock_request", stock_request),
+        ("inventory_stock_reservation", reservation),
+        ("inventory_stock_issue", issue),
+        ("inventory_stock_transaction", transaction),
+    ):
+        put_entity(db, entity_type, payload)
+    put_line_target(db, "inventory_stock_request", request_line_id,
+                    request_id, company, item)
+    db.execute(
+        "INSERT INTO replica_reference_targets VALUES "
+        "('inventory_stock_reservation', ?, 'id', ?, ?, ?)",
+        (reservation_id, reservation_id, company, item),
+    )
+    return db, stock_request, reservation, issue, transaction, request_line
+
+
+def test_valid_stock_request_reservation_and_issue_relationships():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, *_ = stock_request_issue_fixture()
+    validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_movement_linked_to_another_request():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    other_request_id = uid()
+    other_line_id = uid()
+    db.execute(
+        "UPDATE replica_reference_targets SET root_entity_id=? "
+        "WHERE target_entity_type='inventory_stock_request' AND target_id=?",
+        (other_request_id, transaction["lines"][0]["stock_request_line_id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="another stock request"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_reservation_at_another_location():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, reservation, _, _, _ = stock_request_issue_fixture()
+    reservation["location_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_reservation' AND entity_id=?",
+        (json.dumps(reservation), reservation["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its reservation"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_reservation_defers_pending_request_line_reference():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, reservation, _, _, line = stock_request_issue_fixture()
+    db.execute(
+        "DELETE FROM replica_reference_targets "
+        "WHERE target_entity_type='inventory_stock_request'"
+    )
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES (?, ?, ?, ?, 'pending')",
+        ("inventory_stock_reservation", reservation["id"], "request_line_id", "root"),
+    )
+    validate_stock_request_issue_documents(db)
+    put_line_target(db, "inventory_stock_request", line["id"], request["id"],
+                    request["company_id"], line["item_id"])
+    validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_movement_without_request_line_link():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    transaction["lines"][0]["stock_request_line_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="without its request-line link"):
+        validate_stock_request_issue_documents(db)
