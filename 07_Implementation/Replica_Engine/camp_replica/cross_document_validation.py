@@ -587,6 +587,7 @@ def validate_tool_custody_events(
             if (
                 handover.get("status") != "acknowledged"
                 or line.get("tool_asset_id") != asset["id"]
+                or line.get("asset_tag") != asset.get("asset_tag")
                 or line.get("from_employee_id") != handover.get("outgoing_employee_id")
                 or line.get("to_employee_id") != handover.get("incoming_employee_id")
                 or event.get("from_employee_id") != line.get("from_employee_id")
@@ -607,6 +608,34 @@ def validate_tool_custody_events(
             investigation = investigations.get(investigation_id)
             if investigation is None:
                 continue
+            issue_line_id = investigation.get("last_issue_transaction_line_id")
+            issue_tx_id = _target_root(
+                db, "inventory_stock_transaction", issue_line_id, "lines[].id"
+            ) if issue_line_id else None
+            if issue_tx_id is None:
+                if not _pending_source_target(
+                    db, "inventory_tool_missing_investigation", investigation_id,
+                    "last_issue_transaction_line_id", "root",
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Tool investigation {investigation_id} references an unknown last issue movement."
+                    )
+            else:
+                issue_tx = transactions.get(issue_tx_id)
+                if issue_tx is not None:
+                    issue_line = _line(issue_tx, issue_line_id)
+                    if (
+                        issue_tx.get("transaction_type") != "issue"
+                        or issue_tx.get("status") != "posted"
+                        or issue_line is None
+                        or issue_line.get("movement_type") != "issue"
+                        or issue_line.get("tool_asset_id") != asset["id"]
+                        or issue_line.get("item_id") != asset.get("item_id")
+                        or issue_line.get("quantity") != "1.000"
+                    ):
+                        raise CrossDocumentValidationError(
+                            f"Tool investigation {investigation_id} last issue movement does not match its asset."
+                        )
             expected_status = {
                 "missing_reported": "open",
                 "recovered": "recovered",
