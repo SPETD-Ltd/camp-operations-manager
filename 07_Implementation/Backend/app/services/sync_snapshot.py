@@ -844,15 +844,15 @@ def list_gm_device_snapshot_page(
         raise HTTPException(status_code=404, detail="Snapshot not found.")
     if snapshot.status != "ready" or snapshot.expires_at <= datetime.now(timezone.utc):
         raise HTTPException(status_code=410, detail="Snapshot is no longer available.")
+    require_gm_replica_reference_permissions(
+        db, auth=auth, company_id=device.company_id
+    )
     fingerprint = build_device_policy_fingerprint(
         db, user_id=auth.user.id, company_id=device.company_id
     )
     if snapshot.policy_fingerprint != fingerprint:
         snapshot.status = "invalidated"
         return {"invalidated": True, "reason": "entitlement_changed", "snapshot_id": snapshot.id}
-    require_gm_replica_reference_permissions(
-        db, auth=auth, company_id=device.company_id
-    )
     if snapshot.item_count and offset >= snapshot.item_count:
         raise HTTPException(status_code=416, detail="Snapshot page offset is beyond the manifest.")
     rows = db.scalars(
