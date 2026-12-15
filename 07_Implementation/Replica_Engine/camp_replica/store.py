@@ -673,7 +673,9 @@ class ReplicaStore:
                         f"Invalid {entity_type} reference relationships: {exc}"
                     ) from exc
                 try:
-                    validate_stock_return_documents(db)
+                    validate_stock_return_documents(
+                        db, changed_entity_type=entity_type
+                    )
                 except CrossDocumentValidationError as exc:
                     raise ReplicaIntegrityError(
                         f"Invalid stock return cross-document relationships: {exc}"
