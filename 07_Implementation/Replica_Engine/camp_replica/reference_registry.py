@@ -1,8 +1,8 @@
-"""Declarative inventory reference map for GM replica validation.
+"""Declarative inventory reference map consumed by GM replica validation.
 
-This module records relationships proven by the backend inventory models.
-It deliberately does not enforce target existence yet: a reference may cross
-aggregate event boundaries, and enforcement needs snapshot/delta-aware rules.
+This module records backend relationships and their delivery semantics.
+The durable reference index applies these declarations at snapshot/delta
+transaction boundaries; this file contains no database operations.
 """
 from __future__ import annotations
 
@@ -16,13 +16,13 @@ class ReferenceSpec:
     target_entity: str
     target_path: str
     scope_key: str
-    nullable: bool | None = None
+    nullable: bool
     target_visibility: str = "may_be_withheld"
     notes: str = ""
 
 
 # Paths use [] to denote a nested aggregate child. scope_key describes the
-# strongest identity constraint confirmed by the backend model:
+# strongest identity constraint confirmed by the backend model/trigger:
 #   company       target belongs to the same company
 #   company_item  target belongs to the same company and same inventory item
 # target_visibility describes whether the full GM projection guarantees the
@@ -34,7 +34,7 @@ INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].item_id",
         "inventory_item", "id", "company", nullable=False,
-     target_visibility="required"),
+        target_visibility="required"),
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].from_location_id",
         "inventory_location", "id", "company", nullable=True,
@@ -139,19 +139,19 @@ INVENTORY_STOCK_DOCUMENT_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
 
 # Additional inventory aggregate references. These declarations map the
 # warehouse roots and nested children to the corresponding delivered entity
-# or explicitly external target. Nullability remains None where it has not
-# been cross-checked against the delivery serializer contract.
+# or explicitly external target. Nullability is reconciled against the
+# delivery serializer contract and checked by regression tests.
 INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec("inventory_location", "parent_location_id", "inventory_location", "id", "company", nullable=True),
-    ReferenceSpec("inventory_location", "site_id", "site", "id", "company", nullable=True , target_visibility="required"),
-    ReferenceSpec("inventory_location", "project_id", "project", "id", "company", nullable=True , target_visibility="required"),
+    ReferenceSpec("inventory_location", "site_id", "site", "id", "company", nullable=True, target_visibility="required"),
+    ReferenceSpec("inventory_location", "project_id", "project", "id", "company", nullable=True, target_visibility="required"),
 
     ReferenceSpec("inventory_reorder_threshold", "item_id", "inventory_item", "id", "company", nullable=False),
     ReferenceSpec("inventory_reorder_threshold", "location_id", "inventory_location", "id", "company", nullable=False),
 
     ReferenceSpec("inventory_goods_receipt", "location_id", "inventory_location", "id", "company", nullable=False),
-    ReferenceSpec("inventory_goods_receipt", "received_by_employee_id", "employee", "id", "company", nullable=False , target_visibility="required"),
-    ReferenceSpec("inventory_goods_receipt", "lines[].item_id", "inventory_item", "id", "company", nullable=False , target_visibility="required"),
+    ReferenceSpec("inventory_goods_receipt", "received_by_employee_id", "employee", "id", "company", nullable=False, target_visibility="required"),
+    ReferenceSpec("inventory_goods_receipt", "lines[].item_id", "inventory_item", "id", "company", nullable=False, target_visibility="required"),
 
     ReferenceSpec("inventory_stock_count", "location_id", "inventory_location", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_count", "counted_by_employee_id", "employee", "id", "company", nullable=False , target_visibility="required"),
@@ -170,7 +170,7 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
         "inventory_stock_request", "project_location_id", "project_location", "id",
         "company", nullable=True,
         notes="ProjectLocation is outside the current 38-entity replica registry.",
-     target_visibility="external"),
+        target_visibility="external"),
     ReferenceSpec("inventory_stock_request", "lines[].item_id", "inventory_item", "id", "company", nullable=False , target_visibility="required"),
 
     ReferenceSpec("inventory_stock_reservation", "request_line_id", "inventory_stock_request", "lines[].id", "company_item", nullable=False),
@@ -195,7 +195,7 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
             "company/item, original issue aggregate and unit, with returnable "
             "quantity still outstanding."
         ),
-     nullable=False),
+        nullable=False),
 
     ReferenceSpec("inventory_stock_transfer", "source_location_id", "inventory_location", "id", "company", nullable=False),
     ReferenceSpec("inventory_stock_transfer", "destination_location_id", "inventory_location", "id", "company", nullable=False),
@@ -263,7 +263,7 @@ INVENTORY_AGGREGATE_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "inventory_reorder_alert_acknowledgement", "alert_id", "inventory_reorder_alert",
         "id", "company", notes="Alert root is intentionally outside the 38-entity replica registry.",
-     nullable=False , target_visibility="external"),
+        nullable=False, target_visibility="external"),
     ReferenceSpec("inventory_reorder_alert_acknowledgement", "threshold_id", "inventory_reorder_threshold", "id", "company", nullable=False , target_visibility="required"),
     ReferenceSpec("inventory_reorder_alert_acknowledgement", "item_id", "inventory_item", "id", "company", nullable=False , target_visibility="required"),
     ReferenceSpec("inventory_reorder_alert_acknowledgement", "location_id", "inventory_location", "id", "company", nullable=False),
@@ -299,5 +299,5 @@ def validate_reference_registry(
             raise ValueError(f"Unsupported target visibility: {spec.target_visibility!r}")
         if spec.target_visibility == "external" and not spec.notes.strip():
             raise ValueError("External reference targets require an explanatory note.")
-        if spec.nullable is not None and not isinstance(spec.nullable, bool):
-            raise ValueError("Reference nullability must be boolean or explicitly unclassified.")
+        if not isinstance(spec.nullable, bool):
+            raise ValueError("Reference nullability must be boolean.")
