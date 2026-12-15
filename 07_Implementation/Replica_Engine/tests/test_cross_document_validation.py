@@ -92,6 +92,39 @@ def test_valid_posted_return_matches_original_issue_and_return_movement():
     validate_stock_return_documents(db)
 
 
+def test_return_rejects_original_issue_from_another_company():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="original issue belong to different companies"):
+        validate_stock_return_documents(db)
+
+
+def test_return_rejects_original_issue_transaction_from_another_company():
+    db, issue_tx, _, _, _ = fixture()
+    issue_tx["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(issue_tx), issue_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="Original issue .* belong to different companies"):
+        validate_stock_return_documents(db)
+
+
+def test_return_rejects_return_transaction_from_another_company():
+    db, _, _, return_tx, _ = fixture()
+    return_tx["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(return_tx), return_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="Stock return .* transaction belong to different companies"):
+        validate_stock_return_documents(db)
+
+
 def test_return_rejects_original_issue_line_owned_by_another_transaction():
     db, issue_tx, return_doc, _, _ = fixture()
     other_tx_id = uid()
