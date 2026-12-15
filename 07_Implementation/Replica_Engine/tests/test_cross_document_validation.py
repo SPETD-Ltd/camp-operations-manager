@@ -556,6 +556,60 @@ def test_valid_stock_request_reservation_and_issue_relationships():
     validate_stock_request_issue_documents(db)
 
 
+def test_stock_issue_allows_multiple_quantity_one_tool_movements_within_limits():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    first = transaction["lines"][0]
+    first["quantity"] = "1.000"
+    second = dict(first)
+    second["id"] = uid()
+    second["quantity"] = "1.000"
+    transaction["lines"].append(second)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_aggregate_movements_above_approved_quantity():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    first = transaction["lines"][0]
+    first["quantity"] = "3.000"
+    first["reservation_id"] = None
+    second = dict(first)
+    second["id"] = uid()
+    second["quantity"] = "3.000"
+    transaction["lines"].append(second)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="aggregate movements exceed the approved quantity"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_aggregate_movements_above_reservation_quantity():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    first = transaction["lines"][0]
+    first["quantity"] = "1.500"
+    second = dict(first)
+    second["id"] = uid()
+    second["quantity"] = "1.500"
+    transaction["lines"].append(second)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="aggregate movements exceed reservation"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_issue_rejects_movement_linked_to_another_request():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, _, _, _, transaction, _ = stock_request_issue_fixture()
