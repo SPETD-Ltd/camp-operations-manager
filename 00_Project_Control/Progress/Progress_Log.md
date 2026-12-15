@@ -3269,3 +3269,33 @@ The next validation design must account for durable deferred references, complet
 - Added tests for required, scope-withheld and external examples, plus mandatory explanations for external targets.
 - This classification is separate from payload nullability and company/item identity. It is the basis for future deferred-reference handling, not yet an enforcement rule.
 - Required-target validation must still account for the proven transfer-receipt forward event reference. Policy and scope changes must trigger review of these classifications.
+
+## 15 December 2026 — Durable GM replica reference index implemented
+
+**Status:** Implemented on `fix/gm-sync-event-contracts`; local test execution pending.
+
+**Work performed:**
+
+- Added pure reference extraction and identity-validation helpers in `camp_replica/reference_validation.py`.
+- Added durable SQLite reference target/link indexes in `camp_replica/reference_index.py`.
+- Integrated the index into snapshot installation and delta application in `camp_replica/store.py`.
+- Added root and nested-child target indexing for all declared target paths.
+- Added durable `resolved`, `pending` and `external` link states.
+- Snapshot installation builds target indexes first, then validates links, so manifest item order does not affect resolution.
+- Delta processing updates reference indexes in the same transaction as entity projection, event journal and cursor advancement.
+- Required targets fail closed when absent. Scope-withheld references remain pending and resolve automatically if their target later arrives. External references remain explicitly external.
+- Company and item identity are checked when a target is available. Duplicate nested target identities, removal of resolved targets and tombstones that strand pending references are rejected.
+- Added `ReplicaStore.reference_status_counts()` for local diagnostics.
+- Added complete-payload company identity checks at snapshot-page ingestion and delta application.
+- Added regression tests for registry metadata, pure extraction, company/item mismatch, pending target resolution, external references, duplicate child IDs, target removal/tombstones, snapshot/delta integration and failed-delta rollback.
+
+**Important boundary:** The reference index currently verifies entity/path, company and same-item identity. It does not yet enforce every cross-field database-trigger invariant (same tool asset, source-document parent linkage, return lifecycle/quantity/unit, or custody-state consistency). Those remain explicit follow-up work; a resolved reference is not a blanket certification of every business invariant.
+
+**Validation status:** No local tests have yet been run for this new index implementation. GitHub Actions remains disabled as previously agreed. The existing 115-test full Replica Engine result predates this new code and must not be presented as verification of it.
+
+**Database and branch safety:**
+- Changes are local Replica Engine SQLite schema additions created idempotently at store initialisation.
+- No backend migration, PostgreSQL schema, production database or production setting changed.
+- All implementation work remains on `fix/gm-sync-event-contracts`; no merge to `main` is intended.
+
+**Next:** Perform a complete source review, then run the focused reference-registry/validation/index tests and the full Replica Engine suite locally. Fix any failures before extending trigger-level cross-field checks.
