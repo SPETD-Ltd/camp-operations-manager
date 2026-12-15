@@ -3358,3 +3358,13 @@ The reference-index implementation remains locally verified at **151/151 tests**
 **Safety boundary:** This changes only the local Replica Engine SQLite store. It does not alter the backend PostgreSQL schema, server migrations, production data or production configuration. Production delta sync remains disabled until the new tests pass locally and the deterministic cross-field invariant slice is complete.
 
 **Next:** Run the focused store/reference suites and the full Replica Engine suite locally. If they pass, continue with deterministic parent-ownership and same-asset cross-field checks.
+
+## 15 December 2026 — Local reference-index upgrade verified
+
+**Local verification:** The user pulled commit `5d97b83` and ran both the focused reference/store/payload suite and the full Replica Engine suite. Both completed successfully: **154 passed** in 0.37s and **154 passed** in 0.33s, respectively.
+
+- The version-0 local-store upgrade rebuilds the derived reference indexes from active projections.
+- The migration tests cover successful legacy-store rebuild, atomic rollback/fail-closed behaviour for an unresolved required reference, and rejection of a newer unsupported local schema version.
+- No production PostgreSQL database, backend migration, or production configuration was changed.
+
+**Next:** Continue source-backed cross-field invariant implementation, prioritising same-asset consistency and source-document line ownership for stock transactions, returns and custody workflows. Keep production delta sync disabled pending completion and verification of the broader invariant set.
