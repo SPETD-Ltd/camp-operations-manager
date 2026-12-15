@@ -840,7 +840,7 @@ This replaces the previous unimplemented release gate. Production delta sync mus
 
 ## 15. Source-backed cross-field trigger invariant matrix
 
-**Status:** Deterministic stock-return and transfer dispatch/receipt enforcement implemented in the local Replica Engine; tool-custody enforcement remains pending. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
+**Status:** Deterministic stock-return, transfer dispatch/receipt, and tool-custody source-link enforcement implemented in the local Replica Engine. Aggregate history totals and backend-only actor/state checks remain out of scope. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
 
 ### 15.1 Stock issue and reservation workflows
 
@@ -896,7 +896,9 @@ The validator runs after reference-index updates for every delta event and after
 
 Both return and transfer validators run on complete snapshot installation and legacy-store index rebuild. Delta validation is invoked only for relevant document/transaction entity families, and remains inside the atomic SQLite transaction.
 
-**Next enforcement slice:** individually tracked tool-asset and custody-event source linkage.
+**Implemented third slice (tool custody):** Immutable tool events are checked against their delivered source records. Issued events must resolve to a movement for the same asset/item with quantity one, a posted issue transaction/header and matching employee, project, location and timestamp. Returned events must resolve to a quantity-one return movement for the same asset, a posted return document/transaction, and matching receiving location/time. Handover events must resolve to a line for the same asset under an acknowledged handover and match both employees, project and acknowledgement time. Missing/recovery/loss events must resolve to the same asset's investigation and match its status, project, custodian, event time and employee transition. Registration events are checked against the immutable registration timestamp and source shape.
+
+The validator deliberately does not compare historical events to the asset's current state, and does not validate actor-user identity because those IDs are not delivered to the GM replica. It also does not infer historical custody transitions from incomplete event history.
 
 The following must remain explicitly out of scope until completeness and ordering guarantees are proven: aggregate quantities across all historical returns/receipts/issues; reservation/availability totals; “latest event” selection if the full ordered event history is not guaranteed; actor separation requiring user/membership records; and comparisons against current asset state for historical events. Scope-withheld targets remain pending rather than being treated as contradictory evidence.
 
