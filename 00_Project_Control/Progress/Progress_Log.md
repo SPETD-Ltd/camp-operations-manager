@@ -3343,3 +3343,18 @@ This is the first user-confirmed local full-suite verification of the durable re
 The reference-index implementation remains locally verified at **151/151 tests**. This trigger review changed documentation only. No backend source, PostgreSQL trigger, migration, production database, production setting or `main` branch was changed.
 
 **Next:** Design the incremental validation interface around affected aggregate roots and the current target/link index. Implement only deterministic invariants whose required source payloads are present; keep history-wide and backend-only rules explicitly outside the replica's enforcement boundary until delivery completeness is proven.
+
+## 15 December 2026 — Versioned local reference-index upgrade implemented
+
+**Status:** Code and regression tests committed; local verification pending.
+
+- Added a local SQLite schema version marker using `PRAGMA user_version` (version 1).
+- On opening a version-0 local store, the Replica Engine rebuilds the reference target/link indexes from active, non-tombstoned entity projections before the store is usable.
+- The rebuild and schema-version update run in one `BEGIN IMMEDIATE` transaction. A failure rolls back both the derived index and the version marker.
+- Invalid stored JSON, malformed relationship data, or a missing required target fails the upgrade closed and instructs the client to obtain a fresh complete snapshot before resuming delta sync.
+- Newer local schema versions are rejected rather than silently downgraded.
+- Added tests for successful migration of an existing local projection and for atomic rollback when a required reference cannot be resolved.
+
+**Safety boundary:** This changes only the local Replica Engine SQLite store. It does not alter the backend PostgreSQL schema, server migrations, production data or production configuration. Production delta sync remains disabled until the new tests pass locally and the deterministic cross-field invariant slice is complete.
+
+**Next:** Run the focused store/reference suites and the full Replica Engine suite locally. If they pass, continue with deterministic parent-ownership and same-asset cross-field checks.
