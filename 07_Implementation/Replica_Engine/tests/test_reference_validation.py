@@ -152,7 +152,10 @@ def test_absent_nested_lines_do_not_create_line_item_references():
     assert len(links) == 1
     assert links[0].source_path == "project_location_id"
     assert links[0].target_visibility == "external"
-    assert extract_entity_reference_targets("inventory_stock_request", payload) == []
+    targets = extract_entity_reference_targets("inventory_stock_request", payload)
+    assert len(targets) == 1
+    assert targets[0].target_path == "id"
+    assert targets[0].target_id == request_id
 
 
 def test_present_non_array_nested_lines_are_still_rejected():
