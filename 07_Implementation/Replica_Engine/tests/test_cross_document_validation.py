@@ -124,3 +124,24 @@ def test_return_rejects_transaction_linked_to_wrong_transaction_type():
     )
     with pytest.raises(CrossDocumentValidationError, match="non-return transaction"):
         validate_stock_return_documents(db)
+
+
+def test_pending_return_line_target_is_not_treated_as_a_contradiction():
+    db, _, return_doc, return_tx, return_line = fixture()
+    db.execute(
+        "DELETE FROM replica_reference_targets "
+        "WHERE target_entity_type='inventory_stock_return' AND target_id=?",
+        (return_line["id"],),
+    )
+    db.execute("""
+        CREATE TABLE replica_reference_links (
+            source_entity_type TEXT, source_entity_id TEXT, source_path TEXT,
+            source_occurrence_id TEXT, status TEXT
+        )
+    """)
+    db.execute(
+        "INSERT INTO replica_reference_links VALUES "
+        "('inventory_stock_transaction', ?, 'lines[].return_line_id', ?, 'pending')",
+        (return_tx["id"], return_tx["lines"][0]["id"]),
+    )
+    validate_stock_return_documents(db)
