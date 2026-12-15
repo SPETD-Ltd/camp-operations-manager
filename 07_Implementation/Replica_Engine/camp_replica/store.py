@@ -25,6 +25,7 @@ from .payload_validation import (
 from .cross_document_validation import (
     CrossDocumentValidationError,
     validate_stock_return_documents,
+    validate_stock_transfer_documents,
 )
 from .reference_index import (
     ReferenceIndexError,
@@ -318,6 +319,7 @@ class ReplicaStore:
             try:
                 rebuild_reference_index(db, entities)
                 validate_stock_return_documents(db)
+                validate_stock_transfer_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Cannot upgrade local replica reference index: {exc}. "
@@ -530,6 +532,7 @@ class ReplicaStore:
                     ),
                 )
                 validate_stock_return_documents(db)
+                validate_stock_transfer_documents(db)
             except (ReferenceIndexError, CrossDocumentValidationError) as exc:
                 raise ReplicaIntegrityError(
                     f"Snapshot reference integrity validation failed: {exc}"
@@ -674,6 +677,9 @@ class ReplicaStore:
                     ) from exc
                 try:
                     validate_stock_return_documents(
+                        db, changed_entity_type=entity_type
+                    )
+                    validate_stock_transfer_documents(
                         db, changed_entity_type=entity_type
                     )
                 except CrossDocumentValidationError as exc:
