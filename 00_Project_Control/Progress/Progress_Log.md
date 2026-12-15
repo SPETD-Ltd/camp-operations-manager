@@ -3396,3 +3396,18 @@ The reference-index implementation remains locally verified at **151/151 tests**
 **Safety boundary:** Local Replica Engine code, tests and documentation only. No backend migrations, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. The new tests have not yet been run on the user's machine.
 
 **Next:** Implement individually tracked tool-asset and custody-event source linkage, then request one coherent local regression run covering the full Replica Engine suite.
+
+
+## 15 December 2026 — Tool custody source-link invariant slice
+
+- Added validation for immutable tool event source relationships: issued, returned, handed-over, missing-reported, recovered, confirmed-lost and registered events.
+- Issue events must point to a quantity-one movement for the same tool asset/item and match the posted issue header, employee, project, source location and event time.
+- Return events must point to a quantity-one movement for the same asset and match the posted return document/transaction, receiving location and return time.
+- Handover events must point to a line for the same asset under an acknowledged handover and match its employee pair, project and acknowledgement time.
+- Missing/recovery/loss events must match the same asset's investigation lifecycle, project, recorded custodian, event time and employee transition.
+- Registration events are checked against immutable registration time and source shape. Historical events are not compared against the asset's current state, and actor-user identity is not inferred because actor IDs are not delivered to the GM replica.
+- Wired tool-event validation into snapshot installation, local-store upgrade and relevant delta event families. Added focused tests for valid issue, return and handover events plus incorrect asset and investigation links.
+
+**Safety boundary:** Local Replica Engine code, tests and documentation only. No backend migration, PostgreSQL schema, production data or production configuration changed. Production delta sync remains disabled. New tests have not yet been run on the user's machine.
+
+**Next:** Review the three invariant validators together for edge cases, complete static checks and request one coherent local regression run. Do not enable production delta sync until that run passes and remaining known exclusions are accepted/documented.
