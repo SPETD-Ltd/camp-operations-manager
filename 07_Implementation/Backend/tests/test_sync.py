@@ -1427,6 +1427,87 @@ def test_gm_snapshot_requires_every_company_wide_projection_read_permission(
         ) is None
 
 
+def test_gm_snapshot_pages_and_acknowledgement_recheck_company_read_entitlement(api_context):
+    device = _register_device(api_context)
+    role_id = uuid.UUID(api_context["role_id"])
+
+    with SessionLocal() as db:
+        _grant_complete_gm_replica_permissions(db, role_id)
+        db.commit()
+
+    created = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots",
+        headers=_device_headers(api_context, device),
+    )
+    assert created.status_code == 201, created.text
+    snapshot = created.json()
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "inventory.tools.read")
+        )
+        assert permission is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    blocked_page = client.get(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/"
+        f"{snapshot['snapshot_id']}/pages",
+        headers=_device_headers(api_context, device),
+        params={"offset": 0},
+    )
+    assert blocked_page.status_code == 403, blocked_page.text
+
+    # Restore the complete grant to prove the snapshot can still be paged,
+    # then remove it again before acknowledgement.
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "inventory.tools.read")
+        )
+        assert permission is not None
+        db.add(RolePermission(
+            role_id=role_id, permission_id=permission.id
+        ))
+        db.commit()
+
+    page = client.get(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/"
+        f"{snapshot['snapshot_id']}/pages",
+        headers=_device_headers(api_context, device),
+        params={"offset": 0},
+    )
+    assert page.status_code == 200, page.text
+
+    with SessionLocal() as db:
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "inventory.tools.read")
+        )
+        assert permission is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        db.commit()
+
+    blocked_acknowledgement = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/"
+        f"{snapshot['snapshot_id']}/acknowledge",
+        headers=_device_headers(api_context, device),
+        json={
+            "item_count": snapshot["item_count"],
+            "manifest_sha256": snapshot["manifest_sha256"],
+        },
+    )
+    assert blocked_acknowledgement.status_code == 403, blocked_acknowledgement.text
+
+
 def test_gm_snapshot_rejects_project_scoped_only_projection_read_permission(api_context):
     device = _register_device(api_context)
     company_id = uuid.UUID(api_context["company"]["id"])
