@@ -140,7 +140,7 @@ def test_external_targets_are_not_looked_up():
     assert calls == []
 
 
-def test_absent_nested_lines_are_treated_as_no_reference_occurrences():
+def test_absent_nested_lines_do_not_create_line_item_references():
     company_id, request_id, project_location_id = [uid() for _ in range(3)]
     payload = {
         "id": request_id,
@@ -148,7 +148,10 @@ def test_absent_nested_lines_are_treated_as_no_reference_occurrences():
         "project_location_id": project_location_id,
     }
 
-    assert extract_entity_reference_links("inventory_stock_request", payload) == []
+    links = extract_entity_reference_links("inventory_stock_request", payload)
+    assert len(links) == 1
+    assert links[0].source_path == "project_location_id"
+    assert links[0].target_visibility == "external"
     assert extract_entity_reference_targets("inventory_stock_request", payload) == []
 
 
