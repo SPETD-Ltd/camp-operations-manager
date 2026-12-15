@@ -12,6 +12,20 @@ from typing import Any, Callable
 from .reference_registry import ALL_INVENTORY_REFERENCE_SPECS, ReferenceSpec
 
 
+_SPECS_BY_SOURCE: dict[str, tuple[ReferenceSpec, ...]] = {}
+_TARGET_PATHS_BY_ENTITY: dict[str, frozenset[str]] = {}
+for _entity_type in {spec.source_entity for spec in ALL_INVENTORY_REFERENCE_SPECS}:
+    _SPECS_BY_SOURCE[_entity_type] = tuple(
+        spec for spec in ALL_INVENTORY_REFERENCE_SPECS
+        if spec.source_entity == _entity_type
+    )
+for _entity_type in {spec.target_entity for spec in ALL_INVENTORY_REFERENCE_SPECS}:
+    _TARGET_PATHS_BY_ENTITY[_entity_type] = frozenset(
+        spec.target_path for spec in ALL_INVENTORY_REFERENCE_SPECS
+        if spec.target_entity == _entity_type
+    )
+
+
 class ReferenceValidationError(ValueError):
     """A known reference target violates its declared identity contract."""
 
@@ -86,9 +100,7 @@ def extract_entity_reference_links(
         raise ReferenceValidationError("Reference source requires canonical id and company_id.")
 
     links: list[ReferenceLink] = []
-    for spec in ALL_INVENTORY_REFERENCE_SPECS:
-        if spec.source_entity != entity_type:
-            continue
+    for spec in _SPECS_BY_SOURCE.get(entity_type, ()):
         for occurrence_id, target_id, source_item_id in _source_occurrences(spec, payload):
             if not isinstance(target_id, str):
                 raise ReferenceValidationError(
@@ -128,11 +140,7 @@ def extract_entity_reference_targets(
     if not isinstance(root_id, str) or not isinstance(company_id, str):
         raise ReferenceValidationError("Reference target requires canonical id and company_id.")
 
-    paths = {
-        spec.target_path
-        for spec in ALL_INVENTORY_REFERENCE_SPECS
-        if spec.target_entity == entity_type
-    }
+    paths = _TARGET_PATHS_BY_ENTITY.get(entity_type, frozenset())
     targets: list[ReferenceTarget] = []
     if "id" in paths:
         item_id = payload.get("item_id")
