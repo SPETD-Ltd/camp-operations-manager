@@ -72,6 +72,7 @@ def test_reference_registry_rejects_unknown_scope_key():
         "inventory_item",
         "id",
         "company_and_magic",
+        nullable=False,
     )
     with pytest.raises(ValueError, match="Unsupported reference scope"):
         validate_reference_registry((invalid,))
