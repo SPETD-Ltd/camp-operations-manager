@@ -1075,6 +1075,11 @@ def validate_stock_request_issue_documents(
                 f"Stock issue {issue_id} points to a request that was not approved."
             )
 
+        issue_quantities_by_request_line: dict[str, Decimal] = {}
+        approved_by_request_line: dict[str, Decimal] = {}
+        issue_quantities_by_reservation: dict[str, Decimal] = {}
+        reserved_by_reservation: dict[str, Decimal] = {}
+
         for movement in transaction.get("lines", []):
             line_id = movement.get("stock_request_line_id")
             if movement.get("movement_type") != "issue" or not line_id:
@@ -1107,6 +1112,11 @@ def validate_stock_request_issue_documents(
                 raise CrossDocumentValidationError(
                     f"Stock issue {issue_id} or request line {line_id} has an invalid quantity."
                 ) from exc
+            issue_quantities_by_request_line[line_id] = (
+                issue_quantities_by_request_line.get(line_id, Decimal("0"))
+                + movement_quantity
+            )
+            approved_by_request_line[line_id] = approved_quantity
             if (
                 movement_quantity <= 0
                 or approved_quantity <= 0
@@ -1158,9 +1168,28 @@ def validate_stock_request_issue_documents(
                 raise CrossDocumentValidationError(
                     f"Stock reservation {reservation_id} has an invalid quantity."
                 ) from exc
-            if movement_quantity > reserved_quantity:
+            issue_quantities_by_reservation[reservation_id] = (
+                issue_quantities_by_reservation.get(reservation_id, Decimal("0"))
+                + movement_quantity
+            )
+            reserved_by_reservation[reservation_id] = reserved_quantity
+
+        # One request line can expand into several quantity-one movements for
+        # individually tracked tools. Validate the complete transaction total,
+        # not just each movement independently. Historical issue totals remain
+        # out of scope because prior transactions may be withheld by sync scope.
+        for line_id, issued_quantity in issue_quantities_by_request_line.items():
+            if issued_quantity > approved_by_request_line[line_id]:
                 raise CrossDocumentValidationError(
-                    f"Stock issue {issue_id} movement exceeds its reservation quantity."
+                    f"Stock issue {issue_id} aggregate movements exceed the approved quantity for request line {line_id}."
+                )
+
+        # A single reservation can likewise back multiple individual-tool
+        # movements in one posted issue transaction.
+        for reservation_id, issued_quantity in issue_quantities_by_reservation.items():
+            if issued_quantity > reserved_by_reservation[reservation_id]:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} aggregate movements exceed reservation {reservation_id} quantity."
                 )
 
 def validate_receipt_count_adjustment_documents(
