@@ -220,6 +220,7 @@ def test_reference_target_visibility_distinguishes_required_withheld_and_externa
         for spec in ALL_INVENTORY_REFERENCE_SPECS
     }
     assert by_key[("inventory_stock_transaction", "lines[].item_id")].target_visibility == "required"
+    assert by_key[("inventory_reorder_threshold", "item_id")].target_visibility == "required"
     assert by_key[("inventory_goods_receipt", "received_by_employee_id")].target_visibility == "required"
     assert by_key[("inventory_stock_transfer_receipt", "transfer_id")].target_visibility == "required"
     assert by_key[("inventory_stock_transaction", "lines[].from_location_id")].target_visibility == "may_be_withheld"
