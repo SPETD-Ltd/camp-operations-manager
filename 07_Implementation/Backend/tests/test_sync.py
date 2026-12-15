@@ -11,9 +11,9 @@ from sqlalchemy import delete, select
 
 from app.database import SessionLocal
 from app.models import (
-    CompanyMembership, SyncAuthAuditThrottle, SyncChange, SyncDevice, User,
-    Permission, RolePermission, Project, Site, SyncDeviceSnapshot,
-    SyncOutboxEvent,
+    CompanyMembership, MembershipRole, Role, SyncAuthAuditThrottle, SyncChange,
+    SyncDevice, User, Permission, RolePermission, Project, Site,
+    SyncDeviceSnapshot, SyncOutboxEvent,
 )
 from app.models.audit import AuditLog
 from app.services.sync_outbox import record_sync_outbox_event
@@ -59,6 +59,29 @@ def _device_headers(context, device):
         **context["headers"],
         "X-Sync-Device-Token": device["_client_credential"],
     }
+
+
+def _grant_complete_gm_replica_permissions(db, role_id):
+    from app.services.sync_delivery_ledger import gm_replica_required_permissions
+
+    required = set(gm_replica_required_permissions())
+    required.update(
+        policy.delivery_permission for policy in SYNC_ENTITY_POLICIES.values()
+    )
+    required.update({"sync.replica.full"})
+    for code in sorted(required):
+        permission = db.scalar(
+            select(Permission).where(Permission.code == code)
+        )
+        assert permission is not None, code
+        existing = db.scalar(
+            select(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        if existing is None:
+            db.add(RolePermission(role_id=role_id, permission_id=permission.id))
 
 
 
@@ -1012,9 +1035,10 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     device = _register_device(api_context)
     headers = _device_headers(api_context, device)
 
-    # The test role receives the explicit company-level gates required by
-    # every currently registered projection. Production company-admin roles
-    # receive these through the narrow sync.delivery seeding rule.
+    # The test role receives the complete company-wide GM projection
+    # entitlement and every entity delivery gate explicitly. Production
+    # company-admin roles must be reconciled deliberately; legacy roles are
+    # not silently broadened by the sync.delivery seeding rule.
     from dataclasses import replace
     from app.sync_policy import SYNC_ENTITY_POLICIES
     monkeypatch.setitem(
@@ -1023,16 +1047,7 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
         replace(SYNC_ENTITY_POLICIES["project"], delivery_schema_version=2),
     )
     with SessionLocal() as db:
-        for policy in SYNC_ENTITY_POLICIES.values():
-            for code in (policy.delivery_permission, policy.read_permission):
-                permission = db.scalar(select(Permission).where(Permission.code == code))
-                assert permission is not None, code
-                existing = db.scalar(select(RolePermission).where(
-                    RolePermission.role_id == role_id,
-                    RolePermission.permission_id == permission.id,
-                ))
-                if existing is None:
-                    db.add(RolePermission(role_id=role_id, permission_id=permission.id))
+        _grant_complete_gm_replica_permissions(db, role_id)
         project = Project(
             company_id=company_id,
             code=f"SNAP-{uuid.uuid4().hex[:8]}",
@@ -1206,14 +1221,14 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
 
     # A changed effective permission set invalidates the GM delta baseline.
     with SessionLocal() as db:
-        employee_read = db.scalar(
-            select(Permission).where(Permission.code == "employees.read")
+        delivery_gate = db.scalar(
+            select(Permission).where(Permission.code == "sync.delivery.site")
         )
-        assert employee_read is not None
+        assert delivery_gate is not None
         db.execute(
             delete(RolePermission).where(
                 RolePermission.role_id == role_id,
-                RolePermission.permission_id == employee_read.id,
+                RolePermission.permission_id == delivery_gate.id,
             )
         )
         db.commit()
@@ -1283,24 +1298,39 @@ def test_gm_snapshot_requires_full_replica_permission(api_context):
             )
         ) is None
 
+def test_gm_projection_permission_contract_covers_every_policy_and_catalogue_entry():
+    from app.access_control_catalogue import PERMISSIONS
+    from app.services.sync_delivery_ledger import (
+        GM_REQUIRED_REFERENCE_PERMISSIONS,
+        gm_replica_required_permissions,
+    )
+
+    required = gm_replica_required_permissions()
+    assert len(required) == 27
+    assert {
+        policy.read_permission for policy in SYNC_ENTITY_POLICIES.values()
+    } <= required
+    assert set(GM_REQUIRED_REFERENCE_PERMISSIONS) <= required
+    assert required <= set(PERMISSIONS)
+
+
 @pytest.mark.parametrize(
     "permission_code",
-    [
-        "employees.read",
-        "operational_plans.read",
-        "project_locations.read",
-        "positions.read",
-        "competencies.read",
-        "authorisations.read",
-    ],
+    sorted(
+        __import__(
+            "app.services.sync_delivery_ledger",
+            fromlist=["gm_replica_required_permissions"],
+        ).gm_replica_required_permissions()
+    ),
 )
-def test_gm_snapshot_requires_all_company_wide_task_reference_permissions(
+def test_gm_snapshot_requires_every_company_wide_projection_read_permission(
     api_context, permission_code
 ):
     device = _register_device(api_context)
     role_id = uuid.UUID(api_context["role_id"])
 
     with SessionLocal() as db:
+        _grant_complete_gm_replica_permissions(db, role_id)
         permission = db.scalar(
             select(Permission).where(Permission.code == permission_code)
         )
@@ -1325,4 +1355,61 @@ def test_gm_snapshot_requires_all_company_wide_task_reference_permissions(
                 SyncDeviceSnapshot.device_id == uuid.UUID(device["id"])
             )
         ) is None
+
+
+def test_gm_snapshot_rejects_project_scoped_only_projection_read_permission(api_context):
+    device = _register_device(api_context)
+    company_id = uuid.UUID(api_context["company"]["id"])
+    role_id = uuid.UUID(api_context["role_id"])
+    membership_id = uuid.UUID(api_context["membership_id"])
+
+    with SessionLocal() as db:
+        _grant_complete_gm_replica_permissions(db, role_id)
+        permission = db.scalar(
+            select(Permission).where(Permission.code == "inventory.tools.read")
+        )
+        assert permission is not None
+        db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role_id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+        project = Project(
+            company_id=company_id,
+            code=f"SCOPED-{uuid.uuid4().hex[:8]}",
+            name="Scoped permission test project",
+            status="planned",
+            priority="normal",
+            is_active=True,
+        )
+        db.add(project)
+        db.flush()
+        scoped_role = Role(
+            company_id=company_id,
+            code=f"gm_scoped_{uuid.uuid4().hex[:8]}",
+            name="Scoped inventory reader",
+            is_system_role=False,
+        )
+        db.add(scoped_role)
+        db.flush()
+        db.add_all([
+            RolePermission(role_id=scoped_role.id, permission_id=permission.id),
+            MembershipRole(
+                company_id=company_id,
+                membership_id=membership_id,
+                role_id=scoped_role.id,
+                scope_type="project",
+                project_id=project.id,
+                is_active=True,
+            ),
+        ])
+        db.commit()
+
+    response = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots",
+        headers=_device_headers(api_context, device),
+    )
+    assert response.status_code == 403, response.text
+
 
