@@ -823,16 +823,20 @@ The pending state is intentionally conservative: a target that remains unavailab
 
 The new local SQLite tables are created idempotently during store initialisation; no backend migration or production database change is involved. Tests have been added for manifest-order independence, required-target rejection, pending resolution across a later delta, company/item mismatch, external references, duplicate nested IDs, target removal/tombstones, and atomic rollback. These tests passed in the user's local environment on 15 December 2026: 151 focused tests and 151 total Replica Engine tests.
 
-### Local-store upgrade/recovery release gate
+### Local-store upgrade and recovery behaviour
 
-The reference index is derived from the active entity projections and is populated during snapshot installation. A local database created by an older Replica Engine version will not automatically have complete reference rows merely because the new tables are created on open.
+**Implemented; local verification pending.** The store now uses SQLite PRAGMA user_version as its local schema-version marker (current version: 1). On opening a version-0 store, it transactionally rebuilds both reference tables from all active, non-tombstoned entity projections before the store can be used.
 
-Before production activation, one of these must be implemented and tested:
-- A versioned local-store upgrade that rebuilds the target/link indexes from the active projections inside a transaction, or
-- A forced fresh server snapshot before the upgraded client is allowed to resume delta sync.
+- Rebuild is deterministic and independent of projection row order.
+- Existing tombstones are excluded because they are not active targets or sources.
+- The target/link rebuild and schema-version update occur in one BEGIN IMMEDIATE transaction. A failure rolls back both the derived indexes and the version marker.
+- Invalid stored JSON, malformed reference projections, or a missing required target fail the open operation closed. The error directs the client to obtain a fresh complete snapshot before delta sync resumes.
+- A database whose local schema version is newer than the client supports is rejected rather than downgraded.
+- New empty stores are initialised through the same versioned path.
 
-Until that upgrade path exists, do not enable production delta sync against a pre-reference-index local database. This is not currently a production risk because the GM replica remains disabled and the work is still a development foundation.
+Regression tests cover successful rebuild from a pre-index database and rollback/fail-closed behaviour when a legacy projection cannot satisfy a required reference. These tests still require local execution.
 
+This replaces the previous unimplemented release gate. Production delta sync must nevertheless remain disabled until the new migration tests pass locally and the remaining cross-field invariants are implemented and verified.
 
 ## 15. Source-backed cross-field trigger invariant matrix
 
