@@ -690,7 +690,7 @@ class ReplicaStore:
                     )
                 except CrossDocumentValidationError as exc:
                     raise ReplicaIntegrityError(
-                        f"Invalid stock return cross-document relationships: {exc}"
+                        f"Invalid cross-document relationships: {exc}"
                     ) from exc
                 db.execute(
                     "INSERT INTO replica_event_journal VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
