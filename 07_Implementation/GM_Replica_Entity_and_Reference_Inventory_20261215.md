@@ -840,7 +840,7 @@ This replaces the previous unimplemented release gate. Production delta sync mus
 
 ## 15. Source-backed cross-field trigger invariant matrix
 
-**Status:** Inspection documented; enforcement not yet implemented. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
+**Status:** Initial stock-return enforcement implemented in the local Replica Engine; transfer and tool-custody enforcement remain pending. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
 
 ### 15.1 Stock issue and reservation workflows
 
@@ -888,7 +888,11 @@ Backend trigger inspection confirms:
 
 ### 15.5 Enforcement boundaries and implementation order
 
-The first safe enforcement slice should validate deterministic aggregate relationships and field equality using the existing target index plus complete root payloads: parent ownership of nested line targets; issue/return/transfer source-document linkage; same-tool-asset identity; and movement-to-document field equality. A validator must run when either side changes, not only when the source link is first ingested, and it must remain inside the store's existing SQLite transaction so a failure rolls back projection, journal and cursor together.
+**Implemented first slice (stock returns):** `cross_document_validation.py` now checks the original issue aggregate owns each available original issue movement line; the original issue transaction is posted and typed `issue`; the issue header is posted/acknowledged; the return is linked to a `return` transaction; posted returns link to posted transactions; and every available posted return movement matches its return line's parent return, item, quantity, unit, stock condition, container state and receiving location. Posted return movements must have return-line links, and available return lines must match movements one-to-one. A target explicitly pending in the durable reference index is not treated as a contradiction.
+
+The validator runs after reference-index updates for every delta event and after complete snapshot/reference-index rebuilds, within the existing SQLite transaction. Therefore changes to either side trigger revalidation, and a failure rolls back projection, journal and cursor together. The initial implementation deliberately does not calculate history-wide returned quantities or infer facts from withheld targets.
+
+**Next enforcement slices:** transfer dispatch/receipt ownership and movement equality, followed by individually tracked tool-asset and custody-event source linkage.
 
 The following must remain explicitly out of scope until completeness and ordering guarantees are proven: aggregate quantities across all historical returns/receipts/issues; reservation/availability totals; “latest event” selection if the full ordered event history is not guaranteed; actor separation requiring user/membership records; and comparisons against current asset state for historical events. Scope-withheld targets remain pending rather than being treated as contradictory evidence.
 
