@@ -1252,6 +1252,10 @@ def validate_receipt_count_adjustment_documents(
             raise CrossDocumentValidationError(
                 f"Goods receipt {receipt_id} is linked to a non-receipt transaction."
             )
+        if transaction.get("company_id") != receipt.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Goods receipt {receipt_id} and its transaction belong to different companies."
+            )
         if receipt.get("status") == "posted" and transaction.get("status") != "posted":
             raise CrossDocumentValidationError(
                 f"Posted goods receipt {receipt_id} is linked to an unposted transaction."
@@ -1353,6 +1357,10 @@ def validate_receipt_count_adjustment_documents(
             raise CrossDocumentValidationError(
                 f"Stock count {count_id} is linked to a non-adjustment transaction."
             )
+        if transaction.get("company_id") != count.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock count {count_id} and its transaction belong to different companies."
+            )
         if transaction.get("status") != "posted":
             raise CrossDocumentValidationError(
                 f"Posted stock count {count_id} is linked to an unposted adjustment transaction."
@@ -1449,6 +1457,10 @@ def validate_receipt_count_adjustment_documents(
         if transaction.get("transaction_type") != "adjustment":
             raise CrossDocumentValidationError(
                 f"Stock adjustment {adjustment_id} is linked to a non-adjustment transaction."
+            )
+        if transaction.get("company_id") != adjustment.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock adjustment {adjustment_id} and its transaction belong to different companies."
             )
         if adjustment.get("status") == "posted" and transaction.get("status") != "posted":
             raise CrossDocumentValidationError(
