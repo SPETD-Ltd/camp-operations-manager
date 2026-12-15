@@ -489,3 +489,26 @@ def test_delete_rejects_integer_one_as_deleted_boolean():
     assert store.metadata()["last_applied_company_revision"] == 10
     entity = store.get_entity("employee", ENTITY)
     assert entity["is_tombstone"] is False
+
+def test_snapshot_rejects_payload_from_another_company():
+    store = make_store()
+    other_company_id = str(uuid.uuid4())
+    value = item(payload={"company_id": other_company_id})
+    digest = manifest_sha256([value])
+    store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=SNAPSHOT,
+        snapshot_revision=1,
+        item_count=1,
+        manifest_digest=digest,
+        page_size=1,
+    )
+    with pytest.raises(ReplicaIntegrityError, match="company"):
+        add_page(
+            store,
+            snapshot_id=SNAPSHOT,
+            offset=0,
+            page_size=1,
+            items=[value],
+        )
