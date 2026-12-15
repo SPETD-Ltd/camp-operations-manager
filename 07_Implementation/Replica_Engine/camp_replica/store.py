@@ -225,6 +225,36 @@ class ReplicaStore:
                 is_tombstone INTEGER NOT NULL DEFAULT 0 CHECK (is_tombstone IN (0, 1)),
                 PRIMARY KEY (entity_type, entity_id)
             );
+            CREATE TABLE IF NOT EXISTS replica_reference_targets (
+                target_entity_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                target_path TEXT NOT NULL,
+                root_entity_id TEXT NOT NULL,
+                company_id TEXT NOT NULL,
+                item_id TEXT,
+                PRIMARY KEY (target_entity_type, target_id, target_path)
+            );
+            CREATE INDEX IF NOT EXISTS ix_replica_reference_target_root
+                ON replica_reference_targets (target_entity_type, root_entity_id);
+            CREATE TABLE IF NOT EXISTS replica_reference_links (
+                source_entity_type TEXT NOT NULL,
+                source_entity_id TEXT NOT NULL,
+                source_path TEXT NOT NULL,
+                source_occurrence_id TEXT NOT NULL,
+                target_entity_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                target_path TEXT NOT NULL,
+                company_id TEXT NOT NULL,
+                expected_item_id TEXT,
+                scope_key TEXT NOT NULL CHECK (scope_key IN ('company', 'company_item')),
+                target_visibility TEXT NOT NULL CHECK (target_visibility IN ('required', 'may_be_withheld', 'external')),
+                status TEXT NOT NULL CHECK (status IN ('resolved', 'pending', 'external')),
+                PRIMARY KEY (source_entity_type, source_entity_id, source_path, source_occurrence_id)
+            );
+            CREATE INDEX IF NOT EXISTS ix_replica_reference_pending_target
+                ON replica_reference_links (target_entity_type, target_id, target_path, status);
+            CREATE INDEX IF NOT EXISTS ix_replica_reference_source
+                ON replica_reference_links (source_entity_type, source_entity_id);
             CREATE TABLE IF NOT EXISTS replica_event_journal (
                 company_revision INTEGER PRIMARY KEY CHECK (company_revision > 0),
                 event_id TEXT NOT NULL UNIQUE,
@@ -427,6 +457,18 @@ class ReplicaStore:
                     (item["entity_type"], item["entity_id"], item["schema_version"],
                      item["entity_revision"], canonical_json(item["payload"])),
                 )
+            try:
+                rebuild_reference_index(
+                    db,
+                    (
+                        (item["entity_type"], item["entity_id"], item["payload"])
+                        for item in items
+                    ),
+                )
+            except ReferenceIndexError as exc:
+                raise ReplicaIntegrityError(
+                    f"Snapshot reference integrity validation failed: {exc}"
+                ) from exc
             db.execute(
                 "INSERT INTO replica_metadata VALUES (1, ?, ?, ?, ?, ?, ?, 'awaiting_snapshot_ack') "
                 "ON CONFLICT(singleton) DO UPDATE SET company_id=excluded.company_id, device_id=excluded.device_id, "
@@ -550,6 +592,17 @@ class ReplicaStore:
                     "entity_revision=excluded.entity_revision, payload_json=excluded.payload_json, is_tombstone=excluded.is_tombstone",
                     (entity_type, entity_id, event["schema_version"], entity_revision, canonical_json(payload), tombstone),
                 )
+                try:
+                    update_reference_index(
+                        db,
+                        entity_type=entity_type,
+                        entity_id=entity_id,
+                        payload=None if tombstone else payload,
+                    )
+                except ReferenceIndexError as exc:
+                    raise ReplicaIntegrityError(
+                        f"Invalid {entity_type} reference relationships: {exc}"
+                    ) from exc
                 db.execute(
                     "INSERT INTO replica_event_journal VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (revision, event_id, entity_type, entity_id, entity_revision, operation,
@@ -599,6 +652,10 @@ class ReplicaStore:
         keys = ("company_id", "device_id", "active_snapshot_id", "manifest_sha256",
                 "last_applied_company_revision", "last_acknowledged_company_revision", "state")
         return dict(zip(keys, row))
+
+    def reference_status_counts(self) -> dict[str, int]:
+        """Return resolved, pending (scope-withheld/awaiting), and external link counts."""
+        return _reference_status_counts(self._db)
 
     def get_entity(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         entity_type = str(entity_type).casefold()
