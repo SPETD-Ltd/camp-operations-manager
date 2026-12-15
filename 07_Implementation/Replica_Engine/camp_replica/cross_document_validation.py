@@ -49,12 +49,21 @@ def _line(payload: dict[str, Any], line_id: str) -> dict[str, Any] | None:
     )
 
 
-def validate_stock_return_documents(db: Any) -> None:
+def validate_stock_return_documents(
+    db: Any, *, changed_entity_type: str | None = None
+) -> None:
     """Validate available issue/return documents and their movement lines.
 
-    A missing target is deliberately skipped here: the durable reference
-    index tracks whether it is pending because of delivery scope/order.
+    Delta callers identify the changed family so unrelated events avoid a
+    full stock-return scan. A missing target is deliberately skipped here:
+    the durable reference index tracks whether it is pending because of
+    delivery scope/order.
     """
+    if changed_entity_type is not None and changed_entity_type not in {
+        "inventory_stock_return", "inventory_stock_issue",
+        "inventory_stock_transaction",
+    }:
+        return
     returns = _entities(db, "inventory_stock_return")
     transactions = _entities(db, "inventory_stock_transaction")
     transaction_by_id = {value["id"]: value for value in transactions}
