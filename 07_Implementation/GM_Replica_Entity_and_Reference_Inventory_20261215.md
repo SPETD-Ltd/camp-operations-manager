@@ -840,7 +840,7 @@ This replaces the previous unimplemented release gate. Production delta sync mus
 
 ## 15. Source-backed cross-field trigger invariant matrix
 
-**Status:** Initial stock-return enforcement implemented in the local Replica Engine; transfer and tool-custody enforcement remain pending. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
+**Status:** Deterministic stock-return and transfer dispatch/receipt enforcement implemented in the local Replica Engine; tool-custody enforcement remains pending. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
 
 ### 15.1 Stock issue and reservation workflows
 
@@ -892,7 +892,11 @@ Backend trigger inspection confirms:
 
 The validator runs after reference-index updates for every delta event and after complete snapshot/reference-index rebuilds, within the existing SQLite transaction. Therefore changes to either side trigger revalidation, and a failure rolls back projection, journal and cursor together. The initial implementation deliberately does not calculate history-wide returned quantities or infer facts from withheld targets.
 
-**Next enforcement slices:** transfer dispatch/receipt ownership and movement equality, followed by individually tracked tool-asset and custody-event source linkage.
+**Implemented second slice (transfers):** Dispatch movements are checked against their owning transfer lines, including transaction type, item, dispatched quantity, unit, stock condition, container state and source location. The dispatch transaction must be the one linked by the transfer header, and dispatched lifecycle states require it to be posted. Receipt lines must reference a line owned by the same transfer and match item/container state/condition. Posted receipt movements must belong to the same receipt and match item, received quantity, inherited unit, condition, container state and destination location. A posted receipt cannot belong to an undispatched transfer. Pending forward references to transfer receipt lines remain pending until their target arrives.
+
+Both return and transfer validators run on complete snapshot installation and legacy-store index rebuild. Delta validation is invoked only for relevant document/transaction entity families, and remains inside the atomic SQLite transaction.
+
+**Next enforcement slice:** individually tracked tool-asset and custody-event source linkage.
 
 The following must remain explicitly out of scope until completeness and ordering guarantees are proven: aggregate quantities across all historical returns/receipts/issues; reservation/availability totals; “latest event” selection if the full ordered event history is not guaranteed; actor separation requiring user/membership records; and comparisons against current asset state for historical events. Scope-withheld targets remain pending rather than being treated as contradictory evidence.
 
