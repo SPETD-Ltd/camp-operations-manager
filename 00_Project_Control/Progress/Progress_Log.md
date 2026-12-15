@@ -3328,3 +3328,18 @@ The next validation design must account for durable deferred references, complet
 This is the first user-confirmed local full-suite verification of the durable reference-index implementation. It does not remove the pre-index local-store upgrade release gate, and it does not certify the not-yet-implemented cross-field trigger invariants. No production database, backend migration, production setting or `main` branch was changed.
 
 **Next:** Continue the source-backed cross-field invariant review and implementation, then design and test the transactional local-store index rebuild/upgrade path before any production activation.
+
+
+## 15 December 2026 — Backend trigger invariant review expanded
+
+**Status:** Source-backed invariant matrix documented; no cross-field enforcement code added in this review step.
+
+- Inspected backend PostgreSQL trigger definitions for stock issues, reservations, transfers, transfer receipts, controlled returns, reusable-tool events, custody handovers and missing-tool investigations.
+- Added Section 15 to `07_Implementation/GM_Replica_Entity_and_Reference_Inventory_20261215.md`, separating deterministic aggregate/field relationships from history-wide calculations and backend-only actor checks.
+- Recorded exact issue/request linkage, reservation identity and fulfilment, transfer dispatch/receipt matching, return-to-original-issue lifecycle and quantity limits, same-tool event linkage, custody handover identity, and missing-investigation snapshot rules.
+- Explicitly identified unsafe shortcuts: checking current asset state against historical events, treating scope-withheld targets as contradictions, calculating cumulative quantities from incomplete history, or claiming actor-separation checks without user/membership records in the replica contract.
+- The proposed first enforcement slice is deterministic aggregate ownership and cross-record field equality, validated on both source and target changes inside the existing SQLite transaction. Event ordering and pending references must remain intact.
+
+The reference-index implementation remains locally verified at **151/151 tests**. This trigger review changed documentation only. No backend source, PostgreSQL trigger, migration, production database, production setting or `main` branch was changed.
+
+**Next:** Design the incremental validation interface around affected aggregate roots and the current target/link index. Implement only deterministic invariants whose required source payloads are present; keep history-wide and backend-only rules explicitly outside the replica's enforcement boundary until delivery completeness is proven.
