@@ -90,28 +90,6 @@ def _link_from_row(row: tuple[Any, ...]) -> ReferenceLink:
     )
 
 
-def _resolve_pending_for_target(
-    db: Any, target: ReferenceTarget
-) -> None:
-    rows = db.execute(
-        "SELECT source_entity_type, source_entity_id, source_path, source_occurrence_id, "
-        "target_entity_type, target_id, target_path, company_id, expected_item_id, "
-        "scope_key, target_visibility "
-        "FROM replica_reference_links "
-        "WHERE target_entity_type=? AND target_id=? AND target_path=? AND status='pending'",
-        (target.entity_type, target.target_id, target.target_path),
-    ).fetchall()
-    for row in rows:
-        link = _link_from_row(row)
-        _verify_link(db, link, target)
-        db.execute(
-            "UPDATE replica_reference_links SET status='resolved' "
-            "WHERE source_entity_type=? AND source_entity_id=? AND source_path=? "
-            "AND source_occurrence_id=?",
-            (link.source_entity, link.source_id, link.source_path, link.source_occurrence_id),
-        )
-
-
 def _replace_targets(
     db: Any, entity_type: str, entity_id: str, payload: dict[str, Any] | None
 ) -> None:
