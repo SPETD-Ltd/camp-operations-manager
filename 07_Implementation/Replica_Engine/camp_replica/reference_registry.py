@@ -28,8 +28,8 @@ class ReferenceSpec:
 # target_visibility describes whether the full GM projection guarantees the
 # target, whether independent policy may withhold it, or whether it is external.
 #
-# This is a mapping, not an instruction to reject a missing target during
-# individual event application. Target existence timing is a separate policy.
+# Missing-target handling is determined by target_visibility and the store's
+# snapshot/delta lifecycle. A non-null field alone never implies target visibility.
 INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].item_id",
