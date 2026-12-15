@@ -393,7 +393,7 @@ def test_store_persists_pending_reference_and_resolves_it_in_later_delta():
         "occurred_at": "2026-12-15T00:00:00+11:00",
         "recorded_at": "2026-12-15T00:00:01+11:00",
     }
-    with pytest.raises(ReplicaIntegrityError):
+    with pytest.raises(ReplicaIntegrityError, match="Delta payload company"):
         store.apply_delta_batch([invalid_change])
     assert store.metadata()["last_applied_company_revision"] == 10
     assert store.get_entity("inventory_location", location_id) is None
