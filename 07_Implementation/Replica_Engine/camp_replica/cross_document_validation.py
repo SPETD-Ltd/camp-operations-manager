@@ -72,8 +72,16 @@ def validate_stock_return_documents(
         return_id = return_doc["id"]
         issue_doc = _entity(db, "inventory_stock_issue", return_doc["original_issue_id"])
         if issue_doc is not None:
+            if issue_doc.get("company_id") != return_doc.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Stock return {return_id} and its original issue belong to different companies."
+                )
             issue_tx = transaction_by_id.get(issue_doc["stock_transaction_id"])
             if issue_tx is not None:
+                if issue_tx.get("company_id") != issue_doc.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Original issue for stock return {return_id} and its transaction belong to different companies."
+                    )
                 if issue_tx.get("transaction_type") != "issue" or issue_tx.get("status") != "posted":
                     raise CrossDocumentValidationError(
                         f"Stock return {return_id} points to an issue that is not a posted issue transaction."
@@ -108,6 +116,10 @@ def validate_stock_return_documents(
         return_tx = transaction_by_id.get(return_doc["stock_transaction_id"])
         if return_tx is None:
             continue
+        if return_tx.get("company_id") != return_doc.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} and its transaction belong to different companies."
+            )
         if return_tx.get("transaction_type") != "return":
             raise CrossDocumentValidationError(
                 f"Stock return {return_id} is linked to a non-return transaction."
