@@ -251,3 +251,47 @@ def test_reference_target_visibility_classification_totals_are_complete():
         "may_be_withheld": 41,
         "external": 2,
     }
+
+
+def test_task_reference_registry_covers_project_and_task_parent_links():
+    from camp_replica.reference_registry import TASK_REFERENCE_SPECS
+
+    declared = {
+        (spec.source_entity, spec.source_path, spec.target_entity, spec.target_visibility)
+        for spec in TASK_REFERENCE_SPECS
+    }
+    expected = {
+        ("task", "project_id", "project", "required"),
+        ("task_status_history", "project_id", "project", "required"),
+        ("task_status_history", "task_id", "task", "required"),
+        ("task_assignment_history", "project_id", "project", "required"),
+        ("task_assignment_history", "task_id", "task", "required"),
+        ("task_contributor", "project_id", "project", "required"),
+        ("task_contributor", "task_id", "task", "required"),
+        ("task_dependency", "project_id", "project", "required"),
+        ("task_dependency", "dependent_task_id", "task", "required"),
+        ("task_dependency", "prerequisite_task_id", "task", "required"),
+        ("task_workforce_requirement", "project_id", "project", "required"),
+        ("task_workforce_requirement", "task_id", "task", "required"),
+    }
+    assert declared == expected
+    assert len(declared) == len(TASK_REFERENCE_SPECS)
+    validate_reference_registry()
+
+
+def test_reference_extractor_indexes_task_project_and_parent_task_links():
+    from camp_replica.reference_validation import extract_entity_reference_links
+
+    company_id, project_id, task_id, child_id = [__import__("uuid").uuid4().__str__() for _ in range(4)]
+    links = extract_entity_reference_links(
+        "task_contributor",
+        {
+            "id": child_id, "company_id": company_id,
+            "project_id": project_id, "task_id": task_id,
+        },
+    )
+    assert {(link.target_entity, link.target_id, link.target_path) for link in links} == {
+        ("project", project_id, "id"),
+        ("task", task_id, "id"),
+    }
+    assert all(link.target_visibility == "required" for link in links)
