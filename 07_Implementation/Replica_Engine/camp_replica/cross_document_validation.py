@@ -205,6 +205,10 @@ def validate_stock_transfer_documents(
                     raise CrossDocumentValidationError(
                         f"Transfer {transfer_id} is linked to a non-issue dispatch transaction."
                     )
+                if transfer.get("status") in {"in_transit", "partially_received", "received"} and dispatch.get("status") != "posted":
+                    raise CrossDocumentValidationError(
+                        f"Dispatched transfer {transfer_id} is linked to an unposted transaction."
+                    )
                 transfer_lines = transfer.get("lines", [])
                 movement_lines = dispatch.get("lines", [])
                 if dispatch.get("status") == "posted":
@@ -302,6 +306,12 @@ def validate_stock_transfer_documents(
                     f"Transfer receipt {receipt_id} line does not match its dispatched transfer line."
                 )
 
+        if receipt.get("status") == "posted" and transfer.get("status") not in {
+            "in_transit", "partially_received", "received"
+        }:
+            raise CrossDocumentValidationError(
+                f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
+            )
         receipt_tx = transactions.get(receipt["stock_transaction_id"])
         if receipt_tx is None:
             continue
