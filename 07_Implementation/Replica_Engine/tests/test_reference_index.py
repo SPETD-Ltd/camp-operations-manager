@@ -407,3 +407,22 @@ def test_store_persists_pending_reference_and_resolves_it_in_later_delta():
     assert store.reference_status_counts() == {
         "resolved": 2, "pending": 0, "external": 0
     }
+
+def test_delta_rejects_duplicate_nested_target_ids_within_one_aggregate():
+    store = make_store()
+    company_id, receipt_id, line_id, item_id = [uid() for _ in range(4)]
+    receipt = {
+        "id": receipt_id,
+        "company_id": company_id,
+        "lines": [
+            {"id": line_id, "item_id": item_id},
+            {"id": line_id, "item_id": item_id},
+        ],
+    }
+    with pytest.raises(ReferenceIndexError, match="duplicate reference target IDs"):
+        update_reference_index(
+            store._db,
+            entity_type="inventory_goods_receipt",
+            entity_id=receipt_id,
+            payload=receipt,
+        )
