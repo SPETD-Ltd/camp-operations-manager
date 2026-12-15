@@ -149,6 +149,15 @@ def _replace_targets(
         )
 
     for target in new_targets:
+        prior = db.execute(
+            "SELECT root_entity_id FROM replica_reference_targets "
+            "WHERE target_entity_type=? AND target_id=? AND target_path=?",
+            (target.entity_type, target.target_id, target.target_path),
+        ).fetchone()
+        if prior and prior[0] != target.root_id:
+            raise ReferenceIndexError(
+                f"Reference target {target.entity_type}:{target.target_id} is owned by another aggregate."
+            )
         db.execute(
             "INSERT INTO replica_reference_targets "
             "(target_entity_type, target_id, target_path, root_entity_id, company_id, item_id) "
