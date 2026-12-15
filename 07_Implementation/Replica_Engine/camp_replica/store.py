@@ -22,6 +22,12 @@ from .payload_validation import (
     validate_delivery_payload,
     validate_update_payload,
 )
+from .reference_index import (
+    ReferenceIndexError,
+    rebuild_reference_index,
+    reference_status_counts as _reference_status_counts,
+    update_reference_index,
+)
 
 
 class ReplicaError(RuntimeError):
