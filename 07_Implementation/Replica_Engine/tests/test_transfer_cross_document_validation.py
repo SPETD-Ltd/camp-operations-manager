@@ -114,6 +114,44 @@ def test_valid_transfer_dispatch_and_partial_receipt_match_source_documents():
     validate_stock_transfer_documents(db)
 
 
+def test_transfer_dispatch_rejects_transaction_from_another_company():
+    db, transfer, _, _ = transfer_fixture()
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (transfer["dispatch_transaction_id"],),
+    ).fetchone()
+    dispatch = json.loads(row[0])
+    dispatch["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(dispatch), dispatch["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="dispatch transaction belong to different companies"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_transfer_from_another_company():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="receipt .* transfer belong to different companies"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_transaction_from_another_company():
+    db, _, _, receipt_tx = transfer_fixture()
+    receipt_tx["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(receipt_tx), receipt_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="receipt .* transaction belong to different companies"):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_receipt_rejects_movement_to_wrong_destination():
     db, _, _, receipt_tx = transfer_fixture()
     receipt_tx["lines"][0]["to_location_id"] = uid()
