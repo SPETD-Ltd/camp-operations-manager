@@ -693,3 +693,38 @@ def test_delta_feed_rejects_non_contiguous_or_pre_cursor_event_revisions(revisio
 
     assert "apply_delta_batch" not in store.operations
     assert store.metadata()["last_applied_company_revision"] == 5
+
+
+@pytest.mark.parametrize("status_code", [404, 409, 410])
+def test_unavailable_installed_snapshot_is_replaced_after_acknowledgement_conflict(status_code):
+    store = FakeStore()
+
+    class ExpiredSnapshotAcknowledgementTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.fail_once = True
+
+        def acknowledge_snapshot(self, snapshot_id, *, item_count, manifest_sha256):
+            self.operations.append("acknowledge_snapshot")
+            if self.fail_once:
+                self.fail_once = False
+                raise SyncHTTPError(status_code, "request rejected")
+            return {
+                "snapshot_id": snapshot_id,
+                "acknowledged": True,
+                "snapshot_required": False,
+            }
+
+    transport = ExpiredSnapshotAcknowledgementTransport()
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert result["last_applied_revision"] == 5
+    assert result["last_acknowledged_revision"] == 5
+    assert store.metadata()["state"] == "ready"
+    assert transport.operations.count("create_snapshot") == 2
+    assert store.operations.count("install_snapshot") == 2
+    assert transport.operations.count("acknowledge_snapshot") == 2
+    assert store.operations.count("mark_snapshot_acknowledged") == 1
