@@ -367,6 +367,34 @@ def test_transfer_rejects_unknown_lifecycle_status():
         validate_stock_transfer_documents(db)
 
 
+
+@pytest.mark.parametrize("field", [
+    "requested_at", "created_by_user_id",
+    "source_location_id", "destination_location_id",
+])
+def test_transfer_requires_header_details(field):
+    db, transfer, _, _ = transfer_fixture()
+    transfer[field] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid required header details"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_rejects_identical_source_and_destination_locations():
+    db, transfer, _, _ = transfer_fixture()
+    transfer["destination_location_id"] = transfer["source_location_id"]
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid required header details"):
+        validate_stock_transfer_documents(db)
+
 def test_transfer_rejects_lowercase_transfer_code():
     db, transfer, _, _ = transfer_fixture()
     transfer["transfer_code"] = "trf-001"
