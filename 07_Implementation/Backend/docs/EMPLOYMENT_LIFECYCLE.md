@@ -38,7 +38,7 @@ The existing employee and employment-assignment outbox contracts publish the saf
 
 ## Verification
 
-The API tests cover separation, assignment closure, future-assignment rejection, dedicated permission enforcement, generic activation/deactivation bypass protection, resignation-based rehire, and the dismissal/death rehire prohibition. Run them only after applying the current Alembic heads to the isolated backend test database.
+The API tests cover separation, assignment closure, future-assignment rejection, dedicated permission enforcement, generic activation/deactivation bypass protection, resignation-based rehire, the dismissal/death rehire prohibition, and reason-free employment-history reads with separate permission enforcement. Run them only after applying the current Alembic heads to the isolated backend test database.
 
 
 ## Read-only employment history
