@@ -60,6 +60,8 @@ class GMReplicaSyncClient:
 
         snapshot_installed = False
         metadata = self.store.metadata()
+        if metadata is not None:
+            self._require_replica_identity(metadata)
         if metadata is None:
             self._bootstrap_snapshot()
             snapshot_installed = True
@@ -197,6 +199,22 @@ class GMReplicaSyncClient:
                 != final["last_acknowledged_company_revision"]
             ),
         }
+
+    def _require_replica_identity(self, metadata: dict[str, Any]) -> None:
+        """Fail closed if this local database belongs to another company or device."""
+        stored_company_id = _require_text(
+            metadata.get("company_id"), "local replica company ID"
+        )
+        stored_device_id = _require_text(
+            metadata.get("device_id"), "local replica device ID"
+        )
+        if (
+            stored_company_id != self.company_id
+            or stored_device_id != self.transport.device_id
+        ):
+            raise ReplicaSyncError(
+                "Local replica belongs to a different company or device."
+            )
 
     def _discard_abandoned_receiving_snapshots(self) -> None:
         """Remove incomplete stages left behind after a ready replica restarted.
