@@ -794,7 +794,8 @@ def test_snapshot_page_entitlement_invalidation_restarts_transfer_once():
     assert store.operations.count("install_snapshot") == 1
 
 
-def test_fresh_snapshot_page_http_expiry_restarts_transfer_once():
+@pytest.mark.parametrize("status_code", [404, 409, 410])
+def test_fresh_snapshot_page_http_expiry_restarts_transfer_once(status_code):
     class ReceivingStageStore(FakeStore):
         def list_receiving_snapshots(self):
             return [
@@ -828,7 +829,7 @@ def test_fresh_snapshot_page_http_expiry_restarts_transfer_once():
             self.operations.append(("get_snapshot_page", offset))
             self.page_attempts += 1
             if self.page_attempts == 1:
-                raise SyncHTTPError(410, "snapshot expired")
+                raise SyncHTTPError(status_code, "snapshot expired")
             return {
                 "snapshot_id": snapshot_id,
                 "snapshot_revision": 5,
