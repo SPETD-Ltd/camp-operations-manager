@@ -3,10 +3,9 @@ import threading
 import uuid
 from types import SimpleNamespace
 
-import camp_replica.key_store as key_store
-
 import pytest
 
+import camp_replica.key_store as key_store
 from camp_replica.key_store import (
     OSKeyStore,
     OSKeyStoreError,
@@ -19,20 +18,10 @@ DEVICE = str(uuid.uuid4())
 
 
 class FakeKeyring:
-    # Match the native backend class identity checked by the production allowlist.
+    # The test import hook treats this class as the pinned SecretService class.
     __module__ = "keyring.backends.SecretService"
     __qualname__ = "Keyring"
     priority = 5
-
-@pytest.fixture(autouse=True)
-def _provide_test_secret_service_class(monkeypatch):
-    # Keep key-store unit tests independent of an actual desktop D-Bus session.
-    def import_test_backend(module_name):
-        if module_name == "keyring.backends.SecretService":
-            return SimpleNamespace(Keyring=FakeKeyring)
-        raise ImportError(module_name)
-
-    monkeypatch.setattr(key_store, "import_module", import_test_backend)
 
     def __init__(self, *, persist=True):
         self.values = {}
@@ -47,6 +36,17 @@ def _provide_test_secret_service_class(monkeypatch):
     def set_password(self, service, account, password):
         if self.persist:
             self.values[(service, account)] = password
+
+
+@pytest.fixture(autouse=True)
+def _provide_test_secret_service_class(monkeypatch):
+    # Keep key-store unit tests independent of an actual desktop D-Bus session.
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=FakeKeyring)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
 
 
 def test_load_or_create_persists_and_returns_a_256_bit_key(tmp_path):
@@ -170,7 +170,13 @@ def test_system_backend_allowlist(
 ):
     backend_type = type(class_name, (), {"priority": 5})
     modules = {module: SimpleNamespace(**{class_name: backend_type})}
-    monkeypatch.setattr(key_store, "import_module", lambda name: modules[name])
+
+    def import_backend(module_name):
+        if module_name not in modules:
+            raise ImportError(module_name)
+        return modules[module_name]
+
+    monkeypatch.setattr(key_store, "import_module", import_backend)
     backend = backend_type()
 
     if accepted:
