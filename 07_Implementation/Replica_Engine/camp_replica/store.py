@@ -437,7 +437,10 @@ class ReplicaStore:
                     return
                 return
             db.execute(
-                "INSERT INTO snapshot_staging VALUES (?, ?, ?, ?, ?, ?, ?, 'receiving')",
+                "INSERT INTO snapshot_staging "
+                "(snapshot_id, company_id, device_id, snapshot_revision, item_count, "
+                "manifest_sha256, page_size, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'receiving')",
                 (snapshot_id, *expected),
             )
 
