@@ -344,6 +344,36 @@ class GMReplicaHTTPTransport:
         self._device_token = new_credential
         return result
 
+    def revoke_device(
+        self,
+        *,
+        company_id: str,
+        credential_store: Any,
+    ) -> dict[str, Any]:
+        """Revoke server access before deleting the local device credential.
+
+        The server revoke endpoint is idempotent. If local deletion fails,
+        retrying safely confirms revocation and completes vault deletion.
+        """
+        company_id = self._uuid(company_id, "company ID")
+        delete_credential = getattr(credential_store, "delete_credential", None)
+        if not callable(delete_credential):
+            raise TypeError("A device credential store is required.")
+        result = self._request(
+            "POST",
+            f"/sync/companies/{company_id}/devices/{self._device_id}/revoke",
+        )
+        if (
+            result.get("id") != self._device_id
+            or result.get("company_id") != company_id
+            or result.get("revoked_at") is None
+        ):
+            raise SyncTransportError(
+                "Sync server returned an unexpected device revocation result."
+            )
+        delete_credential(self._device_id)
+        return result
+
     def _device_path(self, suffix: str) -> str:
         return f"/sync/devices/{self._device_id}/{suffix}"
 
