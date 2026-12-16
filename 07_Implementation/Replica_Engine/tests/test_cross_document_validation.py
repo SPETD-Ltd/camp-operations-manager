@@ -210,9 +210,6 @@ def test_draft_stock_return_requires_ledger_transaction_link():
 
 def test_stock_return_requires_original_issue_transaction_link():
     db, issue_tx, _, _, _ = fixture()
-    issue = {
-        "id": None,
-    }
     row = db.execute(
         "SELECT payload_json FROM replica_entities "
         "WHERE entity_type='inventory_stock_issue'"
