@@ -1530,8 +1530,9 @@ def validate_receipt_count_adjustment_documents(
 ) -> None:
     """Validate posted goods receipts, stock counts and standalone adjustments."""
     relevant = {
-        "inventory_goods_receipt", "inventory_stock_count",
-        "inventory_stock_adjustment", "inventory_stock_transaction",
+        "inventory_item", "inventory_goods_receipt",
+        "inventory_stock_count", "inventory_stock_adjustment",
+        "inventory_stock_transaction",
     }
     if changed_entity_type is not None and changed_entity_type not in relevant:
         return
