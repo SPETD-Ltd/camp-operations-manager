@@ -68,6 +68,10 @@ def fixture():
         "status": "posted", "posted_at": "2026-12-16T00:00:00+00:00",
         "acknowledged_at": None, "lines": [return_line],
     }
+    item_payload = {
+        "id": item, "company_id": company,
+        "stock_method": "standard", "base_unit": "pcs",
+    }
     return_tx = {
         "id": return_tx_id, "company_id": company, "transaction_type": "return",
         "status": "posted", "lines": [{
@@ -78,6 +82,7 @@ def fixture():
         }],
     }
     for entity_type, payload in (
+        ("inventory_item", item_payload),
         ("inventory_stock_transaction", issue_tx),
         ("inventory_stock_transaction", return_tx),
         ("inventory_stock_issue", issue),
@@ -1748,3 +1753,105 @@ def test_goods_receipt_revalidates_when_inventory_item_arrives_later():
             db, changed_entity_type="inventory_item"
         )
 
+
+
+def test_stock_return_rejects_item_from_another_company():
+    db, _, return_doc, _, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": uid(),
+        "stock_method": "standard", "base_unit": "pcs",
+    }
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not match its item company or base unit",
+    ):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_rejects_item_base_unit_mismatch():
+    db, _, return_doc, _, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": return_doc["company_id"],
+        "stock_method": "standard", "base_unit": "drum",
+    }
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not match its item company or base unit",
+    ):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_rejects_fractional_full_empty_container_quantity():
+    db, _, return_doc, _, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": return_doc["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "pcs",
+    }
+    return_doc["lines"][0]["container_state"] = "full"
+    return_doc["lines"][0]["quantity_returned"] = "1.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid full/empty container quantity or state",
+    ):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_full_empty_item_requires_container_state():
+    db, _, return_doc, _, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": return_doc["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "pcs",
+    }
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid full/empty container quantity or state",
+    ):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_revalidates_when_inventory_item_arrives_later():
+    db, _, return_doc, _, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_item' AND entity_id=?",
+        (item_id,),
+    )
+    item = {
+        "id": item_id, "company_id": return_doc["company_id"],
+        "stock_method": "standard", "base_unit": "drum",
+    }
+    put_entity(db, "inventory_item", item)
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not match its item company or base unit",
+    ):
+        validate_stock_return_documents(db, changed_entity_type="inventory_item")
