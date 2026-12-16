@@ -728,3 +728,67 @@ def test_unavailable_installed_snapshot_is_replaced_after_acknowledgement_confli
     assert store.operations.count("install_snapshot") == 2
     assert transport.operations.count("acknowledge_snapshot") == 2
     assert store.operations.count("mark_snapshot_acknowledged") == 1
+
+
+def test_snapshot_page_entitlement_invalidation_restarts_transfer_once():
+    class ReceivingStageStore(FakeStore):
+        def list_receiving_snapshots(self):
+            return [
+                {"snapshot_id": snapshot_id, "received_page_offsets": []}
+                for snapshot_id, manifest in self.manifests.items()
+                if manifest["status"] == "receiving"
+            ]
+
+        def abort_snapshot(self, snapshot_id):
+            self.operations.append("abort_snapshot")
+            manifest = self.manifests.get(snapshot_id)
+            if manifest is None or manifest["status"] != "receiving":
+                return False
+            del self.manifests[snapshot_id]
+            return True
+
+    class EntitlementChangingTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.page_attempts = 0
+
+        def create_snapshot(self):
+            self.operations.append("create_snapshot")
+            return {
+                "snapshot_id": SNAPSHOT, "device_id": DEVICE, "company_id": COMPANY,
+                "snapshot_revision": 5, "item_count": 1,
+                "manifest_sha256": DIGEST, "page_size": 500,
+            }
+
+        def get_snapshot_page(self, snapshot_id, *, offset):
+            self.operations.append(("get_snapshot_page", offset))
+            self.page_attempts += 1
+            if self.page_attempts == 1:
+                return {
+                    "invalidated": True,
+                    "reason": "entitlement_changed",
+                    "snapshot_id": snapshot_id,
+                }
+            return {
+                "snapshot_id": snapshot_id,
+                "snapshot_revision": 5,
+                "item_count": 1,
+                "manifest_sha256": DIGEST,
+                "offset": offset,
+                "page_size": 500,
+                "next_offset": None,
+                "items": [{}],
+            }
+
+    store = ReceivingStageStore()
+    transport = EntitlementChangingTransport()
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert result["last_acknowledged_revision"] == 5
+    assert transport.operations.count("create_snapshot") == 2
+    assert transport.page_attempts == 2
+    assert store.operations.count("abort_snapshot") == 1
+    assert store.operations.count("install_snapshot") == 1
