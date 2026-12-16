@@ -16,7 +16,9 @@ DEVICE = str(uuid.uuid4())
 
 
 class FakeKeyring:
+    # Match the native backend class identity checked by the production allowlist.
     __module__ = "keyring.backends.SecretService"
+    __qualname__ = "Keyring"
     priority = 5
 
     def __init__(self, *, persist=True):
