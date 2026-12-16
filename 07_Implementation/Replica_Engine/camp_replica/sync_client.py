@@ -12,6 +12,10 @@ class ReplicaSyncError(RuntimeError):
     """The remote response or local sync state violates the protocol."""
 
 
+class _SnapshotRestartRequired(RuntimeError):
+    """The server invalidated or expired a snapshot before acknowledgement."""
+
+
 def _require_int(value: Any, label: str, *, minimum: int = 0) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
         raise ReplicaSyncError(f"Sync response contains an invalid {label}.")
@@ -57,7 +61,7 @@ class GMReplicaSyncClient:
             snapshot_installed = True
             metadata = self.store.metadata()
         elif metadata["state"] == "awaiting_snapshot_ack":
-            self._finish_snapshot_acknowledgement(metadata)
+            self._finish_snapshot_with_recovery(metadata)
             snapshot_installed = True
             metadata = self.store.metadata()
         elif metadata["state"] != "ready":
@@ -162,7 +166,20 @@ class GMReplicaSyncClient:
         if metadata is None:
             raise ReplicaSyncError("Snapshot installation did not create replica metadata.")
         if metadata["state"] == "awaiting_snapshot_ack":
+            self._finish_snapshot_with_recovery(metadata)
+
+    def _finish_snapshot_with_recovery(self, metadata: dict[str, Any]) -> None:
+        try:
             self._finish_snapshot_acknowledgement(metadata)
+        except _SnapshotRestartRequired:
+            # The local install is durable but the server rejected activation
+            # because the staged snapshot expired or its entitlement changed.
+            # Replace it with a fresh, fully authorised baseline.
+            self._create_and_download_snapshot()
+            replacement = self.store.metadata()
+            if replacement is None or replacement["state"] != "awaiting_snapshot_ack":
+                raise ReplicaSyncError("Replacement snapshot was not installed.")
+            self._finish_snapshot_acknowledgement(replacement)
 
     def _create_and_download_snapshot(self) -> None:
         remote = self.transport.create_snapshot()
@@ -245,7 +262,9 @@ class GMReplicaSyncClient:
             manifest_sha256=manifest["manifest_sha256"],
         )
         if response.get("acknowledged") is not True:
-            raise SyncTransportError("Server did not acknowledge the installed snapshot.")
+            raise _SnapshotRestartRequired(
+                "Server no longer accepts the installed snapshot."
+            )
         self.store.mark_snapshot_acknowledged(
             snapshot_id=snapshot_id, manifest_digest=manifest["manifest_sha256"]
         )
