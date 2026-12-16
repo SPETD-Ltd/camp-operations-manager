@@ -399,7 +399,8 @@ def test_draft_transfer_rejects_dispatch_audit_evidence():
         "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
         (json.dumps(transfer), transfer["id"]),
     )
-    validate_stock_transfer_documents(db)
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent dispatch audit evidence"):
+        validate_stock_transfer_documents(db)
 
 
 def test_transfer_receipt_rejects_lowercase_receipt_code():
