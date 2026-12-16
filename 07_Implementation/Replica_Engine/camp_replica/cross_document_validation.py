@@ -918,6 +918,19 @@ def validate_container_reclassification_documents(
     }
     for record in records:
         record_id = record["id"]
+        status = record.get("status")
+        if status not in {"draft", "reviewed", "posted", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Container reclassification {record_id} has an invalid lifecycle status."
+            )
+        if status in {"reviewed", "posted"} and not record.get("reviewed_at"):
+            raise CrossDocumentValidationError(
+                f"Reviewed container reclassification {record_id} has no review timestamp."
+            )
+        if status == "posted" and not record.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted container reclassification {record_id} has no posting timestamp."
+            )
 
         # Item metadata is useful before posting too: a draft or reviewed
         # reclassification must not be allowed to target an ordinary stock
@@ -964,7 +977,11 @@ def validate_container_reclassification_documents(
             raise CrossDocumentValidationError(
                 f"Container reclassification {record_id} is linked to a non-reclassification transaction."
             )
-        if record.get("status") == "posted" and transaction.get("status") != "posted":
+        if transaction.get("status") == "posted" and status != "posted":
+            raise CrossDocumentValidationError(
+                f"Unposted container reclassification {record_id} is linked to a posted ledger transaction."
+            )
+        if status == "posted" and transaction.get("status") != "posted":
             raise CrossDocumentValidationError(
                 f"Posted container reclassification {record_id} is linked to an unposted transaction."
             )
