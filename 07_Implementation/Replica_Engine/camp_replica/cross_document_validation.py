@@ -963,11 +963,20 @@ def validate_container_reclassification_documents(
                 f"Posted container reclassification {record_id} has no posting timestamp."
             )
 
+        # The backend permits only one line per item in a reclassification.
+        # Enforce that identity even while the source document is still a draft.
+        reclassified_items: set[str] = set()
         # Item metadata is useful before posting too: a draft or reviewed
         # reclassification must not be allowed to target an ordinary stock
         # item or use a unit/state that cannot represent full-to-empty drums.
         for source_line in record.get("lines", []):
-            item = items.get(source_line.get("item_id"))
+            item_id = source_line.get("item_id")
+            if item_id in reclassified_items:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} repeats an item."
+                )
+            reclassified_items.add(item_id)
+            item = items.get(item_id)
             if item is None:
                 continue
             try:
