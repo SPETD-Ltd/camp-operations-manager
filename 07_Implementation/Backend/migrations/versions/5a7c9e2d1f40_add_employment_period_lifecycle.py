@@ -85,19 +85,24 @@ def upgrade() -> None:
     op.create_index("ix_employment_status_event_history", "employment_status_events", ["company_id", "employee_id", "effective_date"])
 
     op.execute("""
-    CREATE FUNCTION campops_guard_employment_period_insert()
+    CREATE FUNCTION campops_guard_employment_period_write()
     RETURNS trigger AS $$
     BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'Employment periods cannot be deleted' USING ERRCODE = '55000';
+        END IF;
+        PERFORM pg_advisory_xact_lock(hashtextextended(NEW.company_id::text || ':' || NEW.employee_id::text, 0));
         IF EXISTS (
             SELECT 1 FROM employment_periods p
             WHERE p.company_id = NEW.company_id AND p.employee_id = NEW.employee_id
-              AND p.status = 'dismissed'
+              AND p.status = 'dismissed' AND p.id <> NEW.id
         ) THEN
             RAISE EXCEPTION 'A dismissed employee cannot be rehired' USING ERRCODE = '23514';
         END IF;
         IF EXISTS (
             SELECT 1 FROM employment_periods p
             WHERE p.company_id = NEW.company_id AND p.employee_id = NEW.employee_id
+              AND p.id <> NEW.id
               AND daterange(p.start_date, COALESCE(p.end_date, 'infinity'::date), '[]')
                   && daterange(NEW.start_date, COALESCE(NEW.end_date, 'infinity'::date), '[]')
         ) THEN
@@ -106,9 +111,9 @@ def upgrade() -> None:
         RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
-    CREATE TRIGGER trg_employment_period_insert_guard
-    BEFORE INSERT ON employment_periods
-    FOR EACH ROW EXECUTE FUNCTION campops_guard_employment_period_insert();
+    CREATE TRIGGER trg_employment_period_write_guard
+    BEFORE INSERT OR UPDATE OR DELETE ON employment_periods
+    FOR EACH ROW EXECUTE FUNCTION campops_guard_employment_period_write();
     """)
 
     op.execute("""
@@ -127,8 +132,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_employment_status_events_immutable ON employment_status_events")
     op.execute("DROP FUNCTION IF EXISTS campops_prevent_employment_status_event_mutation()")
-    op.execute("DROP TRIGGER IF EXISTS trg_employment_period_insert_guard ON employment_periods")
-    op.execute("DROP FUNCTION IF EXISTS campops_guard_employment_period_insert()")
+    op.execute("DROP TRIGGER IF EXISTS trg_employment_period_write_guard ON employment_periods")
+    op.execute("DROP FUNCTION IF EXISTS campops_guard_employment_period_write()")
     op.drop_index("ix_employment_status_event_history", table_name="employment_status_events")
     op.drop_table("employment_status_events")
     op.drop_index("ix_employment_period_history", table_name="employment_periods")
