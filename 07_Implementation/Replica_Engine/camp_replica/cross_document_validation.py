@@ -1749,7 +1749,22 @@ def validate_receipt_count_adjustment_documents(
             )
         lines = receipt.get("lines", [])
         accepted_total = Decimal("0")
+        seen_line_numbers: set[int] = set()
         for line in lines:
+            line_number = line.get("line_number")
+            if (
+                isinstance(line_number, bool)
+                or not isinstance(line_number, int)
+                or line_number <= 0
+            ):
+                raise CrossDocumentValidationError(
+                    f"Goods receipt {receipt_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Goods receipt {receipt_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
             try:
                 quantity_received = Decimal(str(line.get("quantity_received")))
                 quantity_accepted = Decimal(str(line.get("quantity_accepted")))
