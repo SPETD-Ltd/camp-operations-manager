@@ -1,7 +1,7 @@
 """Local, durable replica primitives for Camp Operations Manager."""
 from .schema_registry import SUPPORTED_ENTITY_SCHEMAS, default_supported_schemas
 from .sync_client import GMReplicaSyncClient, ReplicaSyncError
-from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
+from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError, generate_device_credential
 from .key_store import OSKeyStore, OSKeyStoreError, load_system_backend
 from .device import open_device_replica
 from .device_credentials import DeviceCredentialError, DeviceCredentialStore
@@ -32,6 +32,7 @@ __all__ = [
     "default_supported_schemas",
     "manifest_sha256",
     "GMReplicaHTTPTransport",
+    "generate_device_credential",
     "GMReplicaSyncClient",
     "ReplicaSyncError",
     "SyncHTTPError",
