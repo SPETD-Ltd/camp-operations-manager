@@ -393,11 +393,7 @@ def test_transfer_requires_dispatch_audit_evidence():
 
 def test_draft_transfer_rejects_dispatch_audit_evidence():
     db, transfer, _, _ = transfer_fixture()
-    transfer.update({
-        "status": "draft", "dispatched_at": None,
-        "dispatched_by_employee_id": None, "dispatched_by_user_id": None,
-        "dispatch_transaction_id": None,
-    })
+    transfer["status"] = "draft"
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
