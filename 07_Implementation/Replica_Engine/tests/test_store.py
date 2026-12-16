@@ -692,6 +692,61 @@ def test_snapshot_install_rejects_corrupted_staged_page_digest_atomically():
     store.close()
 
 
+
+def test_abort_snapshot_discards_only_the_selected_receiving_stage():
+    store = make_store()
+    install(store)
+
+    abandoned_id = str(uuid.uuid4())
+    retained_id = str(uuid.uuid4())
+    abandoned_items = [item(0, str(uuid.uuid4()), {"first_name": "Abandoned"})]
+    retained_items = [item(0, str(uuid.uuid4()), {"first_name": "Retained"})]
+
+    for snapshot_id, values in (
+        (abandoned_id, abandoned_items),
+        (retained_id, retained_items),
+    ):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=snapshot_id,
+            snapshot_revision=11,
+            item_count=1,
+            manifest_digest=manifest_sha256(values),
+            page_size=1,
+        )
+        add_page(store, snapshot_id=snapshot_id, offset=0, page_size=1, items=values)
+
+    assert store.abort_snapshot(abandoned_id) is True
+    assert store.abort_snapshot(abandoned_id) is False
+    assert store.snapshot_metadata(abandoned_id) is None
+    assert store.snapshot_metadata(retained_id)["status"] == "receiving"
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_pages WHERE snapshot_id = ?",
+        (abandoned_id,),
+    ).fetchone()[0] == 0
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+        (abandoned_id,),
+    ).fetchone()[0] == 0
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    store.close()
+
+
+def test_abort_snapshot_rejects_installed_snapshot_without_mutation():
+    store = make_store()
+    install(store)
+
+    with pytest.raises(ReplicaIntegrityError, match="installed snapshot cannot be aborted"):
+        store.abort_snapshot(SNAPSHOT)
+
+    assert store.snapshot_metadata(SNAPSHOT)["status"] == "installed"
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    store.close()
+
+
 def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
     db_path = tmp_path / "replica.sqlite"
     snapshot_id = str(uuid.uuid4())
