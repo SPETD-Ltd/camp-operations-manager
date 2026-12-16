@@ -49,9 +49,19 @@ def transport(opener=None, **kwargs):
         base_url="https://sync.example.test",
         device_id=DEVICE_ID,
         bearer_token="bearer-secret",
-        device_token="device-secret",
+        device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         opener=opener or FakeOpener({"ok": True}),
         **kwargs,
+    )
+
+
+def transport_with_store(opener, credential_store):
+    return GMReplicaHTTPTransport.from_credential_store(
+        base_url="https://sync.example.test",
+        device_id=DEVICE_ID,
+        bearer_token="bearer-secret",
+        credential_store=credential_store,
+        opener=opener,
     )
 
 
@@ -59,11 +69,11 @@ def test_transport_requires_https_except_loopback():
     with pytest.raises(ValueError, match="HTTPS"):
         GMReplicaHTTPTransport(
             base_url="http://sync.example.test", device_id=DEVICE_ID,
-            bearer_token="a", device_token="b",
+            bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         )
     local = GMReplicaHTTPTransport(
         base_url="http://127.0.0.1:8000", device_id=DEVICE_ID,
-        bearer_token="a", device_token="b",
+        bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     )
     assert local
 
@@ -76,9 +86,446 @@ def test_snapshot_create_sends_both_credentials_and_closes_response():
     assert opener.request.method == "POST"
     assert opener.request.full_url.endswith(f"/sync/devices/{DEVICE_ID}/gm-snapshots")
     assert opener.request.get_header("Authorization") == "Bearer bearer-secret"
-    assert opener.request.get_header("X-sync-device-token") == "device-secret"
+    assert opener.request.get_header("X-sync-device-token") == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     assert opener.response.closed
     assert opener.timeout == 30.0
+
+
+def test_device_registration_omits_device_header_and_persists_after_server_confirmation():
+    class CredentialStore:
+        def __init__(self):
+            self.saved = []
+
+        def store_credential(self, device_id, credential):
+            self.saved.append((device_id, credential))
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    installation_id = "44444444-4444-4444-8444-444444444444"
+    registered_id = "55555555-5555-4555-8555-555555555555"
+    credential = "z" * 64
+    opener = FakeOpener({
+        "id": registered_id,
+        "company_id": company_id,
+        "installation_id": installation_id,
+        "device_type": "gm_desktop",
+        "credential_version": 0,
+        "revoked_at": None,
+    })
+    store = CredentialStore()
+
+    client, result = GMReplicaHTTPTransport.register_device(
+        base_url="https://sync.example.test",
+        company_id=company_id,
+        installation_id=installation_id,
+        device_name="Nick's GM desktop",
+        bearer_token="fresh-user-bearer",
+        device_credential=credential,
+        credential_store=store,
+        platform="Linux",
+        app_version="0.1.0",
+        opener=opener,
+    )
+
+    assert client.device_id == registered_id
+    assert client._device_token == credential
+    assert result["credential_version"] == 0
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(f"/sync/companies/{company_id}/devices")
+    assert opener.request.get_header("Authorization") == "Bearer fresh-user-bearer"
+    assert opener.request.get_header("X-sync-device-token") is None
+    assert json.loads(opener.request.data) == {
+        "installation_id": installation_id,
+        "device_name": "Nick's GM desktop",
+        "device_type": "gm_desktop",
+        "device_credential": credential,
+        "platform": "Linux",
+        "app_version": "0.1.0",
+    }
+    assert store.saved == [(registered_id, credential)]
+
+
+def test_device_registration_can_retry_exact_request_after_vault_failure():
+    class CredentialStore:
+        def __init__(self):
+            self.calls = 0
+            self.saved = None
+
+        def store_credential(self, device_id, credential):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("keyring unavailable")
+            self.saved = (device_id, credential)
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": "55555555-5555-4555-8555-555555555555",
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "installation_id": "44444444-4444-4444-8444-444444444444",
+                "device_type": "gm_desktop",
+                "credential_version": 0,
+                "revoked_at": None,
+            })
+
+    store = CredentialStore()
+    opener = SequenceOpener()
+    kwargs = {
+        "base_url": "https://sync.example.test",
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "installation_id": "44444444-4444-4444-8444-444444444444",
+        "device_name": "GM desktop",
+        "bearer_token": "fresh-user-bearer",
+        "device_credential": "z" * 64,
+        "credential_store": store,
+        "opener": opener,
+    }
+    with pytest.raises(RuntimeError, match="keyring unavailable"):
+        GMReplicaHTTPTransport.register_device(**kwargs)
+
+    client, _ = GMReplicaHTTPTransport.register_device(**kwargs)
+
+    assert client.device_id == "55555555-5555-4555-8555-555555555555"
+    assert store.saved == ("55555555-5555-4555-8555-555555555555", "z" * 64)
+    assert len(opener.requests) == 2
+    assert opener.requests[0].data == opener.requests[1].data
+
+
+def test_device_registration_rejects_mismatched_server_identity_before_vault_write():
+    class CredentialStore:
+        saved = False
+
+        def store_credential(self, device_id, credential):
+            self.saved = True
+
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": "55555555-5555-4555-8555-555555555555",
+        "company_id": "66666666-6666-4666-8666-666666666666",
+        "installation_id": "44444444-4444-4444-8444-444444444444",
+        "device_type": "gm_desktop",
+        "credential_version": 0,
+        "revoked_at": None,
+    })
+    with pytest.raises(SyncTransportError, match="unexpected device registration"):
+        GMReplicaHTTPTransport.register_device(
+            base_url="https://sync.example.test",
+            company_id="33333333-3333-4333-8333-333333333333",
+            installation_id="44444444-4444-4444-8444-444444444444",
+            device_name="GM desktop",
+            bearer_token="fresh-user-bearer",
+            device_credential="z" * 64,
+            credential_store=store,
+            opener=opener,
+        )
+    assert not store.saved
+
+
+def test_generated_device_credential_has_contract_length_and_printable_entropy():
+    from camp_replica.transport import generate_device_credential
+
+    credential = generate_device_credential()
+    assert 32 <= len(credential) <= 128
+    assert credential.isascii()
+    assert all(33 <= ord(character) <= 126 for character in credential)
+
+
+def test_transport_loads_device_token_from_credential_store():
+    class CredentialStore:
+        def __init__(self):
+            self.requested_device = None
+
+        def load_credential(self, device_id):
+            self.requested_device = device_id
+            return "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+
+    credentials = CredentialStore()
+    opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
+    client = GMReplicaHTTPTransport.from_credential_store(
+        base_url="https://sync.example.test",
+        device_id=DEVICE_ID,
+        bearer_token="fresh-user-bearer",
+        credential_store=credentials,
+        opener=opener,
+    )
+
+    assert credentials.requested_device == DEVICE_ID
+    assert client.device_id == DEVICE_ID
+    client.create_snapshot()
+    assert opener.request.get_header("Authorization") == "Bearer fresh-user-bearer"
+    assert opener.request.get_header("X-sync-device-token") == "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+
+
+def test_transport_rejects_missing_credential_store_interface():
+    with pytest.raises(TypeError, match="credential store"):
+        GMReplicaHTTPTransport.from_credential_store(
+            base_url="https://sync.example.test",
+            device_id=DEVICE_ID,
+            bearer_token="fresh-user-bearer",
+            credential_store=object(),
+        )
+
+
+def test_credential_rotation_updates_server_before_local_vault():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.rotations = []
+
+        def load_credential(self, device_id):
+            assert device_id == DEVICE_ID
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            self.rotations.append((device_id, credential))
+            self.value = credential
+
+    credentials = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_version": 5,
+    })
+    client = transport_with_store(opener, credentials)
+    result = client.rotate_device_credential(
+        company_id="33333333-3333-4333-8333-333333333333",
+        credential_store=credentials,
+        new_credential="b" * 64,
+        expected_version=4,
+    )
+
+    assert result["credential_version"] == 5
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(
+        f"/sync/companies/33333333-3333-4333-8333-333333333333/devices/{DEVICE_ID}/credential/rotate"
+    )
+    assert json.loads(opener.request.data) == {
+        "current_credential": "a" * 64,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+    assert credentials.value == "b" * 64
+    assert credentials.rotations == [(DEVICE_ID, "b" * 64)]
+    assert client._device_token == "b" * 64
+
+
+def test_credential_rotation_can_be_retried_after_local_vault_failure():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.fail_once = True
+
+        def load_credential(self, device_id):
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("keyring temporarily unavailable")
+            self.value = credential
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "credential_version": 5,
+            })
+
+    credentials = CredentialStore()
+    opener = SequenceOpener()
+    client = transport_with_store(opener, credentials)
+
+    kwargs = {
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_store": credentials,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+    with pytest.raises(RuntimeError, match="keyring temporarily unavailable"):
+        client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "a" * 64
+    assert client._device_token == "a" * 64
+
+    client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "b" * 64
+    assert len(opener.requests) == 2
+    assert json.loads(opener.requests[1].data)["current_credential"] == "a" * 64
+
+
+def test_credential_rotation_recovers_when_keyring_write_persisted_before_error():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.fail_after_write = True
+            self.writes = []
+
+        def load_credential(self, device_id):
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            self.value = credential
+            self.writes.append(credential)
+            if self.fail_after_write:
+                self.fail_after_write = False
+                raise RuntimeError("keyring read-back failed")
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "credential_version": 5,
+            })
+
+    credentials = CredentialStore()
+    opener = SequenceOpener()
+    client = transport_with_store(opener, credentials)
+    kwargs = {
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_store": credentials,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+
+    with pytest.raises(RuntimeError, match="keyring read-back failed"):
+        client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "b" * 64
+    assert client._device_token == "a" * 64
+
+    result = client.rotate_device_credential(**kwargs)
+
+    assert result["credential_version"] == 5
+    assert client._device_token == "b" * 64
+    assert len(opener.requests) == 2
+    retry_payload = json.loads(opener.requests[1].data)
+    assert retry_payload == {
+        "current_credential": "b" * 64,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+
+
+def test_credential_rotation_rejects_unexpected_server_result_before_local_write():
+    class CredentialStore:
+        def __init__(self):
+            self.rotated = False
+
+        def load_credential(self, device_id):
+            return "a" * 64
+
+        def rotate_credential(self, device_id, credential):
+            self.rotated = True
+
+    credentials = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_version": 99,
+    })
+    client = transport_with_store(opener, credentials)
+    with pytest.raises(SyncTransportError, match="unexpected device credential"):
+        client.rotate_device_credential(
+            company_id="33333333-3333-4333-8333-333333333333",
+            credential_store=credentials,
+            new_credential="b" * 64,
+            expected_version=4,
+        )
+    assert not credentials.rotated
+
+
+def test_device_revocation_confirms_server_before_deleting_local_credential():
+    class CredentialStore:
+        def __init__(self):
+            self.deleted = []
+
+        def delete_credential(self, device_id):
+            self.deleted.append(device_id)
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": company_id,
+        "revoked_at": "2026-12-17T00:00:00Z",
+    })
+    result = transport(opener).revoke_device(company_id=company_id, credential_store=store)
+    assert result["revoked_at"] is not None
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(
+        f"/sync/companies/{company_id}/devices/{DEVICE_ID}/revoke"
+    )
+    assert store.deleted == [DEVICE_ID]
+
+
+def test_device_revocation_can_retry_local_delete_after_server_success():
+    class CredentialStore:
+        def __init__(self):
+            self.fail_once = True
+            self.deleted = False
+
+        def delete_credential(self, device_id):
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("keyring unavailable")
+            self.deleted = True
+
+    class SequenceOpener:
+        def __init__(self):
+            self.calls = 0
+
+        def open(self, request, timeout):
+            self.calls += 1
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "revoked_at": "2026-12-17T00:00:00Z",
+            })
+
+    store = CredentialStore()
+    opener = SequenceOpener()
+    client = transport(opener)
+    with pytest.raises(RuntimeError, match="keyring unavailable"):
+        client.revoke_device(company_id="33333333-3333-4333-8333-333333333333", credential_store=store)
+    assert not store.deleted
+    client.revoke_device(company_id="33333333-3333-4333-8333-333333333333", credential_store=store)
+    assert store.deleted
+    assert opener.calls == 2
+
+
+def test_device_revocation_does_not_delete_credential_for_unexpected_server_result():
+    class CredentialStore:
+        deleted = False
+
+        def delete_credential(self, device_id):
+            self.deleted = True
+
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "66666666-6666-4666-8666-666666666666",
+        "revoked_at": "2026-12-17T00:00:00Z",
+    })
+    with pytest.raises(SyncTransportError, match="unexpected device revocation"):
+        transport(opener).revoke_device(
+            company_id="33333333-3333-4333-8333-333333333333",
+            credential_store=store,
+        )
+    assert not store.deleted
 
 
 def test_snapshot_page_uses_encoded_offset_and_ack_posts_exact_contract():
@@ -121,6 +568,11 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"device_id": "not-a-uuid"},
         {"bearer_token": ""},
         {"device_token": ""},
+        {"device_token": "too-short"},
+        {"bearer_token": "token with spaces"},
+        {"bearer_token": "token\r\nInjected: yes"},
+        {"device_token": "non-ascii-£"},
+        {"device_token": "x" * 8193},
         {"timeout": float("nan")},
         {"timeout": float("inf")},
         {"timeout": True},
@@ -132,7 +584,7 @@ def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
         "base_url": "https://sync.example.test",
         "device_id": DEVICE_ID,
         "bearer_token": "a",
-        "device_token": "b",
+        "device_token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     }
     values.update(kwargs)
     with pytest.raises(ValueError):

@@ -52,13 +52,6 @@ class SyncDeviceCredentialRotate(BaseModel):
     new_credential: str = Field(min_length=32, max_length=128)
     expected_version: int = Field(ge=0)
 
-    @model_validator(mode="after")
-    def credentials_must_differ(self):
-        if self.current_credential == self.new_credential:
-            raise ValueError("The new credential must differ from the current credential.")
-        return self
-
-
 def _contains_null_character(value: Any) -> bool:
     if isinstance(value, str):
         return "\x00" in value

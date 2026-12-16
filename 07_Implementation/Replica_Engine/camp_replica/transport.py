@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,6 +16,11 @@ from typing import Any
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+def generate_device_credential() -> str:
+    """Generate a high-entropy printable credential for device enrollment."""
+    return secrets.token_urlsafe(48)
 
 
 def _reject_json_constant(value: str) -> Any:
@@ -72,14 +78,147 @@ class GMReplicaHTTPTransport:
             self._device_id = str(uuid.UUID(device_id))
         except (ValueError, TypeError, AttributeError) as exc:
             raise ValueError("Device ID must be a UUID.") from exc
-        if not bearer_token or not device_token:
-            raise ValueError("Both bearer and device credentials are required.")
+        if (
+            not isinstance(bearer_token, str)
+            or not bearer_token
+            or len(bearer_token) > 8192
+            or not bearer_token.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in bearer_token)
+        ):
+            raise ValueError(
+                "Bearer credential must be non-empty printable ASCII without whitespace."
+            )
+        if (
+            not isinstance(device_token, str)
+            or not 32 <= len(device_token) <= 128
+            or not device_token.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in device_token)
+        ):
+            raise ValueError(
+                "Device credential must be 32 to 128 printable ASCII characters."
+            )
         self._base_url = base_url.rstrip("/")
         self._bearer_token = bearer_token
         self._device_token = device_token
         self._timeout = float(timeout)
         self._max_response_bytes = max_response_bytes
         self._opener = opener or urllib.request.build_opener(_NoRedirectHandler())
+
+    @classmethod
+    def from_credential_store(
+        cls,
+        *,
+        base_url: str,
+        device_id: str,
+        bearer_token: str,
+        credential_store: Any,
+        **transport_options: Any,
+    ) -> "GMReplicaHTTPTransport":
+        """Build a transport using the device token held in the OS keyring.
+
+        The caller supplies the short-lived user bearer token separately.
+        The opaque device credential is loaded only when constructing the
+        transport and is never copied into application configuration.
+        """
+        load_credential = getattr(credential_store, "load_credential", None)
+        if not callable(load_credential):
+            raise TypeError("A device credential store is required.")
+        device_token = load_credential(device_id)
+        return cls(
+            base_url=base_url,
+            device_id=device_id,
+            bearer_token=bearer_token,
+            device_token=device_token,
+            **transport_options,
+        )
+
+    @classmethod
+    def register_device(
+        cls,
+        *,
+        base_url: str,
+        company_id: str,
+        installation_id: str,
+        device_name: str,
+        bearer_token: str,
+        device_credential: str,
+        credential_store: Any,
+        platform: str | None = None,
+        app_version: str | None = None,
+        **transport_options: Any,
+    ) -> tuple["GMReplicaHTTPTransport", dict[str, Any]]:
+        """Register a desktop installation and securely enroll its credential.
+
+        Keep the caller-generated credential in memory and reuse the exact
+        value with the same installation ID if local vault persistence fails.
+        The backend treats that exact registration retry as idempotent.
+        """
+        company_id = cls._uuid(company_id, "company ID")
+        installation_id = cls._uuid(installation_id, "installation ID")
+        if not isinstance(device_name, str) or not device_name.strip() or len(device_name) > 120:
+            raise ValueError("Device name must contain 1 to 120 characters.")
+        if platform is not None and (not isinstance(platform, str) or len(platform) > 80):
+            raise ValueError("Platform must contain at most 80 characters.")
+        if app_version is not None and (not isinstance(app_version, str) or len(app_version) > 40):
+            raise ValueError("Application version must contain at most 40 characters.")
+        if (
+            not isinstance(device_credential, str)
+            or not 32 <= len(device_credential) <= 128
+            or not device_credential.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in device_credential)
+        ):
+            raise ValueError("Device credential must be 32 to 128 printable ASCII characters.")
+        store_credential = getattr(credential_store, "store_credential", None)
+        if not callable(store_credential):
+            raise TypeError("A device credential store is required.")
+
+        registration_client = cls(
+            base_url=base_url,
+            device_id="00000000-0000-4000-8000-000000000000",
+            bearer_token=bearer_token,
+            device_token="r" * 64,
+            **transport_options,
+        )
+        payload: dict[str, Any] = {
+            "installation_id": installation_id,
+            "device_name": device_name.strip(),
+            "device_type": "gm_desktop",
+            "device_credential": device_credential,
+        }
+        if platform is not None:
+            payload["platform"] = platform
+        if app_version is not None:
+            payload["app_version"] = app_version
+        result = registration_client._request(
+            "POST", f"/sync/companies/{company_id}/devices", payload,
+            include_device_credential=False,
+        )
+        try:
+            registered_id = cls._uuid(result.get("id"), "registered device ID")
+            returned_company = cls._uuid(result.get("company_id"), "registered company ID")
+            returned_installation = cls._uuid(result.get("installation_id"), "registered installation ID")
+        except (ValueError, TypeError):
+            raise SyncTransportError("Sync server returned an invalid device registration result.") from None
+        if (
+            returned_company != company_id
+            or returned_installation != installation_id
+            or result.get("device_type") != "gm_desktop"
+            or result.get("revoked_at") is not None
+            or isinstance(result.get("credential_version"), bool)
+            or not isinstance(result.get("credential_version"), int)
+            or result.get("credential_version") != 0
+        ):
+            raise SyncTransportError("Sync server returned an unexpected device registration result.")
+
+        store_credential(registered_id, device_credential)
+        transport = cls(
+            base_url=base_url,
+            device_id=registered_id,
+            bearer_token=bearer_token,
+            device_token=device_credential,
+            **transport_options,
+        )
+        return transport, result
 
     @property
     def device_id(self) -> str:
@@ -129,6 +268,110 @@ class GMReplicaHTTPTransport:
             {"through_revision": through_revision},
         )
 
+    def rotate_device_credential(
+        self,
+        *,
+        company_id: str,
+        credential_store: Any,
+        new_credential: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        """Rotate server credential, then persist it locally.
+
+        The server endpoint is idempotent for the exact proposed credential
+        and expected version. If the response is lost or local keyring update
+        fails, retrying this same operation safely completes local persistence.
+        """
+        company_id = self._uuid(company_id, "company ID")
+        if (
+            isinstance(expected_version, bool)
+            or not isinstance(expected_version, int)
+            or expected_version < 0
+        ):
+            raise ValueError("Expected credential version must be non-negative.")
+        if (
+            not isinstance(new_credential, str)
+            or not 32 <= len(new_credential) <= 128
+            or not new_credential.isascii()
+            or any(
+                ord(character) < 33 or ord(character) > 126
+                for character in new_credential
+            )
+        ):
+            raise ValueError("New device credential must be 32 to 128 printable ASCII characters.")
+        load_credential = getattr(credential_store, "load_credential", None)
+        rotate_credential = getattr(credential_store, "rotate_credential", None)
+        if not callable(load_credential) or not callable(rotate_credential):
+            raise TypeError("A device credential store is required.")
+
+        current_credential = load_credential(self._device_id)
+        if (
+            not isinstance(current_credential, str)
+            or not 32 <= len(current_credential) <= 128
+            or not current_credential.isascii()
+            or any(
+                ord(character) < 33 or ord(character) > 126
+                for character in current_credential
+            )
+        ):
+            raise SyncTransportError("Stored device credential is invalid.")
+        result = self._request(
+            "POST",
+            f"/sync/companies/{company_id}/devices/{self._device_id}/credential/rotate",
+            {
+                "current_credential": current_credential,
+                "new_credential": new_credential,
+                "expected_version": expected_version,
+            },
+        )
+        returned_version = result.get("credential_version")
+        if (
+            result.get("id") != self._device_id
+            or result.get("company_id") != company_id
+            or isinstance(returned_version, bool)
+            or not isinstance(returned_version, int)
+            or returned_version != expected_version + 1
+        ):
+            raise SyncTransportError(
+                "Sync server returned an unexpected device credential rotation result."
+            )
+
+        # Persist only after the server confirms the new version. If this
+        # write fails, a retry with the same new credential is server-idempotent.
+        rotate_credential(self._device_id, new_credential)
+        self._device_token = new_credential
+        return result
+
+    def revoke_device(
+        self,
+        *,
+        company_id: str,
+        credential_store: Any,
+    ) -> dict[str, Any]:
+        """Revoke server access before deleting the local device credential.
+
+        The server revoke endpoint is idempotent. If local deletion fails,
+        retrying safely confirms revocation and completes vault deletion.
+        """
+        company_id = self._uuid(company_id, "company ID")
+        delete_credential = getattr(credential_store, "delete_credential", None)
+        if not callable(delete_credential):
+            raise TypeError("A device credential store is required.")
+        result = self._request(
+            "POST",
+            f"/sync/companies/{company_id}/devices/{self._device_id}/revoke",
+        )
+        if (
+            result.get("id") != self._device_id
+            or result.get("company_id") != company_id
+            or result.get("revoked_at") is None
+        ):
+            raise SyncTransportError(
+                "Sync server returned an unexpected device revocation result."
+            )
+        delete_credential(self._device_id)
+        return result
+
     def _device_path(self, suffix: str) -> str:
         return f"/sync/devices/{self._device_id}/{suffix}"
 
@@ -140,7 +383,8 @@ class GMReplicaHTTPTransport:
             raise ValueError(f"{label} must be a UUID.") from exc
 
     def _request(
-        self, method: str, path: str, body: dict[str, Any] | None = None
+        self, method: str, path: str, body: dict[str, Any] | None = None,
+        *, include_device_credential: bool = True,
     ) -> dict[str, Any]:
         data = None if body is None else json.dumps(
             body, separators=(",", ":"), allow_nan=False
@@ -148,9 +392,10 @@ class GMReplicaHTTPTransport:
         headers = {
             "Accept": "application/json",
             "Authorization": f"Bearer {self._bearer_token}",
-            "X-Sync-Device-Token": self._device_token,
             "User-Agent": "CampOperations-GMReplica/0.1",
         }
+        if include_device_credential:
+            headers["X-Sync-Device-Token"] = self._device_token
         if data is not None:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(

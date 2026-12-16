@@ -476,6 +476,30 @@ def test_device_credential_rotation_is_versioned_and_retry_safe(api_context):
     assert retry.status_code == 200, retry.text
     assert retry.json()["credential_version"] == 1
 
+    # A retry after the local keyring accepted the new value but its read-back
+    # failed sends that same value as both current and proposed credentials.
+    persisted_retry = {
+        "current_credential": new_credential,
+        "new_credential": new_credential,
+        "expected_version": 0,
+    }
+    persisted = client.post(
+        url, headers=api_context["headers"], json=persisted_retry
+    )
+    assert persisted.status_code == 200, persisted.text
+    assert persisted.json()["credential_version"] == 1
+
+    # Equal values are not accepted as a fresh rotation.
+    invalid_same_value = {
+        "current_credential": old_credential,
+        "new_credential": old_credential,
+        "expected_version": 1,
+    }
+    invalid = client.post(
+        url, headers=api_context["headers"], json=invalid_same_value
+    )
+    assert invalid.status_code == 422
+
     # A competing request with a stale version cannot replace the credential.
     competing = {
         "current_credential": old_credential,
