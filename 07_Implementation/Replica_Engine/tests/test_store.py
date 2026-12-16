@@ -630,3 +630,30 @@ def test_snapshot_install_runs_transfer_discrepancy_validation_atomically(monkey
         (second,),
     ).fetchone()[0]
     assert staged_status == "receiving"
+
+def test_commit_failure_rolls_back_and_releases_transaction():
+    store = make_store()
+    connection = store._db
+
+    class CommitFailingConnection:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+        def commit(self):
+            raise sqlite3.OperationalError("disk I/O error")
+
+    store._db = CommitFailingConnection(connection)
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        with store._transaction() as db:
+            db.execute(
+                "INSERT INTO replica_entities VALUES (?, ?, ?, ?, ?, 0)",
+                ("employee", str(uuid.uuid4()), 1, 1, "{}"),
+            )
+
+    assert connection.in_transaction is False
+    assert connection.execute("SELECT COUNT(*) FROM replica_entities").fetchone()[0] == 0
+    store.close()
