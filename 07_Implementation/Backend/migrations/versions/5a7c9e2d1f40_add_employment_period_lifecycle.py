@@ -91,6 +91,15 @@ def upgrade() -> None:
         IF TG_OP = 'DELETE' THEN
             RAISE EXCEPTION 'Employment periods cannot be deleted' USING ERRCODE = '55000';
         END IF;
+        IF TG_OP = 'UPDATE' AND OLD.status <> 'active' THEN
+            RAISE EXCEPTION 'A closed employment period is immutable' USING ERRCODE = '55000';
+        END IF;
+        IF TG_OP = 'UPDATE' AND (
+            NEW.company_id <> OLD.company_id OR NEW.employee_id <> OLD.employee_id
+            OR NEW.start_date <> OLD.start_date
+        ) THEN
+            RAISE EXCEPTION 'Employment period identity and start date are immutable' USING ERRCODE = '55000';
+        END IF;
         PERFORM pg_advisory_xact_lock(hashtextextended(NEW.company_id::text || ':' || NEW.employee_id::text, 0));
         IF EXISTS (
             SELECT 1 FROM employment_periods p
