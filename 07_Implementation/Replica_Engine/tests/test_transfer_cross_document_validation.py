@@ -412,6 +412,9 @@ def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over
     second = {
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
+        "reason_code": "missing",
+        "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "posted_at": "2026-12-16T00:01:00+00:00",
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -436,6 +439,9 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
     second = {
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
+        "reason_code": "missing",
+        "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "posted_at": "2026-12-16T00:01:00+00:00",
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
