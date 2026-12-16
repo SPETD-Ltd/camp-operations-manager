@@ -124,7 +124,10 @@ class GMReplicaSyncClient:
             if any(not isinstance(change, dict) for change in changes):
                 raise ReplicaSyncError("Change-feed response contains an invalid event.")
             through = _require_int(pulled.get("through_revision"), "through revision")
-            if pulled.get("after_revision") != cursor:
+            after_revision = _require_int(
+                pulled.get("after_revision"), "after revision"
+            )
+            if after_revision != cursor:
                 raise ReplicaSyncError("Change-feed response cursor does not match the request.")
             if not isinstance(pulled.get("has_more"), bool):
                 raise ReplicaSyncError("Change-feed response has an invalid has_more flag.")
