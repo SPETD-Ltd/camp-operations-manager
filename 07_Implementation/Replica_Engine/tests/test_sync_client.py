@@ -558,6 +558,49 @@ def test_repeated_server_cursor_conflict_fails_closed_after_one_replacement_snap
     assert store.metadata()["last_acknowledged_company_revision"] == 8
 
 
+@pytest.mark.parametrize("conflict_path", ["pull", "pending_ack"])
+def test_older_replacement_snapshot_stops_before_staging_or_local_rollback(conflict_path):
+    store = FakeStore(ready=True)
+    if conflict_path == "pending_ack":
+        store._revision = 6
+        store._metadata["last_applied_company_revision"] = 6
+        store._metadata["last_acknowledged_company_revision"] = 5
+
+    class OlderSnapshotTransport(FakeTransport):
+        def create_snapshot(self):
+            result = super().create_snapshot()
+            result["snapshot_revision"] = 4
+            return result
+
+        def pull_changes(self, *, after_revision, limit):
+            self.operations.append(("pull_changes", after_revision))
+            if conflict_path == "pull":
+                raise SyncHTTPError(409, "cursor conflict")
+            return super().pull_changes(after_revision=after_revision, limit=limit)
+
+        def acknowledge_changes(self, *, through_revision):
+            self.operations.append(("acknowledge_changes", through_revision))
+            if conflict_path == "pending_ack":
+                raise SyncHTTPError(422, "revision was not delivered")
+            return super().acknowledge_changes(through_revision=through_revision)
+
+    transport = OlderSnapshotTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(
+        ReplicaSyncError,
+        match="older than the local committed cursor.*operator recovery",
+    ):
+        client.sync_once()
+
+    assert "begin_snapshot" not in store.operations
+    assert "install_snapshot" not in store.operations
+    expected_cursor = 6 if conflict_path == "pending_ack" else 5
+    assert store.metadata()["last_applied_company_revision"] == expected_cursor
+
+
 def test_empty_delta_batch_cannot_claim_more_events_are_available():
     store = FakeStore(ready=True)
 
