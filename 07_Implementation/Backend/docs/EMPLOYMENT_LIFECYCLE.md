@@ -30,7 +30,7 @@ The employee identity is reused. A new employment period, new assignment and app
 
 ## Bypass protection
 
-The older employee deactivate/reactivate endpoints remain available for identity-only records that have no employment-period history. They cannot close an active employment period or reactivate an employee with historical employment periods. Formal separation and rehire must use the lifecycle endpoints.
+The older employee deactivate/reactivate endpoints remain available only for identity-only records with no employment-period history. Once any employment history exists, neither endpoint can change the employee's active state. Formal separation and rehire must use the lifecycle endpoints.
 
 ## Replica boundary
 
