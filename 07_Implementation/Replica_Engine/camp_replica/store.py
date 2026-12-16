@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import uuid
 from datetime import datetime
 from collections.abc import Mapping, Sequence
@@ -44,6 +45,33 @@ from .reference_index import (
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_PAGE_SIZE = 500
 SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
+
+
+def _secure_database_file(path: Path) -> None:
+    """Create or validate the database file without following symlinks."""
+    flags = os.O_CREAT | os.O_RDWR
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except OSError:
+        raise EncryptionUnavailable(
+            "Could not securely prepare the encrypted replica database file."
+        ) from None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise EncryptionUnavailable(
+                "The encrypted replica database path must be a regular file."
+            )
+        os.fchmod(descriptor, 0o600)
+    except EncryptionUnavailable:
+        raise
+    except OSError:
+        raise EncryptionUnavailable(
+            "Could not secure the encrypted replica database file permissions."
+        ) from None
+    finally:
+        os.close(descriptor)
 
 
 class ReplicaError(RuntimeError):
@@ -171,6 +199,7 @@ class ReplicaStore:
             ) from exc
         db_path = Path(path)
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        _secure_database_file(db_path)
         connection = sqlcipher.connect(str(db_path), isolation_level=None)
         try:
             connection.execute(f'PRAGMA key = "x\'{key.hex()}\'"')
