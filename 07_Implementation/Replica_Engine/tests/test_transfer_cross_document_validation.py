@@ -250,6 +250,7 @@ def test_draft_transfer_receipt_requires_ledger_transaction_link():
     db, _, receipt, _ = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
+    receipt["posted_by_user_id"] = None
     receipt["stock_transaction_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
@@ -264,6 +265,7 @@ def test_draft_transfer_receipt_rejects_posted_ledger_transaction():
     db, _, receipt, receipt_tx = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
+    receipt["posted_by_user_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
