@@ -1,0 +1,80 @@
+name: Replica Engine Tests
+
+on:
+  pull_request:
+    paths:
+      - "07_Implementation/Replica_Engine/**"
+      - ".github/workflows/replica-engine-tests.yml"
+  push:
+    branches:
+      - main
+      - "fix/**"
+    paths:
+      - "07_Implementation/Replica_Engine/**"
+      - ".github/workflows/replica-engine-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: replica-engine-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replica-engine-tests:
+    name: ${{ matrix.platform }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: Linux x86_64
+            python-version: "3.11"
+          - os: ubuntu-24.04
+            platform: Linux x86_64
+            python-version: "3.14"
+          - os: macos-14
+            platform: macOS arm64
+            python-version: "3.11"
+          - os: macos-14
+            platform: macOS arm64
+            python-version: "3.14"
+          - os: macos-15-intel
+            platform: macOS x86_64
+            python-version: "3.11"
+          - os: macos-15-intel
+            platform: macOS x86_64
+            python-version: "3.14"
+
+    defaults:
+      run:
+        working-directory: 07_Implementation/Replica_Engine
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.15"
+          enable-cache: true
+          cache-dependency-glob: 07_Implementation/Replica_Engine/uv.lock
+
+      - name: Install locked runtime dependencies
+        run: uv sync --locked
+
+      - name: Verify SQLCipher runtime
+        run: |
+          uv run --locked -- python -c "from sqlcipher3 import dbapi2; c = dbapi2.connect(':memory:'); v = c.execute('PRAGMA cipher_version').fetchone(); print('SQLCipher:', v[0] if v else 'missing'); assert v and v[0]; c.close()"
+
+      - name: Run unit and encrypted-storage integration tests
+        run: uv run --locked --with pytest==8.4.2 pytest -q
