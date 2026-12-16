@@ -21,7 +21,10 @@ from app.models import (
     Site,
     User,
 )
-from app.schemas.employment import EmploymentStatusClose
+from app.schemas.employment import (
+    EmploymentStatusClose,
+    EmploymentStatusEventHistoryRead,
+)
 
 
 @pytest.fixture
@@ -452,7 +455,7 @@ def test_employment_history_returns_periods_and_reason_free_events(
     assert len(result["periods"]) == 1
     assert result["periods"][0].status == "active"
     assert len(result["events"]) == 1
-    event_data = employment_api.EmploymentStatusEventHistoryRead.model_validate(
+    event_data = EmploymentStatusEventHistoryRead.model_validate(
         result["events"][0]
     ).model_dump()
     assert event_data["event_type"] == "commenced"
