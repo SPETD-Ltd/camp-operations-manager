@@ -209,6 +209,16 @@ class GMReplicaHTTPTransport:
             raise TypeError("A device credential store is required.")
 
         current_credential = load_credential(self._device_id)
+        if (
+            not isinstance(current_credential, str)
+            or not 32 <= len(current_credential) <= 128
+            or not current_credential.isascii()
+            or any(
+                ord(character) < 33 or ord(character) > 126
+                for character in current_credential
+            )
+        ):
+            raise SyncTransportError("Stored device credential is invalid.")
         if current_credential == new_credential:
             raise ValueError("New device credential must differ from the current credential.")
 
@@ -221,10 +231,13 @@ class GMReplicaHTTPTransport:
                 "expected_version": expected_version,
             },
         )
+        returned_version = result.get("credential_version")
         if (
             result.get("id") != self._device_id
             or result.get("company_id") != company_id
-            or result.get("credential_version") != expected_version + 1
+            or isinstance(returned_version, bool)
+            or not isinstance(returned_version, int)
+            or returned_version != expected_version + 1
         ):
             raise SyncTransportError(
                 "Sync server returned an unexpected device credential rotation result."
