@@ -139,7 +139,10 @@ class GMReplicaSyncClient:
                 if pulled["has_more"]:
                     raise ReplicaSyncError("An empty change batch cannot advertise more events.")
                 break
-            if changes[-1].get("company_revision") != through:
+            final_event_revision = _require_int(
+                changes[-1].get("company_revision"), "final event company revision"
+            )
+            if final_event_revision != through:
                 raise ReplicaSyncError("Change-feed through revision does not match its final event.")
 
             # apply_delta_batch is a single durable transaction. No remote
@@ -189,10 +192,15 @@ class GMReplicaSyncClient:
         response = self.transport.acknowledge_changes(
             through_revision=through_revision
         )
+        if not isinstance(response, dict):
+            raise ReplicaSyncError("Server acknowledgement response is not an object.")
+        acknowledged_revision = _require_int(
+            response.get("last_acknowledged_revision"),
+            "last acknowledged revision",
+        )
         if (
-            not isinstance(response, dict)
-            or response.get("device_id") != self.transport.device_id
-            or response.get("last_acknowledged_revision") != through_revision
+            response.get("device_id") != self.transport.device_id
+            or acknowledged_revision != through_revision
         ):
             raise ReplicaSyncError(
                 "Server acknowledgement does not confirm the requested device revision."
@@ -284,10 +292,17 @@ class GMReplicaSyncClient:
         }
         if manifest is None or set(manifest) != required:
             raise ReplicaSyncError("Snapshot staging manifest is incomplete.")
-        page_size = manifest["page_size"]
-        item_count = manifest["item_count"]
-        if not isinstance(page_size, int) or page_size < 1:
-            raise ReplicaSyncError("Snapshot staging page size is invalid.")
+        snapshot_revision = _require_int(
+            manifest["snapshot_revision"], "staged snapshot revision"
+        )
+        item_count = _require_int(manifest["item_count"], "staged snapshot item count")
+        page_size = _require_int(
+            manifest["page_size"], "staged snapshot page size", minimum=1
+        )
+        received_offsets = [
+            _require_int(offset, "received snapshot page offset")
+            for offset in received_offsets
+        ]
         expected_offsets = list(range(0, item_count, page_size))
         received = set(received_offsets)
         if not received.issubset(set(expected_offsets)):
@@ -297,13 +312,25 @@ class GMReplicaSyncClient:
             if offset in received:
                 continue
             page = self.transport.get_snapshot_page(snapshot_id, offset=offset)
+            if not isinstance(page, dict):
+                raise ReplicaSyncError("Snapshot page response is not an object.")
+            page_revision = _require_int(
+                page.get("snapshot_revision"), "snapshot page revision"
+            )
+            page_item_count = _require_int(
+                page.get("item_count"), "snapshot page item count"
+            )
+            page_offset = _require_int(page.get("offset"), "snapshot page offset")
+            returned_page_size = _require_int(
+                page.get("page_size"), "snapshot page size", minimum=1
+            )
             if (
                 page.get("snapshot_id") != snapshot_id
-                or page.get("snapshot_revision") != manifest["snapshot_revision"]
-                or page.get("item_count") != item_count
+                or page_revision != snapshot_revision
+                or page_item_count != item_count
                 or page.get("manifest_sha256") != manifest["manifest_sha256"]
-                or page.get("offset") != offset
-                or page.get("page_size") != page_size
+                or page_offset != offset
+                or returned_page_size != page_size
             ):
                 raise ReplicaSyncError("Snapshot page metadata does not match its manifest.")
             items = page.get("items")
@@ -311,7 +338,12 @@ class GMReplicaSyncClient:
                 raise ReplicaSyncError("Snapshot page does not contain an item list.")
             expected_next = offset + len(items)
             expected_next = expected_next if expected_next < item_count else None
-            if page.get("next_offset") != expected_next:
+            returned_next = page.get("next_offset")
+            if returned_next is not None:
+                returned_next = _require_int(
+                    returned_next, "snapshot page continuation offset"
+                )
+            if returned_next != expected_next:
                 raise ReplicaSyncError("Snapshot page continuation offset is invalid.")
             self.store.add_snapshot_page(
                 snapshot_id=snapshot_id, offset=offset, page_size=page_size,
