@@ -1740,6 +1740,26 @@ def validate_receipt_count_adjustment_documents(
     # determines whether stock enters or leaves the authorised location.
     for adjustment in _entities(db, "inventory_stock_adjustment"):
         adjustment_id = adjustment["id"]
+        adjustment_status = adjustment.get("status")
+        if adjustment_status not in {"draft", "reviewed", "posted", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Stock adjustment {adjustment_id} has an invalid lifecycle status."
+            )
+        if adjustment_status in {"reviewed", "posted"} and not adjustment.get("reviewed_at"):
+            raise CrossDocumentValidationError(
+                f"Reviewed stock adjustment {adjustment_id} has no review timestamp."
+            )
+        if adjustment_status == "posted" and not adjustment.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted stock adjustment {adjustment_id} has no posting timestamp."
+            )
+        reason_code = adjustment.get("reason_code")
+        if reason_code not in {
+            "found_stock", "loss", "write_off", "correction", "opening_balance", "other"
+        }:
+            raise CrossDocumentValidationError(
+                f"Stock adjustment {adjustment_id} has an invalid reason code."
+            )
         transaction_id = adjustment.get("posted_transaction_id")
         if adjustment.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
@@ -1821,8 +1841,16 @@ def validate_receipt_count_adjustment_documents(
                     f"Stock adjustment {adjustment_id} contains an invalid line quantity or detail."
                 )
             inbound = source.get("direction") == "increase"
+            allowed_directions = {
+                "found_stock": {"increase"},
+                "opening_balance": {"increase"},
+                "loss": {"decrease"},
+                "write_off": {"decrease"},
+                "correction": {"increase", "decrease"},
+                "other": {"increase", "decrease"},
+            }[reason_code]
             if (
-                source.get("direction") not in {"increase", "decrease"}
+                source.get("direction") not in allowed_directions
                 or movement.get("item_id") != source.get("item_id")
                 or movement.get("quantity") != source.get("quantity")
                 or movement.get("unit") != source.get("unit")
