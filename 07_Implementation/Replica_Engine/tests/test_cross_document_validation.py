@@ -742,7 +742,7 @@ def source_document_fixture():
     }
     count_id, count_tx_id, count_line_id, count_move_id = [uid() for _ in range(4)]
     count_line = {
-        "id": count_line_id, "item_id": item, "system_quantity": "5.000",
+        "id": count_line_id, "line_number": 1, "item_id": item, "system_quantity": "5.000",
         "counted_quantity": "7.000", "unit": "pcs",
         "stock_condition": "available", "container_state": None,
     }
@@ -2135,6 +2135,35 @@ def test_stock_count_rejects_duplicate_item_condition_container_bucket():
         CrossDocumentValidationError,
         match="repeats an item condition/container bucket",
     ):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_duplicate_line_numbers():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, *_ = source_document_fixture()
+    duplicate = dict(count["lines"][0])
+    duplicate["id"] = uid()
+    duplicate["line_number"] = count["lines"][0]["line_number"]
+    duplicate["item_id"] = uid()
+    count["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_stock_count_rejects_invalid_line_numbers(line_number):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, *_ = source_document_fixture()
+    count["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
         validate_receipt_count_adjustment_documents(db)
 
 
