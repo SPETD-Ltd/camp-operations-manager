@@ -772,6 +772,10 @@ def validate_container_reclassification_documents(
         transaction = transactions.get(transaction_id)
         if transaction is None:
             continue
+        if transaction.get("company_id") != record.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Container reclassification {record_id} and its transaction belong to different companies."
+            )
         if transaction.get("transaction_type") != "container_reclassification":
             raise CrossDocumentValidationError(
                 f"Container reclassification {record_id} is linked to a non-reclassification transaction."
@@ -1057,6 +1061,10 @@ def validate_stock_request_issue_documents(
         request = requests.get(request_root)
         if request is None:
             continue
+        if reservation.get("company_id") != request.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} and its request belong to different companies."
+            )
         request_line = _line(request, line_id)
         if request_line is None:
             continue
