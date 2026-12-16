@@ -1246,13 +1246,13 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock issue {issue_id} and its transaction belong to different companies."
             )
-        if request is None:
-            continue
         movement_lines = transaction.get("lines", [])
         if not movement_lines:
             raise CrossDocumentValidationError(
                 f"Posted stock issue {issue_id} has no ledger movement lines."
             )
+        if request is None:
+            continue
 
         issue_quantities_by_request_line: dict[str, Decimal] = {}
         approved_by_request_line: dict[str, Decimal] = {}
