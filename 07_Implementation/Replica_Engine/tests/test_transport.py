@@ -81,6 +81,42 @@ def test_snapshot_create_sends_both_credentials_and_closes_response():
     assert opener.timeout == 30.0
 
 
+def test_transport_loads_device_token_from_credential_store():
+    class CredentialStore:
+        def __init__(self):
+            self.requested_device = None
+
+        def load_credential(self, device_id):
+            self.requested_device = device_id
+            return "vaulted-device-secret"
+
+    credentials = CredentialStore()
+    opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
+    client = GMReplicaHTTPTransport.from_credential_store(
+        base_url="https://sync.example.test",
+        device_id=DEVICE_ID,
+        bearer_token="fresh-user-bearer",
+        credential_store=credentials,
+        opener=opener,
+    )
+
+    assert credentials.requested_device == DEVICE_ID
+    assert client.device_id == DEVICE_ID
+    client.create_snapshot()
+    assert opener.request.get_header("Authorization") == "Bearer fresh-user-bearer"
+    assert opener.request.get_header("X-sync-device-token") == "vaulted-device-secret"
+
+
+def test_transport_rejects_missing_credential_store_interface():
+    with pytest.raises(TypeError, match="credential store"):
+        GMReplicaHTTPTransport.from_credential_store(
+            base_url="https://sync.example.test",
+            device_id=DEVICE_ID,
+            bearer_token="fresh-user-bearer",
+            credential_store=object(),
+        )
+
+
 def test_snapshot_page_uses_encoded_offset_and_ack_posts_exact_contract():
     opener = FakeOpener({"items": []})
     client = transport(opener)
