@@ -426,7 +426,7 @@ class ReplicaStore:
             raise ReplicaIntegrityError("Invalid snapshot manifest digest.")
         with self._transaction() as db:
             existing = db.execute(
-                "SELECT company_id, device_id, snapshot_revision, item_count, manifest_sha256, page_size, status FROM snapshot_staging WHERE snapshot_id = ?",
+                "SELECT company_id, device_id, snapshot_revision, item_count, manifest_sha256, page_size, status, total_bytes FROM snapshot_staging WHERE snapshot_id = ?",
                 (snapshot_id,),
             ).fetchone()
             expected = (company_id, device_id, snapshot_revision, item_count, manifest_digest, page_size)
@@ -587,7 +587,7 @@ class ReplicaStore:
             ).fetchone()
             if stage is None:
                 raise ReplicaIntegrityError("Snapshot staging record does not exist.")
-            company_id, device_id, revision, count, expected_digest, page_size, status = stage
+            company_id, device_id, revision, count, expected_digest, page_size, status, staged_item_bytes = stage
             if status == "installed":
                 return revision
             expected_offsets = list(range(0, count, page_size))
@@ -603,6 +603,12 @@ class ReplicaStore:
             ).fetchall()
             if len(rows) != count:
                 raise ReplicaIntegrityError("Snapshot item count does not match its manifest.")
+            stored_item_bytes = sum(len(row[0].encode("utf-8")) for row in rows)
+            manifest_bytes = stored_item_bytes + 2 + max(count - 1, 0)
+            if staged_item_bytes != stored_item_bytes:
+                raise ReplicaIntegrityError("Snapshot staged byte counter does not match its stored items.")
+            if manifest_bytes > SNAPSHOT_MAX_BYTES:
+                raise ReplicaIntegrityError("Snapshot exceeds the supported total byte-size limit.")
             items = [json.loads(row[0]) for row in rows]
             if [item["ordinal"] for item in items] != list(range(count)):
                 raise ReplicaIntegrityError("Snapshot ordinals are missing, duplicated, or out of order.")
