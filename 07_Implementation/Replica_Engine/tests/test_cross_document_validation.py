@@ -1735,3 +1735,16 @@ def test_valid_full_empty_stock_request_reservation_and_issue_use_whole_containe
         )
     validate_stock_request_issue_documents(db)
 
+def test_goods_receipt_revalidates_when_inventory_item_arrives_later():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    put_entity(db, "inventory_item", {
+        "id": receipt["lines"][0]["item_id"],
+        "company_id": receipt["company_id"],
+        "stock_method": "standard", "base_unit": "drum",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="does not match its item company or base unit"):
+        validate_receipt_count_adjustment_documents(
+            db, changed_entity_type="inventory_item"
+        )
+
