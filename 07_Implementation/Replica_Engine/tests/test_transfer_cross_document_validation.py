@@ -455,6 +455,38 @@ def test_transfer_discrepancy_rejects_line_from_another_transfer():
         validate_transfer_discrepancy_documents(db)
 
 
+def test_transfer_discrepancy_rejects_duplicate_line_numbers():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, line = discrepancy_fixture()
+    duplicate = {
+        **line,
+        "id": uid(),
+        "transfer_line_id": uid(),
+    }
+    discrepancy["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_transfer_discrepancy_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_transfer_discrepancy_rejects_invalid_line_numbers(line_number):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
+        validate_transfer_discrepancy_documents(db)
+
+
 def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, _, discrepancy, _ = discrepancy_fixture()
