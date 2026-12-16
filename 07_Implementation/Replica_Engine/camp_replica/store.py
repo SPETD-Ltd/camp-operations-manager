@@ -472,7 +472,6 @@ class ReplicaStore:
                 raise ReplicaIntegrityError("Snapshot page size or item count is invalid.")
             canonical_items: list[dict[str, Any]] = []
             added_bytes = 0
-            added_count = 0
             for index, item in enumerate(items):
                 if not isinstance(item, dict) or set(item) != {
                     "ordinal", "entity_type", "schema_version", "entity_revision", "entity_id", "payload"
@@ -519,7 +518,6 @@ class ReplicaStore:
                          entity_revision, payload_json, item_json),
                     )
                     added_bytes += len(item_json.encode("utf-8"))
-                    added_count += 1
             current_count = db.execute(
                 "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
                 (snapshot_id,),
