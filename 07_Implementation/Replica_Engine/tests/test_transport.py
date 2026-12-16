@@ -55,6 +55,16 @@ def transport(opener=None, **kwargs):
     )
 
 
+def transport_with_store(opener, credential_store):
+    return GMReplicaHTTPTransport.from_credential_store(
+        base_url="https://sync.example.test",
+        device_id=DEVICE_ID,
+        bearer_token="bearer-secret",
+        credential_store=credential_store,
+        opener=opener,
+    )
+
+
 def test_transport_requires_https_except_loopback():
     with pytest.raises(ValueError, match="HTTPS"):
         GMReplicaHTTPTransport(
@@ -137,7 +147,7 @@ def test_credential_rotation_updates_server_before_local_vault():
         "company_id": "33333333-3333-4333-8333-333333333333",
         "credential_version": 5,
     })
-    client = transport(opener)
+    client = transport_with_store(opener, credentials)
     result = client.rotate_device_credential(
         company_id="33333333-3333-4333-8333-333333333333",
         credential_store=credentials,
@@ -189,7 +199,7 @@ def test_credential_rotation_can_be_retried_after_local_vault_failure():
 
     credentials = CredentialStore()
     opener = SequenceOpener()
-    client = transport(opener)
+    client = transport_with_store(opener, credentials)
 
     kwargs = {
         "company_id": "33333333-3333-4333-8333-333333333333",
