@@ -1104,6 +1104,10 @@ def validate_stock_request_issue_documents(
     for issue in issues:
         issue_id = issue["id"]
         transaction_id = issue.get("stock_transaction_id")
+        if issue.get("status") in {"posted", "acknowledged"} and not transaction_id:
+            raise CrossDocumentValidationError(
+                f"Posted stock issue {issue_id} has no ledger transaction link."
+            )
         transaction = transactions.get(transaction_id)
         if transaction is None:
             continue
