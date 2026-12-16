@@ -319,8 +319,14 @@ def discrepancy_fixture():
     discrepancy = {
         "id": discrepancy_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
-        "reason_code": "missing", "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "discrepancy_code": "TR-LOSS-001",
+        "reason_code": "missing", "reason_details": "Items missing on arrival.",
+        "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
+        "posted_by_user_id": uid(),
+        "cancelled_at": None, "cancelled_by_user_id": None,
+        "cancellation_reason": None,
         "lines": [line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", discrepancy)
@@ -380,6 +386,8 @@ def test_cancelled_transfer_discrepancy_requires_cancellation_timestamp():
     db, _, discrepancy, _ = discrepancy_fixture()
     discrepancy["status"] = "cancelled"
     discrepancy["cancelled_at"] = None
+    discrepancy["cancelled_by_user_id"] = uid()
+    discrepancy["cancellation_reason"] = "Cancelled for correction."
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
@@ -853,4 +861,60 @@ def test_transfer_rejects_invalid_line_container_states(container_state):
         match="invalid quantity, unit or stock condition",
     ):
         validate_stock_transfer_documents(db)
+
+@pytest.mark.parametrize("code", ["", "tr-loss-001", "Tr-Loss-001", None, 7])
+def test_transfer_discrepancy_rejects_invalid_codes(code):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["discrepancy_code"] = code
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid discrepancy code"):
+        validate_transfer_discrepancy_documents(db)
+
+
+@pytest.mark.parametrize("details", ["", "   ", "Too short", None, 12])
+def test_transfer_discrepancy_rejects_insufficient_reason_details(details):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["reason_details"] = details
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="insufficient reason details"):
+        validate_transfer_discrepancy_documents(db)
+
+
+@pytest.mark.parametrize(
+    ("field", "status", "message"),
+    [
+        ("reviewed_by_user_id", "reviewed", "incomplete review evidence"),
+        ("reviewed_by_user_id", "posted", "incomplete review evidence"),
+        ("posted_by_user_id", "posted", "incomplete posting evidence"),
+        ("cancelled_by_user_id", "cancelled", "incomplete cancellation evidence"),
+        ("cancellation_reason", "cancelled", "incomplete cancellation evidence"),
+    ],
+)
+def test_transfer_discrepancy_requires_lifecycle_actor_evidence(field, status, message):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["status"] = status
+    discrepancy[field] = None
+    if status == "cancelled":
+        discrepancy["cancelled_at"] = "2026-12-16T00:02:00+00:00"
+        discrepancy["cancelled_by_user_id"] = uid()
+        discrepancy["cancellation_reason"] = "Cancelled for correction."
+        discrepancy[field] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match=message):
+        validate_transfer_discrepancy_documents(db)
 
