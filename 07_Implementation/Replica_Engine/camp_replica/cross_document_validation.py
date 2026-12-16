@@ -1619,11 +1619,31 @@ def validate_receipt_count_adjustment_documents(
         if count.get("status") != "posted":
             continue
         lines = count.get("lines", [])
-        variances = {
-            line["id"]: line
-            for line in lines
-            if line.get("counted_quantity") != line.get("system_quantity")
-        }
+        variances: dict[str, dict[str, Any]] = {}
+        for line in lines:
+            line_id = line.get("id")
+            try:
+                system_quantity = Decimal(str(line.get("system_quantity")))
+                counted_quantity = Decimal(str(line.get("counted_quantity")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} contains an invalid quantity."
+                ) from exc
+            if (
+                not system_quantity.is_finite()
+                or not counted_quantity.is_finite()
+                or system_quantity < 0
+                or counted_quantity < 0
+                or not isinstance(line.get("unit"), str)
+                or not line["unit"].strip()
+                or not line.get("item_id")
+                or line.get("container_state") not in {None, "full", "empty"}
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} contains an invalid quantity or line detail."
+                )
+            if counted_quantity != system_quantity:
+                variances[line_id] = line
         transaction_id = count.get("posted_transaction_id")
         if not transaction_id:
             if variances:
@@ -1686,19 +1706,10 @@ def validate_receipt_count_adjustment_documents(
                     f"Stock count transaction for {count_id} repeats a variance line."
                 )
             matched.add(line_id)
-            try:
-                variance = (
-                    Decimal(str(source["counted_quantity"]))
-                    - Decimal(str(source["system_quantity"]))
-                )
-            except (TypeError, ValueError, KeyError, InvalidOperation) as exc:
-                raise CrossDocumentValidationError(
-                    f"Stock count {count_id} contains an invalid quantity."
-                ) from exc
-            if not variance.is_finite():
-                raise CrossDocumentValidationError(
-                    f"Stock count {count_id} contains an invalid quantity."
-                )
+            variance = (
+                Decimal(str(source["counted_quantity"]))
+                - Decimal(str(source["system_quantity"]))
+            )
             inbound = variance > 0
             if (
                 movement.get("item_id") != source.get("item_id")
