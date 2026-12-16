@@ -225,6 +225,23 @@ def test_draft_stock_return_requires_ledger_transaction_link():
         validate_stock_return_documents(db)
 
 
+def test_stock_return_rejects_duplicate_original_issue_movement_lines():
+    db, _, return_doc, _, return_line = fixture()
+    duplicate = dict(return_line)
+    duplicate["id"] = uid()
+    return_doc["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="repeats an original issue movement line",
+    ):
+        validate_stock_return_documents(db)
+
+
 def test_stock_return_requires_original_issue_transaction_link():
     db, issue_tx, _, _, _ = fixture()
     row = db.execute(
