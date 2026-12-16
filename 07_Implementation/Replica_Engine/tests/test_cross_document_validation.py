@@ -239,6 +239,19 @@ def test_valid_container_reclassification_matches_exact_movement():
     validate_container_reclassification_documents(db)
 
 
+def test_container_reclassification_rejects_transaction_from_another_company():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, _, transaction, _ = reclassification_fixture()
+    transaction["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="belong to different companies"):
+        validate_container_reclassification_documents(db)
+
+
 def test_container_reclassification_rejects_wrong_transaction_type():
     from camp_replica.cross_document_validation import validate_container_reclassification_documents
     db, _, transaction, _ = reclassification_fixture()
@@ -638,6 +651,19 @@ def test_valid_stock_request_reservation_and_issue_relationships():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, *_ = stock_request_issue_fixture()
     validate_stock_request_issue_documents(db)
+
+
+def test_stock_reservation_rejects_request_from_another_company():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, reservation, _, _, _ = stock_request_issue_fixture()
+    request["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="belong to different companies"):
+        validate_stock_request_issue_documents(db)
 
 
 def test_stock_issue_allows_multiple_quantity_one_tool_movements_within_limits():
