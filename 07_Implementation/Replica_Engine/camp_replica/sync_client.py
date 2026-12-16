@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 from typing import Any
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import threading
 import uuid
 
 from .store import ReplicaIntegrityError, ReplicaStore
@@ -53,8 +58,36 @@ class GMReplicaSyncClient:
         self.store = store
         self.transport = transport
         self.delta_batch_size = delta_batch_size
+        self._thread_sync_lock = threading.Lock()
+
+    @contextmanager
+    def _exclusive_sync_lock(self):
+        """Serialize sync across threads and processes sharing one replica file."""
+        database_path = getattr(self.store, "database_path", None)
+        with self._thread_sync_lock:
+            if not database_path:
+                yield
+                return
+            lock_path = Path(f"{database_path}.sync.lock")
+            flags = os.O_CREAT | os.O_RDWR
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            descriptor = os.open(lock_path, flags, 0o600)
+            try:
+                os.fchmod(descriptor, 0o600)
+                fcntl.flock(descriptor, fcntl.LOCK_EX)
+                yield
+            finally:
+                try:
+                    fcntl.flock(descriptor, fcntl.LOCK_UN)
+                finally:
+                    os.close(descriptor)
 
     def sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
+        with self._exclusive_sync_lock():
+            return self._sync_once(max_delta_batches=max_delta_batches)
+
+    def _sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
         if not 1 <= max_delta_batches <= 100:
             raise ValueError("Maximum delta batches must be between 1 and 100.")
 
