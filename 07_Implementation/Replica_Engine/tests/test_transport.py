@@ -278,7 +278,7 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"bearer_token": ""},
         {"device_token": ""},
         {"bearer_token": "token with spaces"},
-        {"bearer_token": "token\\r\\nInjected: yes"},
+        {"bearer_token": "token\r\nInjected: yes"},
         {"device_token": "non-ascii-£"},
         {"device_token": "x" * 8193},
         {"timeout": float("nan")},
