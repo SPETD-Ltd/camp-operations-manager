@@ -19,7 +19,8 @@ from .key_store import (
 )
 
 SERVICE_NAME = "com.spetd.camp-operations-manager.device-credential.v1"
-MAX_CREDENTIAL_LENGTH = 4096
+MIN_CREDENTIAL_LENGTH = 32
+MAX_CREDENTIAL_LENGTH = 128
 
 
 class DeviceCredentialError(RuntimeError):
@@ -41,8 +42,7 @@ def _device_account(device_id: str) -> str:
 def _validate_credential(credential: str) -> str:
     if (
         not isinstance(credential, str)
-        or not credential
-        or len(credential) > MAX_CREDENTIAL_LENGTH
+        or not MIN_CREDENTIAL_LENGTH <= len(credential) <= MAX_CREDENTIAL_LENGTH
         or not credential.isascii()
         or any(ord(character) < 33 or ord(character) > 126 for character in credential)
     ):
