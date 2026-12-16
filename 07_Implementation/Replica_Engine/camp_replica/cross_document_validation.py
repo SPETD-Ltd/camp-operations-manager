@@ -1043,7 +1043,9 @@ def validate_transfer_discrepancy_documents(
                     f"Transfer discrepancy {discrepancy_id} contains an invalid quantity."
                 ) from exc
             if (
-                quantity_lost <= 0
+                not quantity_lost.is_finite()
+                or not quantity_dispatched.is_finite()
+                or quantity_lost <= 0
                 or quantity_dispatched <= 0
                 or quantity_lost > quantity_dispatched
                 or line.get("item_id") != source.get("item_id")
@@ -1111,7 +1113,11 @@ def validate_transfer_discrepancy_documents(
                     raise CrossDocumentValidationError(
                         f"Posted {entity_type} {document_id} contains an invalid quantity."
                     ) from exc
-                if quantity <= 0 or line.get("item_id") != source.get("item_id"):
+                if (
+                    not quantity.is_finite()
+                    or quantity <= 0
+                    or line.get("item_id") != source.get("item_id")
+                ):
                     raise CrossDocumentValidationError(
                         f"Posted {entity_type} {document_id} line does not match its dispatched transfer line."
                     )
@@ -1130,7 +1136,7 @@ def validate_transfer_discrepancy_documents(
                 raise CrossDocumentValidationError(
                     f"Transfer {transfer_id} contains an invalid dispatched quantity."
                 ) from exc
-            if total_closed > quantity_dispatched:
+            if not quantity_dispatched.is_finite() or quantity_dispatched <= 0 or total_closed > quantity_dispatched:
                 raise CrossDocumentValidationError(
                     f"Posted receipts and losses exceed the dispatched quantity for transfer {transfer_id} line {transfer_line['id']}."
                 )
