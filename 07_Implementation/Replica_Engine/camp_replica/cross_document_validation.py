@@ -1170,23 +1170,50 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has an invalid lifecycle status."
             )
+        discrepancy_code = discrepancy.get("discrepancy_code")
+        reason_details = discrepancy.get("reason_details")
+        if (
+            not isinstance(discrepancy_code, str)
+            or not discrepancy_code
+            or discrepancy_code != discrepancy_code.upper()
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} has an invalid discrepancy code."
+            )
+        if (
+            not isinstance(reason_details, str)
+            or len(reason_details.strip()) < 10
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} has insufficient reason details."
+            )
         if discrepancy.get("reason_code") not in {
             "missing", "lost_in_transit", "stolen", "destroyed", "other"
         }:
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has an invalid reason code."
             )
-        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_at"):
+        if status in {"reviewed", "posted"} and (
+            not discrepancy.get("reviewed_at")
+            or not discrepancy.get("reviewed_by_user_id")
+        ):
             raise CrossDocumentValidationError(
-                f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
+                f"Reviewed transfer discrepancy {discrepancy_id} has incomplete review evidence."
             )
-        if status == "posted" and not discrepancy.get("posted_at"):
+        if status == "posted" and (
+            not discrepancy.get("posted_at")
+            or not discrepancy.get("posted_by_user_id")
+        ):
             raise CrossDocumentValidationError(
-                f"Posted transfer discrepancy {discrepancy_id} has no posting timestamp."
+                f"Posted transfer discrepancy {discrepancy_id} has incomplete posting evidence."
             )
-        if status == "cancelled" and not discrepancy.get("cancelled_at"):
+        if status == "cancelled" and (
+            not discrepancy.get("cancelled_at")
+            or not discrepancy.get("cancelled_by_user_id")
+            or discrepancy.get("cancellation_reason") is None
+        ):
             raise CrossDocumentValidationError(
-                f"Cancelled transfer discrepancy {discrepancy_id} has no cancellation timestamp."
+                f"Cancelled transfer discrepancy {discrepancy_id} has incomplete cancellation evidence."
             )
         if status == "posted":
             if transfer.get("status") not in {
