@@ -20,6 +20,13 @@ class SyncTransportError(RuntimeError):
     """A safe-to-display transport or protocol failure."""
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never forward sync credentials to a redirect target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class SyncHTTPError(SyncTransportError):
     def __init__(self, status_code: int, message: str):
         self.status_code = status_code
@@ -58,7 +65,7 @@ class GMReplicaHTTPTransport:
         self._device_token = device_token
         self._timeout = float(timeout)
         self._max_response_bytes = max_response_bytes
-        self._opener = opener or urllib.request.build_opener()
+        self._opener = opener or urllib.request.build_opener(_NoRedirectHandler())
 
     @property
     def device_id(self) -> str:
@@ -69,7 +76,7 @@ class GMReplicaHTTPTransport:
 
     def get_snapshot_page(self, snapshot_id: str, *, offset: int) -> dict[str, Any]:
         snapshot_id = self._uuid(snapshot_id, "snapshot ID")
-        if not isinstance(offset, int) or offset < 0:
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("Snapshot page offset must be a non-negative integer.")
         query = urllib.parse.urlencode({"offset": offset})
         return self._request(
@@ -80,7 +87,7 @@ class GMReplicaHTTPTransport:
         self, snapshot_id: str, *, item_count: int, manifest_sha256: str
     ) -> dict[str, Any]:
         snapshot_id = self._uuid(snapshot_id, "snapshot ID")
-        if not isinstance(item_count, int) or item_count < 0:
+        if isinstance(item_count, bool) or not isinstance(item_count, int) or item_count < 0:
             raise ValueError("Snapshot item count must be non-negative.")
         if (
             not isinstance(manifest_sha256, str) or len(manifest_sha256) != 64
@@ -93,15 +100,15 @@ class GMReplicaHTTPTransport:
         )
 
     def pull_changes(self, *, after_revision: int, limit: int = 100) -> dict[str, Any]:
-        if not isinstance(after_revision, int) or after_revision < 0:
+        if isinstance(after_revision, bool) or not isinstance(after_revision, int) or after_revision < 0:
             raise ValueError("Change cursor must be a non-negative integer.")
-        if not isinstance(limit, int) or not 1 <= limit <= 500:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Change limit must be between 1 and 500.")
         query = urllib.parse.urlencode({"after_revision": after_revision, "limit": limit})
         return self._request("GET", self._device_path("changes") + "?" + query)
 
     def acknowledge_changes(self, *, through_revision: int) -> dict[str, Any]:
-        if not isinstance(through_revision, int) or through_revision < 0:
+        if isinstance(through_revision, bool) or not isinstance(through_revision, int) or through_revision < 0:
             raise ValueError("Acknowledged revision must be non-negative.")
         return self._request(
             "POST", self._device_path("acknowledge"),
