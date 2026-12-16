@@ -330,3 +330,61 @@ def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
     assert ("acknowledge_changes", 6) in transport.operations
     assert ("pull_changes", 8) in transport.operations
     assert "mark_acknowledged" not in store.operations
+
+
+def test_delta_feed_rejects_boolean_after_revision_even_when_equal_to_cursor():
+    store = FakeStore(ready=True)
+    store._revision = 1
+    store._acknowledged = 1
+    store._metadata["last_applied_company_revision"] = 1
+    store._metadata["last_acknowledged_company_revision"] = 1
+
+    class BooleanCursorTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            return {
+                "device_id": DEVICE,
+                "after_revision": True,
+                "through_revision": 1,
+                "has_more": False,
+                "changes": [],
+            }
+
+    with pytest.raises(ReplicaSyncError, match="invalid after revision"):
+        GMReplicaSyncClient(
+            store=store,
+            transport=BooleanCursorTransport(),
+            company_id=COMPANY,
+        ).sync_once()
+
+
+def test_repeated_server_cursor_conflict_fails_closed_after_one_replacement_snapshot():
+    store = FakeStore(ready=True)
+
+    class PersistentlyStaleTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.pull_attempts = 0
+
+        def create_snapshot(self):
+            result = super().create_snapshot()
+            result["snapshot_revision"] = 8
+            return result
+
+        def pull_changes(self, *, after_revision, limit):
+            self.pull_attempts += 1
+            self.operations.append(("pull_changes", after_revision))
+            raise SyncHTTPError(409, "request rejected")
+
+    transport = PersistentlyStaleTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(ReplicaSyncError, match="still conflicts"):
+        client.sync_once()
+
+    assert transport.pull_attempts == 2
+    assert transport.operations.count("create_snapshot") == 1
+    assert store.operations.count("install_snapshot") == 1
+    assert store.metadata()["last_applied_company_revision"] == 8
+    assert store.metadata()["last_acknowledged_company_revision"] == 8
