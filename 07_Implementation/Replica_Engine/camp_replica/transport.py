@@ -172,6 +172,70 @@ class GMReplicaHTTPTransport:
             {"through_revision": through_revision},
         )
 
+    def rotate_device_credential(
+        self,
+        *,
+        company_id: str,
+        credential_store: Any,
+        new_credential: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        """Rotate server credential, then persist it locally.
+
+        The server endpoint is idempotent for the exact proposed credential
+        and expected version. If the response is lost or local keyring update
+        fails, retrying this same operation safely completes local persistence.
+        """
+        company_id = self._uuid(company_id, "company ID")
+        if (
+            isinstance(expected_version, bool)
+            or not isinstance(expected_version, int)
+            or expected_version < 0
+        ):
+            raise ValueError("Expected credential version must be non-negative.")
+        if (
+            not isinstance(new_credential, str)
+            or not 32 <= len(new_credential) <= 128
+            or not new_credential.isascii()
+            or any(
+                ord(character) < 33 or ord(character) > 126
+                for character in new_credential
+            )
+        ):
+            raise ValueError("New device credential must be 32 to 128 printable ASCII characters.")
+        load_credential = getattr(credential_store, "load_credential", None)
+        rotate_credential = getattr(credential_store, "rotate_credential", None)
+        if not callable(load_credential) or not callable(rotate_credential):
+            raise TypeError("A device credential store is required.")
+
+        current_credential = load_credential(self._device_id)
+        if current_credential == new_credential:
+            raise ValueError("New device credential must differ from the current credential.")
+
+        result = self._request(
+            "POST",
+            f"/sync/companies/{company_id}/devices/{self._device_id}/credential/rotate",
+            {
+                "current_credential": current_credential,
+                "new_credential": new_credential,
+                "expected_version": expected_version,
+            },
+        )
+        if (
+            result.get("id") != self._device_id
+            or result.get("company_id") != company_id
+            or result.get("credential_version") != expected_version + 1
+        ):
+            raise SyncTransportError(
+                "Sync server returned an unexpected device credential rotation result."
+            )
+
+        # Persist only after the server confirms the new version. If this
+        # write fails, a retry with the same new credential is server-idempotent.
+        rotate_credential(self._device_id, new_credential)
+        self._device_token = new_credential
+        return result
+
     def _device_path(self, suffix: str) -> str:
         return f"/sync/devices/{self._device_id}/{suffix}"
 
