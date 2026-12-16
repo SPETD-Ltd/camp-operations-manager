@@ -840,6 +840,52 @@ def test_commit_failure_rolls_back_and_releases_transaction():
     assert connection.execute("SELECT COUNT(*) FROM replica_entities").fetchone()[0] == 0
     store.close()
 
+def test_delta_commit_failure_is_not_visible_after_reopen_and_can_be_retried(tmp_path):
+    db_path = tmp_path / "delta-commit-failure.sqlite"
+    connection = sqlite3.connect(db_path, isolation_level=None)
+    store = ReplicaStore.from_connection_for_tests(connection, supported_schemas=SCHEMAS)
+    install(store)
+    change = event(11, entity_revision=1)
+
+    class FailOnceCommitConnection:
+        def __init__(self, wrapped):
+            self._wrapped = wrapped
+            self._fail = True
+
+        def __getattr__(self, name):
+            return getattr(self._wrapped, name)
+
+        def commit(self):
+            if self._fail:
+                self._fail = False
+                raise sqlite3.OperationalError("database or disk is full")
+            return self._wrapped.commit()
+
+    store._db = FailOnceCommitConnection(connection)
+    with pytest.raises(sqlite3.OperationalError, match="disk is full"):
+        store.apply_delta_batch([change])
+
+    assert connection.in_transaction is False
+    store.close()
+
+    reopened = ReplicaStore.from_connection_for_tests(
+        sqlite3.connect(db_path, isolation_level=None), supported_schemas=SCHEMAS
+    )
+    assert reopened.metadata()["last_applied_company_revision"] == 10
+    assert reopened.metadata()["last_acknowledged_company_revision"] == 10
+    assert reopened.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert reopened._db.execute(
+        "SELECT COUNT(*) FROM replica_event_journal"
+    ).fetchone()[0] == 0
+
+    assert reopened.apply_delta_batch([change]) == 11
+    assert reopened.get_entity("employee", ENTITY)["payload"]["first_name"] == "Updated"
+    assert reopened._db.execute(
+        "SELECT COUNT(*) FROM replica_event_journal"
+    ).fetchone()[0] == 1
+    reopened.close()
+
+
 def test_snapshot_install_rejects_corrupted_staged_page_digest_atomically():
     store = make_store()
     install(store)
