@@ -957,7 +957,7 @@ def test_sync_entity_policy_is_registered_and_android_remains_disabled():
 
     assert set(SYNC_ENTITY_POLICIES) == {
         "site", "department", "position", "reference_category", "reference_item",
-        "reference_item_version", "employment_assignment", "inventory_item", "inventory_location", "inventory_stock_transaction", "inventory_reorder_threshold", "inventory_reorder_alert_acknowledgement", "inventory_goods_receipt", "inventory_stock_count", "inventory_stock_adjustment", "inventory_container_reclassification", "inventory_stock_request", "inventory_stock_reservation", "inventory_stock_issue", "inventory_stock_return", "inventory_stock_transfer", "inventory_stock_transfer_receipt", "inventory_stock_transfer_discrepancy", "inventory_tool_asset", "inventory_tool_event",
+        "reference_item_version", "employment_assignment", "employment_period", "employment_status_event", "inventory_item", "inventory_location", "inventory_stock_transaction", "inventory_reorder_threshold", "inventory_reorder_alert_acknowledgement", "inventory_goods_receipt", "inventory_stock_count", "inventory_stock_adjustment", "inventory_container_reclassification", "inventory_stock_request", "inventory_stock_reservation", "inventory_stock_issue", "inventory_stock_return", "inventory_stock_transfer", "inventory_stock_transfer_receipt", "inventory_stock_transfer_discrepancy", "inventory_tool_asset", "inventory_tool_event",
         "inventory_tool_custody_handover", "inventory_tool_missing_investigation",
         "project_site_assignment",
         "project_department_assignment", "project_team_appointment", "employee",
