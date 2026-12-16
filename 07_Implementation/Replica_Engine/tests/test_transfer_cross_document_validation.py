@@ -153,6 +153,32 @@ def test_posted_transfer_receipt_requires_ledger_transaction_link():
         validate_stock_transfer_documents(db)
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("company_id", "different-company", "transaction belong to different companies"),
+        ("transaction_type", "issue", "non-receipt transaction"),
+        ("status", "draft", "linked to an unposted transaction"),
+    ],
+)
+def test_transfer_receipt_validates_transaction_identity_while_transfer_is_pending(
+    field, value, message
+):
+    db, transfer, receipt, receipt_tx = transfer_fixture()
+    receipt_tx[field] = value
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(receipt_tx), receipt_tx["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match=message):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_receipt_requires_ledger_link_while_transfer_is_pending():
     db, transfer, receipt, _ = transfer_fixture()
     receipt["stock_transaction_id"] = None
