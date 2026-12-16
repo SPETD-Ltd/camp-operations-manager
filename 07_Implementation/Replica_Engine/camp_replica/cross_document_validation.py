@@ -1365,8 +1365,62 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Cancelled transfer discrepancy {discrepancy_id} has incomplete cancellation evidence."
             )
-        # Header identity and lifecycle constraints remain enforceable even
-        # while the referenced transfer has not arrived in the local projection.
+        # Header and line-local constraints remain enforceable even while the
+        # referenced transfer has not arrived in the local projection.
+        seen_pending_line_numbers: set[int] = set()
+        seen_pending_transfer_lines: set[str] = set()
+        for line in discrepancy.get("lines", []):
+            line_id = line.get("id")
+            line_number = line.get("line_number")
+            if (
+                not line_id or not line.get("item_id")
+                or not line.get("transfer_line_id")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} has invalid required line details."
+                )
+            if (
+                isinstance(line_number, bool)
+                or not isinstance(line_number, int)
+                or line_number <= 0
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} has an invalid line number."
+                )
+            if line_number in seen_pending_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} repeats a line number."
+                )
+            seen_pending_line_numbers.add(line_number)
+            transfer_line_id = line["transfer_line_id"]
+            if transfer_line_id in seen_pending_transfer_lines:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} repeats a transfer line."
+                )
+            seen_pending_transfer_lines.add(transfer_line_id)
+            try:
+                quantity_lost = Decimal(str(line.get("quantity_lost")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} contains an invalid quantity."
+                ) from exc
+            if not quantity_lost.is_finite() or quantity_lost <= 0:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} contains an invalid quantity."
+                )
+            item = items.get(line["item_id"])
+            if item is not None:
+                if item.get("company_id") != discrepancy.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Transfer discrepancy {discrepancy_id} line item belongs to a different company."
+                    )
+                if (
+                    item.get("stock_method") == "full_empty_containers"
+                    and quantity_lost != quantity_lost.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer discrepancy {discrepancy_id} uses a fractional quantity for a full/empty container item."
+                    )
         if transfer is None:
             continue
 
