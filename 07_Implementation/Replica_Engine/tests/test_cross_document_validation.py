@@ -771,7 +771,7 @@ def source_document_fixture():
     }
     adjustment_id, adjustment_tx_id, adjustment_line_id, adjustment_move_id = [uid() for _ in range(4)]
     adjustment_line = {
-        "id": adjustment_line_id, "item_id": item, "direction": "decrease",
+        "id": adjustment_line_id, "line_number": 1, "item_id": item, "direction": "decrease",
         "quantity": "1.000", "unit": "pcs", "stock_condition": "available",
         "container_state": None,
     }
@@ -2183,6 +2183,35 @@ def test_stock_adjustment_rejects_duplicate_item_direction_bucket():
         match="repeats an item adjustment bucket",
     ):
         validate_receipt_count_adjustment_documents(db)
+
+def test_stock_adjustment_rejects_duplicate_line_numbers():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, _, _, adjustment, *_ = source_document_fixture()
+    duplicate = dict(adjustment["lines"][0])
+    duplicate["id"] = uid()
+    duplicate["line_number"] = adjustment["lines"][0]["line_number"]
+    duplicate["item_id"] = uid()
+    adjustment["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_stock_adjustment_rejects_invalid_line_numbers(line_number):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, _, _, adjustment, *_ = source_document_fixture()
+    adjustment["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
+        validate_receipt_count_adjustment_documents(db)
+
 
 
 @pytest.mark.parametrize("status", ["draft", "reviewed", "cancelled"])
