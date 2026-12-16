@@ -145,9 +145,9 @@ class GMReplicaSyncClient:
                     change.get("company_revision"),
                     f"event {index} company revision",
                 )
-                if event_revision <= previous_event_revision:
+                if event_revision != previous_event_revision + 1:
                     raise ReplicaSyncError(
-                        "Change-feed event revisions must be strictly increasing "
+                        "Change-feed event revisions must be contiguous, strictly increasing, "
                         "and greater than the requested cursor."
                     )
                 previous_event_revision = event_revision
