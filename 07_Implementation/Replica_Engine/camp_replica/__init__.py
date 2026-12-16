@@ -4,6 +4,7 @@ from .sync_client import GMReplicaSyncClient, ReplicaSyncError
 from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
 from .key_store import OSKeyStore, OSKeyStoreError, load_system_backend
 from .device import open_device_replica
+from .device_credentials import DeviceCredentialError, DeviceCredentialStore
 from .store import (
     EncryptionUnavailable,
     ReplicaError,
@@ -16,6 +17,8 @@ from .store import (
 
 __all__ = [
     "EncryptionUnavailable",
+    "DeviceCredentialError",
+    "DeviceCredentialStore",
     "OSKeyStore",
     "OSKeyStoreError",
     "ReplicaError",
