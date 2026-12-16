@@ -734,6 +734,64 @@ def test_posted_stock_issue_requires_ledger_transaction_link():
         validate_stock_request_issue_documents(db)
 
 
+def test_stock_issue_rejects_unknown_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, issue, *_ = stock_request_issue_fixture()
+    issue["status"] = "draft"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid delivered lifecycle status"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_acknowledged_stock_issue_requires_acknowledgement_timestamp():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, issue, *_ = stock_request_issue_fixture()
+    issue["status"] = "acknowledged"
+    issue["acknowledged_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no acknowledgement timestamp"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_posted_stock_issue_rejects_acknowledgement_timestamp():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, issue, *_ = stock_request_issue_fixture()
+    issue["acknowledged_at"] = "2026-12-16T00:01:00+00:00"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="acknowledgement evidence"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_checks_request_company_before_transaction_delivery():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, _, issue, transaction, _ = stock_request_issue_fixture()
+    request["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    db.execute(
+        "DELETE FROM replica_entities "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (transaction["id"],),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="request from another company"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_reservation_rejects_request_from_another_company():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, request, reservation, _, _, _ = stock_request_issue_fixture()
