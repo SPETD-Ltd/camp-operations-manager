@@ -139,9 +139,20 @@ class GMReplicaSyncClient:
                 if pulled["has_more"]:
                     raise ReplicaSyncError("An empty change batch cannot advertise more events.")
                 break
-            final_event_revision = _require_int(
-                changes[-1].get("company_revision"), "final event company revision"
-            )
+            previous_event_revision = cursor
+            for index, change in enumerate(changes):
+                event_revision = _require_int(
+                    change.get("company_revision"),
+                    f"event {index} company revision",
+                )
+                if event_revision <= previous_event_revision:
+                    raise ReplicaSyncError(
+                        "Change-feed event revisions must be strictly increasing "
+                        "and greater than the requested cursor."
+                    )
+                previous_event_revision = event_revision
+
+            final_event_revision = previous_event_revision
             if final_event_revision != through:
                 raise ReplicaSyncError("Change-feed through revision does not match its final event.")
 
