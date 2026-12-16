@@ -79,6 +79,7 @@ def transfer_fixture():
     receipt = {
         "id": receipt_id, "company_id": company, "transfer_id": transfer_id,
         "stock_transaction_id": receipt_tx_id, "status": "posted",
+        "posted_at": "2026-12-16T00:00:00+00:00",
         "lines": [receipt_line],
     }
     receipt_tx = {
