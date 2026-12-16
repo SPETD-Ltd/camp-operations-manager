@@ -1,4 +1,4 @@
-"""Device-aware encrypted replica opening and key lifecycle tests."""
+""""Device-aware encrypted replica opening and key lifecycle tests."""
 
 import stat
 import threading
@@ -162,7 +162,7 @@ def test_concurrent_first_open_provisions_one_key_and_shares_one_database(tmp_pa
     database = tmp_path / "replica.db"
     keys = FakeKeyStore()
     start = threading.Barrier(3)
-    stores = []
+    encrypted_results = []
     failures = []
 
     def open_replica():
@@ -174,7 +174,11 @@ def test_concurrent_first_open_provisions_one_key_and_shares_one_database(tmp_pa
                 supported_schemas=SCHEMAS,
                 key_store=keys,
             )
-            stores.append(store)
+            try:
+                encrypted_results.append(store.encrypted)
+            finally:
+                # SQLite connections must be closed by their creating thread.
+                store.close()
         except Exception as exc:
             failures.append(exc)
 
@@ -185,14 +189,9 @@ def test_concurrent_first_open_provisions_one_key_and_shares_one_database(tmp_pa
     for thread in threads:
         thread.join(timeout=5)
 
-    try:
-        assert all(not thread.is_alive() for thread in threads)
-        assert failures == []
-        assert len(stores) == 2
-        assert all(store.encrypted is True for store in stores)
-        assert keys.create_calls == 1
-        assert keys.load_calls == 1
-    finally:
-        for store in stores:
-            store.close()
+    assert all(not thread.is_alive() for thread in threads)
+    assert failures == []
+    assert encrypted_results == [True, True]
+    assert keys.create_calls == 1
+    assert keys.load_calls == 1
 
