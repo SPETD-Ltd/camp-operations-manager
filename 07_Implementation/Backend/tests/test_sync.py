@@ -1161,6 +1161,36 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     assert acknowledged.json()["acknowledged"] is True
     assert acknowledged.json()["snapshot_required"] is False
 
+    # If the server committed the acknowledgement but its response was lost,
+    # retrying the exact same acknowledgement must return success without
+    # changing the already-active device cursor.
+    retried_acknowledgement = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/"
+        f"{snapshot['snapshot_id']}/acknowledge",
+        headers=headers,
+        json={
+            "item_count": snapshot["item_count"],
+            "manifest_sha256": snapshot["manifest_sha256"],
+        },
+    )
+    assert retried_acknowledgement.status_code == 200, retried_acknowledgement.text
+    assert retried_acknowledgement.json()["acknowledged"] is True
+    assert retried_acknowledgement.json()["snapshot_required"] is False
+
+    # Idempotence must not turn a different manifest into a successful retry.
+    altered_acknowledgement = client.post(
+        f"/api/v1/sync/devices/{device['id']}/gm-snapshots/"
+        f"{snapshot['snapshot_id']}/acknowledge",
+        headers=headers,
+        json={
+            "item_count": snapshot["item_count"],
+            "manifest_sha256": "0" * 64,
+        },
+    )
+    assert altered_acknowledgement.status_code == 200, altered_acknowledgement.text
+    assert altered_acknowledgement.json()["acknowledged"] is False
+    assert altered_acknowledgement.json()["snapshot_required"] is True
+
     with SessionLocal() as db:
         stored_device = db.get(SyncDevice, uuid.UUID(device["id"]))
         stored_snapshot = db.get(SyncDeviceSnapshot, uuid.UUID(snapshot["snapshot_id"]))
