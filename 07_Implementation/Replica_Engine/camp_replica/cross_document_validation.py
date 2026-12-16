@@ -1944,8 +1944,23 @@ def validate_receipt_count_adjustment_documents(
         lines = count.get("lines", [])
         variances: dict[str, dict[str, Any]] = {}
         count_buckets: set[tuple[Any, Any, Any]] = set()
+        seen_line_numbers: set[int] = set()
         for line in lines:
             line_id = line.get("id")
+            line_number = line.get("line_number")
+            if (
+                isinstance(line_number, bool)
+                or not isinstance(line_number, int)
+                or line_number <= 0
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
             bucket = (
                 line.get("item_id"), line.get("stock_condition"),
                 line.get("container_state"),
