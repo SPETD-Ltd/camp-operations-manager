@@ -56,9 +56,13 @@ def transfer_fixture():
         "unit": "drum", "stock_condition": "available", "container_state": "full",
     }
     transfer = {
-        "id": transfer_id, "company_id": company, "status": "partially_received",
+        "id": transfer_id, "company_id": company, "transfer_code": "TRF-001",
+        "status": "partially_received", "requested_at": "2026-12-16T00:00:00+00:00",
         "source_location_id": source, "destination_location_id": destination,
-        "dispatch_transaction_id": dispatch_id, "lines": [transfer_line],
+        "dispatched_at": "2026-12-16T00:01:00+00:00",
+        "dispatched_by_employee_id": uid(), "dispatched_by_user_id": uid(),
+        "dispatch_transaction_id": dispatch_id, "created_by_user_id": uid(),
+        "lines": [transfer_line],
     }
     dispatch = {
         "id": dispatch_id, "company_id": company, "transaction_type": "issue",
@@ -79,9 +83,11 @@ def transfer_fixture():
     }
     receipt = {
         "id": receipt_id, "company_id": company, "transfer_id": transfer_id,
-        "stock_transaction_id": receipt_tx_id, "status": "posted",
-        "posted_at": "2026-12-16T00:00:00+00:00",
-        "lines": [receipt_line],
+        "receipt_code": "RCV-001", "received_at": "2026-12-16T00:00:00+00:00",
+        "received_by_employee_id": uid(), "created_by_user_id": uid(),
+        "received_by_user_id": uid(), "stock_transaction_id": receipt_tx_id,
+        "status": "posted", "posted_at": "2026-12-16T00:00:00+00:00",
+        "posted_by_user_id": uid(), "lines": [receipt_line],
     }
     receipt_tx = {
         "id": receipt_tx_id, "company_id": company, "transaction_type": "receipt",
@@ -345,6 +351,170 @@ def test_transfer_dispatch_rejects_wrong_source_location():
     with pytest.raises(CrossDocumentValidationError, match="source location"):
         validate_stock_transfer_documents(db)
 
+
+
+def test_transfer_rejects_unknown_lifecycle_status():
+    db, transfer, _, _ = transfer_fixture()
+    transfer["status"] = "pending"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_rejects_lowercase_transfer_code():
+    db, transfer, _, _ = transfer_fixture()
+    transfer["transfer_code"] = "trf-001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid transfer code"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_requires_dispatch_audit_evidence():
+    db, transfer, _, _ = transfer_fixture()
+    transfer["dispatched_by_user_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent dispatch audit evidence"):
+        validate_stock_transfer_documents(db)
+
+
+def test_draft_transfer_rejects_dispatch_audit_evidence():
+    db, transfer, _, _ = transfer_fixture()
+    transfer.update({
+        "status": "draft", "dispatched_at": None,
+        "dispatched_by_employee_id": None, "dispatched_by_user_id": None,
+        "dispatch_transaction_id": None,
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_lowercase_receipt_code():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["receipt_code"] = "rcv-001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid receipt code"):
+        validate_stock_transfer_documents(db)
+
+
+def test_posted_transfer_receipt_requires_poster_identity():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["posted_by_user_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
+        validate_stock_transfer_documents(db)
+
+
+def test_draft_transfer_receipt_rejects_poster_identity():
+    db, _, receipt, _ = transfer_fixture()
+    receipt.update({
+        "status": "draft", "posted_at": None, "posted_by_user_id": uid(),
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("field", [
+    "received_at", "received_by_employee_id", "created_by_user_id",
+    "received_by_user_id",
+])
+def test_transfer_receipt_requires_receiving_header_evidence(field):
+    db, _, receipt, _ = transfer_fixture()
+    receipt[field] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid required header details"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("quantity", ["0", "-1", "NaN", "Infinity", "not-a-number", None])
+def test_transfer_receipt_rejects_invalid_received_quantities_even_when_transfer_is_pending(quantity):
+    db, transfer, receipt, _ = transfer_fixture()
+    receipt["lines"][0]["quantity_received"] = quantity
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid received quantity"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("condition", ["", "unknown", None, "returned"])
+def test_transfer_receipt_rejects_invalid_stock_conditions(condition):
+    db, _, receipt, _ = transfer_fixture()
+    receipt["lines"][0]["stock_condition"] = condition
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line condition"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("state", ["sealed", "", "damaged"])
+def test_transfer_receipt_rejects_invalid_container_states(state):
+    db, _, receipt, _ = transfer_fixture()
+    receipt["lines"][0]["container_state"] = state
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line condition"):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_checks_full_empty_quantity_while_transfer_is_pending():
+    db, transfer, receipt, _ = transfer_fixture()
+    receipt["lines"][0]["quantity_received"] = "1.500"
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid full/empty container quantity or state"):
+        validate_stock_transfer_documents(db)
 
 def discrepancy_fixture():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
