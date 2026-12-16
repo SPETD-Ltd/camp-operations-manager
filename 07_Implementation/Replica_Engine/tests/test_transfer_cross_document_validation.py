@@ -598,3 +598,20 @@ def test_transfer_receipt_full_empty_item_requires_whole_quantity():
         match="invalid full/empty container quantity",
     ):
         validate_stock_transfer_documents(db)
+
+
+
+def test_transfer_full_empty_item_requires_whole_dispatched_quantity():
+    from camp_replica.cross_document_validation import validate_stock_transfer_documents
+    db, transfer, *_ = transfer_fixture()
+    transfer["lines"][0]["quantity_dispatched"] = "4.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid full/empty container quantity or state",
+    ):
+        validate_stock_transfer_documents(db)
