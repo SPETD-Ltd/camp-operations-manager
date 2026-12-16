@@ -15,6 +15,7 @@ The client schema registry currently mirrors all 38 backend GM delivery entity p
 - Fixed-page snapshot staging with exact ordinal, identity, schema, page-envelope metadata and page checks.
 - Canonical UTF-8 JSON manifest SHA-256 compatible with the server snapshot implementation.
 - Idempotent page retry; conflicting replay is rejected.
+- Explicit, idempotent cancellation of receiving snapshots; installed baselines cannot be cancelled.
 - Atomic snapshot replacement only after complete manifest verification.
 - Snapshot-wide two-pass reference indexing, independent of manifest ordering.
 - Durable reference-link states for resolved, pending (visibility/order may withhold the target), and external references.
