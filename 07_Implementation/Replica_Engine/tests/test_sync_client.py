@@ -852,3 +852,38 @@ def test_fresh_snapshot_page_http_expiry_restarts_transfer_once():
     assert transport.page_attempts == 2
     assert store.operations.count("abort_snapshot") == 1
     assert store.operations.count("install_snapshot") == 1
+
+
+def test_snapshot_creation_conflict_does_not_abort_existing_receiving_stage():
+    class ExistingStageStore(FakeStore):
+        def list_receiving_snapshots(self):
+            return [{
+                "snapshot_id": SNAPSHOT,
+                "received_page_offsets": [0],
+            }]
+
+    class CreationConflictTransport(FakeTransport):
+        def create_snapshot(self):
+            self.operations.append("create_snapshot")
+            raise SyncHTTPError(409, "snapshot creation rejected")
+
+    store = ExistingStageStore()
+    store.manifests[SNAPSHOT] = {
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+        "snapshot_revision": 5,
+        "item_count": 1,
+        "manifest_sha256": DIGEST,
+        "page_size": 500,
+        "status": "receiving",
+    }
+    client = GMReplicaSyncClient(
+        store=store, transport=CreationConflictTransport(), company_id=COMPANY
+    )
+
+    with pytest.raises(SyncHTTPError) as exc_info:
+        client._create_snapshot_with_recovery()
+
+    assert exc_info.value.status_code == 409
+    assert store.manifests[SNAPSHOT]["status"] == "receiving"
+    assert "abort_snapshot" not in store.operations
