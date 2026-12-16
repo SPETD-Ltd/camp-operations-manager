@@ -691,6 +691,7 @@ def test_snapshot_install_rejects_corrupted_staged_page_digest_atomically():
     assert store.snapshot_metadata(second)["status"] == "receiving"
     store.close()
 
+
 def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
     db_path = tmp_path / "replica.sqlite"
     snapshot_id = str(uuid.uuid4())
