@@ -1,6 +1,7 @@
 """Device-aware encrypted replica opening and key lifecycle tests."""
 
 import stat
+import threading
 
 import pytest
 
@@ -155,3 +156,43 @@ def test_open_lock_symlink_is_rejected(tmp_path):
 
     assert keys.create_calls == 0
     assert target.read_text() == "do not modify"
+
+
+def test_concurrent_first_open_provisions_one_key_and_shares_one_database(tmp_path):
+    database = tmp_path / "replica.db"
+    keys = FakeKeyStore()
+    start = threading.Barrier(3)
+    stores = []
+    failures = []
+
+    def open_replica():
+        try:
+            start.wait()
+            store = open_device_replica(
+                database,
+                device_id=DEVICE,
+                supported_schemas=SCHEMAS,
+                key_store=keys,
+            )
+            stores.append(store)
+        except Exception as exc:
+            failures.append(exc)
+
+    threads = [threading.Thread(target=open_replica) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    start.wait()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    try:
+        assert all(not thread.is_alive() for thread in threads)
+        assert failures == []
+        assert len(stores) == 2
+        assert all(store.encrypted is True for store in stores)
+        assert keys.create_calls == 1
+        assert keys.load_calls == 1
+    finally:
+        for store in stores:
+            store.close()
+
