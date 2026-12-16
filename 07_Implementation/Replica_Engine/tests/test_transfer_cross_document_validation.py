@@ -114,6 +114,21 @@ def test_valid_transfer_dispatch_and_partial_receipt_match_source_documents():
     validate_stock_transfer_documents(db)
 
 
+def test_posted_transfer_receipt_requires_ledger_transaction_link():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="has no ledger transaction link",
+    ):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_dispatch_rejects_transaction_from_another_company():
     db, transfer, _, _ = transfer_fixture()
     row = db.execute(
