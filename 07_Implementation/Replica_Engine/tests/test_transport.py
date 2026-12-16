@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import io
 import json
 import urllib.error
 import urllib.parse
@@ -154,7 +153,7 @@ def test_http_error_is_sanitized_and_reports_status():
             io.BytesIO(b'{"detail":"Not authorised"}'),
         )
     opener.open = reject
-    with pytest.raises(SyncHTTPError, match="HTTP 403: Not authorised") as error:
+    with pytest.raises(SyncHTTPError, match="HTTP 403: request rejected") as error:
         transport(opener).create_snapshot()
     assert error.value.status_code == 403
 
