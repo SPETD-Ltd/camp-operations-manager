@@ -214,6 +214,10 @@ def validate_stock_transfer_documents(
         if dispatch_id:
             dispatch = transactions.get(dispatch_id)
             if dispatch is not None:
+                if dispatch.get("company_id") != transfer.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} and its dispatch transaction belong to different companies."
+                    )
                 if dispatch.get("transaction_type") != "issue":
                     raise CrossDocumentValidationError(
                         f"Transfer {transfer_id} is linked to a non-issue dispatch transaction."
@@ -298,6 +302,10 @@ def validate_stock_transfer_documents(
         transfer = _entity(db, "inventory_stock_transfer", transfer_id)
         if transfer is None:
             continue
+        if receipt.get("company_id") != transfer.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} and its transfer belong to different companies."
+            )
         for receipt_line in receipt.get("lines", []):
             transfer_line_id = receipt_line["transfer_line_id"]
             target_root = _target_root(
@@ -328,6 +336,10 @@ def validate_stock_transfer_documents(
         receipt_tx = transactions.get(receipt["stock_transaction_id"])
         if receipt_tx is None:
             continue
+        if receipt_tx.get("company_id") != receipt.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} and its transaction belong to different companies."
+            )
         if receipt_tx.get("transaction_type") != "receipt":
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} is linked to a non-receipt transaction."
