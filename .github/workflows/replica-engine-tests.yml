@@ -55,15 +55,15 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.13.15"
           enable-cache: true
@@ -76,5 +76,14 @@ jobs:
         run: |
           uv run --locked -- python -c "from sqlcipher3 import dbapi2; c = dbapi2.connect(':memory:'); v = c.execute('PRAGMA cipher_version').fetchone(); print('SQLCipher:', v[0] if v else 'missing'); assert v and v[0]; c.close()"
 
+      - name: Install pinned test runner
+        run: uv pip install --python .venv/bin/python pytest==8.4.2
+
+      - name: Report CI runtime
+        run: |
+          python --version
+          uv --version
+          .venv/bin/python -c "import sqlcipher3; from sqlcipher3 import dbapi2; c = dbapi2.connect(':memory:'); print('SQLCipher:', c.execute('PRAGMA cipher_version').fetchone()[0]); c.close()"
+
       - name: Run unit and encrypted-storage integration tests
-        run: uv run --locked --with pytest==8.4.2 pytest -q
+        run: .venv/bin/python -m pytest -q
