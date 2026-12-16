@@ -90,6 +90,7 @@ class FakeStore:
 
 class FakeTransport:
     def __init__(self, *, fail_delta_ack_once=False, changes=None):
+        self.device_id = DEVICE
         self.operations = []
         self.fail_delta_ack_once = fail_delta_ack_once
         self.changes = changes or []
@@ -150,7 +151,7 @@ def event(revision=6):
 def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
     store = FakeStore()
     transport = FakeTransport()
-    result = GMReplicaSyncClient(store=store, transport=transport).sync_once()
+    result = GMReplicaSyncClient(store=store, transport=transport, company_id=COMPANY).sync_once()
 
     assert result["snapshot_installed"] is True
     assert result["last_applied_revision"] == 5
@@ -181,7 +182,7 @@ def test_delta_acknowledgement_occurs_only_after_local_commit():
 def test_lost_delta_ack_response_is_retried_from_durable_applied_cursor():
     store = FakeStore(ready=True)
     transport = FakeTransport(fail_delta_ack_once=True, changes=[event()])
-    client = GMReplicaSyncClient(store=store, transport=transport)
+    client = GMReplicaSyncClient(store=store, transport=transport, company_id=COMPANY)
 
     with pytest.raises(RuntimeError, match="lost acknowledgement"):
         client.sync_once()
@@ -205,9 +206,9 @@ def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
             }
 
     with pytest.raises(ReplicaSyncError, match="cursor"):
-        GMReplicaSyncClient(store=store, transport=BadTransport()).sync_once()
+        GMReplicaSyncClient(store=store, transport=BadTransport(), company_id=COMPANY).sync_once()
 
 
 def test_delta_batch_size_is_bounded():
     with pytest.raises(ValueError):
-        GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), delta_batch_size=501)
+        GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), company_id=COMPANY, delta_batch_size=501)
