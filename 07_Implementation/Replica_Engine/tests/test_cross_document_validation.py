@@ -249,10 +249,17 @@ def test_stock_return_requires_original_issue_transaction_link():
 
 def test_return_rejects_original_issue_from_another_company():
     db, _, return_doc, _, _ = fixture()
-    return_doc["company_id"] = uid()
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (return_doc["original_issue_id"],),
+    ).fetchone()
+    issue = json.loads(row[0])
+    issue["company_id"] = uid()
     db.execute(
-        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_return' AND entity_id=?",
-        (json.dumps(return_doc), return_doc["id"]),
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="original issue belong to different companies"):
         validate_stock_return_documents(db)
