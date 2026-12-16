@@ -172,6 +172,31 @@ def test_transfer_receipt_requires_ledger_link_while_transfer_is_pending():
         validate_stock_transfer_documents(db)
 
 
+def test_transfer_receipt_checks_item_company_while_transfer_is_pending():
+    db, transfer, receipt, _ = transfer_fixture()
+    item_row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (receipt["lines"][0]["item_id"],),
+    ).fetchone()
+    item = json.loads(item_row[0])
+    item["company_id"] = uid()
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item["id"]),
+    )
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="line item belongs to a different company",
+    ):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_receipt_checks_duplicate_lines_while_transfer_is_pending():
     db, transfer, receipt, _ = transfer_fixture()
     duplicate = dict(receipt["lines"][0])
