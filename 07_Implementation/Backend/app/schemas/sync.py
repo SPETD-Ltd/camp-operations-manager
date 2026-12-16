@@ -247,6 +247,7 @@ class SyncDeviceDeltaAcknowledgeRead(BaseModel):
 
 class SyncDeviceSnapshotRead(BaseModel):
     snapshot_id: uuid.UUID
+    company_id: uuid.UUID
     device_id: uuid.UUID
     snapshot_revision: int
     policy_epoch: int
