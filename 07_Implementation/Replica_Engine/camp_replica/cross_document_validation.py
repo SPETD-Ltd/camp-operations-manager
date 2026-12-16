@@ -475,6 +475,10 @@ def validate_tool_custody_events(
         asset = assets.get(event["tool_asset_id"])
         if asset is None:
             continue
+        if event.get("company_id") != asset.get("company_id"):
+            raise CrossDocumentValidationError(
+                f"Tool event {event_id} and its asset belong to different companies."
+            )
         event_type = event["event_type"]
 
         if event_type == "registered":
@@ -513,6 +517,10 @@ def validate_tool_custody_events(
             tx = transactions.get(tx_id)
             if tx is None:
                 continue
+            if tx.get("company_id") != event.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} and its stock transaction belong to different companies."
+                )
             movement = _line(tx, line_id)
             if movement is None or movement.get("tool_asset_id") != asset["id"]:
                 raise CrossDocumentValidationError(
@@ -536,6 +544,10 @@ def validate_tool_custody_events(
                 # and generated tool event. Revalidate when it arrives.
                 if issue is None:
                     continue
+                if issue.get("company_id") != event.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Tool issue event {event_id} and its issue belong to different companies."
+                    )
                 if issue.get("status") == "draft":
                     continue
                 if issue.get("status") not in {"posted", "acknowledged"}:
@@ -545,6 +557,10 @@ def validate_tool_custody_events(
                 request = requests.get(issue.get("request_id"))
                 if request is None:
                     continue
+                if request.get("company_id") != issue.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Tool issue event {event_id} and its request belong to different companies."
+                    )
                 if (
                     event.get("from_location_id") != issue.get("location_id")
                     or event.get("to_location_id") is not None
@@ -581,6 +597,10 @@ def validate_tool_custody_events(
                 return_doc = return_by_id.get(return_id)
                 if return_doc is None:
                     continue
+                if return_doc.get("company_id") != event.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Tool return event {event_id} and its return document belong to different companies."
+                    )
                 if return_doc.get("status") == "draft":
                     # The return-posted header event may follow its generated
                     # tool event in the company revision stream.
@@ -618,6 +638,10 @@ def validate_tool_custody_events(
             handover = handovers.get(handover_id)
             if handover is None:
                 continue
+            if handover.get("company_id") != event.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Tool handover event {event_id} and its handover belong to different companies."
+                )
             line = _line(handover, line_id)
             if line is None:
                 continue
@@ -648,6 +672,10 @@ def validate_tool_custody_events(
             investigation = investigations.get(investigation_id)
             if investigation is None:
                 continue
+            if investigation.get("company_id") != event.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Tool event {event_id} and its investigation belong to different companies."
+                )
             issue_line_id = investigation.get("last_issue_transaction_line_id")
             issue_tx_id = _target_root(
                 db, "inventory_stock_transaction", issue_line_id, "lines[].id"
