@@ -209,3 +209,51 @@ def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
 def test_delta_batch_size_is_bounded():
     with pytest.raises(ValueError):
         GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), company_id=COMPANY, delta_batch_size=501)
+
+
+
+def test_delta_acknowledgement_must_confirm_exact_device_and_revision():
+    store = FakeStore(ready=True)
+
+    class IncorrectAcknowledgementTransport(FakeTransport):
+        def acknowledge_changes(self, *, through_revision):
+            self.operations.append(("acknowledge_changes", through_revision))
+            return {
+                "device_id": "77777777-7777-4777-8777-777777777777",
+                "last_delivered_revision": through_revision,
+                "last_acknowledged_revision": through_revision - 1,
+            }
+
+    client = GMReplicaSyncClient(
+        store=store,
+        transport=IncorrectAcknowledgementTransport(changes=[event()]),
+        company_id=COMPANY,
+    )
+
+    with pytest.raises(ReplicaSyncError, match="does not confirm"):
+        client.sync_once()
+
+    assert store.metadata()["last_applied_company_revision"] == 6
+    assert store.metadata()["last_acknowledged_company_revision"] == 5
+    assert "mark_acknowledged" not in store.operations
+
+
+def test_delta_feed_must_identify_the_registered_device():
+    store = FakeStore(ready=True)
+
+    class WrongDeviceTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            return {
+                "device_id": "77777777-7777-4777-8777-777777777777",
+                "after_revision": after_revision,
+                "through_revision": after_revision,
+                "has_more": False,
+                "changes": [],
+            }
+
+    with pytest.raises(ReplicaSyncError, match="different device"):
+        GMReplicaSyncClient(
+            store=store,
+            transport=WrongDeviceTransport(),
+            company_id=COMPANY,
+        ).sync_once()
