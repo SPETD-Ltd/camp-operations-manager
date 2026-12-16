@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ from app.schemas.employment import (
     EmploymentStatusChangeRead,
     EmploymentStatusClose,
     EmploymentRehireCreate,
+    EmploymentHistoryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -35,6 +36,65 @@ from app.services.sync_events import (
 )
 
 router = APIRouter(prefix="/employees", tags=["Employment Lifecycle"])
+
+
+@router.get(
+    "/{employee_id}/employment-history",
+    response_model=EmploymentHistoryRead,
+)
+def list_employment_history(
+    employee_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return a bounded, reason-free employment history for authorised HR readers."""
+    employee = db.scalar(
+        select(Employee).where(Employee.id == employee_id)
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+
+    # Employment history is company-wide HR information. Ordinary employee
+    # profile visibility does not grant access to separation/rehire history.
+    require_company_permission(
+        db, auth, employee.company_id, "employment.history.read"
+    )
+
+    periods = db.scalars(
+        select(EmploymentPeriod)
+        .where(
+            EmploymentPeriod.company_id == employee.company_id,
+            EmploymentPeriod.employee_id == employee.id,
+        )
+        .order_by(
+            EmploymentPeriod.start_date.desc(),
+            EmploymentPeriod.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    events = db.scalars(
+        select(EmploymentStatusEvent)
+        .where(
+            EmploymentStatusEvent.company_id == employee.company_id,
+            EmploymentStatusEvent.employee_id == employee.id,
+        )
+        .order_by(
+            EmploymentStatusEvent.effective_date.desc(),
+            EmploymentStatusEvent.created_at.desc(),
+            EmploymentStatusEvent.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
+
+    return {
+        "employee_id": employee.id,
+        "periods": periods,
+        "events": events,
+    }
 
 
 def _latest_assignment_work_date(db: Session, assignment: EmploymentAssignment):
