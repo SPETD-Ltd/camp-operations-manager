@@ -122,12 +122,11 @@ def test_employment_status_events_are_append_only(employment_identity):
         db.add(event)
         db.commit()
         event_id = event.id
-        db.execute(
-            text("UPDATE employment_status_events SET reason = 'tampered' WHERE id = :id"),
-            {"id": event_id},
-        )
         with pytest.raises(DBAPIError):
-            db.commit()
+            db.execute(
+                text("UPDATE employment_status_events SET reason = 'tampered' WHERE id = :id"),
+                {"id": event_id},
+            )
         db.rollback()
 
 
