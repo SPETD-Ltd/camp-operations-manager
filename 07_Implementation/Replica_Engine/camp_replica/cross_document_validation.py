@@ -436,6 +436,19 @@ def validate_stock_transfer_documents(
 
     for receipt in receipts:
         receipt_id = receipt["id"]
+        receipt_status = receipt.get("status")
+        if receipt_status not in {"draft", "posted"}:
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has an invalid lifecycle status."
+            )
+        posted_at = receipt.get("posted_at")
+        if (
+            (receipt_status == "draft" and posted_at is not None)
+            or (receipt_status == "posted" and not posted_at)
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has inconsistent lifecycle timestamps."
+            )
         transfer_id = receipt["transfer_id"]
         transfer = _entity(db, "inventory_stock_transfer", transfer_id)
         if transfer is None:
@@ -491,9 +504,9 @@ def validate_stock_transfer_documents(
                 f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
             )
         receipt_transaction_id = receipt.get("stock_transaction_id")
-        if receipt.get("status") == "posted" and not receipt_transaction_id:
+        if not receipt_transaction_id:
             raise CrossDocumentValidationError(
-                f"Posted transfer receipt {receipt_id} has no ledger transaction link."
+                f"Transfer receipt {receipt_id} has no ledger transaction link."
             )
         receipt_tx = transactions.get(receipt_transaction_id)
         if receipt_tx is None:
@@ -506,9 +519,13 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} is linked to a non-receipt transaction."
             )
-        if receipt.get("status") == "posted" and receipt_tx.get("status") != "posted":
+        if receipt_status == "posted" and receipt_tx.get("status") != "posted":
             raise CrossDocumentValidationError(
                 f"Posted transfer receipt {receipt_id} is linked to an unposted transaction."
+            )
+        if receipt_status == "draft" and receipt_tx.get("status") == "posted":
+            raise CrossDocumentValidationError(
+                f"Draft transfer receipt {receipt_id} is linked to a posted transaction."
             )
         if receipt_tx.get("status") != "posted":
             continue
