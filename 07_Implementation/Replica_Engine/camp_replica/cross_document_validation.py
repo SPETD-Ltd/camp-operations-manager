@@ -918,6 +918,34 @@ def validate_container_reclassification_documents(
     }
     for record in records:
         record_id = record["id"]
+
+        # Item metadata is useful before posting too: a draft or reviewed
+        # reclassification must not be allowed to target an ordinary stock
+        # item or use a unit/state that cannot represent full-to-empty drums.
+        for source_line in record.get("lines", []):
+            item = items.get(source_line.get("item_id"))
+            if item is None:
+                continue
+            try:
+                source_quantity = Decimal(str(source_line.get("quantity")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification line {source_line.get('id')} has an invalid full/empty container quantity."
+                ) from exc
+            if (
+                item.get("company_id") != record.get("company_id")
+                or item.get("stock_method") != "full_empty_containers"
+                or source_line.get("unit") != item.get("base_unit")
+                or source_line.get("from_container_state") != "full"
+                or source_line.get("to_container_state") != "empty"
+                or not source_quantity.is_finite()
+                or source_quantity <= 0
+                or source_quantity != source_quantity.to_integral_value()
+            ):
+                raise CrossDocumentValidationError(
+                    f"Container reclassification line {source_line.get('id')} does not match its full/empty item company, base unit, state or whole quantity."
+                )
+
         transaction_id = record.get("posted_transaction_id")
         if transaction_id is None:
             if record.get("status") == "posted":
@@ -983,27 +1011,6 @@ def validate_container_reclassification_documents(
                     f"Container reclassification {record_id} repeats a source line."
                 )
             matched.add(line_id)
-            item = items.get(source_line.get("item_id"))
-            if item is not None:
-                try:
-                    source_quantity = Decimal(str(source_line.get("quantity")))
-                except (InvalidOperation, TypeError, ValueError) as exc:
-                    raise CrossDocumentValidationError(
-                        f"Container reclassification line {line_id} has an invalid full/empty container quantity."
-                    ) from exc
-                if (
-                    item.get("company_id") != record.get("company_id")
-                    or item.get("stock_method") != "full_empty_containers"
-                    or source_line.get("unit") != item.get("base_unit")
-                    or source_line.get("from_container_state") != "full"
-                    or source_line.get("to_container_state") != "empty"
-                    or not source_quantity.is_finite()
-                    or source_quantity <= 0
-                    or source_quantity != source_quantity.to_integral_value()
-                ):
-                    raise CrossDocumentValidationError(
-                        f"Container reclassification line {line_id} does not match its full/empty item company, base unit, state or whole quantity."
-                    )
             if (
                 movement.get("item_id") != source_line.get("item_id")
                 or movement.get("quantity") != source_line.get("quantity")
