@@ -1533,3 +1533,71 @@ def test_full_empty_stock_count_requires_whole_container_quantities_and_state():
     )
     with pytest.raises(CrossDocumentValidationError, match="full/empty container quantity or state"):
         validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_goods_receipt_full_empty_item_requires_whole_quantities_and_state():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    item_id = receipt["lines"][0]["item_id"]
+    put_entity(db, "inventory_item", {
+        "id": item_id, "company_id": receipt["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "drum",
+    })
+    receipt["status"] = "draft"
+    receipt["stock_transaction_id"] = None
+    receipt["posted_at"] = None
+    receipt["lines"][0].update({
+        "unit": "drum", "container_state": "full",
+        "quantity_received": "2.500", "quantity_accepted": "2.000",
+        "quantity_rejected": "0.500",
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="full/empty container quantity or state"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_adjustment_full_empty_item_requires_whole_quantity_and_state():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    item_id = adjustment["lines"][0]["item_id"]
+    put_entity(db, "inventory_item", {
+        "id": item_id, "company_id": adjustment["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "drum",
+    })
+    adjustment["status"] = "draft"
+    adjustment["reviewed_at"] = None
+    adjustment["posted_at"] = None
+    adjustment["posted_transaction_id"] = None
+    adjustment["lines"][0].update({
+        "unit": "drum", "container_state": "full", "quantity": "1.500",
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="full/empty container quantity or state"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_line_unit_that_differs_from_item_base_unit():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, *_ = source_document_fixture()
+    item_id = count["lines"][0]["item_id"]
+    put_entity(db, "inventory_item", {
+        "id": item_id, "company_id": count["company_id"],
+        "stock_method": "quantity", "base_unit": "kg",
+    })
+    count["status"] = "draft"
+    count["reviewed_at"] = None
+    count["posted_at"] = None
+    count["posted_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="item company or base unit"):
+        validate_receipt_count_adjustment_documents(db)
