@@ -1,6 +1,9 @@
 import stat
 import threading
 import uuid
+from types import SimpleNamespace
+
+import camp_replica.key_store as key_store
 
 import pytest
 
@@ -20,6 +23,16 @@ class FakeKeyring:
     __module__ = "keyring.backends.SecretService"
     __qualname__ = "Keyring"
     priority = 5
+
+@pytest.fixture(autouse=True)
+def _provide_test_secret_service_class(monkeypatch):
+    # Keep key-store unit tests independent of an actual desktop D-Bus session.
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=FakeKeyring)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
 
     def __init__(self, *, persist=True):
         self.values = {}
@@ -152,8 +165,12 @@ def test_key_lock_refuses_a_symlink(tmp_path):
         ("Windows", "keyring.backends.Windows", "WinVaultKeyring", False),
     ],
 )
-def test_system_backend_allowlist(platform_name, module, class_name, accepted):
-    backend_type = type(class_name, (), {"__module__": module, "priority": 5})
+def test_system_backend_allowlist(
+    monkeypatch, platform_name, module, class_name, accepted
+):
+    backend_type = type(class_name, (), {"priority": 5})
+    modules = {module: SimpleNamespace(**{class_name: backend_type})}
+    monkeypatch.setattr(key_store, "import_module", lambda name: modules[name])
     backend = backend_type()
 
     if accepted:
@@ -163,11 +180,33 @@ def test_system_backend_allowlist(platform_name, module, class_name, accepted):
             validate_system_backend(backend, platform_name=platform_name)
 
 
-def test_system_backend_with_low_priority_is_rejected():
-    backend_type = type(
+def test_backend_with_spoofed_module_and_class_names_is_rejected(monkeypatch):
+    trusted_type = type("Keyring", (), {"priority": 5})
+    impostor_type = type(
         "Keyring",
         (),
-        {"__module__": "keyring.backends.macOS", "priority": 0},
+        {
+            "__module__": "keyring.backends.SecretService",
+            "__qualname__": "Keyring",
+            "priority": 5,
+        },
+    )
+    monkeypatch.setattr(
+        key_store,
+        "import_module",
+        lambda name: SimpleNamespace(Keyring=trusted_type),
+    )
+
+    with pytest.raises(OSKeyStoreError, match="approved"):
+        validate_system_backend(impostor_type(), platform_name="Linux")
+
+
+def test_system_backend_with_low_priority_is_rejected(monkeypatch):
+    backend_type = type("Keyring", (), {"priority": 0})
+    monkeypatch.setattr(
+        key_store,
+        "import_module",
+        lambda name: SimpleNamespace(Keyring=backend_type),
     )
 
     with pytest.raises(OSKeyStoreError, match="not secure or available"):
