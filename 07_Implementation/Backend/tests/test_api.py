@@ -28,6 +28,8 @@ from app.models import (
     CompanyMembership,
     Employee,
     EmploymentAssignment,
+    EmploymentPeriod,
+    EmploymentStatusEvent,
     MembershipRole,
     Permission,
     Role,
@@ -472,6 +474,10 @@ def api_context():
                 EmploymentAssignment.company_id == company_id
             )
         )
+        # Onboarding now creates a permanent employment-period record.
+        # Remove append-only history in test teardown before deleting its parent.
+        delete_guarded(EmploymentStatusEvent, "employment_status_events")
+        delete_guarded(EmploymentPeriod, "employment_periods")
         db.execute(
             delete(MembershipRole).where(
                 MembershipRole.company_id == company_id

@@ -1,0 +1,424 @@
+import uuid
+from datetime import date, timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+from sqlalchemy import delete, select, text
+
+from app.api import employment as employment_api
+from app.api import employees as employees_api
+from app.database import SessionLocal
+from app.models import (
+    Company,
+    CompanyMembership,
+    Employee,
+    EmploymentAssignment,
+    EmploymentPeriod,
+    EmploymentStatusEvent,
+    Position,
+    Site,
+    User,
+)
+from app.schemas.employment import EmploymentStatusClose
+
+
+@pytest.fixture
+def employment_case():
+    suffix = uuid.uuid4().hex[:12]
+    company = Company(code=f"LIF-{suffix}", name="Employment Lifecycle API Test")
+    user = User(
+        username=f"employment_api_{suffix}",
+        password_hash="test-only-password-hash",
+    )
+    with SessionLocal() as db:
+        db.add_all([company, user])
+        db.flush()
+        membership = CompanyMembership(user_id=user.id, company_id=company.id)
+        employee = Employee(
+            company_id=company.id,
+            employee_number=f"LIF-{suffix}",
+            first_name="Lifecycle",
+            last_name="Test",
+        )
+        site = Site(company_id=company.id, code=f"LIF-S-{suffix}", name="Test Site")
+        position = Position(
+            company_id=company.id,
+            code=f"LIF-P-{suffix}",
+            name="Test Position",
+        )
+        db.add_all([membership, employee, site, position])
+        db.flush()
+        period = EmploymentPeriod(
+            company_id=company.id,
+            employee_id=employee.id,
+            start_date=date(2020, 1, 1),
+        )
+        assignment = EmploymentAssignment(
+            company_id=company.id,
+            employee_id=employee.id,
+            site_id=site.id,
+            position_id=position.id,
+            start_date=date(2020, 1, 1),
+        )
+        db.add_all([period, assignment])
+        db.commit()
+        ids = {
+            "company_id": company.id,
+            "user_id": user.id,
+            "employee_id": employee.id,
+            "period_id": period.id,
+            "assignment_id": assignment.id,
+        }
+
+    yield ids
+
+    with SessionLocal() as db:
+        db.execute(text(
+            "ALTER TABLE employment_status_events DISABLE TRIGGER USER"
+        ))
+        db.execute(delete(EmploymentStatusEvent).where(
+            EmploymentStatusEvent.company_id == ids["company_id"]
+        ))
+        db.execute(text(
+            "ALTER TABLE employment_status_events ENABLE TRIGGER USER"
+        ))
+        db.execute(text(
+            "ALTER TABLE employment_periods DISABLE TRIGGER USER"
+        ))
+        db.execute(delete(EmploymentPeriod).where(
+            EmploymentPeriod.company_id == ids["company_id"]
+        ))
+        db.execute(text(
+            "ALTER TABLE employment_periods ENABLE TRIGGER USER"
+        ))
+        db.execute(delete(EmploymentAssignment).where(
+            EmploymentAssignment.company_id == ids["company_id"]
+        ))
+        db.execute(delete(Employee).where(Employee.id == ids["employee_id"]))
+        db.execute(delete(Position).where(Position.company_id == ids["company_id"]))
+        db.execute(delete(Site).where(Site.company_id == ids["company_id"]))
+        db.execute(delete(CompanyMembership).where(
+            CompanyMembership.company_id == ids["company_id"]
+        ))
+        db.execute(delete(User).where(User.id == ids["user_id"]))
+        db.execute(delete(Company).where(Company.id == ids["company_id"]))
+        db.commit()
+
+
+@pytest.fixture
+def employment_api_stubs(monkeypatch):
+    calls = []
+
+    def allow_company_permission(db, auth, company_id, permission):
+        calls.append((company_id, permission))
+
+    monkeypatch.setattr(
+        employment_api, "require_company_permission", allow_company_permission
+    )
+    monkeypatch.setattr(employment_api, "record_audit_event", lambda *a, **k: None)
+    monkeypatch.setattr(
+        employment_api, "record_employee_sync_event", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        employment_api, "record_employment_assignment_sync_event",
+        lambda *a, **k: None,
+    )
+    return calls
+
+
+def _request():
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/v1/employees/test/employment-periods/close",
+        "raw_path": b"/api/v1/employees/test/employment-periods/close",
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 12345),
+        "server": ("testserver", 80),
+    })
+
+
+def _auth(user_id):
+    return SimpleNamespace(user=SimpleNamespace(id=user_id))
+
+
+def test_close_employment_period_closes_assignments_and_records_status(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    payload = EmploymentStatusClose(
+        status="dismissed",
+        effective_date=date.today(),
+        reason="Formal termination decision",
+    )
+
+    with SessionLocal() as db:
+        result = employment_api.close_employment_period(
+            ids["employee_id"], payload, _request(), db, _auth(ids["user_id"])
+        )
+        assert result["employee"].is_active is False
+        assert result["employment_period"].status == "dismissed"
+        assert result["employment_period"].end_date == payload.effective_date
+        assert result["employment_period"].status_changed_by_user_id == ids["user_id"]
+        assert result["event"].event_type == "dismissed"
+        assert result["event"].from_status == "active"
+        assert result["event"].to_status == "dismissed"
+        assert result["event"].reason == payload.reason
+
+        assignment = db.get(EmploymentAssignment, ids["assignment_id"])
+        assert assignment.end_date == payload.effective_date
+
+    assert [permission for _, permission in employment_api_stubs] == [
+        "employment.manage",
+        "assignments.manage",
+    ]
+
+
+def test_close_employment_period_refuses_future_assignment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        site = db.scalar(select(Site).where(Site.company_id == ids["company_id"]))
+        position = db.scalar(
+            select(Position).where(Position.company_id == ids["company_id"])
+        )
+        future_assignment = EmploymentAssignment(
+            company_id=ids["company_id"],
+            employee_id=ids["employee_id"],
+            site_id=site.id,
+            position_id=position.id,
+            start_date=date(2099, 1, 1),
+        )
+        db.add(future_assignment)
+        db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="resigned",
+                    effective_date=date.today(),
+                    reason="Resignation",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+def test_close_employment_period_requires_dedicated_permission(
+    employment_case, monkeypatch
+):
+    ids = employment_case
+
+    def deny_employment_management(db, auth, company_id, permission):
+        if permission == "employment.manage":
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+    monkeypatch.setattr(
+        employment_api, "require_company_permission", deny_employment_management
+    )
+
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employment_api.close_employment_period(
+                ids["employee_id"],
+                EmploymentStatusClose(
+                    status="deceased",
+                    effective_date=date.today(),
+                    reason="Test",
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 403
+        db.rollback()
+
+    with SessionLocal() as db:
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        employee = db.get(Employee, ids["employee_id"])
+        assert period.status == "active"
+        assert employee.is_active is True
+
+
+
+def test_generic_deactivation_cannot_bypass_active_employment(
+    employment_case, monkeypatch
+):
+    ids = employment_case
+    monkeypatch.setattr(
+        employees_api, "require_company_permission", lambda *a, **k: None
+    )
+
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employees_api.deactivate_employee(
+                ids["employee_id"], _request(), db, _auth(ids["user_id"])
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        assert employee.is_active is True
+
+
+def test_generic_reactivation_cannot_bypass_rehire_workflow(
+    employment_case, employment_api_stubs, monkeypatch
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status="resigned",
+                effective_date=date.today(),
+                reason="Resigned",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    monkeypatch.setattr(
+        employees_api, "require_company_permission", lambda *a, **k: None
+    )
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employees_api.reactivate_employee(
+                ids["employee_id"], _request(), db, _auth(ids["user_id"])
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        assert employee.is_active is False
+        assert period.status == "resigned"
+
+
+
+def test_resigned_employee_can_be_rehired_into_a_new_period_and_assignment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status="resigned",
+                effective_date=date.today(),
+                reason="Resigned in good standing",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    with SessionLocal() as db:
+        site = db.scalar(select(Site).where(Site.company_id == ids["company_id"]))
+        position = db.scalar(
+            select(Position).where(Position.company_id == ids["company_id"])
+        )
+        start_date = date.today() + timedelta(days=1)
+        result = employment_api.rehire_employee(
+            ids["employee_id"],
+            employment_api.EmploymentRehireCreate(
+                site_id=site.id,
+                position_id=position.id,
+                start_date=start_date,
+                notes="Rehired into a new role.",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+        assert result["employee"].is_active is True
+        assert result["employment_period"].status == "active"
+        assert result["employment_period"].start_date == start_date
+        assert result["event"].event_type == "rehired"
+        assert result["event"].from_status is None
+        assert result["event"].to_status == "active"
+        assert result["event"].reason is None
+        assert result["event"].effective_date == start_date
+
+        periods = db.scalars(
+            select(EmploymentPeriod)
+            .where(EmploymentPeriod.employee_id == ids["employee_id"])
+            .order_by(EmploymentPeriod.start_date)
+        ).all()
+        assignments = db.scalars(
+            select(EmploymentAssignment)
+            .where(EmploymentAssignment.employee_id == ids["employee_id"])
+            .order_by(EmploymentAssignment.start_date)
+        ).all()
+        assert len(periods) == 2
+        assert len(assignments) == 2
+        assert assignments[1].start_date == start_date
+
+
+@pytest.mark.parametrize("terminal_status", ["dismissed", "deceased"])
+def test_dismissed_or_deceased_employee_cannot_be_rehired(
+    employment_case, employment_api_stubs, terminal_status
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status=terminal_status,
+                effective_date=date.today(),
+                reason="Terminal employment status",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    with SessionLocal() as db:
+        site = db.scalar(select(Site).where(Site.company_id == ids["company_id"]))
+        position = db.scalar(
+            select(Position).where(Position.company_id == ids["company_id"])
+        )
+        with pytest.raises(HTTPException) as exc:
+            employment_api.rehire_employee(
+                ids["employee_id"],
+                employment_api.EmploymentRehireCreate(
+                    site_id=site.id,
+                    position_id=position.id,
+                    start_date=date.today() + timedelta(days=1),
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        periods = db.scalars(
+            select(EmploymentPeriod).where(
+                EmploymentPeriod.employee_id == ids["employee_id"]
+            )
+        ).all()
+        assert employee.is_active is False
+        assert len(periods) == 1
+        assert periods[0].status == terminal_status

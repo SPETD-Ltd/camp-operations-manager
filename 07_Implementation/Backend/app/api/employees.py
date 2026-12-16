@@ -379,6 +379,32 @@ def _set_employee_active(employee_id, active, permission_code, request, db, auth
     if employee.is_active == active:
         return employee
 
+    has_employment_history = db.scalar(
+        select(EmploymentPeriod.id)
+        .where(
+            EmploymentPeriod.company_id == employee.company_id,
+            EmploymentPeriod.employee_id == employee.id,
+        )
+        .limit(1)
+    ) is not None
+
+    if not active and has_employment_history:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "An employee with employment history must be separated through "
+                "the employment lifecycle workflow."
+            ),
+        )
+    if active and has_employment_history:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "An employee with employment history must be rehired through "
+                "the employment lifecycle workflow."
+            ),
+        )
+
     employee.is_active = active
     action = "employee.reactivated" if active else "employee.deactivated"
     try:

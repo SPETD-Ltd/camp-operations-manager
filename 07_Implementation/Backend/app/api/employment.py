@@ -1,0 +1,509 @@
+from datetime import date, datetime, timezone
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models import (
+    AttendanceRecord,
+    AttendanceWorkEntry,
+    Employee,
+    EmploymentAssignment,
+    EmploymentPeriod,
+    EmploymentStatusEvent,
+    OvertimeRecord,
+    Site,
+    Department,
+    Project,
+    Position,
+)
+from app.request_context import get_client_ip
+from app.schemas.employment import (
+    EmploymentStatusChangeRead,
+    EmploymentStatusClose,
+    EmploymentRehireCreate,
+)
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+from app.services.sync_events import (
+    record_employee_sync_event,
+    record_employment_assignment_sync_event,
+)
+
+router = APIRouter(prefix="/employees", tags=["Employment Lifecycle"])
+
+
+def _latest_assignment_work_date(db: Session, assignment: EmploymentAssignment):
+    attendance_date = db.scalar(
+        select(func.max(AttendanceRecord.work_date))
+        .join(
+            AttendanceWorkEntry,
+            AttendanceWorkEntry.attendance_id == AttendanceRecord.id,
+        )
+        .where(
+            AttendanceWorkEntry.company_id == assignment.company_id,
+            AttendanceWorkEntry.employee_id == assignment.employee_id,
+            AttendanceWorkEntry.assignment_id == assignment.id,
+        )
+    )
+    overtime_date = db.scalar(
+        select(func.max(OvertimeRecord.work_date)).where(
+            OvertimeRecord.company_id == assignment.company_id,
+            OvertimeRecord.employee_id == assignment.employee_id,
+            OvertimeRecord.assignment_id == assignment.id,
+        )
+    )
+    dates = [value for value in (attendance_date, overtime_date) if value is not None]
+    return max(dates) if dates else None
+
+
+def _audit(
+    db: Session,
+    *,
+    auth: CurrentAuth,
+    request: Request,
+    company_id: UUID,
+    entity_type: str,
+    entity_id: UUID,
+    action: str,
+    details: dict,
+):
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        details=details,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+
+
+@router.post(
+    "/{employee_id}/employment-periods/close",
+    response_model=EmploymentStatusChangeRead,
+)
+def close_employment_period(
+    employee_id: UUID,
+    payload: EmploymentStatusClose,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    # Employment termination changes company-wide legal/employment status and
+    # therefore requires explicit company-wide HR authority.
+    employee = db.scalar(
+        select(Employee)
+        .where(Employee.id == employee_id)
+        .with_for_update()
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+
+    require_company_permission(
+        db, auth, employee.company_id, "employment.manage"
+    )
+    require_company_permission(
+        db, auth, employee.company_id, "assignments.manage"
+    )
+
+    today = date.today()
+    if payload.effective_date > today:
+        raise HTTPException(
+            status_code=422,
+            detail="A future employment end date cannot be applied immediately.",
+        )
+
+    period = db.scalar(
+        select(EmploymentPeriod)
+        .where(
+            EmploymentPeriod.company_id == employee.company_id,
+            EmploymentPeriod.employee_id == employee.id,
+            EmploymentPeriod.status == "active",
+        )
+        .with_for_update()
+    )
+    if period is None:
+        raise HTTPException(
+            status_code=409,
+            detail="The employee has no active employment period to close.",
+        )
+    if payload.effective_date < period.start_date:
+        raise HTTPException(
+            status_code=422,
+            detail="Employment cannot end before its commencement date.",
+        )
+
+    assignments = db.scalars(
+        select(EmploymentAssignment)
+        .where(
+            EmploymentAssignment.company_id == employee.company_id,
+            EmploymentAssignment.employee_id == employee.id,
+        )
+        .order_by(EmploymentAssignment.start_date, EmploymentAssignment.id)
+        .with_for_update()
+    ).all()
+
+    # Refuse to silently rewrite future or already-recorded assignment history.
+    for assignment in assignments:
+        if assignment.start_date > payload.effective_date:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "A future-dated assignment exists. Resolve that assignment "
+                    "before closing employment."
+                ),
+            )
+        if (
+            assignment.end_date is not None
+            and assignment.end_date > payload.effective_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "An assignment already extends beyond the proposed "
+                    "employment end date. Resolve the assignment history first."
+                ),
+            )
+        if assignment.end_date is None:
+            latest_work_date = _latest_assignment_work_date(db, assignment)
+            if (
+                latest_work_date is not None
+                and latest_work_date > payload.effective_date
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Employment cannot end before the latest recorded "
+                        f"work date ({latest_work_date.isoformat()})."
+                    ),
+                )
+
+    now = datetime.now(timezone.utc)
+    event_type = payload.status
+    period.end_date = payload.effective_date
+    period.status = payload.status
+    period.status_changed_at = now
+    period.status_changed_by_user_id = auth.user.id
+    period.status_reason = payload.reason
+    employee.is_active = False
+
+    try:
+        db.flush()
+
+        closed_assignment_ids = []
+        for assignment in assignments:
+            if assignment.end_date is not None:
+                continue
+            assignment.end_date = payload.effective_date
+            db.flush()
+            closed_assignment_ids.append(str(assignment.id))
+            record_employment_assignment_sync_event(
+                db,
+                assignment=assignment,
+                actor_user_id=auth.user.id,
+                operation_type="update",
+                changed_fields={"end_date"},
+            )
+            _audit(
+                db,
+                auth=auth,
+                request=request,
+                company_id=employee.company_id,
+                entity_type="employment_assignment",
+                entity_id=assignment.id,
+                action="assignment.ended",
+                details={
+                    "end_date": payload.effective_date.isoformat(),
+                    "reason": "employment_period_closed",
+                    "employment_period_id": str(period.id),
+                },
+            )
+
+        event = EmploymentStatusEvent(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            employment_period_id=period.id,
+            event_type=event_type,
+            from_status="active",
+            to_status=payload.status,
+            effective_date=payload.effective_date,
+            actor_user_id=auth.user.id,
+            reason=payload.reason,
+        )
+        db.add(event)
+        db.flush()
+
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"is_active"},
+        )
+        _audit(
+            db,
+            auth=auth,
+            request=request,
+            company_id=employee.company_id,
+            entity_type="employment_period",
+            entity_id=period.id,
+            action=f"employment.{payload.status}",
+            details={
+                "employee_id": str(employee.id),
+                "effective_date": payload.effective_date.isoformat(),
+                "event_id": str(event.id),
+                "reason": payload.reason,
+                "closed_assignment_ids": closed_assignment_ids,
+            },
+        )
+
+        db.commit()
+        db.refresh(employee)
+        db.refresh(period)
+        db.refresh(event)
+        return {
+            "employee": employee,
+            "employment_period": period,
+            "event": event,
+        }
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The employment status change conflicts with existing records.",
+        )
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+@router.post(
+    "/{employee_id}/rehire",
+    response_model=EmploymentStatusChangeRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def rehire_employee(
+    employee_id: UUID,
+    payload: EmploymentRehireCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    employee = db.scalar(
+        select(Employee)
+        .where(Employee.id == employee_id)
+        .with_for_update()
+    )
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+
+    require_company_permission(
+        db, auth, employee.company_id, "employment.manage"
+    )
+    require_company_permission(
+        db, auth, employee.company_id, "assignments.manage"
+    )
+
+    if employee.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail="An active employee cannot be rehired.",
+        )
+
+    periods = db.scalars(
+        select(EmploymentPeriod)
+        .where(
+            EmploymentPeriod.company_id == employee.company_id,
+            EmploymentPeriod.employee_id == employee.id,
+        )
+        .order_by(EmploymentPeriod.start_date.desc(), EmploymentPeriod.id)
+        .with_for_update()
+    ).all()
+    if not periods:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This employee has no previous employment period. "
+                "Use the initial onboarding workflow."
+            ),
+        )
+
+    previous_period = periods[0]
+    if previous_period.status != "resigned":
+        raise HTTPException(
+            status_code=409,
+            detail="Only an employee who previously resigned may be rehired.",
+        )
+    if (
+        previous_period.end_date is None
+        or payload.start_date <= previous_period.end_date
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Rehire must start after the previous employment period has ended."
+            ),
+        )
+
+    reference_models = (
+        ("site_id", Site, "Site"),
+        ("department_id", Department, "Department"),
+        ("project_id", Project, "Project"),
+        ("position_id", Position, "Position"),
+    )
+    for field, model, label in reference_models:
+        item_id = getattr(payload, field)
+        if item_id is None:
+            continue
+        item = db.scalar(
+            select(model).where(
+                model.id == item_id,
+                model.company_id == employee.company_id,
+            )
+        )
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"{label} not found in this company.",
+            )
+        if not item.is_active:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Inactive {label.lower()} cannot be assigned.",
+            )
+
+    overlapping_assignment = db.scalar(
+        select(EmploymentAssignment.id)
+        .where(
+            EmploymentAssignment.company_id == employee.company_id,
+            EmploymentAssignment.employee_id == employee.id,
+            (
+                EmploymentAssignment.end_date.is_(None)
+                | (EmploymentAssignment.end_date >= payload.start_date)
+            ),
+        )
+        .limit(1)
+    )
+    if overlapping_assignment is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "An existing employment assignment overlaps the proposed "
+                "rehire date. Resolve the assignment history first."
+            ),
+        )
+
+    period = EmploymentPeriod(
+        company_id=employee.company_id,
+        employee_id=employee.id,
+        start_date=payload.start_date,
+    )
+    assignment = EmploymentAssignment(
+        company_id=employee.company_id,
+        employee_id=employee.id,
+        site_id=payload.site_id,
+        department_id=payload.department_id,
+        project_id=payload.project_id,
+        position_id=payload.position_id,
+        start_date=payload.start_date,
+        notes=payload.notes,
+    )
+    employee.is_active = True
+    db.add_all([period, assignment])
+
+    try:
+        db.flush()
+        event = EmploymentStatusEvent(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            employment_period_id=period.id,
+            event_type="rehired",
+            from_status=None,
+            to_status="active",
+            effective_date=payload.start_date,
+            actor_user_id=auth.user.id,
+            reason=None,
+        )
+        db.add(event)
+        db.flush()
+
+        record_employee_sync_event(
+            db,
+            employee=employee,
+            actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"is_active"},
+        )
+        record_employment_assignment_sync_event(
+            db,
+            assignment=assignment,
+            actor_user_id=auth.user.id,
+            operation_type="create",
+        )
+
+        _audit(
+            db,
+            auth=auth,
+            request=request,
+            company_id=employee.company_id,
+            entity_type="employment_period",
+            entity_id=period.id,
+            action="employment.rehired",
+            details={
+                "employee_id": str(employee.id),
+                "previous_employment_period_id": str(previous_period.id),
+                "start_date": payload.start_date.isoformat(),
+                "event_id": str(event.id),
+            },
+        )
+        _audit(
+            db,
+            auth=auth,
+            request=request,
+            company_id=employee.company_id,
+            entity_type="employment_assignment",
+            entity_id=assignment.id,
+            action="assignment.created",
+            details={
+                "site_id": str(assignment.site_id),
+                "department_id": (
+                    str(assignment.department_id)
+                    if assignment.department_id else None
+                ),
+                "project_id": (
+                    str(assignment.project_id)
+                    if assignment.project_id else None
+                ),
+                "position_id": str(assignment.position_id),
+                "start_date": assignment.start_date.isoformat(),
+                "end_date": None,
+                "employment_period_id": str(period.id),
+            },
+        )
+
+        db.commit()
+        db.refresh(employee)
+        db.refresh(period)
+        db.refresh(event)
+        return {
+            "employee": employee,
+            "employment_period": period,
+            "event": event,
+        }
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The rehire conflicts with existing employment records.",
+        )
+    except Exception:
+        db.rollback()
+        raise
