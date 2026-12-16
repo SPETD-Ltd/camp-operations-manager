@@ -343,30 +343,42 @@ def validate_stock_transfer_documents(
                     f"Transfer {transfer_id} repeats an item stock bucket."
                 )
             seen_buckets.add(bucket)
-            item = items.get(transfer_line.get("item_id"))
-            if item is None:
-                continue
+            try:
+                dispatched_quantity = Decimal(
+                    str(transfer_line.get("quantity_dispatched"))
+                )
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} has an invalid dispatched quantity."
+                ) from exc
             if (
-                item.get("company_id") != transfer.get("company_id")
-                or transfer_line.get("unit") != item.get("base_unit")
+                not dispatched_quantity.is_finite()
+                or dispatched_quantity <= 0
+                or not isinstance(transfer_line.get("unit"), str)
+                or not transfer_line["unit"].strip()
+                or transfer_line.get("stock_condition") not in {
+                    "available", "quarantined", "damaged"
+                }
+                or transfer_line.get("container_state") not in {None, "full", "empty"}
             ):
                 raise CrossDocumentValidationError(
-                    f"Transfer {transfer_id} line does not match its item company or base unit."
+                    f"Transfer {transfer_id} has an invalid quantity, unit or stock condition."
                 )
-            if item.get("stock_method") == "full_empty_containers":
-                try:
-                    dispatched_quantity = Decimal(
-                        str(transfer_line.get("quantity_dispatched"))
-                    )
-                except (InvalidOperation, TypeError, ValueError) as exc:
-                    raise CrossDocumentValidationError(
-                        f"Transfer {transfer_id} has an invalid full/empty container quantity or state."
-                    ) from exc
+            item = items.get(transfer_line.get("item_id"))
+            if item is not None:
                 if (
-                    transfer_line.get("container_state") not in {"full", "empty"}
-                    or not dispatched_quantity.is_finite()
-                    or dispatched_quantity <= 0
-                    or dispatched_quantity != dispatched_quantity.to_integral_value()
+                    item.get("company_id") != transfer.get("company_id")
+                    or transfer_line.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} line does not match its item company or base unit."
+                    )
+                if (
+                    item.get("stock_method") == "full_empty_containers"
+                    and (
+                        transfer_line.get("container_state") not in {"full", "empty"}
+                        or dispatched_quantity != dispatched_quantity.to_integral_value()
+                    )
                 ):
                     raise CrossDocumentValidationError(
                         f"Transfer {transfer_id} has an invalid full/empty container quantity or state."
