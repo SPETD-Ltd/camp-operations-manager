@@ -582,7 +582,7 @@ class ReplicaStore:
         snapshot_id = _uuid(snapshot_id, "snapshot")
         with self._transaction() as db:
             stage = db.execute(
-                "SELECT company_id, device_id, snapshot_revision, item_count, manifest_sha256, page_size, status FROM snapshot_staging WHERE snapshot_id = ?",
+                "SELECT company_id, device_id, snapshot_revision, item_count, manifest_sha256, page_size, status, total_bytes FROM snapshot_staging WHERE snapshot_id = ?",
                 (snapshot_id,),
             ).fetchone()
             if stage is None:
