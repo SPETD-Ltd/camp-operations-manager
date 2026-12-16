@@ -928,6 +928,61 @@ def test_abort_snapshot_rejects_installed_snapshot_without_mutation():
     store.close()
 
 
+def test_receiving_snapshot_stages_are_discoverable_after_restart(tmp_path):
+    db_path = tmp_path / "replica.sqlite"
+    first_id = str(uuid.uuid4())
+    second_id = str(uuid.uuid4())
+    first_items = [
+        item(0, str(uuid.uuid4()), {"employee_number": "EMP201"}),
+        item(1, str(uuid.uuid4()), {"employee_number": "EMP202"}),
+    ]
+    second_items = [item(0, str(uuid.uuid4()), {"employee_number": "EMP203"})]
+
+    store = ReplicaStore.from_connection_for_tests(
+        sqlite3.connect(db_path, isolation_level=None), supported_schemas=SCHEMAS
+    )
+    for snapshot_id, values, revision in (
+        (first_id, first_items, 20),
+        (second_id, second_items, 21),
+    ):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=snapshot_id,
+            snapshot_revision=revision,
+            item_count=len(values),
+            manifest_digest=manifest_sha256(values),
+            page_size=1,
+        )
+    add_page(store, snapshot_id=first_id, offset=0, page_size=1, items=first_items[:1])
+    store.close()
+
+    resumed_store = ReplicaStore.from_connection_for_tests(
+        sqlite3.connect(db_path, isolation_level=None), supported_schemas=SCHEMAS
+    )
+    stages = {
+        stage["snapshot_id"]: stage
+        for stage in resumed_store.list_receiving_snapshots()
+    }
+
+    assert set(stages) == {first_id, second_id}
+    assert stages[first_id]["company_id"] == COMPANY
+    assert stages[first_id]["device_id"] == DEVICE
+    assert stages[first_id]["snapshot_revision"] == 20
+    assert stages[first_id]["item_count"] == 2
+    assert stages[first_id]["manifest_sha256"] == manifest_sha256(first_items)
+    assert stages[first_id]["page_size"] == 1
+    assert stages[first_id]["received_page_offsets"] == [0]
+    assert stages[first_id]["received_item_count"] == 1
+    assert stages[second_id]["received_page_offsets"] == []
+    assert stages[second_id]["received_item_count"] == 0
+    assert all("items" not in stage and "payload" not in stage for stage in stages.values())
+
+    assert resumed_store.abort_snapshot(second_id) is True
+    assert [stage["snapshot_id"] for stage in resumed_store.list_receiving_snapshots()] == [first_id]
+    resumed_store.close()
+
+
 def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
     db_path = tmp_path / "replica.sqlite"
     snapshot_id = str(uuid.uuid4())
