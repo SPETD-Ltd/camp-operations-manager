@@ -1855,3 +1855,31 @@ def test_stock_return_revalidates_when_inventory_item_arrives_later():
         match="does not match its item company or base unit",
     ):
         validate_stock_return_documents(db, changed_entity_type="inventory_item")
+
+
+def test_stock_return_accepts_whole_full_empty_container_quantity():
+    db, _, return_doc, return_tx, _ = fixture()
+    item_id = return_doc["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": return_doc["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "pcs",
+    }
+    return_doc["lines"][0]["container_state"] = "full"
+    return_doc["lines"][0]["quantity_returned"] = "1.000"
+    return_tx["lines"][0]["to_container_state"] = "full"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(return_tx), return_tx["id"]),
+    )
+    validate_stock_return_documents(db)
