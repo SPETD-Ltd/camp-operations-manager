@@ -166,6 +166,27 @@ def test_transfer_receipt_requires_ledger_link_while_transfer_is_pending():
         validate_stock_transfer_documents(db)
 
 
+def test_transfer_receipt_checks_duplicate_lines_while_transfer_is_pending():
+    db, transfer, receipt, _ = transfer_fixture()
+    duplicate = dict(receipt["lines"][0])
+    duplicate["id"] = uid()
+    receipt["lines"].append(duplicate)
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="repeats a dispatched transfer line",
+    ):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_dispatch_rejects_transaction_from_another_company():
     db, transfer, _, _ = transfer_fixture()
     row = db.execute(
