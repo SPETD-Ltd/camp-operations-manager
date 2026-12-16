@@ -731,6 +731,32 @@ def test_stock_adjustment_rejects_wrong_location():
         validate_receipt_count_adjustment_documents(db)
 
 
+def test_goods_receipt_rejects_non_finite_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["lines"][0]["quantity_received"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not reconcile received"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_non_finite_counted_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, *_ = source_document_fixture()
+    count["lines"][0]["counted_quantity"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="contains an invalid quantity"):
+        validate_receipt_count_adjustment_documents(db)
+
+
 def stock_request_issue_fixture():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
 
