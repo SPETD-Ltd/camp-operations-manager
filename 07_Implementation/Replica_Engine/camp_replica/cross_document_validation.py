@@ -1156,6 +1156,10 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock reservation {reservation_id} and its request belong to different companies."
             )
+        if request.get("status") not in {"approved", "partially_approved", "fulfilled"}:
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} points to a request that was not approved."
+            )
         request_line = _line(request, line_id)
         if request_line is None:
             continue
@@ -1244,13 +1248,18 @@ def validate_stock_request_issue_documents(
             )
         if request is None:
             continue
+        movement_lines = transaction.get("lines", [])
+        if not movement_lines:
+            raise CrossDocumentValidationError(
+                f"Posted stock issue {issue_id} has no ledger movement lines."
+            )
 
         issue_quantities_by_request_line: dict[str, Decimal] = {}
         approved_by_request_line: dict[str, Decimal] = {}
         issue_quantities_by_reservation: dict[str, Decimal] = {}
         reserved_by_reservation: dict[str, Decimal] = {}
 
-        for movement in transaction.get("lines", []):
+        for movement in movement_lines:
             line_id = movement.get("stock_request_line_id")
             if movement.get("movement_type") != "issue" or not line_id:
                 raise CrossDocumentValidationError(
