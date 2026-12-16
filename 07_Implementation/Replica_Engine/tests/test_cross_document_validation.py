@@ -275,6 +275,18 @@ def test_return_rejects_original_issue_line_owned_by_another_transaction():
         validate_stock_return_documents(db)
 
 
+def test_stock_return_line_cannot_exceed_original_issue_quantity():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["lines"][0]["quantity_returned"] = "2.001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="exceeds or disagrees with its original issue movement"):
+        validate_stock_return_documents(db)
+
+
 def test_return_rejects_movement_quantity_that_disagrees_with_return_line():
     db, _, _, return_tx, _ = fixture()
     return_tx["lines"][0]["quantity"] = "1.500"
