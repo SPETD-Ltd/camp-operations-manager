@@ -60,6 +60,10 @@ class GMReplicaHTTPTransport:
         self._max_response_bytes = max_response_bytes
         self._opener = opener or urllib.request.build_opener()
 
+    @property
+    def device_id(self) -> str:
+        return self._device_id
+
     def create_snapshot(self) -> dict[str, Any]:
         return self._request("POST", self._device_path("gm-snapshots"))
 
