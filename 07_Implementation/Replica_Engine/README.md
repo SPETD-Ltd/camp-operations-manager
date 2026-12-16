@@ -36,7 +36,7 @@ The validators intentionally enforce only deterministic relationships available 
 
 ## Remaining before production desktop integration
 
-1. Declare and lock the approved SQLCipher runtime dependency for every supported Linux/macOS platform; verify encrypted file creation, ciphertext at rest, key rejection, and reopen/persistence in the release build.
+1. Produce a supported-platform transitive dependency lock for the pinned SQLCipher/keyring runtime; verify encrypted file creation, ciphertext at rest, key rejection, and reopen/persistence in release builds on every supported Linux/macOS target.
 2. Integrate and verify the OS-key-store adapter in the desktop app, then define device credential storage, key rotation/recovery policy, encrypted backup creation and restore tooling. Server-cursor reconciliation after restoring an older replica is implemented, but encrypted backup handling and its end-to-end recovery workflow remain release gates.
 3. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests for the new transport and orchestration. The sync lock is a local-process coordination safeguard, not a substitute for those recovery tests.
 4. Complete the desktop application integration, secure credential/key lifecycle, and operational recovery UX.
