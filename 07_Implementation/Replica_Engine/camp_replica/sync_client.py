@@ -167,9 +167,10 @@ class GMReplicaSyncClient:
     def _create_and_download_snapshot(self) -> None:
         remote = self.transport.create_snapshot()
         snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
+        company_id = _require_text(remote.get("company_id"), "company ID")
         device_id = _require_text(remote.get("device_id"), "device ID")
-        if device_id != self.transport.device_id:
-            raise ReplicaSyncError("Snapshot was issued for a different device.")
+        if company_id != self.company_id or device_id != self.transport.device_id:
+            raise ReplicaSyncError("Snapshot was issued for a different company or device.")
         revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
         item_count = _require_int(remote.get("item_count"), "snapshot item count")
         page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
