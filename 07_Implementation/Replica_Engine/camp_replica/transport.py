@@ -6,6 +6,7 @@ stdlib-only HTTP boundary that can be tested with an injected opener.
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,9 +51,18 @@ class GMReplicaHTTPTransport:
         host = (parsed.hostname or "").casefold()
         if parsed.scheme != "https" and host not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("Sync requires HTTPS except for loopback development.")
-        if not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ValueError("Sync timeout must be positive.")
-        if not isinstance(max_response_bytes, int) or max_response_bytes < 1024:
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("Sync timeout must be a finite positive number.")
+        if (
+            isinstance(max_response_bytes, bool)
+            or not isinstance(max_response_bytes, int)
+            or max_response_bytes < 1024
+        ):
             raise ValueError("Maximum response size must be at least 1024 bytes.")
         try:
             self._device_id = str(uuid.UUID(device_id))
@@ -152,6 +162,9 @@ class GMReplicaHTTPTransport:
                 if close:
                     close()
         except urllib.error.HTTPError as exc:
+            # HTTPError is also a response stream. Close it even though its
+            # body is deliberately not read or exposed to the caller.
+            exc.close()
             raise SyncHTTPError(exc.code, "request rejected") from None
         except (urllib.error.URLError, TimeoutError, OSError):
             # Never expose exception text: URL handlers may include request details.
