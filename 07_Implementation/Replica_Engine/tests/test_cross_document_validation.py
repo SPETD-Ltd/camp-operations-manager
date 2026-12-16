@@ -1216,3 +1216,42 @@ def test_stock_issue_rejects_movement_without_request_line_link():
     )
     with pytest.raises(CrossDocumentValidationError, match="without its request-line link"):
         validate_stock_request_issue_documents(db)
+
+
+
+def test_stock_count_treats_numerically_equal_quantities_as_zero_variance():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["posted_transaction_id"] = None
+    count["lines"][0]["system_quantity"] = "5"
+    count["lines"][0]["counted_quantity"] = "5.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_non_finite_quantity_even_without_variance_transaction():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["posted_transaction_id"] = None
+    count["lines"][0]["counted_quantity"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line detail"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_negative_system_or_counted_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["lines"][0]["system_quantity"] = "-0.001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line detail"):
+        validate_receipt_count_adjustment_documents(db)
