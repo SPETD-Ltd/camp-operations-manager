@@ -2056,3 +2056,55 @@ def test_stock_return_accepts_whole_full_empty_container_quantity():
         (json.dumps(return_tx), return_tx["id"]),
     )
     validate_stock_return_documents(db)
+
+
+def test_stock_count_rejects_duplicate_item_condition_container_bucket():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, *_ = source_document_fixture()
+    duplicate = dict(count["lines"][0])
+    duplicate["id"] = uid()
+    duplicate["counted_quantity"] = "6.000"
+    count["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="repeats an item condition/container bucket",
+    ):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_adjustment_rejects_duplicate_item_direction_bucket():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    duplicate = dict(adjustment["lines"][0])
+    duplicate["id"] = uid()
+    duplicate["quantity"] = "2.000"
+    adjustment["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="repeats an item adjustment bucket",
+    ):
+        validate_receipt_count_adjustment_documents(db)
+
+
+@pytest.mark.parametrize("status", ["draft", "reviewed", "cancelled"])
+def test_unposted_stock_adjustment_rejects_posting_transaction_link(status):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    adjustment["status"] = status
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="Unposted stock adjustment .* has a posting transaction link",
+    ):
+        validate_receipt_count_adjustment_documents(db)
