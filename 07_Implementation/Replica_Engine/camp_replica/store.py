@@ -522,6 +522,20 @@ class ReplicaStore:
             items = [json.loads(row[0]) for row in rows]
             if [item["ordinal"] for item in items] != list(range(count)):
                 raise ReplicaIntegrityError("Snapshot ordinals are missing, duplicated, or out of order.")
+            page_rows = db.execute(
+                "SELECT page_offset, item_count, page_sha256 "
+                "FROM snapshot_staging_pages WHERE snapshot_id = ? ORDER BY page_offset",
+                (snapshot_id,),
+            ).fetchall()
+            for page_offset, recorded_count, recorded_digest in page_rows:
+                page_items = items[page_offset:page_offset + page_size]
+                page_digest = hashlib.sha256(
+                    canonical_json(page_items).encode("utf-8")
+                ).hexdigest()
+                if recorded_count != len(page_items) or recorded_digest != page_digest:
+                    raise ReplicaIntegrityError(
+                        "Snapshot page metadata or SHA-256 verification failed."
+                    )
             actual_digest = manifest_sha256(items)
             if actual_digest != expected_digest:
                 raise ReplicaIntegrityError("Snapshot manifest SHA-256 verification failed.")
