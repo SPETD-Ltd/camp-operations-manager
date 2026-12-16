@@ -558,19 +558,35 @@ def test_repeated_server_cursor_conflict_fails_closed_after_one_replacement_snap
     assert store.metadata()["last_acknowledged_company_revision"] == 8
 
 
-@pytest.mark.parametrize("conflict_path", ["pull", "pending_ack"])
+@pytest.mark.parametrize(
+    "conflict_path", ["pull", "pending_ack", "snapshot_ack"]
+)
 def test_older_replacement_snapshot_stops_before_staging_or_local_rollback(conflict_path):
-    store = FakeStore(ready=True)
+    store = FakeStore(ready=conflict_path != "snapshot_ack")
     if conflict_path == "pending_ack":
         store._revision = 6
         store._metadata["last_applied_company_revision"] = 6
         store._metadata["last_acknowledged_company_revision"] = 5
 
     class OlderSnapshotTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.snapshot_attempts = 0
+
         def create_snapshot(self):
             result = super().create_snapshot()
-            result["snapshot_revision"] = 4
+            self.snapshot_attempts += 1
+            if conflict_path != "snapshot_ack" or self.snapshot_attempts > 1:
+                result["snapshot_revision"] = 4
             return result
+
+        def acknowledge_snapshot(self, snapshot_id, *, item_count, manifest_sha256):
+            self.operations.append("acknowledge_snapshot")
+            if conflict_path == "snapshot_ack" and self.snapshot_attempts == 1:
+                raise SyncHTTPError(409, "snapshot no longer accepted")
+            return super().acknowledge_snapshot(
+                snapshot_id, item_count=item_count, manifest_sha256=manifest_sha256
+            )
 
         def pull_changes(self, *, after_revision, limit):
             self.operations.append(("pull_changes", after_revision))
@@ -595,9 +611,17 @@ def test_older_replacement_snapshot_stops_before_staging_or_local_rollback(confl
     ):
         client.sync_once()
 
-    assert "begin_snapshot" not in store.operations
-    assert "install_snapshot" not in store.operations
-    expected_cursor = 6 if conflict_path == "pending_ack" else 5
+    if conflict_path == "snapshot_ack":
+        # The first baseline is installed but never activated. The older
+        # replacement is rejected before it can create another stage.
+        assert store.operations.count("begin_snapshot") == 1
+        assert store.operations.count("install_snapshot") == 1
+        assert store.metadata()["state"] == "awaiting_snapshot_ack"
+        expected_cursor = 5
+    else:
+        assert "begin_snapshot" not in store.operations
+        assert "install_snapshot" not in store.operations
+        expected_cursor = 6 if conflict_path == "pending_ack" else 5
     assert store.metadata()["last_applied_company_revision"] == expected_cursor
 
 
