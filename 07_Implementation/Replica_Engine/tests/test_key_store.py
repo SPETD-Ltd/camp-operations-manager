@@ -143,6 +143,7 @@ def test_key_lock_refuses_a_symlink(tmp_path):
     [
         ("Darwin", "keyring.backends.macOS", "Keyring", True),
         ("Linux", "keyring.backends.SecretService", "Keyring", True),
+        ("Linux", "keyring.backends.libsecret", "Keyring", True),
         ("Linux", "keyring.backends.kwallet", "DBusKeyring", True),
         ("Linux", "keyring.backends.null", "Keyring", False),
         ("Linux", "keyrings.alt.file", "PlaintextKeyring", False),
