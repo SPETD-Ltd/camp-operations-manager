@@ -205,6 +205,7 @@ class GMReplicaHTTPTransport:
             or result.get("device_type") != "gm_desktop"
             or result.get("revoked_at") is not None
             or isinstance(result.get("credential_version"), bool)
+            or not isinstance(result.get("credential_version"), int)
             or result.get("credential_version") != 0
         ):
             raise SyncTransportError("Sync server returned an unexpected device registration result.")
