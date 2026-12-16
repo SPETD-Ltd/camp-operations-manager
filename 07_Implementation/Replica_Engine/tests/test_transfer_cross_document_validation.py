@@ -161,6 +161,70 @@ def test_transfer_dispatch_rejects_transaction_from_another_company():
         validate_stock_transfer_documents(db)
 
 
+def test_transfer_receipt_rejects_unknown_lifecycle_status():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["status"] = "cancelled"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_stock_transfer_documents(db)
+
+
+def test_posted_transfer_receipt_requires_posting_timestamp():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_stock_transfer_documents(db)
+
+
+def test_draft_transfer_receipt_rejects_posting_timestamp():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["status"] = "draft"
+    receipt["posted_at"] = "2026-12-16T00:00:00+00:00"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_stock_transfer_documents(db)
+
+
+def test_draft_transfer_receipt_requires_ledger_transaction_link():
+    db, _, receipt, _ = transfer_fixture()
+    receipt["status"] = "draft"
+    receipt["posted_at"] = None
+    receipt["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="has no ledger transaction link"):
+        validate_stock_transfer_documents(db)
+
+
+def test_draft_transfer_receipt_rejects_posted_ledger_transaction():
+    db, _, receipt, receipt_tx = transfer_fixture()
+    receipt["status"] = "draft"
+    receipt["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="Draft transfer receipt .* linked to a posted transaction"):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_receipt_rejects_transfer_from_another_company():
     db, _, receipt, _ = transfer_fixture()
     receipt["company_id"] = uid()
