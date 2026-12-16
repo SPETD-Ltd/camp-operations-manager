@@ -1188,7 +1188,9 @@ def validate_stock_request_issue_documents(
                     f"Stock request line {line_id} contains an invalid quantity."
                 ) from exc
             if (
-                requested <= 0
+                not requested.is_finite()
+                or (approved is not None and not approved.is_finite())
+                or requested <= 0
                 or (approved is not None and (approved < 0 or approved > requested))
                 or not isinstance(request_line.get("unit"), str)
                 or not request_line["unit"].strip()
@@ -1245,7 +1247,8 @@ def validate_stock_request_issue_documents(
                 f"Stock reservation {reservation_id} has an invalid quantity."
             ) from exc
         if (
-            quantity <= 0
+            not quantity.is_finite()
+            or quantity <= 0
             or request_line.get("item_id") != reservation.get("item_id")
             or request_line.get("unit", "").casefold() != reservation.get("unit", "").casefold()
             or request_line.get("container_state") != reservation.get("container_state")
@@ -1265,7 +1268,7 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock request line {line_id} has an invalid approved quantity."
             ) from exc
-        if approved <= 0 or quantity > approved:
+        if not approved.is_finite() or approved <= 0 or quantity > approved:
             raise CrossDocumentValidationError(
                 f"Stock reservation {reservation_id} exceeds its approved request-line quantity."
             )
@@ -1376,7 +1379,9 @@ def validate_stock_request_issue_documents(
             )
             approved_by_request_line[line_id] = approved_quantity
             if (
-                movement_quantity <= 0
+                not movement_quantity.is_finite()
+                or not approved_quantity.is_finite()
+                or movement_quantity <= 0
                 or approved_quantity <= 0
                 or movement_quantity > approved_quantity
                 or movement.get("item_id") != request_line.get("item_id")
