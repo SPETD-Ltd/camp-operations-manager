@@ -943,6 +943,7 @@ def validate_transfer_discrepancy_documents(
 ) -> None:
     """Validate transfer-loss lines against their owning dispatched transfer lines."""
     relevant = {
+        "inventory_item",
         "inventory_stock_transfer_discrepancy",
         "inventory_stock_transfer_receipt",
         "inventory_stock_transfer",
@@ -1054,14 +1055,21 @@ def validate_transfer_discrepancy_documents(
                     f"Transfer discrepancy {discrepancy_id} line does not match its dispatched transfer line."
                 )
             item = items.get(line.get("item_id"))
-            if (
-                item is not None
-                and item.get("stock_method") == "full_empty_containers"
-                and quantity_lost != quantity_lost.to_integral_value()
-            ):
-                raise CrossDocumentValidationError(
-                    f"Transfer discrepancy {discrepancy_id} uses a fractional quantity for a full/empty container item."
-                )
+            if item is not None:
+                if (
+                    item.get("company_id") != discrepancy.get("company_id")
+                    or source.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer discrepancy {discrepancy_id} line does not match its item company or base unit."
+                    )
+                if (
+                    item.get("stock_method") == "full_empty_containers"
+                    and quantity_lost != quantity_lost.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer discrepancy {discrepancy_id} uses a fractional quantity for a full/empty container item."
+                    )
 
     # The backend serializes receipt/loss posting and enforces this per transfer
     # line across every posted receipt and every posted discrepancy. Recompute
