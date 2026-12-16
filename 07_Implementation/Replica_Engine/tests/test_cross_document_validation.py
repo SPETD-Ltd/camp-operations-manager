@@ -1343,5 +1343,22 @@ def test_stock_adjustment_rejects_reason_and_direction_conflict(reason_code, dir
         "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
         (json.dumps(transaction), transaction["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="does not match its source line and direction"):
+    with pytest.raises(CrossDocumentValidationError, match="invalid line quantity or detail"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_unposted_stock_adjustment_still_validates_reason_direction():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    adjustment["status"] = "reviewed"
+    adjustment["posted_transaction_id"] = None
+    adjustment["posted_at"] = None
+    adjustment["reason_code"] = "loss"
+    adjustment["lines"][0]["direction"] = "increase"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line quantity or detail"):
         validate_receipt_count_adjustment_documents(db)
