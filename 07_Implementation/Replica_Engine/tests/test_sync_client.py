@@ -240,6 +240,32 @@ def test_delta_acknowledgement_must_confirm_exact_device_and_revision():
     assert "mark_acknowledged" not in store.operations
 
 
+@pytest.mark.parametrize("delivered_revision", [True, None, 5])
+def test_delta_acknowledgement_rejects_invalid_delivered_revision(delivered_revision):
+    store = FakeStore(ready=True)
+
+    class InvalidDeliveredRevisionTransport(FakeTransport):
+        def acknowledge_changes(self, *, through_revision):
+            return {
+                "device_id": DEVICE,
+                "last_delivered_revision": delivered_revision,
+                "last_acknowledged_revision": through_revision,
+            }
+
+    client = GMReplicaSyncClient(
+        store=store,
+        transport=InvalidDeliveredRevisionTransport(changes=[event()]),
+        company_id=COMPANY,
+    )
+
+    with pytest.raises(ReplicaSyncError, match="last delivered revision"):
+        client.sync_once()
+
+    assert store.metadata()["last_applied_company_revision"] == 6
+    assert store.metadata()["last_acknowledged_company_revision"] == 5
+    assert "mark_acknowledged" not in store.operations
+
+
 def test_delta_feed_must_identify_the_registered_device():
     store = FakeStore(ready=True)
 
