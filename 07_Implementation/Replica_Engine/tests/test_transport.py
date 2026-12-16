@@ -390,6 +390,86 @@ def test_credential_rotation_rejects_unexpected_server_result_before_local_write
     assert not credentials.rotated
 
 
+def test_device_revocation_confirms_server_before_deleting_local_credential():
+    class CredentialStore:
+        def __init__(self):
+            self.deleted = []
+
+        def delete_credential(self, device_id):
+            self.deleted.append(device_id)
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": company_id,
+        "revoked_at": "2026-12-17T00:00:00Z",
+    })
+    result = transport(opener).revoke_device(company_id=company_id, credential_store=store)
+    assert result["revoked_at"] is not None
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(
+        f"/sync/companies/{company_id}/devices/{DEVICE_ID}/revoke"
+    )
+    assert store.deleted == [DEVICE_ID]
+
+
+def test_device_revocation_can_retry_local_delete_after_server_success():
+    class CredentialStore:
+        def __init__(self):
+            self.fail_once = True
+            self.deleted = False
+
+        def delete_credential(self, device_id):
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("keyring unavailable")
+            self.deleted = True
+
+    class SequenceOpener:
+        def __init__(self):
+            self.calls = 0
+
+        def open(self, request, timeout):
+            self.calls += 1
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "revoked_at": "2026-12-17T00:00:00Z",
+            })
+
+    store = CredentialStore()
+    opener = SequenceOpener()
+    client = transport(opener)
+    with pytest.raises(RuntimeError, match="keyring unavailable"):
+        client.revoke_device(company_id="33333333-3333-4333-8333-333333333333", credential_store=store)
+    assert not store.deleted
+    client.revoke_device(company_id="33333333-3333-4333-8333-333333333333", credential_store=store)
+    assert store.deleted
+    assert opener.calls == 2
+
+
+def test_device_revocation_does_not_delete_credential_for_unexpected_server_result():
+    class CredentialStore:
+        deleted = False
+
+        def delete_credential(self, device_id):
+            self.deleted = True
+
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "66666666-6666-4666-8666-666666666666",
+        "revoked_at": "2026-12-17T00:00:00Z",
+    })
+    with pytest.raises(SyncTransportError, match="unexpected device revocation"):
+        transport(opener).revoke_device(
+            company_id="33333333-3333-4333-8333-333333333333",
+            credential_store=store,
+        )
+    assert not store.deleted
+
+
 def test_snapshot_page_uses_encoded_offset_and_ack_posts_exact_contract():
     opener = FakeOpener({"items": []})
     client = transport(opener)
