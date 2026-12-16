@@ -891,7 +891,30 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} and its transfer belong to different companies."
             )
-        if discrepancy.get("status") == "posted":
+        status = discrepancy.get("status")
+        if status not in {"draft", "reviewed", "posted", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} has an invalid lifecycle status."
+            )
+        if discrepancy.get("reason_code") not in {
+            "missing", "lost_in_transit", "stolen", "destroyed", "other"
+        }:
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} has an invalid reason code."
+            )
+        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_at"):
+            raise CrossDocumentValidationError(
+                f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
+            )
+        if status == "posted" and not discrepancy.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted transfer discrepancy {discrepancy_id} has no posting timestamp."
+            )
+        if status == "cancelled" and not discrepancy.get("cancelled_at"):
+            raise CrossDocumentValidationError(
+                f"Cancelled transfer discrepancy {discrepancy_id} has no cancellation timestamp."
+            )
+        if status == "posted":
             if transfer.get("status") not in {
                 "in_transit", "partially_received", "closed_with_discrepancy"
             }:
