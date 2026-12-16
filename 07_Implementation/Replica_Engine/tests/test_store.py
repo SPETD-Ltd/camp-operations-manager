@@ -1,5 +1,6 @@
 import hashlib
 import json
+import stat
 import sqlite3
 import uuid
 
@@ -1161,6 +1162,58 @@ def test_encrypted_store_rejects_invalid_key_before_touching_disk(tmp_path):
 
 
 
+
+
+def test_encrypted_store_creates_database_with_private_permissions(tmp_path):
+    database_path = tmp_path / "replica.db"
+    store = ReplicaStore.open_encrypted(
+        database_path,
+        key=b"k" * 32,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert stat.S_IMODE(database_path.stat().st_mode) == 0o600
+    finally:
+        store.close()
+
+
+def test_encrypted_store_restricts_permissions_of_existing_database(tmp_path):
+    database_path = tmp_path / "replica.db"
+    database_path.write_bytes(b"")
+    database_path.chmod(0o644)
+
+    store = ReplicaStore.open_encrypted(
+        database_path,
+        key=b"k" * 32,
+        supported_schemas=SCHEMAS,
+    )
+    try:
+        assert stat.S_IMODE(database_path.stat().st_mode) == 0o600
+    finally:
+        store.close()
+
+
+def test_encrypted_store_rejects_database_symlink_without_touching_target(tmp_path):
+    if not hasattr(store_module.os, "O_NOFOLLOW"):
+        pytest.skip("This platform does not expose O_NOFOLLOW.")
+
+    target_path = tmp_path / "target.db"
+    target_path.write_bytes(b"untouched")
+    database_path = tmp_path / "replica.db"
+    database_path.symlink_to(target_path)
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="Could not securely prepare the encrypted replica database file",
+    ):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=b"k" * 32,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert target_path.read_bytes() == b"untouched"
+    assert database_path.is_symlink()
 
 
 def test_encrypted_store_sanitizes_wrong_key_errors_and_closes_connection(
