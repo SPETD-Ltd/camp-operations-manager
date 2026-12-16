@@ -464,6 +464,37 @@ def test_transfer_receipt_delta_revalidates_cumulative_loss_limit():
         )
 
 
+def test_transfer_discrepancy_rejects_non_finite_loss_quantity():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["lines"][0]["quantity_lost"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_non_finite_received_quantity():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, _, _ = discrepancy_fixture()
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_stock_transfer_receipt'"
+    ).fetchone()
+    receipt = json.loads(row[0])
+    receipt["lines"][0]["quantity_received"] = "Infinity"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+        validate_transfer_discrepancy_documents(db)
+
+
 def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, discrepancy, line = discrepancy_fixture()
