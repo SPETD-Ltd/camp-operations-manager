@@ -175,7 +175,15 @@ class ReplicaStore:
             if not version_row or not version_row[0]:
                 raise EncryptionUnavailable("The SQLite driver does not expose SQLCipher encryption.")
             # Force key validation before schema creation or other writes.
-            connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            try:
+                connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            except Exception:
+                # SQLCipher's low-level error can include database paths or
+                # driver details. Surface a stable, actionable unlock failure.
+                raise EncryptionUnavailable(
+                    "Could not unlock the encrypted replica database. "
+                    "Verify its OS-stored key or restore the matching backup."
+                ) from None
             connection.execute("PRAGMA journal_mode = WAL").fetchone()
             return cls(connection, supported_schemas=supported_schemas, encrypted=True)
         except Exception:
