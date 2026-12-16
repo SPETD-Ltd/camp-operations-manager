@@ -72,23 +72,25 @@ class GMReplicaHTTPTransport:
             self._device_id = str(uuid.UUID(device_id))
         except (ValueError, TypeError, AttributeError) as exc:
             raise ValueError("Device ID must be a UUID.") from exc
-        for label, credential in (
-            ("Bearer", bearer_token),
-            ("Device", device_token),
+        if (
+            not isinstance(bearer_token, str)
+            or not bearer_token
+            or len(bearer_token) > 8192
+            or not bearer_token.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in bearer_token)
         ):
-            if (
-                not isinstance(credential, str)
-                or not credential
-                or len(credential) > 8192
-                or not credential.isascii()
-                or any(
-                    ord(character) < 33 or ord(character) > 126
-                    for character in credential
-                )
-            ):
-                raise ValueError(
-                    f"{label} credential must be non-empty printable ASCII without whitespace."
-                )
+            raise ValueError(
+                "Bearer credential must be non-empty printable ASCII without whitespace."
+            )
+        if (
+            not isinstance(device_token, str)
+            or not 32 <= len(device_token) <= 128
+            or not device_token.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in device_token)
+        ):
+            raise ValueError(
+                "Device credential must be 32 to 128 printable ASCII characters."
+            )
         self._base_url = base_url.rstrip("/")
         self._bearer_token = bearer_token
         self._device_token = device_token
