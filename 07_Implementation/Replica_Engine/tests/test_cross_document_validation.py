@@ -535,7 +535,9 @@ def source_document_fixture():
     }
     count = {
         "id": count_id, "company_id": company, "location_id": location,
-        "status": "posted", "posted_transaction_id": count_tx_id,
+        "status": "posted", "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "posted_at": "2026-12-16T00:01:00+00:00",
+        "posted_transaction_id": count_tx_id,
         "lines": [count_line],
     }
     count_tx = {
@@ -1362,3 +1364,53 @@ def test_unposted_stock_adjustment_still_validates_reason_direction():
     )
     with pytest.raises(CrossDocumentValidationError, match="invalid line quantity or detail"):
         validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_stock_count_rejects_unknown_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["status"] = "approved"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_reviewed_stock_count_requires_review_timestamp():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["reviewed_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no review timestamp"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_posted_stock_count_requires_posting_timestamp():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no posting timestamp"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_unposted_stock_count_rejects_posting_transaction_link():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["status"] = "reviewed"
+    count["posted_transaction_id"] = None
+    count["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    validate_receipt_count_adjustment_documents(db)
