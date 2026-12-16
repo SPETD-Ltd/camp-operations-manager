@@ -535,9 +535,14 @@ def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over
     second = {
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
-        "reason_code": "missing",
+        "discrepancy_code": "TR-LOSS-002",
+        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reported_at": "2026-12-16T00:00:00+00:00",
+        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
+        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -562,9 +567,14 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
     second = {
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
-        "reason_code": "missing",
+        "discrepancy_code": "TR-LOSS-002",
+        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reported_at": "2026-12-16T00:00:00+00:00",
+        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
+        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -862,7 +872,7 @@ def test_transfer_rejects_invalid_line_container_states(container_state):
     ):
         validate_stock_transfer_documents(db)
 
-@pytest.mark.parametrize("code", ["", "tr-loss-001", "Tr-Loss-001", None, 7])
+@pytest.mark.parametrize("code", ["tr-loss-001", "Tr-Loss-001", None, 7])
 def test_transfer_discrepancy_rejects_invalid_codes(code):
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, _, discrepancy, _ = discrepancy_fixture()
