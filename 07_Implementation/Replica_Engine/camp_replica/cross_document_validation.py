@@ -96,6 +96,14 @@ def validate_stock_return_documents(
             raise CrossDocumentValidationError(
                 f"Stock return {return_id} has no return lines."
             )
+        original_issue_line_ids = [
+            line.get("original_issue_transaction_line_id")
+            for line in return_lines
+        ]
+        if len(original_issue_line_ids) != len(set(original_issue_line_ids)):
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} repeats an original issue movement line."
+            )
         valid_return_conditions = {
             "usable", "damaged", "incomplete", "requires_inspection", "unusable",
         }
