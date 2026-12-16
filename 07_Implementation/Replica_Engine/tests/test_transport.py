@@ -69,7 +69,7 @@ def test_transport_requires_https_except_loopback():
     with pytest.raises(ValueError, match="HTTPS"):
         GMReplicaHTTPTransport(
             base_url="http://sync.example.test", device_id=DEVICE_ID,
-            bearer_token="a", device_token="b",
+            bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         )
     local = GMReplicaHTTPTransport(
         base_url="http://127.0.0.1:8000", device_id=DEVICE_ID,
@@ -287,6 +287,7 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"device_id": "not-a-uuid"},
         {"bearer_token": ""},
         {"device_token": ""},
+        {"device_token": "too-short"},
         {"bearer_token": "token with spaces"},
         {"bearer_token": "token\r\nInjected: yes"},
         {"device_token": "non-ascii-£"},
@@ -302,7 +303,7 @@ def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
         "base_url": "https://sync.example.test",
         "device_id": DEVICE_ID,
         "bearer_token": "a",
-        "device_token": "b",
+        "device_token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     }
     values.update(kwargs)
     with pytest.raises(ValueError):
