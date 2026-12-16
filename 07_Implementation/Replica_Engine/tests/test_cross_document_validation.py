@@ -653,6 +653,19 @@ def test_valid_stock_request_reservation_and_issue_relationships():
     validate_stock_request_issue_documents(db)
 
 
+def test_posted_stock_issue_requires_ledger_transaction_link():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, issue, _, _ = stock_request_issue_fixture()
+    issue["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="has no ledger transaction link"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_reservation_rejects_request_from_another_company():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, request, reservation, _, _, _ = stock_request_issue_fixture()
