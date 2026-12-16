@@ -658,3 +658,35 @@ def test_commit_failure_rolls_back_and_releases_transaction():
     assert connection.in_transaction is False
     assert connection.execute("SELECT COUNT(*) FROM replica_entities").fetchone()[0] == 0
     store.close()
+
+def test_snapshot_install_rejects_corrupted_staged_page_digest_atomically():
+    store = make_store()
+    install(store)
+
+    second = str(uuid.uuid4())
+    values = [item(0, str(uuid.uuid4()), {"first_name": "Replacement"})]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=second,
+        snapshot_revision=11,
+        item_count=1,
+        manifest_digest=digest,
+        page_size=1,
+    )
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values)
+    store._db.execute(
+        "UPDATE snapshot_staging_pages SET page_sha256 = ? WHERE snapshot_id = ?",
+        ("0" * 64, second),
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="page metadata or SHA-256"):
+        store.install_snapshot(second)
+
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert store.get_entity("employee", values[0]["entity_id"]) is None
+    assert store.snapshot_metadata(second)["status"] == "receiving"
+    store.close()
