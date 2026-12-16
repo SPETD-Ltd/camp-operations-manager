@@ -494,6 +494,28 @@ class ReplicaStore:
                     (snapshot_id, offset, len(items), page_digest),
                 )
 
+    def abort_snapshot(self, snapshot_id: str) -> bool:
+        """Discard an incomplete staged snapshot; installed snapshots cannot be aborted.
+
+        Returns False when the snapshot is already absent, making cancellation
+        safe to retry after a lost acknowledgement.
+        """
+        snapshot_id = _uuid(snapshot_id, "snapshot")
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT status FROM snapshot_staging WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            if row[0] != "receiving":
+                raise ReplicaIntegrityError("An installed snapshot cannot be aborted.")
+            db.execute(
+                "DELETE FROM snapshot_staging WHERE snapshot_id = ?",
+                (snapshot_id,),
+            )
+            return True
+
     def install_snapshot(self, snapshot_id: str) -> int:
         snapshot_id = _uuid(snapshot_id, "snapshot")
         with self._transaction() as db:
