@@ -891,6 +891,17 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} and its transfer belong to different companies."
             )
+        if discrepancy.get("status") == "posted":
+            if transfer.get("status") not in {
+                "in_transit", "partially_received", "closed_with_discrepancy"
+            }:
+                raise CrossDocumentValidationError(
+                    f"Posted transfer discrepancy {discrepancy_id} belongs to a transfer that was not dispatched."
+                )
+            if not discrepancy.get("lines"):
+                raise CrossDocumentValidationError(
+                    f"Posted transfer discrepancy {discrepancy_id} has no loss lines."
+                )
 
         seen_transfer_lines: set[str] = set()
         for line in discrepancy.get("lines", []):
