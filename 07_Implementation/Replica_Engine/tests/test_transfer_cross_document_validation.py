@@ -172,6 +172,32 @@ def test_transfer_receipt_requires_ledger_link_while_transfer_is_pending():
         validate_stock_transfer_documents(db)
 
 
+def test_transfer_rejects_duplicate_company_codes():
+    db, transfer, _, _ = transfer_fixture()
+    duplicate = dict(transfer)
+    duplicate["id"] = uid()
+    duplicate["lines"] = []
+    add_entity(db, "inventory_stock_transfer", duplicate)
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="duplicates a transfer code within its company",
+    ):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_receipt_rejects_duplicate_company_codes():
+    db, _, receipt, _ = transfer_fixture()
+    duplicate = dict(receipt)
+    duplicate["id"] = uid()
+    duplicate["lines"] = []
+    add_entity(db, "inventory_stock_transfer_receipt", duplicate)
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="duplicates a receipt code within its company",
+    ):
+        validate_stock_transfer_documents(db)
+
+
 def test_transfer_receipt_checks_item_company_while_transfer_is_pending():
     db, transfer, receipt, _ = transfer_fixture()
     item_row = db.execute(
