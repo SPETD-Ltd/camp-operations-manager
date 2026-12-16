@@ -62,6 +62,6 @@ if (database, user, port, host) != (
 print(f"DATABASE SAFETY CHECK PASSED: {database} as {user} on {host}:{port}")
 PY
 
-echo "Applying employment lifecycle migration to the isolated test database..."
-.venv/bin/alembic upgrade 5a7c9e2d1f40
+echo "Applying all Alembic migrations to the isolated test database..."
+.venv/bin/alembic upgrade heads
 echo "TEST DATABASE MIGRATION COMPLETED SUCCESSFULLY."
