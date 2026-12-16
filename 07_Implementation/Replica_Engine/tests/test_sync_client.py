@@ -165,6 +165,47 @@ def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
     )
 
 
+def test_lost_snapshot_ack_response_retries_without_reinstalling_snapshot():
+    store = FakeStore()
+    transport = FakeTransport()
+
+    class LostSnapshotAcknowledgementTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.fail_snapshot_ack_once = True
+
+        def acknowledge_snapshot(self, snapshot_id, *, item_count, manifest_sha256):
+            self.operations.append("acknowledge_snapshot")
+            if self.fail_snapshot_ack_once:
+                self.fail_snapshot_ack_once = False
+                raise RuntimeError("simulated lost snapshot acknowledgement response")
+            return {
+                "snapshot_id": snapshot_id,
+                "acknowledged": True,
+                "snapshot_required": False,
+            }
+
+    transport = LostSnapshotAcknowledgementTransport()
+    client = GMReplicaSyncClient(store=store, transport=transport, company_id=COMPANY)
+
+    with pytest.raises(RuntimeError, match="lost snapshot acknowledgement"):
+        client.sync_once()
+
+    metadata = store.metadata()
+    assert metadata["state"] == "awaiting_snapshot_ack"
+    assert metadata["last_applied_company_revision"] == 5
+    assert metadata["last_acknowledged_company_revision"] == 0
+
+    result = client.sync_once()
+
+    assert result["last_applied_revision"] == 5
+    assert result["last_acknowledged_revision"] == 5
+    assert store.operations.count("install_snapshot") == 1
+    assert store.operations.count("mark_snapshot_acknowledged") == 1
+    assert transport.operations.count("create_snapshot") == 1
+    assert transport.operations.count("acknowledge_snapshot") == 2
+
+
 def test_delta_acknowledgement_occurs_only_after_local_commit():
     timeline = []
     store = FakeStore(ready=True, operations=timeline)
