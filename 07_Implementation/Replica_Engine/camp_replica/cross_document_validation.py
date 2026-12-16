@@ -1373,8 +1373,19 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Decided stock request {request_id} has no approval timestamp."
             )
+        seen_line_numbers: set[int] = set()
         for request_line in request.get("lines", []):
             line_id = request_line["id"]
+            line_number = request_line.get("line_number")
+            if type(line_number) is not int or line_number <= 0:
+                raise CrossDocumentValidationError(
+                    f"Stock request line {line_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Stock request {request_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
             try:
                 requested = Decimal(str(request_line.get("quantity_requested")))
                 approved_value = request_line.get("quantity_approved")
