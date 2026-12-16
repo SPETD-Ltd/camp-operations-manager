@@ -864,6 +864,40 @@ class ReplicaStore:
             )
             return through_revision
 
+    def list_receiving_snapshots(self) -> list[dict[str, Any]]:
+        """List resumable receiving stages without exposing staged entity payloads.
+
+        The transport can rediscover server-issued snapshot IDs after a process
+        restart, match the immutable manifest metadata, and request only pages
+        whose offsets are absent from the returned progress list.
+        """
+        rows = self._db.execute(
+            "SELECT snapshot_id, company_id, device_id, snapshot_revision, "
+            "item_count, manifest_sha256, page_size, total_bytes "
+            "FROM snapshot_staging WHERE status = 'receiving' ORDER BY snapshot_id"
+        ).fetchall()
+        snapshots: list[dict[str, Any]] = []
+        for row in rows:
+            snapshot_id = row[0]
+            page_rows = self._db.execute(
+                "SELECT page_offset, item_count FROM snapshot_staging_pages "
+                "WHERE snapshot_id = ? ORDER BY page_offset",
+                (snapshot_id,),
+            ).fetchall()
+            snapshots.append({
+                "snapshot_id": snapshot_id,
+                "company_id": row[1],
+                "device_id": row[2],
+                "snapshot_revision": row[3],
+                "item_count": row[4],
+                "manifest_sha256": row[5],
+                "page_size": row[6],
+                "total_bytes": row[7],
+                "received_page_offsets": [page[0] for page in page_rows],
+                "received_item_count": sum(page[1] for page in page_rows),
+            })
+        return snapshots
+
     def snapshot_metadata(self, snapshot_id: str) -> dict[str, Any] | None:
         snapshot_id = _uuid(snapshot_id, "snapshot")
         row = self._db.execute(
