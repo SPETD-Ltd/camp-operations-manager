@@ -129,3 +129,42 @@ def test_employment_status_events_are_append_only(employment_identity):
         with pytest.raises(DBAPIError):
             db.commit()
         db.rollback()
+
+
+def test_employment_period_rejects_rehire_after_death(employment_identity):
+    company_id, user_id, employee_id = employment_identity
+    with SessionLocal() as db:
+        db.add(_period(company_id, employee_id, start=date(2026, 1, 1), end=date(2026, 1, 10),
+                       status="deceased", actor_id=user_id, reason="Employee deceased"))
+        db.commit()
+        db.add(_period(company_id, employee_id, start=date(2026, 2, 1)))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+
+def test_closed_employment_period_cannot_be_rewritten(employment_identity):
+    company_id, user_id, employee_id = employment_identity
+    with SessionLocal() as db:
+        period = _period(company_id, employee_id, start=date(2026, 1, 1), end=date(2026, 1, 10),
+                         status="resigned", actor_id=user_id, reason="Resigned")
+        db.add(period)
+        db.commit()
+        period.status = "dismissed"
+        period.status_reason = "Rewrite"
+        with pytest.raises(DBAPIError):
+            db.commit()
+        db.rollback()
+
+
+def test_employment_period_cannot_be_deleted(employment_identity):
+    company_id, user_id, employee_id = employment_identity
+    with SessionLocal() as db:
+        period = _period(company_id, employee_id, start=date(2026, 1, 1), end=date(2026, 1, 10),
+                         status="resigned", actor_id=user_id, reason="Resigned")
+        db.add(period)
+        db.commit()
+        db.delete(period)
+        with pytest.raises(DBAPIError):
+            db.commit()
+        db.rollback()
