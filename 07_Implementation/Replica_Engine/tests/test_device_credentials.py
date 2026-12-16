@@ -51,9 +51,9 @@ def test_initial_credential_is_stored_and_loaded_from_os_store(tmp_path):
         backend, lock_path=tmp_path / "device-credential.lock"
     )
 
-    store.store_credential(DEVICE, "server-issued-token_123")
-    assert store.load_credential(DEVICE) == "server-issued-token_123"
-    assert backend.values[(SERVICE_NAME, DEVICE)] == "server-issued-token_123"
+    store.store_credential(DEVICE, "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss")
+    assert store.load_credential(DEVICE) == "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+    assert backend.values[(SERVICE_NAME, DEVICE)] == "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
     assert stat.S_IMODE(
         (tmp_path / "device-credential.lock").stat().st_mode
     ) == 0o600
@@ -62,12 +62,12 @@ def test_initial_credential_is_stored_and_loaded_from_os_store(tmp_path):
 def test_initial_store_does_not_overwrite_existing_credential(tmp_path):
     backend = FakeKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
-    store.store_credential(DEVICE, "original-token")
+    store.store_credential(DEVICE, "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo")
 
     with pytest.raises(DeviceCredentialError, match="explicit rotation"):
-        store.store_credential(DEVICE, "replacement-token")
+        store.store_credential(DEVICE, "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr")
 
-    assert store.load_credential(DEVICE) == "original-token"
+    assert store.load_credential(DEVICE) == "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
 
 
 def test_rotation_requires_existing_credential_and_verifies_replacement(tmp_path):
@@ -75,11 +75,11 @@ def test_rotation_requires_existing_credential_and_verifies_replacement(tmp_path
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
 
     with pytest.raises(DeviceCredentialError, match="not stored"):
-        store.rotate_credential(DEVICE, "replacement-token")
+        store.rotate_credential(DEVICE, "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr")
 
-    store.store_credential(DEVICE, "original-token")
-    store.rotate_credential(DEVICE, "replacement-token")
-    assert store.load_credential(DEVICE) == "replacement-token"
+    store.store_credential(DEVICE, "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo")
+    store.rotate_credential(DEVICE, "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr")
+    assert store.load_credential(DEVICE) == "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
 
 
 def test_failed_persistence_does_not_report_success(tmp_path):
@@ -87,13 +87,13 @@ def test_failed_persistence_does_not_report_success(tmp_path):
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
 
     with pytest.raises(DeviceCredentialError, match="did not persist"):
-        store.store_credential(DEVICE, "server-issued-token")
+        store.store_credential(DEVICE, "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt")
 
 
 def test_delete_removes_credential_and_is_idempotent(tmp_path):
     backend = FakeKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
-    store.store_credential(DEVICE, "server-issued-token")
+    store.store_credential(DEVICE, "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt")
 
     store.delete_credential(DEVICE)
     store.delete_credential(DEVICE)
@@ -107,11 +107,12 @@ def test_delete_removes_credential_and_is_idempotent(tmp_path):
     "credential",
     [
         "",
+        "short",
         "contains whitespace",
         "line\nbreak",
         "header\rvalue",
         "non-ascii-£",
-        "x" * 4097,
+        "x" * 129,
     ],
 )
 def test_invalid_credentials_are_rejected_before_storage(tmp_path, credential):
@@ -131,4 +132,4 @@ def test_noncanonical_device_identity_is_rejected(tmp_path, device_id):
     )
 
     with pytest.raises(DeviceCredentialError, match="identity"):
-        store.store_credential(device_id, "server-issued-token")
+        store.store_credential(device_id, "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt")
