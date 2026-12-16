@@ -109,6 +109,10 @@ class GMReplicaSyncClient:
                 self._recover_from_server_cursor_conflict()
                 cursor_recovery_attempted = True
                 snapshot_installed = True
+                # The replacement baseline supersedes any batches applied
+                # earlier in this sync_once call.
+                batches = 0
+                events_applied = 0
                 continue
             if not isinstance(pulled, dict):
                 raise ReplicaSyncError("Change-feed response is not an object.")
