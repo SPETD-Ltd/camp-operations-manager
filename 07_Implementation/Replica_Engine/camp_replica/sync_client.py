@@ -97,6 +97,7 @@ class GMReplicaSyncClient:
 
         batches = 0
         events_applied = 0
+        server_has_more = False
         while batches < max_delta_batches:
             metadata = self.store.metadata()
             cursor = metadata["last_acknowledged_company_revision"]
@@ -119,6 +120,7 @@ class GMReplicaSyncClient:
                 # earlier in this sync_once call.
                 batches = 0
                 events_applied = 0
+                server_has_more = False
                 continue
             if not isinstance(pulled, dict):
                 raise ReplicaSyncError("Change-feed response is not an object.")
@@ -139,6 +141,7 @@ class GMReplicaSyncClient:
                 raise ReplicaSyncError("Change-feed response cursor does not match the request.")
             if not isinstance(pulled.get("has_more"), bool):
                 raise ReplicaSyncError("Change-feed response has an invalid has_more flag.")
+            server_has_more = pulled["has_more"]
             if not changes:
                 if through != cursor:
                     raise ReplicaSyncError("An empty change batch advanced the company revision.")
@@ -183,6 +186,7 @@ class GMReplicaSyncClient:
             "snapshot_installed": snapshot_installed,
             "delta_batches": batches,
             "events_applied": events_applied,
+            "has_more_deltas": server_has_more,
             "last_applied_revision": final["last_applied_company_revision"],
             "last_acknowledged_revision": final["last_acknowledged_company_revision"],
             "has_pending_deltas": (
