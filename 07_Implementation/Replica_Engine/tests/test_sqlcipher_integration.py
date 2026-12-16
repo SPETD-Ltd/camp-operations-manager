@@ -43,7 +43,7 @@ def test_sqlcipher_file_is_encrypted_rejects_wrong_key_and_reopens(tmp_path):
     # known plaintext value in the database, WAL, or shared-memory sidecars.
     assert database_path.exists()
     database_bytes = database_path.read_bytes()
-    assert not database_bytes.startswith(b"SQLite format 3\\x00")
+    assert not database_bytes.startswith(b"SQLite format 3\x00")
 
     sidecar_bytes = b"".join(
         path.read_bytes()
