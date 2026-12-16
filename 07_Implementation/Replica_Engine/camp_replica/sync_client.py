@@ -86,7 +86,10 @@ class GMReplicaSyncClient:
             try:
                 self._acknowledge_changes(applied)
             except SyncHTTPError as exc:
-                if exc.status_code != 409:
+                # 409 means the server cursor moved ahead; 422 means the
+                # server no longer recognises this locally committed revision
+                # as delivered (for example, after a server restore).
+                if exc.status_code not in {409, 422}:
                     raise
                 self._recover_from_server_cursor_conflict()
                 cursor_recovery_attempted = True
