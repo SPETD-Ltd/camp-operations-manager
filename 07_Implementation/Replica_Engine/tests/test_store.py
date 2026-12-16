@@ -158,6 +158,57 @@ def test_snapshot_pages_enforce_total_utf8_manifest_byte_limit(monkeypatch):
     store.close()
 
 
+def test_snapshot_install_rechecks_total_manifest_byte_limit(monkeypatch):
+    store = make_store()
+    install(store)
+
+    second = str(uuid.uuid4())
+    values = [
+        item(0, str(uuid.uuid4()), {"first_name": "A" * 200}),
+        item(1, str(uuid.uuid4()), {"first_name": "B" * 200}),
+    ]
+    digest = manifest_sha256(values)
+    manifest_bytes = len(store_module.canonical_json(values).encode("utf-8"))
+
+    store.begin_snapshot(
+        company_id=COMPANY, device_id=DEVICE, snapshot_id=second,
+        snapshot_revision=11, item_count=2, manifest_digest=digest, page_size=1,
+    )
+    add_page(store, snapshot_id=second, offset=0, page_size=1, items=values[:1])
+    add_page(store, snapshot_id=second, offset=1, page_size=1, items=values[1:])
+
+    monkeypatch.setattr(store_module, "SNAPSHOT_MAX_BYTES", manifest_bytes - 1)
+    with pytest.raises(ReplicaIntegrityError, match="total byte-size limit"):
+        store.install_snapshot(second)
+
+    assert store.metadata()["active_snapshot_id"] == SNAPSHOT
+    assert store.get_entity("employee", ENTITY)["payload"]["first_name"] == "Solomon"
+    assert store.snapshot_metadata(second)["status"] == "receiving"
+    store.close()
+
+
+def test_snapshot_install_rejects_inconsistent_staged_byte_counter():
+    store = make_store()
+    values = [item()]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(
+        company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+        snapshot_revision=3, item_count=1, manifest_digest=digest, page_size=1,
+    )
+    add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=values)
+    store._db.execute(
+        "UPDATE snapshot_staging SET total_bytes = total_bytes + 1 WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    )
+
+    with pytest.raises(ReplicaIntegrityError, match="byte counter"):
+        store.install_snapshot(SNAPSHOT)
+
+    assert store.metadata() is None
+    assert store.snapshot_metadata(SNAPSHOT)["status"] == "receiving"
+    store.close()
+
+
 def test_legacy_snapshot_staging_bytes_are_backfilled_during_schema_upgrade():
     db = sqlite3.connect(":memory:", isolation_level=None)
     db.execute(
