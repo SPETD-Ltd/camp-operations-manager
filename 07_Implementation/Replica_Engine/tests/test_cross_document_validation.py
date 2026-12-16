@@ -450,6 +450,24 @@ def test_container_reclassification_rejects_wrong_quantity():
         validate_container_reclassification_documents(db)
 
 
+def test_container_reclassification_validates_item_metadata_before_posting():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    record["status"] = "draft"
+    record["posted_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    put_entity(db, "inventory_item", {
+        "id": record["lines"][0]["item_id"], "company_id": record["company_id"],
+        "stock_method": "quantity", "base_unit": "drum",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="full/empty item company"):
+        validate_container_reclassification_documents(db)
+
+
 def test_container_reclassification_accepts_valid_full_empty_item_metadata():
     from camp_replica.cross_document_validation import validate_container_reclassification_documents
     db, record, _, _ = reclassification_fixture()
