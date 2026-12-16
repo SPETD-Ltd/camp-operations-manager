@@ -569,6 +569,19 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has inconsistent posting audit evidence."
             )
+        transfer_id = receipt["transfer_id"]
+        transfer = _entity(db, "inventory_stock_transfer", transfer_id)
+        if (
+            transfer is not None
+            and receipt.get("company_id") != transfer.get("company_id")
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} and its transfer belong to different companies."
+            )
+        item_company_id = (
+            transfer.get("company_id") if transfer is not None
+            else receipt.get("company_id")
+        )
         receipt_lines = receipt.get("lines", [])
         for receipt_line in receipt_lines:
             if (
@@ -602,7 +615,7 @@ def validate_stock_transfer_documents(
                 )
             item = items.get(receipt_line.get("item_id"))
             if item is not None:
-                if item.get("company_id") != receipt.get("company_id"):
+                if item.get("company_id") != item_company_id:
                     raise CrossDocumentValidationError(
                         f"Transfer receipt {receipt_id} line item belongs to a different company."
                     )
@@ -623,14 +636,8 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has no ledger transaction link."
             )
-        transfer_id = receipt["transfer_id"]
-        transfer = _entity(db, "inventory_stock_transfer", transfer_id)
         if transfer is None:
             continue
-        if receipt.get("company_id") != transfer.get("company_id"):
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} and its transfer belong to different companies."
-            )
         for receipt_line in receipt_lines:
             transfer_line_id = receipt_line["transfer_line_id"]
             target_root = _target_root(
