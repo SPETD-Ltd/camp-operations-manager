@@ -458,7 +458,6 @@ def test_container_reclassification_rejects_posted_transaction_before_document_p
     db, record, _, _ = reclassification_fixture()
     record["status"] = "reviewed"
     record["posted_at"] = None
-    record["posted_transaction_id"] = record["posted_transaction_id"]
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
