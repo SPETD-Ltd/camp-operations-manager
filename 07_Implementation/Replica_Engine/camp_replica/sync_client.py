@@ -278,9 +278,7 @@ class GMReplicaSyncClient:
         """Retry once when the server invalidates a snapshot during transfer."""
         try:
             self._create_and_download_snapshot()
-        except (_SnapshotRestartRequired, SyncHTTPError) as exc:
-            if isinstance(exc, SyncHTTPError) and exc.status_code not in {404, 409, 410}:
-                raise
+        except _SnapshotRestartRequired as exc:
             receiving = self.store.list_receiving_snapshots()
             if len(receiving) != 1:
                 raise ReplicaSyncError(
@@ -314,7 +312,14 @@ class GMReplicaSyncClient:
         manifest = self.store.snapshot_metadata(snapshot_id)
         if manifest is None:
             raise ReplicaSyncError("New snapshot staging metadata could not be read.")
-        self._download_snapshot_pages(snapshot_id, manifest, [])
+        try:
+            self._download_snapshot_pages(snapshot_id, manifest, [])
+        except SyncHTTPError as exc:
+            if exc.status_code not in {404, 409, 410}:
+                raise
+            raise _SnapshotRestartRequired(
+                "Server no longer accepts the snapshot during page transfer."
+            ) from exc
         self.store.install_snapshot(snapshot_id)
 
     def _download_snapshot_pages(
