@@ -1616,7 +1616,24 @@ def validate_receipt_count_adjustment_documents(
     # non-zero variance; zero-variance lines must never create movements.
     for count in _entities(db, "inventory_stock_count"):
         count_id = count["id"]
-        if count.get("status") != "posted":
+        count_status = count.get("status")
+        if count_status not in {"draft", "reviewed", "posted", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Stock count {count_id} has an invalid lifecycle status."
+            )
+        if count_status in {"reviewed", "posted"} and not count.get("reviewed_at"):
+            raise CrossDocumentValidationError(
+                f"Reviewed stock count {count_id} has no review timestamp."
+            )
+        if count_status == "posted" and not count.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted stock count {count_id} has no posting timestamp."
+            )
+        if count_status != "posted":
+            if count.get("posted_transaction_id") is not None:
+                raise CrossDocumentValidationError(
+                    f"Unposted stock count {count_id} has a posting transaction link."
+                )
             continue
         lines = count.get("lines", [])
         variances: dict[str, dict[str, Any]] = {}
