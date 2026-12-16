@@ -121,6 +121,10 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"device_id": "not-a-uuid"},
         {"bearer_token": ""},
         {"device_token": ""},
+        {"timeout": float("nan")},
+        {"timeout": float("inf")},
+        {"timeout": True},
+        {"max_response_bytes": True},
     ],
 )
 def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
@@ -173,3 +177,24 @@ def test_invalid_limits_and_identifiers_are_rejected_before_network():
         client.acknowledge_snapshot(
             SNAPSHOT_ID, item_count=0, manifest_sha256="A" * 64
         )
+
+
+
+def test_http_error_response_stream_is_closed_without_exposing_body():
+    opener = FakeOpener({})
+    error_body = io.BytesIO(b'{"detail":"sensitive server response"}')
+
+    def reject(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 302, "Found",
+            {"Location": "https://attacker.example.test/collect"},
+            error_body,
+        )
+
+    opener.open = reject
+    with pytest.raises(SyncHTTPError) as error:
+        transport(opener).create_snapshot()
+
+    assert error.value.status_code == 302
+    assert str(error.value) == "Sync server returned HTTP 302: request rejected"
+    assert error_body.closed
