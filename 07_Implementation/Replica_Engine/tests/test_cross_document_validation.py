@@ -792,6 +792,33 @@ def test_stock_issue_checks_request_company_before_transaction_delivery():
         validate_stock_request_issue_documents(db)
 
 
+def test_stock_reservation_rejects_unapproved_request():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, _, *_ = stock_request_issue_fixture()
+    request["status"] = "draft"
+    request["approved_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="request that was not approved"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_posted_stock_issue_requires_at_least_one_ledger_movement():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    transaction["lines"] = []
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no ledger movement lines"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_reservation_rejects_request_from_another_company():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, request, reservation, _, _, _ = stock_request_issue_fixture()
