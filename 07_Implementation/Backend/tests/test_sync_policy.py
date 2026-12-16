@@ -4090,7 +4090,7 @@ def test_remaining_ten_sync_entities_have_explicit_safe_serializers():
         assert "PRIVATE ASSIGNMENT NOTE" not in str(payload)
 
 
-def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
+def test_remaining_twelve_sync_entity_scope_resolvers_execute(api_context):
     auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
     company_id = uuid.UUID(api_context["company"]["id"])
     entity_types = (
