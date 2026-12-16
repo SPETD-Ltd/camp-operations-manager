@@ -82,6 +82,35 @@ def test_initial_store_allows_exact_retry_without_overwriting(tmp_path):
     assert backend.values[(SERVICE_NAME, DEVICE)] == credential
 
 
+def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(tmp_path):
+    class ReadbackFailureKeyring(FakeKeyring):
+        def __init__(self):
+            super().__init__()
+            self.fail_next_read = False
+
+        def set_password(self, service, account, password):
+            super().set_password(service, account, password)
+            self.fail_next_read = True
+
+        def get_password(self, service, account):
+            if self.fail_next_read:
+                self.fail_next_read = False
+                raise RuntimeError("temporary keyring read failure")
+            return super().get_password(service, account)
+
+    backend = ReadbackFailureKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    credential = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+
+    with pytest.raises(DeviceCredentialError, match="Could not read"):
+        store.store_credential(DEVICE, credential)
+
+    # The original write reached the keyring. Repeating the same value is
+    # accepted without overwriting or weakening the explicit-rotation rule.
+    store.store_credential(DEVICE, credential)
+    assert store.load_credential(DEVICE) == credential
+
+
 def test_initial_store_rejects_different_credential_after_partial_success(tmp_path):
     backend = FakeKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
