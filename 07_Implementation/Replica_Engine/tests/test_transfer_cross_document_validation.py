@@ -994,7 +994,7 @@ def test_transfer_discrepancy_validates_line_local_fields_while_transfer_is_pend
         validate_transfer_discrepancy_documents(db)
 
 
-def test_transfer_discrepancy_rejects_duplicate_line_numbers_while_transfer_is_pending():
+def test_transfer_discrepancy_rejects_duplicate_transfer_lines_while_transfer_is_pending():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, discrepancy, line = discrepancy_fixture()
     duplicate = dict(line)
