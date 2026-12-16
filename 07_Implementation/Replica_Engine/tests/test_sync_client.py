@@ -887,3 +887,72 @@ def test_snapshot_creation_conflict_does_not_abort_existing_receiving_stage():
     assert exc_info.value.status_code == 409
     assert store.manifests[SNAPSHOT]["status"] == "receiving"
     assert "abort_snapshot" not in store.operations
+
+
+def test_snapshot_page_invalidation_aborts_only_the_snapshot_that_failed():
+    stale_snapshot_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+
+    class MultipleStageStore(FakeStore):
+        def list_receiving_snapshots(self):
+            return [
+                {"snapshot_id": snapshot_id, "received_page_offsets": []}
+                for snapshot_id, manifest in self.manifests.items()
+                if manifest["status"] == "receiving"
+            ]
+
+        def abort_snapshot(self, snapshot_id):
+            self.operations.append(("abort_snapshot", snapshot_id))
+            manifest = self.manifests.get(snapshot_id)
+            if manifest is None or manifest["status"] != "receiving":
+                return False
+            del self.manifests[snapshot_id]
+            return True
+
+    class InvalidatingTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.page_attempts = 0
+
+        def create_snapshot(self):
+            self.operations.append("create_snapshot")
+            return {
+                "snapshot_id": SNAPSHOT, "device_id": DEVICE, "company_id": COMPANY,
+                "snapshot_revision": 5, "item_count": 1,
+                "manifest_sha256": DIGEST, "page_size": 500,
+            }
+
+        def get_snapshot_page(self, snapshot_id, *, offset):
+            self.operations.append(("get_snapshot_page", offset))
+            self.page_attempts += 1
+            if self.page_attempts == 1:
+                raise SyncHTTPError(410, "snapshot expired")
+            return {
+                "snapshot_id": snapshot_id,
+                "snapshot_revision": 5,
+                "item_count": 1,
+                "manifest_sha256": DIGEST,
+                "offset": offset,
+                "page_size": 500,
+                "next_offset": None,
+                "items": [{}],
+            }
+
+    store = MultipleStageStore()
+    store.manifests[stale_snapshot_id] = {
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+        "snapshot_revision": 4,
+        "item_count": 1,
+        "manifest_sha256": DIGEST,
+        "page_size": 500,
+        "status": "receiving",
+    }
+    client = GMReplicaSyncClient(
+        store=store, transport=InvalidatingTransport(), company_id=COMPANY
+    )
+
+    client._create_snapshot_with_recovery()
+
+    assert store.manifests[stale_snapshot_id]["status"] == "receiving"
+    assert store.operations.count(("abort_snapshot", SNAPSHOT)) == 1
+    assert ("abort_snapshot", stale_snapshot_id) not in store.operations
