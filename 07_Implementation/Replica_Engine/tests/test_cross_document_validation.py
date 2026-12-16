@@ -92,6 +92,20 @@ def test_valid_posted_return_matches_original_issue_and_return_movement():
     validate_stock_return_documents(db)
 
 
+def test_posted_stock_return_requires_ledger_transaction_link():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="has no ledger transaction link",
+    ):
+        validate_stock_return_documents(db)
+
+
 def test_return_rejects_original_issue_from_another_company():
     db, _, return_doc, _, _ = fixture()
     return_doc["company_id"] = uid()
