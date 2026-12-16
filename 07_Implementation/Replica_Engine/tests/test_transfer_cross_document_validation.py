@@ -838,7 +838,7 @@ def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
         (json.dumps(discrepancy), discrepancy["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+    with pytest.raises(CrossDocumentValidationError, match="contains an invalid quantity"):
         validate_transfer_discrepancy_documents(db)
 
 
@@ -1082,7 +1082,7 @@ def test_transfer_discrepancy_rejects_item_from_another_company():
     })
     with pytest.raises(
         CrossDocumentValidationError,
-        match="does not match its item company or base unit",
+        match="line item belongs to a different company",
     ):
         validate_transfer_discrepancy_documents(db)
 
