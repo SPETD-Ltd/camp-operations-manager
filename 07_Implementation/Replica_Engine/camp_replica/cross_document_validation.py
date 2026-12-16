@@ -1160,9 +1160,10 @@ def validate_transfer_discrepancy_documents(
         discrepancy_id = discrepancy["id"]
         transfer_id = discrepancy.get("transfer_id")
         transfer = transfers.get(transfer_id)
-        if transfer is None:
-            continue
-        if transfer.get("company_id") != discrepancy.get("company_id"):
+        if (
+            transfer is not None
+            and transfer.get("company_id") != discrepancy.get("company_id")
+        ):
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} and its transfer belong to different companies."
             )
@@ -1235,6 +1236,11 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Cancelled transfer discrepancy {discrepancy_id} has incomplete cancellation evidence."
             )
+        # Header identity and lifecycle constraints remain enforceable even
+        # while the referenced transfer has not arrived in the local projection.
+        if transfer is None:
+            continue
+
         if status == "posted":
             if transfer.get("status") not in {
                 "in_transit", "partially_received", "closed_with_discrepancy"
