@@ -4252,7 +4252,8 @@ def test_stock_count_rejects_duplicate_item_condition_container_bucket():
     db, _, _, count, *_ = source_document_fixture()
     duplicate = dict(count["lines"][0])
     duplicate["id"] = uid()
-    
+    duplicate["line_number"] = count["lines"][0]["line_number"] + 1
+
     count["lines"].append(duplicate)
     db.execute(
         "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
@@ -8600,7 +8601,8 @@ def test_stock_adjustment_rejects_duplicate_item_direction_bucket():
     db, *_, adjustment, _ = source_document_fixture()
     duplicate = dict(adjustment["lines"][0])
     duplicate["id"] = uid()
-    
+    duplicate["line_number"] = adjustment["lines"][0]["line_number"] + 1
+
     adjustment["lines"].append(duplicate)
     db.execute(
         "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
