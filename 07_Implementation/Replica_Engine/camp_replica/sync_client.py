@@ -278,13 +278,17 @@ class GMReplicaSyncClient:
         """Retry once when the server invalidates a snapshot during transfer."""
         try:
             self._create_and_download_snapshot()
-        except _SnapshotRestartRequired:
+        except (_SnapshotRestartRequired, SyncHTTPError) as exc:
+            if isinstance(exc, SyncHTTPError) and exc.status_code not in {404, 409, 410}:
+                raise
             receiving = self.store.list_receiving_snapshots()
             if len(receiving) != 1:
                 raise ReplicaSyncError(
                     "Invalidated snapshot staging state is ambiguous; explicit recovery is required."
-                )
+                ) from exc
             self.store.abort_snapshot(receiving[0]["snapshot_id"])
+            # Retry exactly once. A second invalidation is surfaced to the caller
+            # rather than creating an unbounded snapshot loop.
             self._create_and_download_snapshot()
 
     def _create_and_download_snapshot(self) -> None:
