@@ -431,6 +431,23 @@ def test_valid_container_reclassification_matches_exact_movement():
     validate_container_reclassification_documents(db)
 
 
+def test_container_reclassification_rejects_duplicate_item_lines_before_posting():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, source_line = reclassification_fixture()
+    record["status"] = "draft"
+    record["posted_transaction_id"] = None
+    record["posted_at"] = None
+    duplicate = dict(source_line, id=uid())
+    record["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats an item"):
+        validate_container_reclassification_documents(db)
+
+
 def test_container_reclassification_rejects_invalid_lifecycle_status():
     from camp_replica.cross_document_validation import validate_container_reclassification_documents
     db, record, _, _ = reclassification_fixture()
