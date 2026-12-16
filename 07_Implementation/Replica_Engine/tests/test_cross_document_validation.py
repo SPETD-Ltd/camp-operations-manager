@@ -59,12 +59,14 @@ def fixture():
         "id": return_line_id, "item_id": item,
         "original_issue_transaction_line_id": issue_line_id,
         "quantity_returned": "1.000", "unit": "pcs",
-        "stock_condition": "available", "container_state": None,
+        "return_condition": "usable", "stock_condition": "available",
+        "container_state": None,
     }
     return_doc = {
         "id": return_id, "company_id": company, "original_issue_id": issue_id,
         "stock_transaction_id": return_tx_id, "location_id": uid(),
-        "status": "posted", "lines": [return_line],
+        "status": "posted", "posted_at": "2026-12-16T00:00:00+00:00",
+        "acknowledged_at": None, "lines": [return_line],
     }
     return_tx = {
         "id": return_tx_id, "company_id": company, "transaction_type": "return",
@@ -103,6 +105,80 @@ def test_posted_stock_return_requires_ledger_transaction_link():
         CrossDocumentValidationError,
         match="has no ledger transaction link",
     ):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_rejects_unknown_lifecycle_status():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["status"] = "cancelled"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_stock_return_documents(db)
+
+
+def test_posted_stock_return_requires_posting_timestamp():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_stock_return_documents(db)
+
+
+def test_acknowledged_stock_return_requires_acknowledgement_timestamp():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["status"] = "acknowledged"
+    return_doc["acknowledged_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_stock_return_documents(db)
+
+
+def test_draft_stock_return_rejects_posting_timestamp():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["status"] = "draft"
+    return_doc["posted_at"] = "2026-12-16T00:00:00+00:00"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_rejects_invalid_condition_disposition():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["lines"][0]["return_condition"] = "damaged"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity, unit or condition disposition"):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_requires_at_least_one_line():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["lines"] = []
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="has no return lines"):
         validate_stock_return_documents(db)
 
 
