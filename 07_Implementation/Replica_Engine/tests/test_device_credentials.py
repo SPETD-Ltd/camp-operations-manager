@@ -70,6 +70,31 @@ def test_initial_store_does_not_overwrite_existing_credential(tmp_path):
     assert store.load_credential(DEVICE) == "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
 
 
+def test_initial_store_allows_exact_retry_without_overwriting(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    credential = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+
+    store.store_credential(DEVICE, credential)
+    store.store_credential(DEVICE, credential)
+
+    assert store.load_credential(DEVICE) == credential
+    assert backend.values[(SERVICE_NAME, DEVICE)] == credential
+
+
+def test_initial_store_rejects_different_credential_after_partial_success(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    original = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    replacement = "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+
+    store.store_credential(DEVICE, original)
+    with pytest.raises(DeviceCredentialError, match="explicit rotation"):
+        store.store_credential(DEVICE, replacement)
+
+    assert store.load_credential(DEVICE) == original
+
+
 def test_rotation_requires_existing_credential_and_verifies_replacement(tmp_path):
     backend = FakeKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
