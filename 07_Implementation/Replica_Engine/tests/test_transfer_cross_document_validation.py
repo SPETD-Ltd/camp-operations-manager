@@ -236,6 +236,8 @@ def discrepancy_fixture():
     discrepancy = {
         "id": discrepancy_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
+        "reason_code": "missing", "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "posted_at": "2026-12-16T00:01:00+00:00",
         "lines": [line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", discrepancy)
@@ -248,6 +250,60 @@ def test_valid_transfer_discrepancy_line_matches_dispatched_transfer_line():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, *_ = discrepancy_fixture()
     validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_unknown_reason_code():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["reason_code"] = "unverified"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid reason code"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_reviewed_transfer_discrepancy_requires_review_timestamp():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["status"] = "reviewed"
+    discrepancy["reviewed_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no review timestamp"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_posted_transfer_discrepancy_requires_posting_timestamp():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no posting timestamp"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_cancelled_transfer_discrepancy_requires_cancellation_timestamp():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["status"] = "cancelled"
+    discrepancy["cancelled_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no cancellation timestamp"):
+        validate_transfer_discrepancy_documents(db)
 
 
 def test_closed_with_discrepancy_transfer_accepts_its_posted_receipts_and_losses():
