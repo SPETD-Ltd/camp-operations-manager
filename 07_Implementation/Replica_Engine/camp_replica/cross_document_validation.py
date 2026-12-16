@@ -966,6 +966,7 @@ def validate_container_reclassification_documents(
         # The backend permits only one line per item in a reclassification.
         # Enforce that identity even while the source document is still a draft.
         reclassified_items: set[str] = set()
+        line_numbers: set[int] = set()
         # Item metadata is useful before posting too: a draft or reviewed
         # reclassification must not be allowed to target an ordinary stock
         # item or use a unit/state that cannot represent full-to-empty drums.
@@ -976,6 +977,12 @@ def validate_container_reclassification_documents(
                     f"Container reclassification {record_id} repeats an item."
                 )
             reclassified_items.add(item_id)
+            line_number = source_line.get("line_number")
+            if line_number in line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Container reclassification {record_id} repeats a line number."
+                )
+            line_numbers.add(line_number)
             item = items.get(item_id)
             if item is None:
                 continue
