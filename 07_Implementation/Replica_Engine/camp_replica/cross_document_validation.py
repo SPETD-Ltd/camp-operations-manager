@@ -1155,6 +1155,7 @@ def validate_transfer_discrepancy_documents(
     items = {
         value["id"]: value for value in _entities(db, "inventory_item")
     }
+    seen_codes: dict[tuple[str, str], str] = {}
     for discrepancy in _entities(db, "inventory_stock_transfer_discrepancy"):
         discrepancy_id = discrepancy["id"]
         transfer_id = discrepancy.get("transfer_id")
@@ -1178,6 +1179,21 @@ def validate_transfer_discrepancy_documents(
         ):
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has an invalid discrepancy code."
+            )
+        code_key = (discrepancy.get("company_id"), discrepancy_code)
+        if code_key in seen_codes:
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} duplicates discrepancy code "
+                f"{discrepancy_code} within its company."
+            )
+        seen_codes[code_key] = discrepancy_id
+        if (
+            not discrepancy.get("reported_at")
+            or not discrepancy.get("reported_by_employee_id")
+            or not discrepancy.get("created_by_user_id")
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer discrepancy {discrepancy_id} has incomplete reporting evidence."
             )
         if (
             not isinstance(reason_details, str)
