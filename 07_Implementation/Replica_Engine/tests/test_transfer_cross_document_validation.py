@@ -528,3 +528,23 @@ def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     add_target(db, "inventory_stock_transfer", line["transfer_line_id"],
                transfer["id"], transfer["company_id"], line["item_id"])
     validate_transfer_discrepancy_documents(db)
+
+
+
+def test_transfer_discrepancy_revalidates_when_inventory_item_arrives_later():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, line = discrepancy_fixture()
+    item = {
+        "id": line["item_id"],
+        "company_id": discrepancy["company_id"],
+        "stock_method": "standard",
+        "base_unit": "pcs",
+    }
+    add_entity(db, "inventory_item", item)
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not match its item company or base unit",
+    ):
+        validate_transfer_discrepancy_documents(
+            db, changed_entity_type="inventory_item"
+        )
