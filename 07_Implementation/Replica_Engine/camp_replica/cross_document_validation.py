@@ -227,7 +227,7 @@ def validate_stock_transfer_documents(
                     raise CrossDocumentValidationError(
                         f"Transfer {transfer_id} is linked to a non-issue dispatch transaction."
                     )
-                if transfer.get("status") in {"in_transit", "partially_received", "received"} and dispatch.get("status") != "posted":
+                if transfer.get("status") in {"in_transit", "partially_received", "received", "closed_with_discrepancy"} and dispatch.get("status") != "posted":
                     raise CrossDocumentValidationError(
                         f"Dispatched transfer {transfer_id} is linked to an unposted transaction."
                     )
@@ -296,7 +296,7 @@ def validate_stock_transfer_documents(
                     raise CrossDocumentValidationError(
                         f"Transfer {transfer_id} dispatch does not match every transfer line exactly once."
                     )
-        elif transfer.get("status") in {"in_transit", "partially_received", "received"}:
+        elif transfer.get("status") in {"in_transit", "partially_received", "received", "closed_with_discrepancy"}:
             raise CrossDocumentValidationError(
                 f"Dispatched transfer {transfer_id} has no dispatch transaction link."
             )
@@ -333,7 +333,7 @@ def validate_stock_transfer_documents(
                 )
 
         if receipt.get("status") == "posted" and transfer.get("status") not in {
-            "in_transit", "partially_received", "received"
+            "in_transit", "partially_received", "received", "closed_with_discrepancy"
         }:
             raise CrossDocumentValidationError(
                 f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
