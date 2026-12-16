@@ -1144,6 +1144,55 @@ def test_encrypted_store_rejects_invalid_key_before_touching_disk(tmp_path):
     assert not database_path.exists()
 
 
+
+
+def test_encrypted_store_rejects_driver_without_cipher_support_before_schema_writes(
+    tmp_path, monkeypatch
+):
+    import sys
+    from types import SimpleNamespace
+
+    class Cursor:
+        def fetchone(self):
+            return None
+
+    class PlainDriverConnection:
+        def __init__(self):
+            self.statements = []
+            self.closed = False
+
+        def execute(self, statement):
+            self.statements.append(statement)
+            return Cursor()
+
+        def executescript(self, statement):
+            raise AssertionError("Schema writes must not run without SQLCipher.")
+
+        def close(self):
+            self.closed = True
+
+    connection = PlainDriverConnection()
+    fake_sqlcipher = SimpleNamespace(
+        connect=lambda *args, **kwargs: connection
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "sqlcipher3",
+        SimpleNamespace(dbapi2=fake_sqlcipher),
+    )
+
+    with pytest.raises(EncryptionUnavailable, match="does not expose SQLCipher"):
+        ReplicaStore.open_encrypted(
+            tmp_path / "replica.db",
+            key=b"k" * 32,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert connection.closed is True
+    assert any("PRAGMA cipher_version" in item for item in connection.statements)
+    assert not any("sqlite_master" in item for item in connection.statements)
+
+
 def test_encrypted_store_refuses_plaintext_fallback_when_sqlcipher_is_missing(
     tmp_path, monkeypatch
 ):
