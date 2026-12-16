@@ -61,11 +61,12 @@ def validate_stock_return_documents(
     delivery scope/order.
     """
     if changed_entity_type is not None and changed_entity_type not in {
-        "inventory_stock_return", "inventory_stock_issue",
+        "inventory_item", "inventory_stock_return", "inventory_stock_issue",
         "inventory_stock_transaction",
     }:
         return
     returns = _entities(db, "inventory_stock_return")
+    items = {value["id"]: value for value in _entities(db, "inventory_item")}
     transactions = _entities(db, "inventory_stock_transaction")
     transaction_by_id = {value["id"]: value for value in transactions}
     for return_doc in returns:
@@ -114,6 +115,23 @@ def validate_stock_return_documents(
                     f"Stock return line {line_id} has an invalid quantity."
                 ) from exc
             condition = return_line.get("return_condition")
+            item = items.get(return_line.get("item_id"))
+            if item is not None:
+                if (
+                    item.get("company_id") != return_doc.get("company_id")
+                    or return_line.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock return {return_id} line does not match its item company or base unit."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    return_line.get("container_state") not in {"full", "empty"}
+                    or not quantity_returned.is_finite()
+                    or quantity_returned != quantity_returned.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock return {return_id} has an invalid full/empty container quantity or state."
+                    )
             if (
                 not quantity_returned.is_finite()
                 or quantity_returned <= 0
