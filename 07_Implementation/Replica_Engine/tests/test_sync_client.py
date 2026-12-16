@@ -238,6 +238,24 @@ def test_sync_lock_serializes_clients_sharing_a_database_file(tmp_path):
     assert not worker.is_alive()
 
 
+def test_sync_lock_refuses_a_symlink_lock_file(tmp_path):
+    store = FakeStore(ready=True)
+    database_path = tmp_path / "replica.db"
+    store.database_path = str(database_path)
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+    target = tmp_path / "attacker-controlled-target"
+    target.write_text("not a lock")
+    (tmp_path / "replica.db.sync.lock").symlink_to(target)
+
+    with pytest.raises(OSError):
+        with client._exclusive_sync_lock():
+            pytest.fail("A symlink lock file must not be followed")
+
+    assert target.read_text() == "not a lock"
+
+
 def test_sync_lock_releases_after_sync_exception(tmp_path):
     store = FakeStore(ready=True)
     store.database_path = str(tmp_path / "replica.db")
