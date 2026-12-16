@@ -113,7 +113,7 @@ def close_employment_period(
         db, auth, employee.company_id, "assignments.manage"
     )
 
-    today = datetime.now(timezone.utc).date()
+    today = date.today()
     if payload.effective_date > today:
         raise HTTPException(
             status_code=422,
@@ -260,9 +260,7 @@ def close_employment_period(
                 "effective_date": payload.effective_date.isoformat(),
                 "event_id": str(event.id),
                 "reason": payload.reason,
-                "closed_assignment_ids": [
-                    *closed_assignment_ids
-                ],
+                "closed_assignment_ids": closed_assignment_ids,
             },
         )
 
