@@ -530,7 +530,8 @@ def validate_stock_transfer_documents(
                 f"Transfer receipt {receipt_id} has an invalid receipt code."
             )
         if (
-            not receipt.get("received_at")
+            not receipt.get("transfer_id")
+            or not receipt.get("received_at")
             or not receipt.get("received_by_employee_id")
             or not receipt.get("created_by_user_id")
             or not receipt.get("received_by_user_id")
@@ -548,6 +549,14 @@ def validate_stock_transfer_documents(
             )
         receipt_lines = receipt.get("lines", [])
         for receipt_line in receipt_lines:
+            if (
+                not receipt_line.get("id")
+                or not receipt_line.get("item_id")
+                or not receipt_line.get("transfer_line_id")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} has invalid required line details."
+                )
             try:
                 received_quantity = Decimal(
                     str(receipt_line.get("quantity_received"))
