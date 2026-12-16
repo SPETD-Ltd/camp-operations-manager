@@ -524,6 +524,18 @@ def validate_stock_transfer_documents(
                 f"Dispatched transfer {transfer_id} has no dispatch transaction link."
             )
 
+    # Check company-wide receipt-code uniqueness before validating transaction
+    # details, so an earlier receipt's movement errors cannot mask a duplicate.
+    receipt_code_owners: dict[tuple[Any, Any], Any] = {}
+    for receipt in receipts:
+        receipt_code = receipt.get("receipt_code")
+        receipt_code_key = (receipt.get("company_id"), receipt_code)
+        if receipt_code_key in receipt_code_owners:
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt['id']} duplicates a receipt code within its company."
+            )
+        receipt_code_owners[receipt_code_key] = receipt["id"]
+
     seen_receipt_codes: set[tuple[Any, Any]] = set()
     for receipt in receipts:
         receipt_id = receipt["id"]
