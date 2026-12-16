@@ -452,6 +452,14 @@ class ReplicaStore:
         snapshot_id = _uuid(snapshot_id, "snapshot")
         offset = _positive_int(offset, "page offset", allow_zero=True)
         page_size = _positive_int(page_size, "page size")
+        snapshot_revision = _positive_int(
+            snapshot_revision, "snapshot revision", allow_zero=True
+        )
+        item_count = _positive_int(item_count, "snapshot item count", allow_zero=True)
+        if not isinstance(manifest_digest, str) or not re.fullmatch(
+            r"[a-f0-9]{64}", manifest_digest
+        ):
+            raise ReplicaIntegrityError("Invalid snapshot page manifest digest.")
         if offset % page_size:
             raise ReplicaIntegrityError("Snapshot page offset is not aligned to its fixed page size.")
         if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
