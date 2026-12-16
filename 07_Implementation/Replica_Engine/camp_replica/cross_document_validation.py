@@ -70,6 +70,10 @@ def validate_stock_return_documents(
     transaction_by_id = {value["id"]: value for value in transactions}
     for return_doc in returns:
         return_id = return_doc["id"]
+        if not return_doc.get("original_issue_id") or not return_doc.get("location_id"):
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} is missing its original issue or receiving-location link."
+            )
         return_status = return_doc.get("status")
         if return_status not in {"draft", "posted", "acknowledged"}:
             raise CrossDocumentValidationError(
@@ -1269,6 +1273,10 @@ def validate_stock_request_issue_documents(
     issues = _entities(db, "inventory_stock_issue")
     for issue in issues:
         issue_id = issue["id"]
+        if not issue.get("request_id") or not issue.get("location_id"):
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} is missing its request or issue-location link."
+            )
         issue_status = issue.get("status")
         if issue_status not in {"posted", "acknowledged"}:
             raise CrossDocumentValidationError(
