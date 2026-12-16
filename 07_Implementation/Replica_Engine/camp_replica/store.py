@@ -884,6 +884,20 @@ class ReplicaStore:
                 "WHERE snapshot_id = ? ORDER BY page_offset",
                 (snapshot_id,),
             ).fetchall()
+            actual_item_bytes = self._db.execute(
+                "SELECT COALESCE(SUM(length(CAST(item_json AS BLOB))), 0) "
+                "FROM snapshot_staging_items WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()[0]
+            if actual_item_bytes != row[7]:
+                raise ReplicaIntegrityError(
+                    "Snapshot staged byte counter does not match its stored items."
+                )
+            manifest_bytes = actual_item_bytes + 2 + max(row[4] - 1, 0)
+            if manifest_bytes > SNAPSHOT_MAX_BYTES:
+                raise ReplicaIntegrityError(
+                    "Snapshot exceeds the supported total byte-size limit."
+                )
             snapshots.append({
                 "snapshot_id": snapshot_id,
                 "company_id": row[1],
