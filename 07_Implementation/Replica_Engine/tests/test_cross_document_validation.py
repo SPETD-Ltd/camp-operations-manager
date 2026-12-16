@@ -1255,3 +1255,22 @@ def test_stock_count_rejects_negative_system_or_counted_quantity():
     )
     with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line detail"):
         validate_receipt_count_adjustment_documents(db)
+
+
+
+@pytest.mark.parametrize("quantity", ["NaN", "Infinity", "0", "-1"])
+def test_stock_adjustment_rejects_non_positive_or_non_finite_source_quantity(quantity):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, transaction = source_document_fixture()
+    adjustment["lines"][0]["quantity"] = quantity
+    transaction["lines"][0]["quantity"] = quantity
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line quantity"):
+        validate_receipt_count_adjustment_documents(db)
