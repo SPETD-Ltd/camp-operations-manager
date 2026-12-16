@@ -418,7 +418,8 @@ def test_stale_restored_replica_rebuilds_from_snapshot_after_pull_cursor_conflic
     assert store.operations.count("install_snapshot") == 1
 
 
-def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
+@pytest.mark.parametrize("status_code", [409, 422])
+def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack(status_code):
     store = FakeStore(ready=True)
     # Simulate a durable local delta commit whose server acknowledgement was
     # not completed before this backup was restored.
@@ -440,7 +441,7 @@ def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
             self.operations.append(("acknowledge_changes", through_revision))
             if self.conflict_once:
                 self.conflict_once = False
-                raise SyncHTTPError(409, "request rejected")
+                raise SyncHTTPError(status_code, "request rejected")
             return super().acknowledge_changes(through_revision=through_revision)
 
     transport = StaleAcknowledgementTransport()
