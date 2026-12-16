@@ -158,6 +158,61 @@ def test_snapshot_pages_enforce_total_utf8_manifest_byte_limit(monkeypatch):
     store.close()
 
 
+def test_legacy_snapshot_staging_bytes_are_backfilled_during_schema_upgrade():
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    db.execute(
+        """
+        CREATE TABLE snapshot_staging (
+            snapshot_id TEXT PRIMARY KEY,
+            company_id TEXT NOT NULL,
+            device_id TEXT NOT NULL,
+            snapshot_revision INTEGER NOT NULL,
+            item_count INTEGER NOT NULL,
+            manifest_sha256 TEXT NOT NULL,
+            page_size INTEGER NOT NULL,
+            status TEXT NOT NULL
+        )
+        """
+    )
+    db.execute(
+        """
+        CREATE TABLE snapshot_staging_items (
+            snapshot_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            schema_version INTEGER NOT NULL,
+            entity_revision INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            item_json TEXT NOT NULL
+        )
+        """
+    )
+    legacy_item = item()
+    legacy_json = store_module.canonical_json(legacy_item)
+    db.execute(
+        "INSERT INTO snapshot_staging VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (SNAPSHOT, COMPANY, DEVICE, 3, 1, manifest_sha256([legacy_item]), 1, "receiving"),
+    )
+    db.execute(
+        "INSERT INTO snapshot_staging_items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            SNAPSHOT, 0, "employee", ENTITY, 1, 0,
+            store_module.canonical_json(legacy_item["payload"]), legacy_json,
+        ),
+    )
+    db.execute("PRAGMA user_version = 1")
+
+    store = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+
+    assert store._db.execute(
+        "SELECT total_bytes FROM snapshot_staging WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0] == len(legacy_json.encode("utf-8"))
+    assert store._db.execute("PRAGMA user_version").fetchone()[0] == 2
+    store.close()
+
+
 def test_snapshot_is_installed_and_acknowledged_only_after_commit():
     store = make_store()
     digest = install(store)
