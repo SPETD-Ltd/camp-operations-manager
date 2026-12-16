@@ -1,7 +1,7 @@
 # Camp Operations Manager — GM Desktop Replica Protocol and Local Store Design
 
 **Date:** 7 December 2026
-**Status:** Protocol design and first GM server-bootstrap slice implemented. This does not enable inbound writes or production client use.
+**Status:** GM server bootstrap and first client-side snapshot/delta synchronisation slice implemented. Local verification and production release gates remain open; inbound writes are not enabled.
 **Target devices:** The two authorised GM desktop installations only (`gm_desktop`).
 **Operating requirement:** Both desktops remain useful through extended network outages and reconcile safely when connectivity returns.
 
@@ -20,27 +20,26 @@ The following boundaries remain mandatory:
 - Payroll, NPF/TIN, private medical, authentication credentials, security administration, and document binaries are not automatically included merely because an entity has a sync policy. Each data class needs an explicit decision and projection.
 - Android entity delivery remains disabled. Inbound changes remain unprocessed until the server-side business-rule processor and conflict contract are complete.
 
-## 2. Verified current foundation and gaps
+## 2. Verified current foundation and remaining gaps
 
-The backend already has:
+The backend now provides:
 
-- Device registration for `gm_desktop` and `android`, installation identity, a hashed device credential, credential rotation, revocation, membership binding, and audit events.
-- A company-wide outbox with monotonic `company_revision`, per-entity revisions, transactional event creation, source-device attribution, and preserved inbound change records.
-- A legacy GM pull endpoint at `GET /sync/devices/{device_id}/changes` and acknowledgement endpoint at `POST /sync/devices/{device_id}/acknowledge`. They require `sync.replica.full` and expose the raw company outbox, not the Android filtered feed.
-- An Android-only staged snapshot implementation using PostgreSQL `REPEATABLE READ`, immutable stored pages, manifest SHA-256, expiry, explicit page-read tracking, entitlement revalidation, and acknowledgement before delta activation.
-- A durable incoming change ledger and conflict model. Received changes are not equivalent to accepted business mutations.
-- Thirty-eight registered sync entity policies. All current Android delivery flags are false. Most inbound policy flags are false; the few currently schema-accepted inbound types still have no business processor and must not be described as accepted writes.
+- GM device registration, credential rotation and revocation, membership binding, and audit events.
+- A company-wide outbox with monotonic company revisions and per-entity revisions.
+- A GM-only full-company snapshot endpoint with repeatable-read staging, immutable fixed pages, canonical manifest SHA-256, expiry, page-read tracking, entitlement revalidation, and acknowledgement before delta activation.
+- GM snapshot serializers and scope resolvers for all 38 registered sync policy entities. Full-replica access remains a deliberate company-level permission grant; Android delivery remains disabled.
+- A GM company-revision delta pull and acknowledgement contract. Received inbound changes remain separate from accepted business mutations.
 
-The GM desktop path is not yet complete:
+The Replica Engine now provides:
 
-1. There is no GM snapshot/bootstrap endpoint. A new desktop cannot safely build a complete local baseline from the delta feed.
-2. The existing snapshot service rejects non-Android devices and its manifest model map covers only eight entity types.
-3. The shared scope resolver and serializer currently cover only 28 of the 38 registered policy entities. The missing types are `department`, `employment_assignment`, `position`, `reference_category`, `reference_item`, `reference_item_version`, `project_department_assignment`, `project_site_assignment`, `project_team_appointment`, and `site`.
-4. The Linux and macOS client directories are empty. No local replica database, atomic snapshot installer, durable event apply journal, or acknowledgement-after-commit client exists.
-5. The inbound API records submissions as `received`; it does not apply them to business tables. The conflict model has no complete two-GM decision workflow.
-6. Producer coverage across every operational domain and every mutation path is not yet complete. A client must not infer that a registered policy means all mutations for that entity are emitted.
+- Durable local snapshot staging, manifest verification, atomic installation, encrypted-store opening requirements, and a transactional event journal.
+- Contiguous, idempotent delta application with entity/company revision checks, reference indexing, cross-document validation, and durable local cursors.
+- Authenticated standard-library HTTP transport for GM snapshot creation, page reads, snapshot acknowledgement, delta pulls, and delta acknowledgements.
+- A GM sync orchestrator that resumes staged snapshot pages, verifies page metadata, installs the complete snapshot before acknowledging it, and applies each delta batch locally before acknowledging the server. Lost delta-acknowledgement responses are retried from the durable applied cursor.
 
-The existing Android snapshot is a useful implementation reference, not a GM snapshot that can simply be switched on. GM bootstrap must use its own explicit full-replica permission boundary and manifest contract.
+The transport and orchestration are implemented as a development slice, not yet a production-enabled desktop client. The remaining gates include SQLCipher packaging and platform verification, OS credential-store and key lifecycle adapters, process-crash/disk-failure/backup-restore tests, desktop application integration, and operational recovery UX.
+
+The inbound API still records submissions as `received`; it does not apply them to business tables. The conflict model does not yet provide the complete two-GM decision workflow. Producer coverage across every operational domain and mutation path also remains a separate completeness gate. A registered entity policy must not be mistaken for proof that every mutation is emitted.
 
 ## 3. Device identity and access contract
 
@@ -199,10 +198,17 @@ The desktop must remain usable offline for the planned operational outage window
 
 ### Phase B — Local replica engine
 
-1. Implement a cross-platform local store with typed operational projections, encrypted storage, and durable event journal.
-2. Implement atomic snapshot staging/install and manifest verification.
-3. Implement contiguous, idempotent delta application with transactional cursor updates and acknowledgement only after durable commit.
-4. Add fault-injection tests for every crash/network boundary and corruption condition.
+Implemented foundation:
+1. Cross-platform SQLite store interface with SQLCipher-only production opening, snapshot staging/install, durable event journal, and schema allowlisting.
+2. Atomic snapshot staging/install with canonical manifest and page SHA-256 verification.
+3. Contiguous, idempotent delta application with transactional cursor updates and acknowledgement-after-commit orchestration.
+4. Authenticated GM HTTP transport and snapshot/delta orchestration, including resumable page staging and lost-acknowledgement recovery.
+
+Remaining:
+1. Declare and lock SQLCipher for supported Linux/macOS builds; verify encryption, key rejection, reopen, and persistence in release builds.
+2. Implement OS credential-store adapters, device credential lifecycle, database-key lifecycle, encrypted backups, and restore reconciliation.
+3. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration/fault-injection tests.
+4. Complete desktop application integration and operational recovery UX.
 
 ### Phase C — Inbound business processing and conflict authority
 
@@ -239,3 +245,18 @@ The GM manifest uses the registered safe projection serializers and their domain
 **Not complete:** No local Linux/macOS replica database or client apply engine exists yet. No inbound business processor or full two-GM conflict resolution workflow exists. The current generic GM delta endpoint remains a server feed, not a complete client. Android delivery and inbound writes remain disabled.
 
 **Next:** Implement the durable local replica store and atomic snapshot installation, then contiguous/idempotent delta application with acknowledgement only after local commit. Before any outbound writes, complete the server-side business processor and audited conflict workflow.
+
+
+## 12. Phase B client synchronisation checkpoint — 16 December 2026
+
+The first GM desktop client-side transport and orchestration slice is now present in the Replica Engine:
+
+- `camp_replica.transport.GMReplicaHTTPTransport` uses the existing backend route and request contracts. It requires HTTPS except for loopback development, sends the bearer session and device credential separately, bounds response sizes, rejects redirects to prevent credential forwarding, and keeps server response bodies out of error messages.
+- `camp_replica.sync_client.GMReplicaSyncClient` binds synchronisation to an explicitly configured company ID and verifies the server-issued company and device identity before staging a snapshot.
+- Snapshot downloads use the server's fixed page size and immutable manifest metadata. Locally received pages are resumable after process restart. Expired or invalidated receiving snapshots are discarded locally and replaced by a newly authorised snapshot.
+- The complete snapshot is installed and verified locally before the server is asked to acknowledge it. The local replica enters the ready state only after the server confirms acknowledgement.
+- Delta batches are applied transactionally before server acknowledgement. If the acknowledgement response is lost, the next run retries the locally committed applied revision before pulling further changes.
+- The backend snapshot response now includes the company ID, so the client can verify tenant identity even for an empty snapshot.
+- The local event journal now accepts nullable actor attribution, matching the backend delta response contract for event types whose actor identity is intentionally withheld.
+
+Focused transport, orchestration, and nullable-actor regression tests have been added. They still require execution in the local development environment before this checkpoint can be treated as verified. This slice remains read-only: it does not submit offline business writes, resolve two-GM conflicts, or make the desktop application production-ready.
