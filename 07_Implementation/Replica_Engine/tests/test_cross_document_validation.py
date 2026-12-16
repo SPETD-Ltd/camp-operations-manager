@@ -1138,6 +1138,38 @@ def test_stock_issue_rejects_non_finite_movement_quantity():
         validate_stock_request_issue_documents(db)
 
 
+def test_stock_issue_rejects_tool_asset_movement_above_one_unit():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    transaction["lines"][0]["tool_asset_id"] = uid()
+    transaction["lines"][0]["quantity"] = "2.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="exactly one unit"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_duplicate_tool_asset_movements():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    first = transaction["lines"][0]
+    first["quantity"] = "1.000"
+    first["tool_asset_id"] = uid()
+    second = dict(first)
+    second["id"] = uid()
+    transaction["lines"].append(second)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a tool asset"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_issue_rejects_movement_without_request_line_link():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, _, _, _, transaction, _ = stock_request_issue_fixture()
