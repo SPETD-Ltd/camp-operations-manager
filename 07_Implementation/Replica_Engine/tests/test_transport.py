@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+import io
+import json
+import urllib.error
+import urllib.parse
+import uuid
+
+import pytest
+
+from camp_replica.transport import (
+    GMReplicaHTTPTransport,
+    SyncHTTPError,
+    SyncTransportError,
+)
+
+
+DEVICE_ID = "11111111-1111-4111-8111-111111111111"
+SNAPSHOT_ID = "22222222-2222-4222-8222-222222222222"
+
+
+class FakeResponse:
+    def __init__(self, payload: object, status: int = 200):
+        self.status = status
+        self.body = json.dumps(payload).encode("utf-8")
+        self.closed = False
+
+    def read(self, size: int = -1) -> bytes:
+        return self.body if size < 0 else self.body[:size]
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeOpener:
+    def __init__(self, payload: object):
+        self.response = FakeResponse(payload)
+        self.request = None
+        self.timeout = None
+
+    def open(self, request, timeout):
+        self.request = request
+        self.timeout = timeout
+        return self.response
+
+
+def transport(opener=None, **kwargs):
+    return GMReplicaHTTPTransport(
+        base_url="https://sync.example.test",
+        device_id=DEVICE_ID,
+        bearer_token="bearer-secret",
+        device_token="device-secret",
+        opener=opener or FakeOpener({"ok": True}),
+        **kwargs,
+    )
+
+
+def test_transport_requires_https_except_loopback():
+    with pytest.raises(ValueError, match="HTTPS"):
+        GMReplicaHTTPTransport(
+            base_url="http://sync.example.test", device_id=DEVICE_ID,
+            bearer_token="a", device_token="b",
+        )
+    local = GMReplicaHTTPTransport(
+        base_url="http://127.0.0.1:8000", device_id=DEVICE_ID,
+        bearer_token="a", device_token="b",
+    )
+    assert local
+
+
+def test_snapshot_create_sends_both_credentials_and_closes_response():
+    opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
+    result = transport(opener).create_snapshot()
+
+    assert result == {"snapshot_id": SNAPSHOT_ID}
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(f"/sync/devices/{DEVICE_ID}/gm-snapshots")
+    assert opener.request.get_header("Authorization") == "Bearer bearer-secret"
+    assert opener.request.get_header("X-sync-device-token") == "device-secret"
+    assert opener.response.closed
+    assert opener.timeout == 30.0
+
+
+def test_snapshot_page_uses_encoded_offset_and_ack_posts_exact_contract():
+    opener = FakeOpener({"items": []})
+    client = transport(opener)
+    client.get_snapshot_page(SNAPSHOT_ID, offset=500)
+    assert urllib.parse.urlsplit(opener.request.full_url).path.endswith(
+        f"/gm-snapshots/{SNAPSHOT_ID}/pages"
+    )
+    assert urllib.parse.parse_qs(urllib.parse.urlsplit(opener.request.full_url).query) == {
+        "offset": ["500"]
+    }
+
+    client.acknowledge_snapshot(
+        SNAPSHOT_ID, item_count=3, manifest_sha256="a" * 64
+    )
+    assert opener.request.method == "POST"
+    assert json.loads(opener.request.data) == {
+        "item_count": 3, "manifest_sha256": "a" * 64
+    }
+
+
+def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
+    opener = FakeOpener({"changes": []})
+    client = transport(opener)
+    client.pull_changes(after_revision=19, limit=250)
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(opener.request.full_url).query)
+    assert query == {"after_revision": ["19"], "limit": ["250"]}
+
+    client.acknowledge_changes(through_revision=24)
+    assert json.loads(opener.request.data) == {"through_revision": 24}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"base_url": "https://user:pass@example.test"},
+        {"base_url": "https://example.test?token=x"},
+        {"base_url": "https://example.test#fragment"},
+        {"device_id": "not-a-uuid"},
+        {"bearer_token": ""},
+        {"device_token": ""},
+    ],
+)
+def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
+    values = {
+        "base_url": "https://sync.example.test",
+        "device_id": DEVICE_ID,
+        "bearer_token": "a",
+        "device_token": "b",
+    }
+    values.update(kwargs)
+    with pytest.raises(ValueError):
+        GMReplicaHTTPTransport(**values)
+
+
+def test_request_rejects_oversized_and_non_object_responses():
+    opener = FakeOpener({"payload": "x" * 2000})
+    client = transport(opener, max_response_bytes=1024)
+    with pytest.raises(SyncTransportError, match="size limit"):
+        client.create_snapshot()
+
+    opener = FakeOpener(["not", "an", "object"])
+    with pytest.raises(SyncTransportError, match="response shape"):
+        transport(opener).create_snapshot()
+
+
+def test_http_error_is_sanitized_and_reports_status():
+    opener = FakeOpener({})
+    def reject(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", {},
+            io.BytesIO(b'{"detail":"Not authorised"}'),
+        )
+    opener.open = reject
+    with pytest.raises(SyncHTTPError, match="HTTP 403: Not authorised") as error:
+        transport(opener).create_snapshot()
+    assert error.value.status_code == 403
+
+
+def test_invalid_limits_and_identifiers_are_rejected_before_network():
+    client = transport()
+    with pytest.raises(ValueError):
+        client.pull_changes(after_revision=-1)
+    with pytest.raises(ValueError):
+        client.pull_changes(after_revision=0, limit=501)
+    with pytest.raises(ValueError):
+        client.get_snapshot_page("bad-id", offset=0)
+    with pytest.raises(ValueError):
+        client.get_snapshot_page(SNAPSHOT_ID, offset=-1)
+    with pytest.raises(ValueError):
+        client.acknowledge_snapshot(
+            SNAPSHOT_ID, item_count=0, manifest_sha256="A" * 64
+        )
