@@ -1340,6 +1340,7 @@ def validate_stock_request_issue_documents(
         approved_by_request_line: dict[str, Decimal] = {}
         issue_quantities_by_reservation: dict[str, Decimal] = {}
         reserved_by_reservation: dict[str, Decimal] = {}
+        seen_tool_assets: set[str] = set()
 
         for movement in movement_lines:
             line_id = movement.get("stock_request_line_id")
@@ -1400,6 +1401,14 @@ def validate_stock_request_issue_documents(
                 raise CrossDocumentValidationError(
                     f"Stock issue {issue_id} movement does not match its request line and issue location."
                 )
+
+            tool_asset_id = movement.get("tool_asset_id")
+            if tool_asset_id is not None:
+                if movement_quantity != Decimal("1") or tool_asset_id in seen_tool_assets:
+                    raise CrossDocumentValidationError(
+                        f"Stock issue {issue_id} repeats a tool asset or does not issue exactly one unit."
+                    )
+                seen_tool_assets.add(tool_asset_id)
 
             reservation_id = movement.get("reservation_id")
             if reservation_id is None:
