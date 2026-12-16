@@ -49,6 +49,45 @@ def add_target(db, entity_type, target_id, root_id, company_id, item_id=None):
     )
 
 
+def test_tool_event_rejects_asset_from_another_company():
+    db = db_with_tables()
+    asset_id = uid()
+    add_entity(db, "inventory_tool_asset", {
+        "id": asset_id, "company_id": uid(), "item_id": uid(),
+    })
+    add_entity(db, "inventory_tool_event", {
+        "id": uid(), "company_id": uid(), "tool_asset_id": asset_id,
+        "event_type": "registered", "stock_transaction_line_id": None,
+        "custody_handover_line_id": None, "missing_investigation_id": None,
+        "from_location_id": None, "from_employee_id": None,
+        "to_employee_id": None, "occurred_at": "2026-12-01T08:00:00+11:00",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="event .* asset belong to different companies"):
+        validate_tool_custody_events(db)
+
+
+def test_tool_event_rejects_stock_transaction_from_another_company():
+    db = db_with_tables()
+    company, asset_id, item_id, tx_id, line_id = [uid() for _ in range(5)]
+    add_entity(db, "inventory_tool_asset", {
+        "id": asset_id, "company_id": company, "item_id": item_id,
+    })
+    add_entity(db, "inventory_stock_transaction", {
+        "id": tx_id, "company_id": uid(), "transaction_type": "issue",
+        "status": "posted", "lines": [{
+            "id": line_id, "movement_type": "issue", "tool_asset_id": asset_id,
+            "item_id": item_id, "quantity": "1.000",
+        }],
+    })
+    add_entity(db, "inventory_tool_event", {
+        "id": uid(), "company_id": company, "tool_asset_id": asset_id,
+        "event_type": "issued", "stock_transaction_line_id": line_id,
+    })
+    add_target(db, "inventory_stock_transaction", line_id, tx_id, company, item_id)
+    with pytest.raises(CrossDocumentValidationError, match="event .* stock transaction belong to different companies"):
+        validate_tool_custody_events(db)
+
+
 def test_valid_tool_issue_event_matches_posted_issue_movement_and_request():
     db = db_with_tables()
     company, asset_id, item_id, tx_id, line_id = [uid() for _ in range(5)]
