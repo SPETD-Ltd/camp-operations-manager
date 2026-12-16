@@ -104,9 +104,9 @@ def upgrade() -> None:
         IF EXISTS (
             SELECT 1 FROM employment_periods p
             WHERE p.company_id = NEW.company_id AND p.employee_id = NEW.employee_id
-              AND p.status = 'dismissed' AND p.id <> NEW.id
+              AND p.status IN ('dismissed', 'deceased') AND p.id <> NEW.id
         ) THEN
-            RAISE EXCEPTION 'A dismissed employee cannot be rehired' USING ERRCODE = '23514';
+            RAISE EXCEPTION 'A dismissed or deceased employee cannot be rehired' USING ERRCODE = '23514';
         END IF;
         IF EXISTS (
             SELECT 1 FROM employment_periods p
