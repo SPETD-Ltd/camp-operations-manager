@@ -1174,7 +1174,6 @@ def validate_transfer_discrepancy_documents(
         reason_details = discrepancy.get("reason_details")
         if (
             not isinstance(discrepancy_code, str)
-            or not discrepancy_code
             or discrepancy_code != discrepancy_code.upper()
         ):
             raise CrossDocumentValidationError(
