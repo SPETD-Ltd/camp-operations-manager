@@ -21,18 +21,6 @@ from typing import Any, Iterator
 SERVICE_NAME = "com.spetd.camp-operations-manager.replica-key.v1"
 KEY_BYTES = 32
 
-_SUPPORTED_BACKENDS = {
-    "Darwin": {
-        "keyring.backends.macOS.Keyring",
-    },
-    "Linux": {
-        "keyring.backends.SecretService.Keyring",
-        "keyring.backends.libsecret.Keyring",
-        "keyring.backends.kwallet.DBusKeyring",
-    },
-}
-
-
 class OSKeyStoreError(RuntimeError):
     """A secure operating-system credential store is unavailable or unusable."""
 
