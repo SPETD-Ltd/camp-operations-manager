@@ -206,6 +206,64 @@ def test_lost_snapshot_ack_response_retries_without_reinstalling_snapshot():
     assert transport.operations.count("acknowledge_snapshot") == 2
 
 
+def test_snapshot_download_resumes_from_durable_received_page_offsets():
+    store = FakeStore()
+    store.manifests[SNAPSHOT] = {
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+        "snapshot_revision": 5,
+        "item_count": 501,
+        "manifest_sha256": DIGEST,
+        "page_size": 500,
+        "status": "receiving",
+    }
+
+    class RestartedReceivingStore(FakeStore):
+        def list_receiving_snapshots(self):
+            return [{
+                "snapshot_id": SNAPSHOT,
+                "received_page_offsets": [0],
+            }]
+
+    store = RestartedReceivingStore()
+    store.manifests[SNAPSHOT] = {
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+        "snapshot_revision": 5,
+        "item_count": 501,
+        "manifest_sha256": DIGEST,
+        "page_size": 500,
+        "status": "receiving",
+    }
+
+    class ResumingTransport(FakeTransport):
+        def get_snapshot_page(self, snapshot_id, *, offset):
+            self.operations.append(("get_snapshot_page", offset))
+            assert snapshot_id == SNAPSHOT
+            return {
+                "snapshot_id": SNAPSHOT,
+                "snapshot_revision": 5,
+                "item_count": 501,
+                "manifest_sha256": DIGEST,
+                "offset": offset,
+                "page_size": 500,
+                "next_offset": None,
+                "items": [{}],
+            }
+
+    transport = ResumingTransport()
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert ("get_snapshot_page", 500) in transport.operations
+    assert ("get_snapshot_page", 0) not in transport.operations
+    assert "create_snapshot" not in transport.operations
+    assert store.operations.count("install_snapshot") == 1
+    assert store.operations.count("add_page") == 1
+
+
 def test_delta_acknowledgement_occurs_only_after_local_commit():
     timeline = []
     store = FakeStore(ready=True, operations=timeline)
