@@ -54,3 +54,17 @@ class EmploymentStatusChangeRead(BaseModel):
     employee: EmployeeRead
     employment_period: EmploymentPeriodRead
     event: EmploymentStatusEventRead
+
+
+class EmploymentRehireCreate(BaseModel):
+    site_id: uuid.UUID
+    position_id: uuid.UUID
+    start_date: date
+    department_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
