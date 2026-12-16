@@ -77,8 +77,9 @@ class GMReplicaSyncClient:
             raise ReplicaSyncError("Local replica did not reach the ready state.")
 
         # Recover a lost server acknowledgement before asking for another page.
-        # A 409 here can mean this local database was restored from a backup
-        # older than the server's durable device cursor. Replace it with a
+        # A 409 or 422 here can mean this local database was restored from a
+        # backup that no longer matches the server's durable device cursor.
+        # Replace it with a
         # current server snapshot rather than attempting to move the cursor back.
         cursor_recovery_attempted = False
         if metadata["last_applied_company_revision"] > metadata["last_acknowledged_company_revision"]:
