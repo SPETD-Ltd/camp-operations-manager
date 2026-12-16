@@ -631,6 +631,7 @@ def test_snapshot_install_runs_transfer_discrepancy_validation_atomically(monkey
     ).fetchone()[0]
     assert staged_status == "receiving"
 
+
 def test_commit_failure_rolls_back_and_releases_transaction():
     store = make_store()
     connection = store._db
