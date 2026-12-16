@@ -586,7 +586,7 @@ def test_transfer_revalidates_when_inventory_item_metadata_changes():
 
 def test_transfer_receipt_full_empty_item_requires_whole_quantity():
     from camp_replica.cross_document_validation import validate_stock_transfer_documents
-    db, _, _, receipt, *_ = transfer_fixture()
+    db, _, receipt, *_ = transfer_fixture()
     receipt["lines"][0]["quantity_received"] = "1.500"
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
