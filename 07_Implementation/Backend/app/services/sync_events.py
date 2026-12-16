@@ -1387,6 +1387,7 @@ def record_employment_period_sync_event(
         raise ValueError("The record does not match the employment period entity.")
     policy = get_sync_entity_policy("employment_period")
     values = {
+        "employee_id": str(period.employee_id),
         "start_date": period.start_date.isoformat(),
         "end_date": period.end_date.isoformat() if period.end_date else None,
         "status": period.status,
