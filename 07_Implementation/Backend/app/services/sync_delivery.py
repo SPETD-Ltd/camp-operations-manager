@@ -42,6 +42,8 @@ from app.models import (
     InventoryToolCustodyHandoverLine,
     InventoryToolMissingInvestigation,
     EmploymentAssignment,
+    EmploymentPeriod,
+    EmploymentStatusEvent,
     MembershipRole,
     Position,
     Site,
@@ -104,6 +106,8 @@ SYNC_ENTITY_MODELS = {
     "department": Department,
     "position": Position,
     "employment_assignment": EmploymentAssignment,
+    "employment_period": EmploymentPeriod,
+    "employment_status_event": EmploymentStatusEvent,
     "reference_category": ReferenceDataCategory,
     "reference_item": ReferenceDataItem,
     "reference_item_version": ReferenceDataItemVersion,
@@ -771,6 +775,18 @@ def build_sync_entity_scope_statement(
         model = company_models[policy.scope_kind]
         return select(model).where(model.company_id == company_id)
 
+    if policy.scope_kind == "employment_history":
+        # Employment history is deliberately company-wide HR data. Only GM
+        # replicas with both the delivery gate and dedicated history-read
+        # permission receive reason-free, actor-free projections.
+        require_company_permission(db, auth, company_id, policy.read_permission)
+        model = (
+            EmploymentPeriod
+            if policy.entity_type == "employment_period"
+            else EmploymentStatusEvent
+        )
+        return select(model).where(model.company_id == company_id)
+
     if policy.scope_kind == "employment_assignment":
         # The API requires a company-level assignments.read grant, then checks
         # each saved assignment against its site/department/project scope.
@@ -1303,6 +1319,30 @@ def serialize_sync_entity(
             "start_date": record.start_date.isoformat(),
             "end_date": record.end_date.isoformat() if record.end_date else None,
             "scope_of_responsibility": record.scope_of_responsibility,
+        }
+    elif policy.entity_type == "employment_period":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "employee_id": str(record.employee_id),
+            "start_date": record.start_date.isoformat(),
+            "end_date": record.end_date.isoformat() if record.end_date else None,
+            "status": record.status,
+            "status_changed_at": record.status_changed_at.isoformat() if record.status_changed_at else None,
+            "created_at": record.created_at.isoformat() if record.created_at else None,
+            "updated_at": record.updated_at.isoformat() if record.updated_at else None,
+        }
+    elif policy.entity_type == "employment_status_event":
+        projection = {
+            "id": str(record.id),
+            "company_id": str(record.company_id),
+            "employee_id": str(record.employee_id),
+            "employment_period_id": str(record.employment_period_id),
+            "event_type": record.event_type,
+            "from_status": record.from_status,
+            "to_status": record.to_status,
+            "effective_date": record.effective_date.isoformat(),
+            "created_at": record.created_at.isoformat() if record.created_at else None,
         }
     elif policy.entity_type == "employee":
         projection = {
