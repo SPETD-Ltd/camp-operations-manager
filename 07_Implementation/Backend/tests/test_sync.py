@@ -13,7 +13,8 @@ from app.database import SessionLocal
 from app.models import (
     CompanyMembership, MembershipRole, Role, SyncAuthAuditThrottle, SyncChange,
     SyncDevice, User, Permission, RolePermission, Project, Site,
-    SyncDeviceSnapshot, SyncOutboxEvent,
+    SyncDeviceSnapshot, SyncOutboxEvent, Employee, EmploymentPeriod,
+    EmploymentStatusEvent,
 )
 from app.models.audit import AuditLog
 from app.services.sync_outbox import record_sync_outbox_event
@@ -23,6 +24,8 @@ from app.services.sync_events import (
     record_organisation_reference_sync_event,
     record_project_relationship_sync_event,
     record_reference_data_sync_event,
+    record_employment_period_sync_event,
+    record_employment_status_event_sync_event,
 )
 from app.sync_policy import (
     SYNC_ENTITY_POLICIES,
@@ -1643,3 +1646,81 @@ def test_gm_snapshot_rejects_project_scoped_only_projection_read_permission(api_
     assert response.status_code == 403, response.text
 
 
+
+
+
+def test_employment_history_outbox_events_exclude_private_hr_fields(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    actor_user_id = uuid.UUID(api_context["user_id"])
+    suffix = uuid.uuid4().hex[:10]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"SYNC-HR-{suffix}",
+            first_name="History",
+            last_name="Projection",
+        )
+        db.add(employee)
+        db.flush()
+
+        period = EmploymentPeriod(
+            company_id=company_id,
+            employee_id=employee.id,
+            start_date=datetime(2020, 1, 1).date(),
+            end_date=datetime(2024, 6, 1).date(),
+            status="resigned",
+            status_changed_at=now,
+            status_changed_by_user_id=actor_user_id,
+            status_reason="Confidential HR narrative",
+        )
+        db.add(period)
+        db.flush()
+        record_employment_period_sync_event(
+            db, period=period, actor_user_id=actor_user_id,
+            operation_type="create",
+        )
+        record_employment_period_sync_event(
+            db, period=period, actor_user_id=actor_user_id,
+            operation_type="update",
+            changed_fields={"end_date", "status", "status_changed_at", "updated_at"},
+        )
+
+        event = EmploymentStatusEvent(
+            company_id=company_id,
+            employee_id=employee.id,
+            employment_period_id=period.id,
+            event_type="resigned",
+            from_status="active",
+            to_status="resigned",
+            effective_date=period.end_date,
+            actor_user_id=actor_user_id,
+            reason="Confidential HR narrative",
+        )
+        db.add(event)
+        db.flush()
+        record_employment_status_event_sync_event(
+            db, event=event, actor_user_id=actor_user_id
+        )
+        db.commit()
+
+        rows = db.scalars(
+            select(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == company_id,
+                SyncOutboxEvent.entity_type.in_(
+                    ("employment_period", "employment_status_event")
+                ),
+            ).order_by(SyncOutboxEvent.company_revision)
+        ).all()
+
+    assert [row.entity_type for row in rows] == [
+        "employment_period", "employment_period", "employment_status_event"
+    ]
+    for row in rows:
+        assert "reason" not in row.payload
+        assert "status_reason" not in row.payload
+        assert "actor_user_id" not in row.payload
+        assert "status_changed_by_user_id" not in row.payload
+    assert rows[0].payload["employee_id"] == str(employee.id)
+    assert rows[2].payload["employment_period_id"] == str(period.id)
