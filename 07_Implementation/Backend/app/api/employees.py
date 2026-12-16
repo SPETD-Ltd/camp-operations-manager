@@ -387,21 +387,12 @@ def _set_employee_active(employee_id, active, permission_code, request, db, auth
         )
         .limit(1)
     ) is not None
-    has_active_employment = db.scalar(
-        select(EmploymentPeriod.id)
-        .where(
-            EmploymentPeriod.company_id == employee.company_id,
-            EmploymentPeriod.employee_id == employee.id,
-            EmploymentPeriod.status == "active",
-        )
-        .limit(1)
-    ) is not None
 
-    if not active and has_active_employment:
+    if not active and has_employment_history:
         raise HTTPException(
             status_code=409,
             detail=(
-                "An employee with active employment must be separated through "
+                "An employee with employment history must be separated through "
                 "the employment lifecycle workflow."
             ),
         )
