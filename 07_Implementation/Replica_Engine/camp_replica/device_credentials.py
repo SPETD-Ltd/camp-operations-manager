@@ -113,7 +113,13 @@ class DeviceCredentialStore:
         account = _device_account(device_id)
         credential = _validate_credential(credential)
         with _exclusive_key_lock(self._lock_path):
-            if self._read(account) is not None:
+            existing = self._read(account)
+            if existing is not None:
+                if hmac.compare_digest(existing, credential):
+                    # A prior write may have reached the keyring even if its
+                    # read-back failed. Exact-value retries are safe; a
+                    # different value still requires explicit rotation.
+                    return
                 raise DeviceCredentialError(
                     "A device credential already exists; use explicit rotation."
                 )
