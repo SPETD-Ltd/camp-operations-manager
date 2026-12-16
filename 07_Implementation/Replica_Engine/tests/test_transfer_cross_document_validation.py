@@ -963,3 +963,19 @@ def test_transfer_discrepancy_rejects_duplicate_company_codes():
     with pytest.raises(CrossDocumentValidationError, match="duplicates discrepancy code"):
         validate_transfer_discrepancy_documents(db)
 
+def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, _ = discrepancy_fixture()
+    pending = {
+        "id": uid(), "company_id": transfer["company_id"],
+        "transfer_id": uid(), "status": "draft",
+        "discrepancy_code": discrepancy["discrepancy_code"],
+        "reported_at": "2026-12-16T00:03:00+00:00",
+        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reason_code": "missing", "reason_details": "Pending transfer report.",
+        "lines": [],
+    }
+    add_entity(db, "inventory_stock_transfer_discrepancy", pending)
+    with pytest.raises(CrossDocumentValidationError, match="duplicates discrepancy code"):
+        validate_transfer_discrepancy_documents(db)
+
