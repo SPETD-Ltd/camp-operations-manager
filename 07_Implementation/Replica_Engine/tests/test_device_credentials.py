@@ -1,0 +1,134 @@
+import stat
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+import camp_replica.key_store as key_store
+from camp_replica.device_credentials import (
+    DeviceCredentialError,
+    DeviceCredentialStore,
+    SERVICE_NAME,
+)
+
+
+DEVICE = str(uuid.uuid4())
+
+
+class FakeKeyring:
+    __module__ = "keyring.backends.SecretService"
+    __qualname__ = "Keyring"
+    priority = 5
+
+    def __init__(self, *, persist=True):
+        self.values = {}
+        self.persist = persist
+
+    def get_password(self, service, account):
+        return self.values.get((service, account))
+
+    def set_password(self, service, account, password):
+        if self.persist:
+            self.values[(service, account)] = password
+
+    def delete_password(self, service, account):
+        self.values.pop((service, account), None)
+
+
+@pytest.fixture(autouse=True)
+def _provide_test_secret_service_class(monkeypatch):
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=FakeKeyring)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
+
+
+def test_initial_credential_is_stored_and_loaded_from_os_store(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(
+        backend, lock_path=tmp_path / "device-credential.lock"
+    )
+
+    store.store_credential(DEVICE, "server-issued-token_123")
+    assert store.load_credential(DEVICE) == "server-issued-token_123"
+    assert backend.values[(SERVICE_NAME, DEVICE)] == "server-issued-token_123"
+    assert stat.S_IMODE(
+        (tmp_path / "device-credential.lock").stat().st_mode
+    ) == 0o600
+
+
+def test_initial_store_does_not_overwrite_existing_credential(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    store.store_credential(DEVICE, "original-token")
+
+    with pytest.raises(DeviceCredentialError, match="explicit rotation"):
+        store.store_credential(DEVICE, "replacement-token")
+
+    assert store.load_credential(DEVICE) == "original-token"
+
+
+def test_rotation_requires_existing_credential_and_verifies_replacement(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+
+    with pytest.raises(DeviceCredentialError, match="not stored"):
+        store.rotate_credential(DEVICE, "replacement-token")
+
+    store.store_credential(DEVICE, "original-token")
+    store.rotate_credential(DEVICE, "replacement-token")
+    assert store.load_credential(DEVICE) == "replacement-token"
+
+
+def test_failed_persistence_does_not_report_success(tmp_path):
+    backend = FakeKeyring(persist=False)
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+
+    with pytest.raises(DeviceCredentialError, match="did not persist"):
+        store.store_credential(DEVICE, "server-issued-token")
+
+
+def test_delete_removes_credential_and_is_idempotent(tmp_path):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    store.store_credential(DEVICE, "server-issued-token")
+
+    store.delete_credential(DEVICE)
+    store.delete_credential(DEVICE)
+
+    with pytest.raises(DeviceCredentialError, match="No registered"):
+        store.load_credential(DEVICE)
+    assert (SERVICE_NAME, DEVICE) not in backend.values
+
+
+@pytest.mark.parametrize(
+    "credential",
+    [
+        "",
+        "contains whitespace",
+        "line\nbreak",
+        "header\rvalue",
+        "non-ascii-£",
+        "x" * 4097,
+    ],
+)
+def test_invalid_credentials_are_rejected_before_storage(tmp_path, credential):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+
+    with pytest.raises(DeviceCredentialError, match="invalid"):
+        store.store_credential(DEVICE, credential)
+
+    assert backend.values == {}
+
+
+@pytest.mark.parametrize("device_id", ["not-a-uuid", DEVICE.upper()])
+def test_noncanonical_device_identity_is_rejected(tmp_path, device_id):
+    store = DeviceCredentialStore(
+        FakeKeyring(), lock_path=tmp_path / "credential.lock"
+    )
+
+    with pytest.raises(DeviceCredentialError, match="identity"):
+        store.store_credential(device_id, "server-issued-token")
