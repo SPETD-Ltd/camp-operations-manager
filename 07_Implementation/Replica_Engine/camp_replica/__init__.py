@@ -1,5 +1,7 @@
 """Local, durable replica primitives for Camp Operations Manager."""
 from .schema_registry import SUPPORTED_ENTITY_SCHEMAS, default_supported_schemas
+from .sync_client import GMReplicaSyncClient, ReplicaSyncError
+from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
 from .store import (
     EncryptionUnavailable,
     ReplicaError,
@@ -14,5 +16,6 @@ __all__ = [
     "EncryptionUnavailable", "ReplicaError", "ReplicaIntegrityError",
     "ReplicaStore", "UnsupportedSchemaError", "canonical_json",
     "SUPPORTED_ENTITY_SCHEMAS", "default_supported_schemas",
-    "manifest_sha256",
+    "manifest_sha256", "GMReplicaHTTPTransport", "GMReplicaSyncClient",
+    "ReplicaSyncError", "SyncHTTPError", "SyncTransportError",
 ]
