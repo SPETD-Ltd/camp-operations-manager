@@ -266,3 +266,10 @@ def test_catalogue_seed_adds_replica_delivery_gates_to_existing_company_admin_on
                 assert "sync.delivery.inventory_tool_asset" not in custom_codes
         finally:
             db.rollback()
+
+
+
+def test_employment_history_read_permission_is_separate_and_in_admin_template():
+    assert "employment.history.read" in PERMISSIONS
+    assert "employment.history.read" in ROLE_TEMPLATES["company_admin"]["permissions"]
+    assert "employment.history.read" != "employment.manage"

@@ -78,6 +78,7 @@ PERMISSIONS = {
     "employees.update": "Update employee records",
     "employees.deactivate": "Deactivate employee records",
     "employees.activate": "Reactivate employee records",
+    "employment.history.read": "View non-narrative employment period and status history",
     "employment.manage": "Record formal employment separation and rehire decisions",
     "assignments.read": "View employee employment assignments",
     "assignments.manage": "Create, update and end employment assignments",

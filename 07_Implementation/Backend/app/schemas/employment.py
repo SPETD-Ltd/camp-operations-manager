@@ -68,3 +68,36 @@ class EmploymentRehireCreate(BaseModel):
     @classmethod
     def clean_notes(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
+
+
+
+class EmploymentPeriodHistoryRead(BaseModel):
+    """Non-narrative period summary; HR reasons remain separately protected."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    start_date: date
+    end_date: date | None
+    status: str
+    status_changed_at: datetime | None
+
+
+class EmploymentStatusEventHistoryRead(BaseModel):
+    """Non-narrative event summary without actor identity or free-text reason."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    employment_period_id: uuid.UUID
+    event_type: str
+    from_status: str | None
+    to_status: str
+    effective_date: date
+    created_at: datetime
+
+
+class EmploymentHistoryRead(BaseModel):
+    employee_id: uuid.UUID
+    periods: list[EmploymentPeriodHistoryRead]
+    events: list[EmploymentStatusEventHistoryRead]
