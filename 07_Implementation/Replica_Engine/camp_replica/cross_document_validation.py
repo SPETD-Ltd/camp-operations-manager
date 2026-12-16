@@ -1150,8 +1150,9 @@ def validate_stock_request_issue_documents(
     a GM replica may have independently withheld historical records.
     """
     relevant = {
-        "inventory_stock_request", "inventory_stock_reservation",
-        "inventory_stock_issue", "inventory_stock_transaction",
+        "inventory_item", "inventory_stock_request",
+        "inventory_stock_reservation", "inventory_stock_issue",
+        "inventory_stock_transaction",
     }
     if changed_entity_type is not None and changed_entity_type not in relevant:
         return
