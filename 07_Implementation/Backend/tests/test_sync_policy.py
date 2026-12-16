@@ -4129,7 +4129,7 @@ def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
 
 def test_every_registered_sync_entity_has_a_model_and_serializer():
     assert set(SYNC_ENTITY_MODELS) == set(SYNC_ENTITY_POLICIES)
-    assert len(SYNC_ENTITY_MODELS) == 38
+    assert len(SYNC_ENTITY_MODELS) == 40
 
 
 
