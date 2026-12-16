@@ -1097,6 +1097,8 @@ def test_gm_device_bootstraps_atomic_full_snapshot_before_delta_pull(api_context
     )
     assert created.status_code == 201, created.text
     snapshot = created.json()
+    assert snapshot["company_id"] == str(company_id)
+    assert snapshot["device_id"] == device["id"]
     assert snapshot["item_count"] == 2
     assert snapshot["snapshot_revision"] == 2
 
