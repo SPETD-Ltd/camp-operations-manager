@@ -113,7 +113,12 @@ def validate_stock_return_documents(
                             f"Stock return {return_id} line does not match its original issue movement."
                         )
 
-        return_tx = transaction_by_id.get(return_doc["stock_transaction_id"])
+        return_transaction_id = return_doc.get("stock_transaction_id")
+        if return_doc.get("status") in {"posted", "acknowledged"} and not return_transaction_id:
+            raise CrossDocumentValidationError(
+                f"Posted stock return {return_id} has no ledger transaction link."
+            )
+        return_tx = transaction_by_id.get(return_transaction_id)
         if return_tx is None:
             continue
         if return_tx.get("company_id") != return_doc.get("company_id"):
