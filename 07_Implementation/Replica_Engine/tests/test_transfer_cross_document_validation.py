@@ -511,7 +511,7 @@ def test_transfer_receipt_rejects_invalid_stock_conditions(condition):
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
         (json.dumps(receipt), receipt["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line condition"):
+    with pytest.raises(CrossDocumentValidationError, match="invalid line condition"):
         validate_stock_transfer_documents(db)
 
 
@@ -524,7 +524,7 @@ def test_transfer_receipt_rejects_invalid_container_states(state):
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
         (json.dumps(receipt), receipt["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line condition"):
+    with pytest.raises(CrossDocumentValidationError, match="invalid line condition"):
         validate_stock_transfer_documents(db)
 
 
