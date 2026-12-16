@@ -319,6 +319,46 @@ def validate_stock_transfer_documents(
 
     for transfer in transfers:
         transfer_id = transfer["id"]
+        transfer_status = transfer.get("status")
+        if transfer_status not in {
+            "draft", "in_transit", "partially_received", "received",
+            "closed_with_discrepancy", "cancelled",
+        }:
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer_id} has an invalid lifecycle status."
+            )
+        transfer_code = transfer.get("transfer_code")
+        if not isinstance(transfer_code, str) or transfer_code != transfer_code.upper():
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer_id} has an invalid transfer code."
+            )
+        if (
+            not transfer.get("requested_at")
+            or not transfer.get("created_by_user_id")
+            or not transfer.get("source_location_id")
+            or not transfer.get("destination_location_id")
+            or transfer.get("source_location_id") == transfer.get("destination_location_id")
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer_id} has invalid required header details."
+            )
+        dispatch_evidence = (
+            transfer.get("dispatched_at"),
+            transfer.get("dispatched_by_employee_id"),
+            transfer.get("dispatched_by_user_id"),
+            transfer.get("dispatch_transaction_id"),
+        )
+        if (
+            (transfer_status in {"draft", "cancelled"} and any(
+                value is not None for value in dispatch_evidence
+            ))
+            or (transfer_status in {
+                "in_transit", "partially_received", "received", "closed_with_discrepancy"
+            } and any(not value for value in dispatch_evidence))
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer_id} has inconsistent dispatch audit evidence."
+            )
         seen_line_numbers: set[int] = set()
         seen_buckets: set[tuple[Any, Any, Any, Any]] = set()
         for transfer_line in transfer.get("lines", []):
@@ -484,7 +524,57 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has inconsistent lifecycle timestamps."
             )
+        receipt_code = receipt.get("receipt_code")
+        if not isinstance(receipt_code, str) or receipt_code != receipt_code.upper():
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has an invalid receipt code."
+            )
+        if (
+            not receipt.get("received_at")
+            or not receipt.get("received_by_employee_id")
+            or not receipt.get("created_by_user_id")
+            or not receipt.get("received_by_user_id")
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has invalid required header details."
+            )
+        posted_by_user_id = receipt.get("posted_by_user_id")
+        if (
+            (receipt_status == "draft" and posted_by_user_id is not None)
+            or (receipt_status == "posted" and not posted_by_user_id)
+        ):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has inconsistent posting audit evidence."
+            )
         receipt_lines = receipt.get("lines", [])
+        for receipt_line in receipt_lines:
+            try:
+                received_quantity = Decimal(
+                    str(receipt_line.get("quantity_received"))
+                )
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} has an invalid received quantity."
+                ) from exc
+            if (
+                not received_quantity.is_finite()
+                or received_quantity <= 0
+                or receipt_line.get("stock_condition") not in {
+                    "available", "quarantined", "damaged"
+                }
+                or receipt_line.get("container_state") not in {None, "full", "empty"}
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} has an invalid quantity or line condition."
+                )
+            item = items.get(receipt_line.get("item_id"))
+            if item is not None and item.get("stock_method") == "full_empty_containers" and (
+                receipt_line.get("container_state") not in {"full", "empty"}
+                or received_quantity != received_quantity.to_integral_value()
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} has an invalid full/empty container quantity or state."
+                )
         transfer_line_ids = [line.get("transfer_line_id") for line in receipt_lines]
         if len(transfer_line_ids) != len(set(transfer_line_ids)):
             raise CrossDocumentValidationError(
@@ -524,25 +614,6 @@ def validate_stock_transfer_documents(
                     raise CrossDocumentValidationError(
                         f"Transfer receipt {receipt_id} line does not match its dispatched transfer line."
                     )
-                item = items.get(receipt_line.get("item_id"))
-                if item is not None and item.get("stock_method") == "full_empty_containers":
-                    try:
-                        received_quantity = Decimal(
-                            str(receipt_line.get("quantity_received"))
-                        )
-                    except (InvalidOperation, TypeError, ValueError) as exc:
-                        raise CrossDocumentValidationError(
-                            f"Transfer receipt {receipt_id} has an invalid full/empty container quantity."
-                        ) from exc
-                    if (
-                        not received_quantity.is_finite()
-                        or received_quantity <= 0
-                        or received_quantity != received_quantity.to_integral_value()
-                    ):
-                        raise CrossDocumentValidationError(
-                            f"Transfer receipt {receipt_id} has an invalid full/empty container quantity."
-                        )
-
         if receipt.get("status") == "posted" and transfer.get("status") not in {
             "in_transit", "partially_received", "received", "closed_with_discrepancy"
         }:
