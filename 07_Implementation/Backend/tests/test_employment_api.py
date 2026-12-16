@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -311,3 +311,114 @@ def test_generic_reactivation_cannot_bypass_rehire_workflow(
         period = db.get(EmploymentPeriod, ids["period_id"])
         assert employee.is_active is False
         assert period.status == "resigned"
+
+
+
+def test_resigned_employee_can_be_rehired_into_a_new_period_and_assignment(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status="resigned",
+                effective_date=date.today(),
+                reason="Resigned in good standing",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    with SessionLocal() as db:
+        site = db.scalar(select(Site).where(Site.company_id == ids["company_id"]))
+        position = db.scalar(
+            select(Position).where(Position.company_id == ids["company_id"])
+        )
+        start_date = date.today() + timedelta(days=1)
+        result = employment_api.rehire_employee(
+            ids["employee_id"],
+            employment_api.EmploymentRehireCreate(
+                site_id=site.id,
+                position_id=position.id,
+                start_date=start_date,
+                notes="Rehired into a new role.",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+        assert result["employee"].is_active is True
+        assert result["employment_period"].status == "active"
+        assert result["employment_period"].start_date == start_date
+        assert result["event"].event_type == "rehired"
+        assert result["event"].from_status is None
+        assert result["event"].to_status == "active"
+        assert result["event"].reason is None
+        assert result["event"].effective_date == start_date
+
+        periods = db.scalars(
+            select(EmploymentPeriod)
+            .where(EmploymentPeriod.employee_id == ids["employee_id"])
+            .order_by(EmploymentPeriod.start_date)
+        ).all()
+        assignments = db.scalars(
+            select(EmploymentAssignment)
+            .where(EmploymentAssignment.employee_id == ids["employee_id"])
+            .order_by(EmploymentAssignment.start_date)
+        ).all()
+        assert len(periods) == 2
+        assert len(assignments) == 2
+        assert assignments[1].start_date == start_date
+
+
+@pytest.mark.parametrize("terminal_status", ["dismissed", "deceased"])
+def test_dismissed_or_deceased_employee_cannot_be_rehired(
+    employment_case, employment_api_stubs, terminal_status
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status=terminal_status,
+                effective_date=date.today(),
+                reason="Terminal employment status",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    with SessionLocal() as db:
+        site = db.scalar(select(Site).where(Site.company_id == ids["company_id"]))
+        position = db.scalar(
+            select(Position).where(Position.company_id == ids["company_id"])
+        )
+        with pytest.raises(HTTPException) as exc:
+            employment_api.rehire_employee(
+                ids["employee_id"],
+                employment_api.EmploymentRehireCreate(
+                    site_id=site.id,
+                    position_id=position.id,
+                    start_date=date.today() + timedelta(days=1),
+                ),
+                _request(),
+                db,
+                _auth(ids["user_id"]),
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        periods = db.scalars(
+            select(EmploymentPeriod).where(
+                EmploymentPeriod.employee_id == ids["employee_id"]
+            )
+        ).all()
+        assert employee.is_active is False
+        assert len(periods) == 1
+        assert periods[0].status == terminal_status
