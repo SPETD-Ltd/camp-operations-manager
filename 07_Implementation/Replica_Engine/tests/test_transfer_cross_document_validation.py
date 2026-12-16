@@ -967,6 +967,52 @@ def test_transfer_discrepancy_rejects_non_finite_received_quantity():
         validate_transfer_discrepancy_documents(db)
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("line_number", 0, "invalid line number"),
+        ("quantity_lost", "Infinity", "invalid quantity"),
+        ("item_id", None, "invalid required line details"),
+    ],
+)
+def test_transfer_discrepancy_validates_line_local_fields_while_transfer_is_pending(
+    field, value, message
+):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, line = discrepancy_fixture()
+    line[field] = value
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match=message):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_duplicate_line_numbers_while_transfer_is_pending():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, line = discrepancy_fixture()
+    duplicate = dict(line)
+    duplicate.update({"id": uid(), "line_number": line["line_number"] + 1})
+    discrepancy["lines"].append(duplicate)
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a transfer line"):
+        validate_transfer_discrepancy_documents(db)
+
+
 def test_transfer_discrepancy_defers_pending_transfer_line_reference():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, discrepancy, line = discrepancy_fixture()
