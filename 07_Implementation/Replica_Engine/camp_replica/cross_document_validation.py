@@ -1162,6 +1162,9 @@ def validate_stock_request_issue_documents(
     reservations = {
         value["id"]: value for value in _entities(db, "inventory_stock_reservation")
     }
+    items = {
+        value["id"]: value for value in _entities(db, "inventory_item")
+    }
     transactions = {
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
     }
@@ -1205,6 +1208,26 @@ def validate_stock_request_issue_documents(
                 raise CrossDocumentValidationError(
                     f"Stock request line {line_id} has invalid requested or approved details."
                 )
+            item = items.get(request_line.get("item_id"))
+            if item is not None:
+                if (
+                    item.get("company_id") != request.get("company_id")
+                    or request_line.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock request line {line_id} does not match its item company or base unit."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    request_line.get("container_state") not in {"full", "empty"}
+                    or requested != requested.to_integral_value()
+                    or (
+                        approved is not None
+                        and approved != approved.to_integral_value()
+                    )
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock request line {line_id} has an invalid full/empty container quantity or state."
+                    )
 
     # Reservations are valid only against the exact approved request line,
     # item, unit, container state and project that created the commitment.
@@ -1264,6 +1287,22 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock reservation {reservation_id} does not match its approved request line."
             )
+        item = items.get(reservation.get("item_id"))
+        if item is not None:
+            if (
+                item.get("company_id") != reservation.get("company_id")
+                or reservation.get("unit") != item.get("base_unit")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock reservation {reservation_id} does not match its item company or base unit."
+                )
+            if item.get("stock_method") == "full_empty_containers" and (
+                reservation.get("container_state") not in {"full", "empty"}
+                or quantity != quantity.to_integral_value()
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock reservation {reservation_id} has an invalid full/empty container quantity or state."
+                )
         if request_line.get("quantity_approved") is None:
             raise CrossDocumentValidationError(
                 f"Stock reservation {reservation_id} points to a request line without an approved quantity."
@@ -1385,6 +1424,21 @@ def validate_stock_request_issue_documents(
                 + movement_quantity
             )
             approved_by_request_line[line_id] = approved_quantity
+            item = items.get(movement.get("item_id"))
+            if item is not None and (
+                item.get("company_id") != issue.get("company_id")
+                or movement.get("unit") != item.get("base_unit")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} movement does not match its item company or base unit."
+                )
+            if item is not None and item.get("stock_method") == "full_empty_containers" and (
+                movement.get("from_container_state") not in {"full", "empty"}
+                or movement_quantity != movement_quantity.to_integral_value()
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} has an invalid full/empty container quantity or state."
+                )
             if (
                 not movement_quantity.is_finite()
                 or not approved_quantity.is_finite()
