@@ -1099,6 +1099,45 @@ def test_stock_reservation_defers_pending_request_line_reference():
     validate_stock_request_issue_documents(db)
 
 
+def test_stock_request_rejects_non_finite_requested_quantity():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    request["lines"][0]["quantity_requested"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid requested or approved details"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_reservation_rejects_infinite_reserved_quantity():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, reservation, *_ = stock_request_issue_fixture()
+    reservation["quantity_reserved"] = "Infinity"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_reservation' AND entity_id=?",
+        (json.dumps(reservation), reservation["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its approved request line"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_rejects_non_finite_movement_quantity():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, _, transaction, _ = stock_request_issue_fixture()
+    transaction["lines"][0]["quantity"] = "NaN"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its request line"):
+        validate_stock_request_issue_documents(db)
+
+
 def test_stock_issue_rejects_movement_without_request_line_link():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, _, _, _, transaction, _ = stock_request_issue_fixture()
