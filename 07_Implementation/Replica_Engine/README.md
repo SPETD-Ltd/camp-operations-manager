@@ -13,7 +13,7 @@ The client schema registry currently mirrors all 38 backend GM delivery entity p
 ## Implemented guarantees
 
 - Fixed-page snapshot staging with exact ordinal, identity, schema, page-envelope metadata and page checks.
-- Enforces the server snapshot contract limits of 100,000 items, 500 items per page, and a 64 MiB canonical UTF-8 manifest and 500 items per page before staging.
+- Enforces the server snapshot contract limits of 100,000 items, 500 items per page, and a 64 MiB canonical UTF-8 manifest before staging.
 - Canonical UTF-8 JSON manifest SHA-256 compatible with the server snapshot implementation.
 - Idempotent page retry; conflicting replay is rejected.
 - Explicit, idempotent cancellation of receiving snapshots; installed baselines cannot be cancelled.
