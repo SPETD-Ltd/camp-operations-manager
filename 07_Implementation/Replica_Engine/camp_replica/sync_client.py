@@ -71,10 +71,22 @@ class GMReplicaSyncClient:
             raise ReplicaSyncError("Local replica did not reach the ready state.")
 
         # Recover a lost server acknowledgement before asking for another page.
+        # A 409 here can mean this local database was restored from a backup
+        # older than the server's durable device cursor. Replace it with a
+        # current server snapshot rather than attempting to move the cursor back.
+        cursor_recovery_attempted = False
         if metadata["last_applied_company_revision"] > metadata["last_acknowledged_company_revision"]:
             applied = metadata["last_applied_company_revision"]
-            self._acknowledge_changes(applied)
-            self.store.mark_acknowledged(applied)
+            try:
+                self._acknowledge_changes(applied)
+            except SyncHTTPError as exc:
+                if exc.status_code != 409:
+                    raise
+                self._recover_from_server_cursor_conflict()
+                cursor_recovery_attempted = True
+                snapshot_installed = True
+            else:
+                self.store.mark_acknowledged(applied)
             metadata = self.store.metadata()
 
         batches = 0
@@ -82,9 +94,22 @@ class GMReplicaSyncClient:
         while batches < max_delta_batches:
             metadata = self.store.metadata()
             cursor = metadata["last_acknowledged_company_revision"]
-            pulled = self.transport.pull_changes(
-                after_revision=cursor, limit=self.delta_batch_size
-            )
+            try:
+                pulled = self.transport.pull_changes(
+                    after_revision=cursor, limit=self.delta_batch_size
+                )
+            except SyncHTTPError as exc:
+                if exc.status_code != 409:
+                    raise
+                if cursor_recovery_attempted:
+                    raise ReplicaSyncError(
+                        "The server cursor still conflicts after a replacement snapshot; "
+                        "sync stopped for explicit recovery."
+                    ) from exc
+                self._recover_from_server_cursor_conflict()
+                cursor_recovery_attempted = True
+                snapshot_installed = True
+                continue
             if not isinstance(pulled, dict):
                 raise ReplicaSyncError("Change-feed response is not an object.")
             if pulled.get("device_id") != self.transport.device_id:
@@ -134,6 +159,20 @@ class GMReplicaSyncClient:
                 != final["last_acknowledged_company_revision"]
             ),
         }
+
+    def _recover_from_server_cursor_conflict(self) -> None:
+        """Replace a stale local baseline after the server rejects its cursor.
+
+        The server snapshot is staged at the current company revision and the
+        server refuses to acknowledge a snapshot older than its device cursor.
+        ReplicaStore also refuses a snapshot older than the locally committed
+        cursor, so this path cannot silently roll either side backwards.
+        """
+        self._create_and_download_snapshot()
+        metadata = self.store.metadata()
+        if metadata is None or metadata["state"] != "awaiting_snapshot_ack":
+            raise ReplicaSyncError("Replacement snapshot was not installed.")
+        self._finish_snapshot_with_recovery(metadata)
 
     def _acknowledge_changes(self, through_revision: int) -> None:
         response = self.transport.acknowledge_changes(
