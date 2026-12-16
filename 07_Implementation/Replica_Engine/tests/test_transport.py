@@ -362,6 +362,64 @@ def test_credential_rotation_can_be_retried_after_local_vault_failure():
     assert json.loads(opener.requests[1].data)["current_credential"] == "a" * 64
 
 
+def test_credential_rotation_recovers_when_keyring_write_persisted_before_error():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.fail_after_write = True
+            self.writes = []
+
+        def load_credential(self, device_id):
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            self.value = credential
+            self.writes.append(credential)
+            if self.fail_after_write:
+                self.fail_after_write = False
+                raise RuntimeError("keyring read-back failed")
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "credential_version": 5,
+            })
+
+    credentials = CredentialStore()
+    opener = SequenceOpener()
+    client = transport_with_store(opener, credentials)
+    kwargs = {
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_store": credentials,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+
+    with pytest.raises(RuntimeError, match="keyring read-back failed"):
+        client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "b" * 64
+    assert client._device_token == "a" * 64
+
+    result = client.rotate_device_credential(**kwargs)
+
+    assert result["credential_version"] == 5
+    assert client._device_token == "b" * 64
+    assert len(opener.requests) == 2
+    retry_payload = json.loads(opener.requests[1].data)
+    assert retry_payload == {
+        "current_credential": "b" * 64,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+
+
 def test_credential_rotation_rejects_unexpected_server_result_before_local_write():
     class CredentialStore:
         def __init__(self):
