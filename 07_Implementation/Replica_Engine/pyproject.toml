@@ -7,7 +7,10 @@ name = "camp-operations-replica-engine"
 version = "0.1.0"
 description = "Crash-safe local replica storage primitives for Camp Operations Manager"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "keyring==25.7.0",
+    "sqlcipher3==0.6.5",
+]
 
 [tool.setuptools.packages.find]
 include = ["camp_replica*"]
