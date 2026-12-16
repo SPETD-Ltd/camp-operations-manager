@@ -1085,10 +1085,57 @@ def validate_stock_request_issue_documents(
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
     }
 
+    # Validate the delivered request decision and line bounds before
+    # evaluating reservations or issues that depend on those approvals.
+    valid_request_statuses = {
+        "draft", "submitted", "approved", "partially_approved",
+        "rejected", "cancelled", "fulfilled",
+    }
+    for request in requests.values():
+        request_id = request["id"]
+        status = request.get("status")
+        if status not in valid_request_statuses:
+            raise CrossDocumentValidationError(
+                f"Stock request {request_id} has an invalid lifecycle status."
+            )
+        if status in {"approved", "partially_approved", "rejected", "fulfilled"} and not request.get("approved_at"):
+            raise CrossDocumentValidationError(
+                f"Decided stock request {request_id} has no approval timestamp."
+            )
+        for request_line in request.get("lines", []):
+            line_id = request_line["id"]
+            try:
+                requested = Decimal(str(request_line.get("quantity_requested")))
+                approved_value = request_line.get("quantity_approved")
+                approved = Decimal(str(approved_value)) if approved_value is not None else None
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock request line {line_id} contains an invalid quantity."
+                ) from exc
+            if (
+                requested <= 0
+                or (approved is not None and (approved < 0 or approved > requested))
+                or not isinstance(request_line.get("unit"), str)
+                or not request_line["unit"].strip()
+                or request_line.get("container_state") not in {None, "full", "empty"}
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock request line {line_id} has invalid requested or approved details."
+                )
+
     # Reservations are valid only against the exact approved request line,
     # item, unit, container state and project that created the commitment.
     for reservation in reservations.values():
         reservation_id = reservation["id"]
+        reservation_status = reservation.get("status")
+        if reservation_status not in {"active", "fulfilled", "released", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Stock reservation {reservation_id} has an invalid lifecycle status."
+            )
+        if reservation_status in {"released", "cancelled"} and not reservation.get("released_at"):
+            raise CrossDocumentValidationError(
+                f"Released stock reservation {reservation_id} has no release timestamp."
+            )
         line_id = reservation.get("request_line_id")
         request_root = _target_root(
             db, "inventory_stock_request", line_id, "lines[].id"
