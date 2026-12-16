@@ -342,6 +342,15 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer {transfer_id} has invalid required header details."
             )
+        if (
+            transfer_status in {
+                "in_transit", "partially_received", "received", "closed_with_discrepancy"
+            }
+            and not transfer.get("dispatch_transaction_id")
+        ):
+            raise CrossDocumentValidationError(
+                f"Dispatched transfer {transfer_id} has no dispatch transaction link."
+            )
         dispatch_evidence = (
             transfer.get("dispatched_at"),
             transfer.get("dispatched_by_employee_id"),
@@ -565,16 +574,18 @@ def validate_stock_transfer_documents(
                 raise CrossDocumentValidationError(
                     f"Transfer receipt {receipt_id} has an invalid received quantity."
                 ) from exc
+            if not received_quantity.is_finite() or received_quantity <= 0:
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} has an invalid received quantity."
+                )
             if (
-                not received_quantity.is_finite()
-                or received_quantity <= 0
-                or receipt_line.get("stock_condition") not in {
+                receipt_line.get("stock_condition") not in {
                     "available", "quarantined", "damaged"
                 }
                 or receipt_line.get("container_state") not in {None, "full", "empty"}
             ):
                 raise CrossDocumentValidationError(
-                    f"Transfer receipt {receipt_id} has an invalid quantity or line condition."
+                    f"Transfer receipt {receipt_id} has an invalid line condition."
                 )
             item = items.get(receipt_line.get("item_id"))
             if item is not None and item.get("stock_method") == "full_empty_containers" and (
