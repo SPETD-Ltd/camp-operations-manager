@@ -111,7 +111,8 @@ def validate_stock_return_documents(
                 ) from exc
             condition = return_line.get("return_condition")
             if (
-                quantity_returned <= 0
+                not quantity_returned.is_finite()
+                or quantity_returned <= 0
                 or not isinstance(return_line.get("unit"), str)
                 or not return_line["unit"].strip()
                 or condition not in valid_return_conditions
@@ -133,6 +134,10 @@ def validate_stock_return_documents(
                     f"Stock return {return_id} points to an issue that is not posted or acknowledged."
                 )
             issue_transaction_id = issue_doc.get("stock_transaction_id")
+            if not issue_transaction_id:
+                raise CrossDocumentValidationError(
+                    f"Original issue for stock return {return_id} has no ledger transaction link."
+                )
             issue_tx = transaction_by_id.get(issue_transaction_id)
             if issue_tx is not None:
                 if issue_tx.get("company_id") != issue_doc.get("company_id"):
@@ -167,7 +172,7 @@ def validate_stock_return_documents(
                         )
 
         return_transaction_id = return_doc.get("stock_transaction_id")
-        if return_status in {"posted", "acknowledged"} and not return_transaction_id:
+        if not return_transaction_id:
             raise CrossDocumentValidationError(
                 f"Posted stock return {return_id} has no ledger transaction link."
             )
@@ -181,10 +186,6 @@ def validate_stock_return_documents(
         if return_tx.get("transaction_type") != "return":
             raise CrossDocumentValidationError(
                 f"Stock return {return_id} is linked to a non-return transaction."
-            )
-        if return_doc.get("status") in {"posted", "acknowledged"} and return_tx.get("status") != "posted":
-            raise CrossDocumentValidationError(
-                f"Posted stock return {return_id} is linked to an unposted transaction."
             )
         if return_tx.get("status") != "posted":
             if return_status in {"posted", "acknowledged"}:
