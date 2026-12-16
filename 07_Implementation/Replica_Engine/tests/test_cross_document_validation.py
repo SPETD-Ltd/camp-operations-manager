@@ -509,6 +509,7 @@ def source_document_fixture():
     receipt = {
         "id": receipt_id, "company_id": company, "location_id": location,
         "status": "posted", "stock_transaction_id": receipt_tx_id,
+        "posted_at": "2026-12-16T00:01:00+00:00",
         "lines": [receipt_line],
     }
     receipt_tx = {
@@ -1414,3 +1415,40 @@ def test_unposted_stock_count_rejects_posting_transaction_link():
         (json.dumps(count), count["id"]),
     )
     validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_goods_receipt_rejects_unknown_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["status"] = "approved"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_posted_goods_receipt_requires_posting_timestamp():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no posting timestamp"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_cancelled_goods_receipt_rejects_ledger_transaction_link():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["status"] = "cancelled"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="Unposted goods receipt"):
+        validate_receipt_count_adjustment_documents(db)
