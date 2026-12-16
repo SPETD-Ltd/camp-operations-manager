@@ -729,7 +729,8 @@ class ReplicaStore:
                     raise ReplicaIntegrityError("Unsupported delta operation.")
                 if not isinstance(event["is_tombstone"], bool) or event["is_tombstone"] != (operation == "delete"):
                     raise ReplicaIntegrityError("Delta tombstone flag contradicts its operation.")
-                _uuid(event["actor_user_id"], "event actor")
+                if event["actor_user_id"] is not None:
+                    _uuid(event["actor_user_id"], "event actor")
                 if event["origin_device_id"] is not None:
                     _uuid(event["origin_device_id"], "origin device")
                 if event["source_change_id"] is not None:
