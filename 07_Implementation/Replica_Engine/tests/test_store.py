@@ -978,6 +978,18 @@ def test_receiving_snapshot_stages_are_discoverable_after_restart(tmp_path):
     assert stages[second_id]["received_item_count"] == 0
     assert all("items" not in stage and "payload" not in stage for stage in stages.values())
 
+    original_total_bytes = stages[first_id]["total_bytes"]
+    resumed_store._db.execute(
+        "UPDATE snapshot_staging SET total_bytes = total_bytes + 1 WHERE snapshot_id = ?",
+        (first_id,),
+    )
+    with pytest.raises(ReplicaIntegrityError, match="byte counter"):
+        resumed_store.list_receiving_snapshots()
+    resumed_store._db.execute(
+        "UPDATE snapshot_staging SET total_bytes = ? WHERE snapshot_id = ?",
+        (original_total_bytes, first_id),
+    )
+
     assert resumed_store.abort_snapshot(second_id) is True
     assert [stage["snapshot_id"] for stage in resumed_store.list_receiving_snapshots()] == [first_id]
     resumed_store.close()
