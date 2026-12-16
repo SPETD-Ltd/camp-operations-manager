@@ -162,13 +162,23 @@ def validate_stock_return_documents(
                     original_line = _line(issue_tx, original_line_id)
                     if original_line is None:
                         continue
+                    try:
+                        original_quantity = Decimal(str(original_line.get("quantity")))
+                        returned_quantity = Decimal(str(return_line.get("quantity_returned")))
+                    except (InvalidOperation, TypeError, ValueError) as exc:
+                        raise CrossDocumentValidationError(
+                            f"Stock return {return_id} or its original issue movement has an invalid quantity."
+                        ) from exc
                     if (
                         original_line.get("movement_type") != "issue"
                         or original_line.get("item_id") != return_line.get("item_id")
                         or original_line.get("unit") != return_line.get("unit")
+                        or not original_quantity.is_finite()
+                        or original_quantity <= 0
+                        or returned_quantity > original_quantity
                     ):
                         raise CrossDocumentValidationError(
-                            f"Stock return {return_id} line does not match its original issue movement."
+                            f"Stock return {return_id} line exceeds or disagrees with its original issue movement."
                         )
 
         return_transaction_id = return_doc.get("stock_transaction_id")
