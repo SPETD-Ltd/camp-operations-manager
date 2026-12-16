@@ -351,7 +351,17 @@ class ReplicaStore:
                 return inner.db
             def __exit__(inner, exc_type, exc, tb):
                 if exc_type is None:
-                    inner.db.commit()
+                    try:
+                        inner.db.commit()
+                    except BaseException:
+                        # A failed commit (for example, disk-full or I/O failure)
+                        # must not leave a live transaction on a reusable connection.
+                        try:
+                            inner.db.rollback()
+                        except BaseException:
+                            # Preserve the original commit failure for the caller.
+                            pass
+                        raise
                 else:
                     inner.db.rollback()
                 return False
