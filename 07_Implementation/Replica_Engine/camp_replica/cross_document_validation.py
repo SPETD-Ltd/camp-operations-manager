@@ -1501,7 +1501,10 @@ def validate_receipt_count_adjustment_documents(
                     f"Goods receipt {receipt_id} contains an invalid line quantity."
                 ) from exc
             if (
-                quantity_received <= 0
+                not quantity_received.is_finite()
+                or not quantity_accepted.is_finite()
+                or not quantity_rejected.is_finite()
+                or quantity_received <= 0
                 or quantity_accepted < 0
                 or quantity_rejected < 0
                 or quantity_accepted + quantity_rejected != quantity_received
@@ -1692,6 +1695,10 @@ def validate_receipt_count_adjustment_documents(
                 raise CrossDocumentValidationError(
                     f"Stock count {count_id} contains an invalid quantity."
                 ) from exc
+            if not variance.is_finite():
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} contains an invalid quantity."
+                )
             inbound = variance > 0
             if (
                 movement.get("item_id") != source.get("item_id")
