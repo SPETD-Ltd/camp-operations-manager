@@ -838,7 +838,7 @@ def test_transfer_discrepancy_rejects_quantity_above_dispatched_line():
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
         (json.dumps(discrepancy), discrepancy["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="contains an invalid quantity"):
+    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
         validate_transfer_discrepancy_documents(db)
 
 
@@ -945,7 +945,7 @@ def test_transfer_discrepancy_rejects_non_finite_loss_quantity():
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
         (json.dumps(discrepancy), discrepancy["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="does not match its dispatched transfer line"):
+    with pytest.raises(CrossDocumentValidationError, match="contains an invalid quantity"):
         validate_transfer_discrepancy_documents(db)
 
 
