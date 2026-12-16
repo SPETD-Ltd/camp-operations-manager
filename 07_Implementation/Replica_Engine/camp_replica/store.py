@@ -474,7 +474,12 @@ class ReplicaStore:
             if page_size != stage[3] or expected_count == 0 or len(items) != expected_count:
                 raise ReplicaIntegrityError("Snapshot page size or item count is invalid.")
             canonical_items: list[dict[str, Any]] = []
+            current_count = db.execute(
+                "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()[0]
             added_bytes = 0
+            added_count = 0
             for index, item in enumerate(items):
                 if not isinstance(item, dict) or set(item) != {
                     "ordinal", "entity_type", "schema_version", "entity_revision", "entity_id", "payload"
@@ -515,25 +520,23 @@ class ReplicaStore:
                 if existing and existing[0] != item_json:
                     raise ReplicaIntegrityError("A snapshot ordinal was replayed with different contents.")
                 if not existing:
+                    item_size_bytes = len(item_json.encode("utf-8"))
+                    projected_count = current_count + added_count + 1
+                    projected_bytes = stage[5] + added_bytes + item_size_bytes
+                    projected_manifest_bytes = (
+                        projected_bytes + 2 + max(projected_count - 1, 0)
+                    )
+                    if projected_manifest_bytes > SNAPSHOT_MAX_BYTES:
+                        raise ReplicaIntegrityError(
+                            "Snapshot exceeds the supported total byte-size limit."
+                        )
                     db.execute(
                         "INSERT INTO snapshot_staging_items VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         (snapshot_id, ordinal, entity_type, entity_id, item["schema_version"],
                          entity_revision, payload_json, item_json),
                     )
-                    added_bytes += len(item_json.encode("utf-8"))
-            current_count = db.execute(
-                "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
-                (snapshot_id,),
-            ).fetchone()[0]
-            projected_count = current_count
-            projected_bytes = stage[5] + added_bytes
-            projected_manifest_bytes = (
-                projected_bytes + 2 + max(projected_count - 1, 0)
-            )
-            if projected_manifest_bytes > SNAPSHOT_MAX_BYTES:
-                raise ReplicaIntegrityError(
-                    "Snapshot exceeds the supported total byte-size limit."
-                )
+                    added_bytes += item_size_bytes
+                    added_count += 1
             if added_bytes:
                 db.execute(
                     "UPDATE snapshot_staging SET total_bytes = total_bytes + ? "
