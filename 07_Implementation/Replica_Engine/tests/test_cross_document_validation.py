@@ -964,11 +964,21 @@ def test_posted_stock_issue_rejects_acknowledgement_timestamp():
 def test_stock_issue_checks_request_company_before_transaction_delivery():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, request, _, issue, transaction, _ = stock_request_issue_fixture()
+    db, request, reservation, issue, transaction, _ = stock_request_issue_fixture()
     request["company_id"] = uid()
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_request' AND entity_id=?",
         (json.dumps(request), request["id"]),
+    )
+    # Keep the reservation internally consistent with the changed request so
+    # this test reaches the issue/request company boundary before transaction
+    # delivery is evaluated.
+    reservation["company_id"] = request["company_id"]
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_reservation' AND entity_id=?",
+        (json.dumps(reservation), reservation["id"]),
     )
     db.execute(
         "DELETE FROM replica_entities "
