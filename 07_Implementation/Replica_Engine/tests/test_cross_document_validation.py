@@ -1513,7 +1513,15 @@ def test_reviewed_stock_count_validates_line_details_before_posting():
 
 def test_full_empty_stock_count_requires_whole_container_quantities_and_state():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
-    db, _, _, count, *_ = source_document_fixture()
+    db, receipt, receipt_tx, count, *_ = source_document_fixture()
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (receipt["id"],),
+    )
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (receipt_tx["id"],),
+    )
     item_id = count["lines"][0]["item_id"]
     put_entity(db, "inventory_item", {
         "id": item_id, "company_id": count["company_id"],
@@ -1562,7 +1570,15 @@ def test_goods_receipt_full_empty_item_requires_whole_quantities_and_state():
 
 def test_stock_adjustment_full_empty_item_requires_whole_quantity_and_state():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
-    db, *_, adjustment, _ = source_document_fixture()
+    db, receipt, receipt_tx, _, _, adjustment, _ = source_document_fixture()
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (receipt["id"],),
+    )
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (receipt_tx["id"],),
+    )
     item_id = adjustment["lines"][0]["item_id"]
     put_entity(db, "inventory_item", {
         "id": item_id, "company_id": adjustment["company_id"],
