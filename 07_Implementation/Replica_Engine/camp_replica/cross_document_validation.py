@@ -587,13 +587,18 @@ def validate_stock_transfer_documents(
                     f"Transfer receipt {receipt_id} has an invalid line condition."
                 )
             item = items.get(receipt_line.get("item_id"))
-            if item is not None and item.get("stock_method") == "full_empty_containers" and (
-                receipt_line.get("container_state") not in {"full", "empty"}
-                or received_quantity != received_quantity.to_integral_value()
-            ):
-                raise CrossDocumentValidationError(
-                    f"Transfer receipt {receipt_id} has an invalid full/empty container quantity or state."
-                )
+            if item is not None:
+                if item.get("company_id") != receipt.get("company_id"):
+                    raise CrossDocumentValidationError(
+                        f"Transfer receipt {receipt_id} line item belongs to a different company."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    receipt_line.get("container_state") not in {"full", "empty"}
+                    or received_quantity != received_quantity.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer receipt {receipt_id} has an invalid full/empty container quantity or state."
+                    )
         transfer_line_ids = [line.get("transfer_line_id") for line in receipt_lines]
         if len(transfer_line_ids) != len(set(transfer_line_ids)):
             raise CrossDocumentValidationError(
