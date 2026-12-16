@@ -31,7 +31,8 @@ required=(
 for item in "${required[@]}"; do
     key="${item%%=*}"
     expected="${item#*=}"
-    if [[ "${!key:-}" != "$expected" ]]; then
+    actual="$(printenv "$key" || true)"
+    if [[ "$actual" != "$expected" ]]; then
         echo "DATABASE SAFETY CHECK FAILED: $key must be '$expected'."
         echo "No migration was run."
         exit 1
