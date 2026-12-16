@@ -1166,8 +1166,23 @@ def validate_transfer_discrepancy_documents(
                 )
 
         seen_transfer_lines: set[str] = set()
+        seen_line_numbers: set[int] = set()
         for line in discrepancy.get("lines", []):
             line_id = line["id"]
+            line_number = line.get("line_number")
+            if (
+                isinstance(line_number, bool)
+                or not isinstance(line_number, int)
+                or line_number <= 0
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Transfer discrepancy {discrepancy_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
             transfer_line_id = line.get("transfer_line_id")
             if not transfer_line_id:
                 raise CrossDocumentValidationError(
