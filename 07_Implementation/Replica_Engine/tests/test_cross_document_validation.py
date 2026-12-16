@@ -1694,3 +1694,14 @@ def test_full_empty_stock_issue_requires_whole_movement_quantity_and_state():
     with pytest.raises(CrossDocumentValidationError, match="full/empty container quantity or state"):
         validate_stock_request_issue_documents(db)
 
+def test_stock_request_revalidates_when_inventory_item_arrives_later():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    put_entity(db, "inventory_item", {
+        "id": request["lines"][0]["item_id"],
+        "company_id": request["company_id"],
+        "stock_method": "standard", "base_unit": "drum",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="does not match its item company or base unit"):
+        validate_stock_request_issue_documents(db, changed_entity_type="inventory_item")
+
