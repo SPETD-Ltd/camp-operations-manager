@@ -19,10 +19,10 @@ DIGEST = hashlib.sha256(b"[]").hexdigest()
 
 
 class FakeStore:
-    def __init__(self, ready=False):
+    def __init__(self, ready=False, *, operations=None):
         self._metadata = None
         self.manifests = {}
-        self.operations = []
+        self.operations = operations if operations is not None else []
         self._revision = 5 if ready else 0
         self._acknowledged = 5 if ready else 0
         if ready:
@@ -89,9 +89,9 @@ class FakeStore:
 
 
 class FakeTransport:
-    def __init__(self, *, fail_delta_ack_once=False, changes=None):
+    def __init__(self, *, fail_delta_ack_once=False, changes=None, operations=None):
         self.device_id = DEVICE
-        self.operations = []
+        self.operations = operations if operations is not None else []
         self.fail_delta_ack_once = fail_delta_ack_once
         self.changes = changes or []
         self.remote_ack = 0
@@ -165,18 +165,15 @@ def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
 
 
 def test_delta_acknowledgement_occurs_only_after_local_commit():
-    store = FakeStore(ready=True)
-    transport = FakeTransport(changes=[event()])
+    timeline = []
+    store = FakeStore(ready=True, operations=timeline)
+    transport = FakeTransport(changes=[event()], operations=timeline)
     result = GMReplicaSyncClient(store=store, transport=transport, company_id=COMPANY).sync_once()
 
     assert result["events_applied"] == 1
     assert result["last_acknowledged_revision"] == 6
-    assert store.operations.index("apply_delta_batch") < transport.operations.index(
-        ("acknowledge_changes", 6)
-    )
-    assert transport.operations.index(("acknowledge_changes", 6)) < store.operations.index(
-        "mark_acknowledged"
-    )
+    assert timeline.index("apply_delta_batch") < timeline.index(("acknowledge_changes", 6))
+    assert timeline.index(("acknowledge_changes", 6)) < timeline.index("mark_acknowledged")
 
 
 def test_lost_delta_ack_response_is_retried_from_durable_applied_cursor():
