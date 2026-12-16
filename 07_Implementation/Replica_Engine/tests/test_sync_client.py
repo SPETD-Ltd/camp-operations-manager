@@ -158,6 +158,26 @@ def event(revision=6):
     }
 
 
+@pytest.mark.parametrize("state", ["ready", "awaiting_snapshot_ack"])
+@pytest.mark.parametrize("identity_field", ["company_id", "device_id"])
+def test_existing_replica_must_match_configured_company_and_device(state, identity_field):
+    store = FakeStore(ready=True)
+    store._metadata["state"] = state
+    store._metadata[identity_field] = (
+        "77777777-7777-4777-8777-777777777777"
+    )
+    transport = FakeTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(ReplicaSyncError, match="different company or device"):
+        client.sync_once()
+
+    assert transport.operations == []
+    assert store.operations == []
+
+
 def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
     store = FakeStore()
     transport = FakeTransport()
