@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fcntl
 import hmac
+from importlib import import_module
 import os
 import secrets
 import stat
@@ -36,16 +37,32 @@ class OSKeyStoreError(RuntimeError):
     """A secure operating-system credential store is unavailable or unusable."""
 
 
-def _backend_identity(backend: Any) -> str:
-    backend_type = type(backend)
-    return f"{backend_type.__module__}.{backend_type.__qualname__}"
+def _approved_backend_types(platform_name: str) -> tuple[type, ...]:
+    """Resolve the actual backend classes shipped by the pinned keyring package."""
+    candidates = {
+        "Darwin": (("keyring.backends.macOS", "Keyring"),),
+        "Linux": (
+            ("keyring.backends.SecretService", "Keyring"),
+            ("keyring.backends.libsecret", "Keyring"),
+            ("keyring.backends.kwallet", "DBusKeyring"),
+        ),
+    }.get(platform_name, ())
+    approved: list[type] = []
+    for module_name, class_name in candidates:
+        try:
+            backend_type = getattr(import_module(module_name), class_name)
+        except Exception:
+            # An unavailable native dependency makes that backend unavailable.
+            continue
+        if isinstance(backend_type, type):
+            approved.append(backend_type)
+    return tuple(approved)
 
 
 def validate_system_backend(backend: Any, *, platform_name: str | None = None) -> Any:
-    """Accept only the native macOS or Linux desktop credential backends."""
+    """Accept only exact native backend classes imported from pinned keyring."""
     platform_name = platform_name or os.uname().sysname
-    allowed = _SUPPORTED_BACKENDS.get(platform_name)
-    if allowed is None or _backend_identity(backend) not in allowed:
+    if type(backend) not in _approved_backend_types(platform_name):
         raise OSKeyStoreError(
             "No approved operating-system credential-store backend is active."
         )
