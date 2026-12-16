@@ -320,6 +320,8 @@ def discrepancy_fixture():
         "id": discrepancy_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-001",
+        "reported_at": "2026-12-16T00:00:00+00:00",
+        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
         "reason_code": "missing", "reason_details": "Items missing on arrival.",
         "reviewed_at": "2026-12-16T00:00:00+00:00",
         "reviewed_by_user_id": uid(),
@@ -926,5 +928,38 @@ def test_transfer_discrepancy_requires_lifecycle_actor_evidence(field, status, m
         (json.dumps(discrepancy), discrepancy["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match=message):
+        validate_transfer_discrepancy_documents(db)
+
+@pytest.mark.parametrize(
+    "field",
+    ["reported_at", "reported_by_employee_id", "created_by_user_id"],
+)
+def test_transfer_discrepancy_requires_reporting_evidence(field):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy[field] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="incomplete reporting evidence"):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_transfer_discrepancy_rejects_duplicate_company_codes():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, _ = discrepancy_fixture()
+    duplicate = {
+        "id": uid(), "company_id": transfer["company_id"],
+        "transfer_id": transfer["id"], "status": "draft",
+        "discrepancy_code": discrepancy["discrepancy_code"],
+        "reported_at": "2026-12-16T00:02:00+00:00",
+        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reason_code": "missing", "reason_details": "Another missing item report.",
+        "lines": [],
+    }
+    add_entity(db, "inventory_stock_transfer_discrepancy", duplicate)
+    with pytest.raises(CrossDocumentValidationError, match="duplicates discrepancy code"):
         validate_transfer_discrepancy_documents(db)
 
