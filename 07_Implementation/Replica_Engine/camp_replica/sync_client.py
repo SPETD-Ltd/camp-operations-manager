@@ -193,7 +193,7 @@ class GMReplicaSyncClient:
         ReplicaStore also refuses a snapshot older than the locally committed
         cursor, so this path cannot silently roll either side backwards.
         """
-        self._create_and_download_snapshot()
+        self._create_snapshot_with_recovery()
         metadata = self.store.metadata()
         if metadata is None or metadata["state"] != "awaiting_snapshot_ack":
             raise ReplicaSyncError("Replacement snapshot was not installed.")
@@ -251,9 +251,9 @@ class GMReplicaSyncClient:
                 # Discard only the incomplete local stage and obtain a fresh,
                 # independently authorised baseline.
                 self.store.abort_snapshot(snapshot_id)
-                self._create_and_download_snapshot()
+                self._create_snapshot_with_recovery()
         else:
-            self._create_and_download_snapshot()
+            self._create_snapshot_with_recovery()
 
         metadata = self.store.metadata()
         if metadata is None:
@@ -268,11 +268,24 @@ class GMReplicaSyncClient:
             # The local install is durable but the server rejected activation
             # because the staged snapshot expired or its entitlement changed.
             # Replace it with a fresh, fully authorised baseline.
-            self._create_and_download_snapshot()
+            self._create_snapshot_with_recovery()
             replacement = self.store.metadata()
             if replacement is None or replacement["state"] != "awaiting_snapshot_ack":
                 raise ReplicaSyncError("Replacement snapshot was not installed.")
             self._finish_snapshot_acknowledgement(replacement)
+
+    def _create_snapshot_with_recovery(self) -> None:
+        """Retry once when the server invalidates a snapshot during transfer."""
+        try:
+            self._create_and_download_snapshot()
+        except _SnapshotRestartRequired:
+            receiving = self.store.list_receiving_snapshots()
+            if len(receiving) != 1:
+                raise ReplicaSyncError(
+                    "Invalidated snapshot staging state is ambiguous; explicit recovery is required."
+                )
+            self.store.abort_snapshot(receiving[0]["snapshot_id"])
+            self._create_and_download_snapshot()
 
     def _create_and_download_snapshot(self) -> None:
         remote = self.transport.create_snapshot()
@@ -347,6 +360,13 @@ class GMReplicaSyncClient:
             page = self.transport.get_snapshot_page(snapshot_id, offset=offset)
             if not isinstance(page, dict):
                 raise ReplicaSyncError("Snapshot page response is not an object.")
+            if (
+                page.get("invalidated") is True
+                and page.get("snapshot_id") == snapshot_id
+            ):
+                raise _SnapshotRestartRequired(
+                    "Server invalidated the snapshot during page transfer."
+                )
             page_revision = _require_int(
                 page.get("snapshot_revision"), "snapshot page revision"
             )
