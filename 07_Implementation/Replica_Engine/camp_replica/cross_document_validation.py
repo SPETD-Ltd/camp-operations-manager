@@ -1541,6 +1541,28 @@ def validate_receipt_count_adjustment_documents(
                 raise CrossDocumentValidationError(
                     f"Goods receipt {receipt_id} line does not reconcile received, accepted and rejected quantities."
                 )
+            item = items.get(line.get("item_id"))
+            if item is not None:
+                if (
+                    item.get("company_id") != receipt.get("company_id")
+                    or line.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Goods receipt {receipt_id} line does not match its item company or base unit."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    line.get("container_state") not in {"full", "empty"}
+                    or any(
+                        quantity is not None and quantity != quantity.to_integral_value()
+                        for quantity in (
+                            quantity_expected, quantity_received,
+                            quantity_accepted, quantity_rejected,
+                        )
+                    )
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Goods receipt {receipt_id} has an invalid full/empty container quantity or state."
+                    )
             accepted_total += quantity_accepted
         transaction_id = receipt.get("stock_transaction_id")
         if receipt.get("status") == "posted" and not transaction_id:
@@ -1852,6 +1874,22 @@ def validate_receipt_count_adjustment_documents(
                 raise CrossDocumentValidationError(
                     f"Stock adjustment {adjustment_id} contains an invalid line quantity or detail."
                 )
+            item = items.get(source.get("item_id"))
+            if item is not None:
+                if (
+                    item.get("company_id") != adjustment.get("company_id")
+                    or source.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock adjustment {adjustment_id} line does not match its item company or base unit."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    source.get("container_state") not in {"full", "empty"}
+                    or source_quantity != source_quantity.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock adjustment {adjustment_id} has an invalid full/empty container quantity or state."
+                    )
         transaction_id = adjustment.get("posted_transaction_id")
         if adjustment.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
