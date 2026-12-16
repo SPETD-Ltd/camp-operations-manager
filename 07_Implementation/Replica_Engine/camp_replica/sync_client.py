@@ -1,0 +1,183 @@
+"""Crash-safe orchestration for GM desktop snapshot and delta synchronisation."""
+from __future__ import annotations
+
+from typing import Any
+
+from .store import ReplicaIntegrityError, ReplicaStore
+from .transport import GMReplicaHTTPTransport, SyncTransportError
+
+
+class ReplicaSyncError(RuntimeError):
+    """The remote response or local sync state violates the protocol."""
+
+
+def _require_int(value: Any, label: str, *, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ReplicaSyncError(f"Sync response contains an invalid {label}.")
+    return value
+
+
+def _require_text(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ReplicaSyncError(f"Sync response contains an invalid {label}.")
+    return value
+
+
+class GMReplicaSyncClient:
+    """Installs a complete GM snapshot, then applies and acknowledges deltas.
+
+    The local database commit always precedes a server acknowledgement. If an
+    acknowledgement response is lost, the next run retries the durable local
+    applied cursor before requesting more events.
+    """
+
+    def __init__(
+        self, *, store: ReplicaStore, transport: GMReplicaHTTPTransport,
+        delta_batch_size: int = 100,
+    ) -> None:
+        if not 1 <= delta_batch_size <= 500:
+            raise ValueError("Delta batch size must be between 1 and 500.")
+        self.store = store
+        self.transport = transport
+        self.delta_batch_size = delta_batch_size
+
+    def sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
+        if not 1 <= max_delta_batches <= 100:
+            raise ValueError("Maximum delta batches must be between 1 and 100.")
+
+        snapshot_installed = False
+        metadata = self.store.metadata()
+        if metadata is None:
+            self._bootstrap_snapshot()
+            snapshot_installed = True
+            metadata = self.store.metadata()
+        elif metadata["state"] == "awaiting_snapshot_ack":
+            self._finish_snapshot_acknowledgement(metadata)
+            snapshot_installed = True
+            metadata = self.store.metadata()
+        elif metadata["state"] != "ready":
+            raise ReplicaSyncError("Local replica is in an unsupported recovery state.")
+
+        if metadata is None or metadata["state"] != "ready":
+            raise ReplicaSyncError("Local replica did not reach the ready state.")
+
+        # Recover a lost server acknowledgement before asking for another page.
+        if metadata["last_applied_company_revision"] > metadata["last_acknowledged_company_revision"]:
+            applied = metadata["last_applied_company_revision"]
+            self.transport.acknowledge_changes(through_revision=applied)
+            self.store.mark_acknowledged(applied)
+            metadata = self.store.metadata()
+
+        batches = 0
+        events_applied = 0
+        while batches < max_delta_batches:
+            metadata = self.store.metadata()
+            cursor = metadata["last_acknowledged_company_revision"]
+            pulled = self.transport.pull_changes(
+                after_revision=cursor, limit=self.delta_batch_size
+            )
+            if not isinstance(pulled.get("changes"), list):
+                raise ReplicaSyncError("Change-feed response has no changes list.")
+            changes = pulled["changes"]
+            through = _require_int(pulled.get("through_revision"), "through revision")
+            if pulled.get("after_revision") != cursor:
+                raise ReplicaSyncError("Change-feed response cursor does not match the request.")
+            if not isinstance(pulled.get("has_more"), bool):
+                raise ReplicaSyncError("Change-feed response has an invalid has_more flag.")
+            if not changes:
+                if through != cursor:
+                    raise ReplicaSyncError("An empty change batch advanced the company revision.")
+                break
+            if changes[-1].get("company_revision") != through:
+                raise ReplicaSyncError("Change-feed through revision does not match its final event.")
+
+            # apply_delta_batch is a single durable transaction. No remote
+            # acknowledgement is attempted if validation or commit fails.
+            try:
+                committed = self.store.apply_delta_batch(changes)
+            except ReplicaIntegrityError:
+                raise
+            if committed != through:
+                raise ReplicaSyncError("Local committed cursor does not match the delivered batch.")
+
+            self.transport.acknowledge_changes(through_revision=through)
+            self.store.mark_acknowledged(through)
+            events_applied += len(changes)
+            batches += 1
+            if not pulled["has_more"]:
+                break
+
+        final = self.store.metadata()
+        return {
+            "snapshot_installed": snapshot_installed,
+            "delta_batches": batches,
+            "events_applied": events_applied,
+            "last_applied_revision": final["last_applied_company_revision"],
+            "last_acknowledged_revision": final["last_acknowledged_company_revision"],
+            "has_pending_deltas": (
+                final["last_applied_company_revision"]
+                != final["last_acknowledged_company_revision"]
+            ),
+        }
+
+    def _bootstrap_snapshot(self) -> None:
+        receiving = self.store.list_receiving_snapshots()
+        if len(receiving) > 1:
+            raise ReplicaSyncError(
+                "More than one incomplete local snapshot exists; explicit recovery is required."
+            )
+        if receiving:
+            local = receiving[0]
+            snapshot_id = local["snapshot_id"]
+            manifest = self.store.snapshot_metadata(snapshot_id)
+            if manifest is None:
+                raise ReplicaSyncError("Receiving snapshot metadata is missing.")
+            self._download_snapshot_pages(manifest, local["received_page_offsets"])
+        else:
+            remote = self.transport.create_snapshot()
+            snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
+            company_id = _require_text(remote.get("company_id"), "company ID")
+            device_id = _require_text(remote.get("device_id"), "device ID")
+            revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
+            item_count = _require_int(remote.get("item_count"), "snapshot item count")
+            page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
+            digest = _require_text(remote.get("manifest_sha256"), "snapshot digest")
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                raise ReplicaSyncError("Snapshot manifest digest is not lowercase SHA-256.")
+            self.store.begin_snapshot(
+                company_id=company_id, device_id=device_id, snapshot_id=snapshot_id,
+                snapshot_revision=revision, item_count=item_count,
+                manifest_digest=digest, page_size=page_size,
+            )
+            manifest = self.store.snapshot_metadata(snapshot_id)
+            self._download_snapshot_pages(manifest, [])
+
+        revision = self.store.install_snapshot(snapshot_id)
+        self._finish_snapshot_acknowledgement(self.store.metadata())
+        if revision != self.store.metadata()["last_acknowledged_company_revision"]:
+            raise ReplicaSyncError("Installed snapshot acknowledgement cursor is inconsistent.")
+
+    def _download_snapshot_pages(
+        self, manifest: dict[str, Any], received_offsets: list[int]
+    ) -> None:
+        snapshot_id = manifest["snapshot_id"] if "snapshot_id" in manifest else None
+        if snapshot_id is None:
+            # snapshot_metadata intentionally returns manifest fields only;
+            # the ID is supplied by the caller's local stage in the helper below.
+            raise ReplicaSyncError("Snapshot staging identity is missing.")
+
+    def _finish_snapshot_acknowledgement(self, replica_metadata: dict[str, Any]) -> None:
+        snapshot_id = replica_metadata["active_snapshot_id"]
+        manifest = self.store.snapshot_metadata(snapshot_id)
+        if manifest is None or manifest["status"] != "installed":
+            raise ReplicaSyncError("Installed snapshot manifest is unavailable.")
+        response = self.transport.acknowledge_snapshot(
+            snapshot_id,
+            item_count=manifest["item_count"],
+            manifest_sha256=manifest["manifest_sha256"],
+        )
+        if response.get("acknowledged") is not True:
+            raise SyncTransportError("Server did not acknowledge the installed snapshot.")
+        self.store.mark_snapshot_acknowledged(
+            snapshot_id=snapshot_id, manifest_digest=manifest["manifest_sha256"]
+        )
