@@ -484,6 +484,17 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has inconsistent lifecycle timestamps."
             )
+        receipt_lines = receipt.get("lines", [])
+        transfer_line_ids = [line.get("transfer_line_id") for line in receipt_lines]
+        if len(transfer_line_ids) != len(set(transfer_line_ids)):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} repeats a dispatched transfer line."
+            )
+        receipt_transaction_id = receipt.get("stock_transaction_id")
+        if not receipt_transaction_id:
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} has no ledger transaction link."
+            )
         transfer_id = receipt["transfer_id"]
         transfer = _entity(db, "inventory_stock_transfer", transfer_id)
         if transfer is None:
@@ -491,12 +502,6 @@ def validate_stock_transfer_documents(
         if receipt.get("company_id") != transfer.get("company_id"):
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} and its transfer belong to different companies."
-            )
-        receipt_lines = receipt.get("lines", [])
-        transfer_line_ids = [line.get("transfer_line_id") for line in receipt_lines]
-        if len(transfer_line_ids) != len(set(transfer_line_ids)):
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} repeats a dispatched transfer line."
             )
         for receipt_line in receipt_lines:
             transfer_line_id = receipt_line["transfer_line_id"]
@@ -543,11 +548,6 @@ def validate_stock_transfer_documents(
         }:
             raise CrossDocumentValidationError(
                 f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
-            )
-        receipt_transaction_id = receipt.get("stock_transaction_id")
-        if not receipt_transaction_id:
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} has no ledger transaction link."
             )
         receipt_tx = transactions.get(receipt_transaction_id)
         if receipt_tx is None:
