@@ -338,7 +338,12 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
             )
-        receipt_tx = transactions.get(receipt["stock_transaction_id"])
+        receipt_transaction_id = receipt.get("stock_transaction_id")
+        if receipt.get("status") == "posted" and not receipt_transaction_id:
+            raise CrossDocumentValidationError(
+                f"Posted transfer receipt {receipt_id} has no ledger transaction link."
+            )
+        receipt_tx = transactions.get(receipt_transaction_id)
         if receipt_tx is None:
             continue
         if receipt_tx.get("company_id") != receipt.get("company_id"):
