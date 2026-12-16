@@ -1192,23 +1192,28 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has an invalid reason code."
             )
-        if status in {"reviewed", "posted"} and (
-            not discrepancy.get("reviewed_at")
-            or not discrepancy.get("reviewed_by_user_id")
-        ):
+        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_at"):
+            raise CrossDocumentValidationError(
+                f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
+            )
+        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_by_user_id"):
             raise CrossDocumentValidationError(
                 f"Reviewed transfer discrepancy {discrepancy_id} has incomplete review evidence."
             )
-        if status == "posted" and (
-            not discrepancy.get("posted_at")
-            or not discrepancy.get("posted_by_user_id")
-        ):
+        if status == "posted" and not discrepancy.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted transfer discrepancy {discrepancy_id} has no posting timestamp."
+            )
+        if status == "posted" and not discrepancy.get("posted_by_user_id"):
             raise CrossDocumentValidationError(
                 f"Posted transfer discrepancy {discrepancy_id} has incomplete posting evidence."
             )
+        if status == "cancelled" and not discrepancy.get("cancelled_at"):
+            raise CrossDocumentValidationError(
+                f"Cancelled transfer discrepancy {discrepancy_id} has no cancellation timestamp."
+            )
         if status == "cancelled" and (
-            not discrepancy.get("cancelled_at")
-            or not discrepancy.get("cancelled_by_user_id")
+            not discrepancy.get("cancelled_by_user_id")
             or discrepancy.get("cancellation_reason") is None
         ):
             raise CrossDocumentValidationError(
