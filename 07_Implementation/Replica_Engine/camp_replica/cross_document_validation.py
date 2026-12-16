@@ -529,6 +529,8 @@ def validate_stock_transfer_documents(
     receipt_code_owners: dict[tuple[Any, Any], Any] = {}
     for receipt in receipts:
         receipt_code = receipt.get("receipt_code")
+        if not isinstance(receipt_code, str) or receipt_code != receipt_code.upper():
+            continue
         receipt_code_key = (receipt.get("company_id"), receipt_code)
         if receipt_code_key in receipt_code_owners:
             raise CrossDocumentValidationError(
