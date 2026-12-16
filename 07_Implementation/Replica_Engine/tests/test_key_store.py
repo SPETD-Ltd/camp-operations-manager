@@ -1,0 +1,176 @@
+import os
+import stat
+import threading
+import uuid
+
+import pytest
+
+from camp_replica.key_store import (
+    OSKeyStore,
+    OSKeyStoreError,
+    SERVICE_NAME,
+    validate_system_backend,
+)
+
+
+DEVICE = str(uuid.uuid4())
+
+
+class FakeKeyring:
+    def __init__(self, *, persist=True):
+        self.values = {}
+        self.persist = persist
+        self.fail_reads = False
+
+    def get_password(self, service, account):
+        if self.fail_reads:
+            raise RuntimeError("private backend diagnostic")
+        return self.values.get((service, account))
+
+    def set_password(self, service, account, password):
+        if self.persist:
+            self.values[(service, account)] = password
+
+
+def test_load_or_create_persists_and_returns_a_256_bit_key(tmp_path):
+    backend = FakeKeyring()
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+
+    key = store.load_or_create_key(DEVICE)
+
+    assert isinstance(key, bytes)
+    assert len(key) == 32
+    assert backend.values[(SERVICE_NAME, DEVICE)] == key.hex()
+    assert store.load_key(DEVICE) == key
+    assert stat.S_IMODE((tmp_path / "replica.key.lock").stat().st_mode) == 0o600
+
+
+def test_load_key_never_creates_a_replacement(tmp_path):
+    store = OSKeyStore(FakeKeyring(), lock_path=tmp_path / "replica.key.lock")
+
+    with pytest.raises(OSKeyStoreError, match="No replica encryption key exists"):
+        store.load_key(DEVICE)
+
+
+def test_existing_key_is_reused_without_rotation(tmp_path):
+    backend = FakeKeyring()
+    original = bytes(range(32))
+    backend.values[(SERVICE_NAME, DEVICE)] = original.hex()
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+
+    assert store.load_or_create_key(DEVICE) == original
+    assert backend.values[(SERVICE_NAME, DEVICE)] == original.hex()
+
+
+@pytest.mark.parametrize("value", ["not-hex", "00" * 31, "00" * 33, ""])
+def test_malformed_stored_key_fails_closed(tmp_path, value):
+    backend = FakeKeyring()
+    backend.values[(SERVICE_NAME, DEVICE)] = value
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+
+    with pytest.raises(OSKeyStoreError, match="Stored replica encryption key is invalid"):
+        store.load_or_create_key(DEVICE)
+
+
+def test_keyring_read_failure_is_sanitized(tmp_path):
+    backend = FakeKeyring()
+    backend.fail_reads = True
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+
+    with pytest.raises(OSKeyStoreError) as error:
+        store.load_or_create_key(DEVICE)
+
+    assert "private backend diagnostic" not in str(error.value)
+
+
+def test_keyring_write_must_be_read_back_exactly(tmp_path):
+    backend = FakeKeyring(persist=False)
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+
+    with pytest.raises(OSKeyStoreError, match="did not persist"):
+        store.load_or_create_key(DEVICE)
+
+
+def test_concurrent_first_run_creates_one_shared_key(tmp_path):
+    backend = FakeKeyring()
+    lock_path = tmp_path / "replica.key.lock"
+    stores = [
+        OSKeyStore(backend, lock_path=lock_path),
+        OSKeyStore(backend, lock_path=lock_path),
+    ]
+    start = threading.Barrier(3)
+    results = []
+    failures = []
+
+    def provision(store):
+        try:
+            start.wait()
+            results.append(store.load_or_create_key(DEVICE))
+        except Exception as exc:
+            failures.append(exc)
+
+    threads = [threading.Thread(target=provision, args=(store,)) for store in stores]
+    for thread in threads:
+        thread.start()
+    start.wait()
+    for thread in threads:
+        thread.join(timeout=3)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert failures == []
+    assert len(results) == 2
+    assert results[0] == results[1]
+    assert len(backend.values) == 1
+
+
+def test_key_lock_refuses_a_symlink(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("do not modify")
+    lock_path = tmp_path / "replica.key.lock"
+    lock_path.symlink_to(target)
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+
+    with pytest.raises(OSKeyStoreError, match="coordination lock"):
+        store.load_or_create_key(DEVICE)
+
+    assert target.read_text() == "do not modify"
+
+
+@pytest.mark.parametrize(
+    ("platform_name", "module", "class_name", "accepted"),
+    [
+        ("Darwin", "keyring.backends.macOS", "Keyring", True),
+        ("Linux", "keyring.backends.SecretService", "Keyring", True),
+        ("Linux", "keyring.backends.kwallet", "DBusKeyring", True),
+        ("Linux", "keyring.backends.null", "Keyring", False),
+        ("Linux", "keyrings.alt.file", "PlaintextKeyring", False),
+        ("Windows", "keyring.backends.Windows", "WinVaultKeyring", False),
+    ],
+)
+def test_system_backend_allowlist(platform_name, module, class_name, accepted):
+    backend_type = type(class_name, (), {"__module__": module, "priority": 5})
+    backend = backend_type()
+
+    if accepted:
+        assert validate_system_backend(backend, platform_name=platform_name) is backend
+    else:
+        with pytest.raises(OSKeyStoreError, match="approved"):
+            validate_system_backend(backend, platform_name=platform_name)
+
+
+def test_system_backend_with_low_priority_is_rejected():
+    backend_type = type(
+        "Keyring",
+        (),
+        {"__module__": "keyring.backends.macOS", "priority": 0},
+    )
+
+    with pytest.raises(OSKeyStoreError, match="not secure or available"):
+        validate_system_backend(backend_type(), platform_name="Darwin")
+
+
+def test_device_id_must_be_canonical_uuid(tmp_path):
+    store = OSKeyStore(FakeKeyring(), lock_path=tmp_path / "replica.key.lock")
+
+    with pytest.raises(OSKeyStoreError, match="device identity"):
+        store.load_or_create_key(DEVICE.upper())
