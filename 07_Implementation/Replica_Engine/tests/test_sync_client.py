@@ -441,3 +441,93 @@ def test_delta_feed_cannot_exceed_requested_batch_size():
 
     assert "apply_delta_batch" not in store.operations
     assert store.metadata()["last_applied_company_revision"] == 5
+
+def test_delta_acknowledgement_rejects_boolean_revision_even_when_equal_to_one():
+    store = FakeStore(ready=True)
+    store._revision = 1
+    store._acknowledged = 0
+    store._metadata["last_applied_company_revision"] = 1
+    store._metadata["last_acknowledged_company_revision"] = 0
+
+    class BooleanAcknowledgementTransport(FakeTransport):
+        def acknowledge_changes(self, *, through_revision):
+            return {
+                "device_id": DEVICE,
+                "last_delivered_revision": through_revision,
+                "last_acknowledged_revision": True,
+            }
+
+    with pytest.raises(ReplicaSyncError, match="invalid last acknowledged revision"):
+        GMReplicaSyncClient(
+            store=store,
+            transport=BooleanAcknowledgementTransport(),
+            company_id=COMPANY,
+        ).sync_once()
+
+    assert store.metadata()["last_acknowledged_company_revision"] == 0
+
+
+def test_delta_feed_rejects_boolean_final_event_revision():
+    store = FakeStore(ready=True)
+    store._revision = 1
+    store._acknowledged = 1
+    store._metadata["last_applied_company_revision"] = 1
+    store._metadata["last_acknowledged_company_revision"] = 1
+
+    class BooleanEventRevisionTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            item = event(1)
+            item["company_revision"] = True
+            return {
+                "device_id": DEVICE,
+                "after_revision": after_revision,
+                "through_revision": 1,
+                "has_more": False,
+                "changes": [item],
+            }
+
+    with pytest.raises(ReplicaSyncError, match="invalid final event company revision"):
+        GMReplicaSyncClient(
+            store=store,
+            transport=BooleanEventRevisionTransport(),
+            company_id=COMPANY,
+        ).sync_once()
+
+    assert "apply_delta_batch" not in store.operations
+
+
+def test_snapshot_page_rejects_boolean_page_size():
+    store = FakeStore()
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+
+    class BooleanPageSizeTransport(FakeTransport):
+        def get_snapshot_page(self, snapshot_id, *, offset):
+            return {
+                "snapshot_id": snapshot_id,
+                "snapshot_revision": 1,
+                "item_count": 1,
+                "manifest_sha256": DIGEST,
+                "offset": offset,
+                "next_offset": None,
+                "page_size": True,
+                "items": [{}],
+            }
+
+    client.transport = BooleanPageSizeTransport()
+    manifest = {
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+        "snapshot_revision": 1,
+        "item_count": 1,
+        "manifest_sha256": DIGEST,
+        "page_size": 1,
+        "status": "receiving",
+    }
+
+    with pytest.raises(ReplicaSyncError, match="invalid snapshot page size"):
+        client._download_snapshot_pages(SNAPSHOT, manifest, [])
+
+    assert "add_page" not in store.operations
+
