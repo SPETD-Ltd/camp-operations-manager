@@ -51,7 +51,8 @@ def transfer_fixture():
     receipt_id, receipt_line_id, receipt_tx_id, receipt_movement_id = [uid() for _ in range(4)]
     source, destination = uid(), uid()
     transfer_line = {
-        "id": transfer_line_id, "item_id": item, "quantity_dispatched": "4.000",
+        "id": transfer_line_id, "line_number": 1,
+        "item_id": item, "quantity_dispatched": "4.000",
         "unit": "drum", "stock_condition": "available", "container_state": "full",
     }
     transfer = {
@@ -740,4 +741,49 @@ def test_transfer_full_empty_item_requires_whole_dispatched_quantity():
         CrossDocumentValidationError,
         match="invalid full/empty container quantity or state",
     ):
+        validate_stock_transfer_documents(db)
+
+
+
+def test_transfer_rejects_duplicate_item_stock_buckets():
+    db, transfer, _, _ = transfer_fixture()
+    duplicate = dict(transfer["lines"][0])
+    duplicate.update({"id": uid(), "line_number": 2, "quantity_dispatched": "1.000"})
+    transfer["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="repeats an item stock bucket",
+    ):
+        validate_stock_transfer_documents(db)
+
+
+def test_transfer_rejects_duplicate_line_numbers():
+    db, transfer, _, _ = transfer_fixture()
+    duplicate = dict(transfer["lines"][0])
+    duplicate.update({"id": uid(), "line_number": 1, "item_id": uid()})
+    transfer["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_transfer_rejects_invalid_line_numbers(line_number):
+    db, transfer, _, _ = transfer_fixture()
+    transfer["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
         validate_stock_transfer_documents(db)
