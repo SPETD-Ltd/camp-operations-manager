@@ -362,6 +362,27 @@ class GMReplicaSyncClient:
         if company_id != self.company_id or device_id != self.transport.device_id:
             raise ReplicaSyncError("Snapshot was issued for a different company or device.")
         revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
+        # A replacement snapshot must never silently roll back a durable local
+        # baseline. A full server restore can legitimately produce an older
+        # snapshot; that requires an explicit operator recovery procedure.
+        local_metadata = self.store.metadata()
+        if local_metadata is not None:
+            local_cursor = max(
+                _require_int(
+                    local_metadata.get("last_applied_company_revision"),
+                    "local applied company revision",
+                ),
+                _require_int(
+                    local_metadata.get("last_acknowledged_company_revision"),
+                    "local acknowledged company revision",
+                ),
+            )
+            if revision < local_cursor:
+                raise ReplicaSyncError(
+                    "Server snapshot revision is older than the local committed cursor; "
+                    "automatic recovery stopped to prevent data rollback. "
+                    "Explicit operator recovery is required."
+                )
         item_count = _require_int(remote.get("item_count"), "snapshot item count")
         page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
         digest = _require_text(remote.get("manifest_sha256"), "snapshot digest")
