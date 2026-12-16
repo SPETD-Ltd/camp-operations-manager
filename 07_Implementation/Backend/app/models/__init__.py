@@ -1,4 +1,5 @@
 from app.models.overtime import OvertimeRecord, OvertimeReviewEvent
+from app.models.employment import EmploymentPeriod, EmploymentStatusEvent
 from app.models.reference_data import (
     ReferenceDataCategory, ReferenceDataItem, ReferenceDataItemVersion,
 )
@@ -107,6 +108,8 @@ from app.models.sync import (
 )
 
 __all__ = [
+    "EmploymentPeriod",
+    "EmploymentStatusEvent",
     "Document",
     "DocumentVersion",
     "DocumentStorageLocation",
