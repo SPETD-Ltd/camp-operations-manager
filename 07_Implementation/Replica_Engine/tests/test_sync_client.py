@@ -388,3 +388,41 @@ def test_repeated_server_cursor_conflict_fails_closed_after_one_replacement_snap
     assert store.operations.count("install_snapshot") == 1
     assert store.metadata()["last_applied_company_revision"] == 8
     assert store.metadata()["last_acknowledged_company_revision"] == 8
+
+
+def test_empty_delta_batch_cannot_claim_more_events_are_available():
+    store = FakeStore(ready=True)
+
+    class InconsistentEmptyFeedTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            return {
+                "device_id": DEVICE,
+                "after_revision": after_revision,
+                "through_revision": after_revision,
+                "has_more": True,
+                "changes": [],
+            }
+
+    with pytest.raises(ReplicaSyncError, match="cannot advertise more events"):
+        GMReplicaSyncClient(
+            store=store,
+            transport=InconsistentEmptyFeedTransport(),
+            company_id=COMPANY,
+        ).sync_once()
+
+    assert "apply_delta_batch" not in store.operations
+    assert store.metadata()["last_applied_company_revision"] == 5
+
+
+def test_delta_feed_cannot_exceed_requested_batch_size():
+    store = FakeStore(ready=True)
+    transport = FakeTransport(changes=[event(6), event(7)])
+
+    with pytest.raises(ReplicaSyncError, match="exceeds the requested batch size"):
+        GMReplicaSyncClient(
+            store=store, transport=transport, company_id=COMPANY,
+            delta_batch_size=1,
+        ).sync_once()
+
+    assert "apply_delta_batch" not in store.operations
+    assert store.metadata()["last_applied_company_revision"] == 5
