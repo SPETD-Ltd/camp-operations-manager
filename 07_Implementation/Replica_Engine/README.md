@@ -6,7 +6,7 @@
 
 Production opening is deliberately SQLCipher-only through `ReplicaStore.open_encrypted()`. The method imports `sqlcipher3`, requires a 32-byte random key, and refuses to fall back to standard SQLite. The test-only `from_connection_for_tests()` adapter uses ordinary SQLite in memory and must never be exposed by a production application entry point.
 
-**Packaging remains a release gate:** the Replica Engine's `pyproject.toml` does not yet declare the SQLCipher runtime dependency or a supported-platform installation lock. A production installer must supply and verify the approved SQLCipher build before encrypted storage can be enabled. The operating-system credential-store adapter and key lifecycle are also not implemented.
+**Packaging remains a release gate:** the Replica Engine's `pyproject.toml` does not yet declare the SQLCipher runtime dependency or a supported-platform installation lock. A production installer must supply and verify the approved SQLCipher build before encrypted storage can be enabled. The first OS-key-store layer now exists in `camp_replica/key_store.py`: it provisions one random 256-bit key per canonical desktop device UUID, serializes first-run creation with a symlink-resistant local lock, reads the stored value back before accepting it, and never silently replaces a missing key during normal loading. Production construction checks the active keyring backend against an explicit allowlist: macOS Keychain, Linux Secret Service, or KDE KWallet. Null, plaintext-file, third-party, and unsupported-platform backends are rejected. The adapter is not yet wired into a desktop application entry point, and platform-native integration still requires release-build verification.
 
 The client schema registry currently mirrors all 38 backend GM delivery entity policies at schema version 1. The registry and delivery-contract metadata have automated conformance tests.
 
@@ -37,7 +37,7 @@ The validators intentionally enforce only deterministic relationships available 
 ## Remaining before production desktop integration
 
 1. Declare and lock the approved SQLCipher runtime dependency for every supported Linux/macOS platform; verify encrypted file creation, ciphertext at rest, key rejection, and reopen/persistence in the release build.
-2. Implement Linux/macOS OS-key-store adapters, device credential storage, key rotation/recovery policy, encrypted backup creation and restore tooling. Server-cursor reconciliation after restoring an older replica is implemented, but encrypted backup handling and its end-to-end recovery workflow remain release gates.
+2. Integrate and verify the OS-key-store adapter in the desktop app, then define device credential storage, key rotation/recovery policy, encrypted backup creation and restore tooling. Server-cursor reconciliation after restoring an older replica is implemented, but encrypted backup handling and its end-to-end recovery workflow remain release gates.
 3. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests for the new transport and orchestration. The sync lock is a local-process coordination safeguard, not a substitute for those recovery tests.
 4. Complete the desktop application integration, secure credential/key lifecycle, and operational recovery UX.
 5. Decide whether typed local relational projections are needed for query performance and application ergonomics. Do not weaken the generic journal, snapshot, transaction, or reference-index guarantees.
