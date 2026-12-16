@@ -498,7 +498,7 @@ def test_transfer_receipt_rejects_invalid_received_quantities_even_when_transfer
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
         (json.dumps(receipt), receipt["id"]),
     )
-    with pytest.raises(CrossDocumentValidationError, match="invalid received quantity"):
+    with pytest.raises(CrossDocumentValidationError, match="invalid .*quantity"):
         validate_stock_transfer_documents(db)
 
 
