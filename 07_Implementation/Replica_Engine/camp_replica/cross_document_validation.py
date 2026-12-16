@@ -317,6 +317,20 @@ def validate_stock_transfer_documents(
     }
     receipts = _entities(db, "inventory_stock_transfer_receipt")
 
+    # Check company-wide transfer-code uniqueness before dispatch validation,
+    # so an earlier transfer's movement errors cannot mask a duplicate.
+    transfer_code_owners: dict[tuple[Any, Any], Any] = {}
+    for transfer in transfers:
+        transfer_code = transfer.get("transfer_code")
+        if not isinstance(transfer_code, str) or transfer_code != transfer_code.upper():
+            continue
+        transfer_code_key = (transfer.get("company_id"), transfer_code)
+        if transfer_code_key in transfer_code_owners:
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer['id']} duplicates a transfer code within its company."
+            )
+        transfer_code_owners[transfer_code_key] = transfer["id"]
+
     seen_transfer_codes: set[tuple[Any, Any]] = set()
     for transfer in transfers:
         transfer_id = transfer["id"]
