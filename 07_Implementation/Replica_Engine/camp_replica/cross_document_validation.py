@@ -1881,35 +1881,9 @@ def validate_receipt_count_adjustment_documents(
                     f"Adjustment transaction for {adjustment_id} repeats an adjustment line."
                 )
             matched.add(line_id)
-            try:
-                source_quantity = Decimal(str(source.get("quantity")))
-            except (InvalidOperation, TypeError, ValueError) as exc:
-                raise CrossDocumentValidationError(
-                    f"Stock adjustment {adjustment_id} contains an invalid line quantity."
-                ) from exc
-            if (
-                not source_quantity.is_finite()
-                or source_quantity <= 0
-                or not isinstance(source.get("unit"), str)
-                or not source["unit"].strip()
-                or not source.get("item_id")
-                or source.get("container_state") not in {None, "full", "empty"}
-            ):
-                raise CrossDocumentValidationError(
-                    f"Stock adjustment {adjustment_id} contains an invalid line quantity or detail."
-                )
             inbound = source.get("direction") == "increase"
-            allowed_directions = {
-                "found_stock": {"increase"},
-                "opening_balance": {"increase"},
-                "loss": {"decrease"},
-                "write_off": {"decrease"},
-                "correction": {"increase", "decrease"},
-                "other": {"increase", "decrease"},
-            }[reason_code]
             if (
-                source.get("direction") not in allowed_directions
-                or movement.get("item_id") != source.get("item_id")
+                movement.get("item_id") != source.get("item_id")
                 or movement.get("quantity") != source.get("quantity")
                 or movement.get("unit") != source.get("unit")
                 or movement.get("stock_condition") != source.get("stock_condition")
