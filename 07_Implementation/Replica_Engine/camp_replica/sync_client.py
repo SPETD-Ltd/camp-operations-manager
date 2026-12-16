@@ -136,6 +136,7 @@ class GMReplicaSyncClient:
                 self._download_snapshot_pages(
                     snapshot_id, manifest, local["received_page_offsets"]
                 )
+                self.store.install_snapshot(snapshot_id)
             except SyncHTTPError as exc:
                 if exc.status_code not in {404, 409, 410}:
                     raise
