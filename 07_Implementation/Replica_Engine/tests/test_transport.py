@@ -91,6 +91,148 @@ def test_snapshot_create_sends_both_credentials_and_closes_response():
     assert opener.timeout == 30.0
 
 
+def test_device_registration_omits_device_header_and_persists_after_server_confirmation():
+    class CredentialStore:
+        def __init__(self):
+            self.saved = []
+
+        def store_credential(self, device_id, credential):
+            self.saved.append((device_id, credential))
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    installation_id = "44444444-4444-4444-8444-444444444444"
+    registered_id = "55555555-5555-4555-8555-555555555555"
+    credential = "z" * 64
+    opener = FakeOpener({
+        "id": registered_id,
+        "company_id": company_id,
+        "installation_id": installation_id,
+        "device_type": "gm_desktop",
+        "credential_version": 0,
+        "revoked_at": None,
+    })
+    store = CredentialStore()
+
+    client, result = GMReplicaHTTPTransport.register_device(
+        base_url="https://sync.example.test",
+        company_id=company_id,
+        installation_id=installation_id,
+        device_name="Nick's GM desktop",
+        bearer_token="fresh-user-bearer",
+        device_credential=credential,
+        credential_store=store,
+        platform="Linux",
+        app_version="0.1.0",
+        opener=opener,
+    )
+
+    assert client.device_id == registered_id
+    assert client._device_token == credential
+    assert result["credential_version"] == 0
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(f"/sync/companies/{company_id}/devices")
+    assert opener.request.get_header("Authorization") == "Bearer fresh-user-bearer"
+    assert opener.request.get_header("X-sync-device-token") is None
+    assert json.loads(opener.request.data) == {
+        "installation_id": installation_id,
+        "device_name": "Nick's GM desktop",
+        "device_type": "gm_desktop",
+        "device_credential": credential,
+        "platform": "Linux",
+        "app_version": "0.1.0",
+    }
+    assert store.saved == [(registered_id, credential)]
+
+
+def test_device_registration_can_retry_exact_request_after_vault_failure():
+    class CredentialStore:
+        def __init__(self):
+            self.calls = 0
+            self.saved = None
+
+        def store_credential(self, device_id, credential):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("keyring unavailable")
+            self.saved = (device_id, credential)
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": "55555555-5555-4555-8555-555555555555",
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "installation_id": "44444444-4444-4444-8444-444444444444",
+                "device_type": "gm_desktop",
+                "credential_version": 0,
+                "revoked_at": None,
+            })
+
+    store = CredentialStore()
+    opener = SequenceOpener()
+    kwargs = {
+        "base_url": "https://sync.example.test",
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "installation_id": "44444444-4444-4444-8444-444444444444",
+        "device_name": "GM desktop",
+        "bearer_token": "fresh-user-bearer",
+        "device_credential": "z" * 64,
+        "credential_store": store,
+        "opener": opener,
+    }
+    with pytest.raises(RuntimeError, match="keyring unavailable"):
+        GMReplicaHTTPTransport.register_device(**kwargs)
+
+    client, _ = GMReplicaHTTPTransport.register_device(**kwargs)
+
+    assert client.device_id == "55555555-5555-4555-8555-555555555555"
+    assert store.saved == ("55555555-5555-4555-8555-555555555555", "z" * 64)
+    assert len(opener.requests) == 2
+    assert opener.requests[0].data == opener.requests[1].data
+
+
+def test_device_registration_rejects_mismatched_server_identity_before_vault_write():
+    class CredentialStore:
+        saved = False
+
+        def store_credential(self, device_id, credential):
+            self.saved = True
+
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": "55555555-5555-4555-8555-555555555555",
+        "company_id": "66666666-6666-4666-8666-666666666666",
+        "installation_id": "44444444-4444-4444-8444-444444444444",
+        "device_type": "gm_desktop",
+        "credential_version": 0,
+        "revoked_at": None,
+    })
+    with pytest.raises(SyncTransportError, match="unexpected device registration"):
+        GMReplicaHTTPTransport.register_device(
+            base_url="https://sync.example.test",
+            company_id="33333333-3333-4333-8333-333333333333",
+            installation_id="44444444-4444-4444-8444-444444444444",
+            device_name="GM desktop",
+            bearer_token="fresh-user-bearer",
+            device_credential="z" * 64,
+            credential_store=store,
+            opener=opener,
+        )
+    assert not store.saved
+
+
+def test_generated_device_credential_has_contract_length_and_printable_entropy():
+    from camp_replica.transport import generate_device_credential
+
+    credential = generate_device_credential()
+    assert 32 <= len(credential) <= 128
+    assert credential.isascii()
+    assert all(33 <= ord(character) <= 126 for character in credential)
+
+
 def test_transport_loads_device_token_from_credential_store():
     class CredentialStore:
         def __init__(self):
