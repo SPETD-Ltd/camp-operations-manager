@@ -194,12 +194,17 @@ class GMReplicaSyncClient:
         )
         if not isinstance(response, dict):
             raise ReplicaSyncError("Server acknowledgement response is not an object.")
+        delivered_revision = _require_int(
+            response.get("last_delivered_revision"),
+            "last delivered revision",
+        )
         acknowledged_revision = _require_int(
             response.get("last_acknowledged_revision"),
             "last acknowledged revision",
         )
         if (
             response.get("device_id") != self.transport.device_id
+            or delivered_revision < through_revision
             or acknowledged_revision != through_revision
         ):
             raise ReplicaSyncError(
