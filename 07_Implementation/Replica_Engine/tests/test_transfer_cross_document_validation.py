@@ -441,8 +441,8 @@ def test_draft_transfer_receipt_rejects_poster_identity():
 
 
 @pytest.mark.parametrize("field", [
-    "received_at", "received_by_employee_id", "created_by_user_id",
-    "received_by_user_id",
+    "transfer_id", "received_at", "received_by_employee_id",
+    "created_by_user_id", "received_by_user_id",
 ])
 def test_transfer_receipt_requires_receiving_header_evidence(field):
     db, _, receipt, _ = transfer_fixture()
@@ -512,6 +512,23 @@ def test_transfer_receipt_checks_full_empty_quantity_while_transfer_is_pending()
         (json.dumps(receipt), receipt["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="invalid full/empty container quantity or state"):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("field", ["id", "item_id", "transfer_line_id"])
+def test_transfer_receipt_requires_line_references_while_transfer_is_pending(field):
+    db, transfer, receipt, _ = transfer_fixture()
+    receipt["lines"][0][field] = None
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (transfer["id"],),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid required line details"):
         validate_stock_transfer_documents(db)
 
 def discrepancy_fixture():
