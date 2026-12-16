@@ -132,7 +132,9 @@ class GMReplicaSyncClient:
             manifest = self.store.snapshot_metadata(snapshot_id)
             if manifest is None:
                 raise ReplicaSyncError("Receiving snapshot metadata is missing.")
-            self._download_snapshot_pages(manifest, local["received_page_offsets"])
+            self._download_snapshot_pages(
+                snapshot_id, manifest, local["received_page_offsets"]
+            )
         else:
             remote = self.transport.create_snapshot()
             snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
@@ -150,7 +152,7 @@ class GMReplicaSyncClient:
                 manifest_digest=digest, page_size=page_size,
             )
             manifest = self.store.snapshot_metadata(snapshot_id)
-            self._download_snapshot_pages(manifest, [])
+            self._download_snapshot_pages(snapshot_id, manifest, [])
 
         revision = self.store.install_snapshot(snapshot_id)
         self._finish_snapshot_acknowledgement(self.store.metadata())
@@ -158,13 +160,50 @@ class GMReplicaSyncClient:
             raise ReplicaSyncError("Installed snapshot acknowledgement cursor is inconsistent.")
 
     def _download_snapshot_pages(
-        self, manifest: dict[str, Any], received_offsets: list[int]
+        self, snapshot_id: str, manifest: dict[str, Any],
+        received_offsets: list[int],
     ) -> None:
-        snapshot_id = manifest["snapshot_id"] if "snapshot_id" in manifest else None
-        if snapshot_id is None:
-            # snapshot_metadata intentionally returns manifest fields only;
-            # the ID is supplied by the caller's local stage in the helper below.
-            raise ReplicaSyncError("Snapshot staging identity is missing.")
+        required = {
+            "company_id", "device_id", "snapshot_revision", "item_count",
+            "manifest_sha256", "page_size", "status",
+        }
+        if manifest is None or set(manifest) != required:
+            raise ReplicaSyncError("Snapshot staging manifest is incomplete.")
+        page_size = manifest["page_size"]
+        item_count = manifest["item_count"]
+        if not isinstance(page_size, int) or page_size < 1:
+            raise ReplicaSyncError("Snapshot staging page size is invalid.")
+        expected_offsets = list(range(0, item_count, page_size))
+        received = set(received_offsets)
+        if not received.issubset(set(expected_offsets)):
+            raise ReplicaSyncError("Local snapshot staging contains an unexpected page offset.")
+
+        for offset in expected_offsets:
+            if offset in received:
+                continue
+            page = self.transport.get_snapshot_page(snapshot_id, offset=offset)
+            if (
+                page.get("snapshot_id") != snapshot_id
+                or page.get("snapshot_revision") != manifest["snapshot_revision"]
+                or page.get("item_count") != item_count
+                or page.get("manifest_sha256") != manifest["manifest_sha256"]
+                or page.get("offset") != offset
+                or page.get("page_size") != page_size
+            ):
+                raise ReplicaSyncError("Snapshot page metadata does not match its manifest.")
+            items = page.get("items")
+            if not isinstance(items, list):
+                raise ReplicaSyncError("Snapshot page does not contain an item list.")
+            expected_next = offset + len(items)
+            expected_next = expected_next if expected_next < item_count else None
+            if page.get("next_offset") != expected_next:
+                raise ReplicaSyncError("Snapshot page continuation offset is invalid.")
+            self.store.add_snapshot_page(
+                snapshot_id=snapshot_id, offset=offset, page_size=page_size,
+                snapshot_revision=manifest["snapshot_revision"],
+                item_count=item_count, manifest_digest=manifest["manifest_sha256"],
+                items=items,
+            )
 
     def _finish_snapshot_acknowledgement(self, replica_metadata: dict[str, Any]) -> None:
         snapshot_id = replica_metadata["active_snapshot_id"]
