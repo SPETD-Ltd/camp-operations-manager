@@ -319,7 +319,30 @@ def validate_stock_transfer_documents(
 
     for transfer in transfers:
         transfer_id = transfer["id"]
+        seen_line_numbers: set[int] = set()
+        seen_buckets: set[tuple[Any, Any, Any, Any]] = set()
         for transfer_line in transfer.get("lines", []):
+            line_number = transfer_line.get("line_number")
+            if type(line_number) is not int or line_number <= 0:
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
+            bucket = (
+                transfer_line.get("item_id"),
+                transfer_line.get("stock_condition"),
+                transfer_line.get("container_state"),
+                transfer_line.get("unit"),
+            )
+            if bucket in seen_buckets:
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} repeats an item stock bucket."
+                )
+            seen_buckets.add(bucket)
             item = items.get(transfer_line.get("item_id"))
             if item is None:
                 continue
