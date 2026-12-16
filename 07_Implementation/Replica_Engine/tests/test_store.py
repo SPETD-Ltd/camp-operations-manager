@@ -690,3 +690,49 @@ def test_snapshot_install_rejects_corrupted_staged_page_digest_atomically():
     assert store.get_entity("employee", values[0]["entity_id"]) is None
     assert store.snapshot_metadata(second)["status"] == "receiving"
     store.close()
+
+def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
+    db_path = tmp_path / "replica.sqlite"
+    snapshot_id = str(uuid.uuid4())
+    values = [
+        item(0, str(uuid.uuid4()), {"employee_number": "EMP101"}),
+        item(1, str(uuid.uuid4()), {"employee_number": "EMP102"}),
+    ]
+    digest = manifest_sha256(values)
+
+    first_store = ReplicaStore.from_connection_for_tests(
+        sqlite3.connect(db_path, isolation_level=None), supported_schemas=SCHEMAS
+    )
+    first_store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=snapshot_id,
+        snapshot_revision=12,
+        item_count=2,
+        manifest_digest=digest,
+        page_size=1,
+    )
+    add_page(first_store, snapshot_id=snapshot_id, offset=0, page_size=1, items=values[:1])
+    first_store.close()
+
+    resumed_store = ReplicaStore.from_connection_for_tests(
+        sqlite3.connect(db_path, isolation_level=None), supported_schemas=SCHEMAS
+    )
+    resumed_store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=snapshot_id,
+        snapshot_revision=12,
+        item_count=2,
+        manifest_digest=digest,
+        page_size=1,
+    )
+    # A sender may safely retry the last page when its acknowledgement was lost.
+    add_page(resumed_store, snapshot_id=snapshot_id, offset=0, page_size=1, items=values[:1])
+    add_page(resumed_store, snapshot_id=snapshot_id, offset=1, page_size=1, items=values[1:])
+
+    assert resumed_store.install_snapshot(snapshot_id) == 12
+    assert resumed_store.metadata()["active_snapshot_id"] == snapshot_id
+    assert resumed_store.get_entity("employee", values[0]["entity_id"]) is not None
+    assert resumed_store.get_entity("employee", values[1]["entity_id"]) is not None
+    resumed_store.close()
