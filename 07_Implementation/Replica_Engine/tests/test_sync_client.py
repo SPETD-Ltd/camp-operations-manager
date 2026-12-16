@@ -198,6 +198,7 @@ def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
     class BadTransport(FakeTransport):
         def pull_changes(self, *, after_revision, limit):
             return {
+                "device_id": DEVICE,
                 "after_revision": after_revision + 1, "through_revision": after_revision,
                 "has_more": False, "changes": [],
             }
