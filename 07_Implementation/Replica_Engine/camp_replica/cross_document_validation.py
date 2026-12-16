@@ -1760,6 +1760,34 @@ def validate_receipt_count_adjustment_documents(
             raise CrossDocumentValidationError(
                 f"Stock adjustment {adjustment_id} has an invalid reason code."
             )
+        allowed_directions = {
+            "found_stock": {"increase"},
+            "opening_balance": {"increase"},
+            "loss": {"decrease"},
+            "write_off": {"decrease"},
+            "correction": {"increase", "decrease"},
+            "other": {"increase", "decrease"},
+        }[reason_code]
+        for source in adjustment.get("lines", []):
+            try:
+                source_quantity = Decimal(str(source.get("quantity")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock adjustment {adjustment_id} contains an invalid line quantity."
+                ) from exc
+            if (
+                not source_quantity.is_finite()
+                or source_quantity <= 0
+                or source.get("direction") not in allowed_directions
+                or not isinstance(source.get("unit"), str)
+                or not source["unit"].strip()
+                or not source.get("item_id")
+                or source.get("stock_condition") not in {"available", "quarantined", "damaged"}
+                or source.get("container_state") not in {None, "full", "empty"}
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock adjustment {adjustment_id} contains an invalid line quantity or detail."
+                )
         transaction_id = adjustment.get("posted_transaction_id")
         if adjustment.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
