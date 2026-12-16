@@ -46,3 +46,8 @@ The API tests cover separation, assignment closure, future-assignment rejection,
 `GET /api/v1/employees/{employee_id}/employment-history` returns a bounded list of employment periods and status events, ordered newest first. It requires the separate company-wide `employment.history.read` permission; ordinary `employees.read` access does not grant access to HR lifecycle history.
 
 The history projection deliberately omits free-text separation reasons and actor user IDs. Those details remain in protected central HR/audit records and are not exposed by this summary endpoint. Pagination uses `limit` (1–200, default 100) and `offset`. Periods and events are independently bounded by the same page values. This endpoint is read-only and emits no sync events.
+
+
+## GM replica employment history
+
+The GM replica registry includes `employment_period` and append-only `employment_status_event` projections. They require their own delivery gates plus the company-wide `employment.history.read` permission. Projections include dates and status facts only; free-text reasons, actor user IDs and other HR narrative are excluded. Onboarding, separation and rehire append their period/event outbox changes in the same database transaction as the underlying employment mutation. Android delivery and inbound writes remain disabled.
