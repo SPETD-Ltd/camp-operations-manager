@@ -1509,6 +1509,10 @@ def validate_receipt_count_adjustment_documents(
                 quantity_received = Decimal(str(line.get("quantity_received")))
                 quantity_accepted = Decimal(str(line.get("quantity_accepted")))
                 quantity_rejected = Decimal(str(line.get("quantity_rejected")))
+                quantity_expected = (
+                    None if line.get("quantity_expected") is None
+                    else Decimal(str(line.get("quantity_expected")))
+                )
             except (InvalidOperation, TypeError, ValueError) as exc:
                 raise CrossDocumentValidationError(
                     f"Goods receipt {receipt_id} contains an invalid line quantity."
@@ -1517,10 +1521,19 @@ def validate_receipt_count_adjustment_documents(
                 not quantity_received.is_finite()
                 or not quantity_accepted.is_finite()
                 or not quantity_rejected.is_finite()
+                or (
+                    quantity_expected is not None
+                    and (not quantity_expected.is_finite() or quantity_expected < 0)
+                )
                 or quantity_received <= 0
                 or quantity_accepted < 0
                 or quantity_rejected < 0
                 or quantity_accepted + quantity_rejected != quantity_received
+                or not isinstance(line.get("unit"), str)
+                or not line["unit"].strip()
+                or not line.get("item_id")
+                or line.get("stock_condition") not in {"available", "quarantined"}
+                or line.get("container_state") not in {None, "full", "empty"}
             ):
                 raise CrossDocumentValidationError(
                     f"Goods receipt {receipt_id} line does not reconcile received, accepted and rejected quantities."
@@ -1667,6 +1680,7 @@ def validate_receipt_count_adjustment_documents(
                 or not isinstance(line.get("unit"), str)
                 or not line["unit"].strip()
                 or not line.get("item_id")
+                or line.get("stock_condition") not in {"available", "quarantined", "damaged"}
                 or line.get("container_state") not in {None, "full", "empty"}
             ):
                 raise CrossDocumentValidationError(
