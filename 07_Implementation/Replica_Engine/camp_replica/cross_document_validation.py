@@ -457,7 +457,13 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} and its transfer belong to different companies."
             )
-        for receipt_line in receipt.get("lines", []):
+        receipt_lines = receipt.get("lines", [])
+        transfer_line_ids = [line.get("transfer_line_id") for line in receipt_lines]
+        if len(transfer_line_ids) != len(set(transfer_line_ids)):
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} repeats a dispatched transfer line."
+            )
+        for receipt_line in receipt_lines:
             transfer_line_id = receipt_line["transfer_line_id"]
             target_root = _target_root(
                 db, "inventory_stock_transfer", transfer_line_id, "lines[].id"
