@@ -41,6 +41,10 @@ from .reference_index import (
 )
 
 
+SNAPSHOT_MAX_ITEMS = 100_000
+SNAPSHOT_MAX_PAGE_SIZE = 500
+
+
 class ReplicaError(RuntimeError):
     """Base class for safe replica failures. Callers must stop sync on these."""
 
@@ -388,6 +392,10 @@ class ReplicaStore:
         snapshot_revision = _positive_int(snapshot_revision, "snapshot revision", allow_zero=True)
         item_count = _positive_int(item_count, "snapshot item count", allow_zero=True)
         page_size = _positive_int(page_size, "snapshot page size")
+        if item_count > SNAPSHOT_MAX_ITEMS:
+            raise ReplicaIntegrityError("Snapshot exceeds the supported item-count limit.")
+        if page_size > SNAPSHOT_MAX_PAGE_SIZE:
+            raise ReplicaIntegrityError("Snapshot page size exceeds the supported maximum.")
         if not re.fullmatch(r"[a-f0-9]{64}", manifest_digest):
             raise ReplicaIntegrityError("Invalid snapshot manifest digest.")
         with self._transaction() as db:
