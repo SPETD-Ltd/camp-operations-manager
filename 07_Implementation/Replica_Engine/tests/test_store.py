@@ -83,6 +83,37 @@ def event(revision, *, operation="update", entity_revision=1, payload=None, enti
     }
 
 
+def test_snapshot_metadata_respects_server_item_and_page_limits():
+    store = make_store()
+
+    with pytest.raises(ReplicaIntegrityError, match="item-count limit"):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=str(uuid.uuid4()),
+            snapshot_revision=1,
+            item_count=100_001,
+            manifest_digest="0" * 64,
+            page_size=1,
+        )
+
+    with pytest.raises(ReplicaIntegrityError, match="page size exceeds"):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=str(uuid.uuid4()),
+            snapshot_revision=1,
+            item_count=1,
+            manifest_digest="0" * 64,
+            page_size=501,
+        )
+
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging"
+    ).fetchone()[0] == 0
+    store.close()
+
+
 def test_snapshot_is_installed_and_acknowledged_only_after_commit():
     store = make_store()
     digest = install(store)
