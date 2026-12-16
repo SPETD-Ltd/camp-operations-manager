@@ -152,19 +152,7 @@ class GMReplicaHTTPTransport:
                 if close:
                     close()
         except urllib.error.HTTPError as exc:
-            try:
-                raw_error = exc.read(min(self._max_response_bytes, 4096))
-            except Exception:
-                raw_error = b""
-            message = "request rejected"
-            try:
-                parsed_error = json.loads(raw_error.decode("utf-8"))
-                detail = parsed_error.get("detail") if isinstance(parsed_error, dict) else None
-                if isinstance(detail, str) and detail:
-                    message = detail[:300]
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                pass
-            raise SyncHTTPError(exc.code, message) from None
+            raise SyncHTTPError(exc.code, "request rejected") from None
         except (urllib.error.URLError, TimeoutError, OSError):
             # Never expose exception text: URL handlers may include request details.
             raise SyncTransportError("Could not reach the sync server.") from None
