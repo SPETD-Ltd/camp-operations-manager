@@ -381,8 +381,9 @@ def reclassification_fixture():
     }
     record = {
         "id": record_id, "company_id": company, "location_id": location_id,
-        "status": "posted", "posted_transaction_id": transaction_id,
-        "lines": [source_line],
+        "status": "posted", "reviewed_at": "2026-01-01T10:00:00+00:00",
+        "posted_at": "2026-01-01T10:05:00+00:00",
+        "posted_transaction_id": transaction_id, "lines": [source_line],
     }
     transaction = {
         "id": transaction_id, "company_id": company,
@@ -411,6 +412,60 @@ def test_valid_container_reclassification_matches_exact_movement():
     from camp_replica.cross_document_validation import validate_container_reclassification_documents
     db, *_ = reclassification_fixture()
     validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_invalid_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    record["status"] = "complete"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_requires_review_timestamp():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    record["reviewed_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no review timestamp"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_requires_posting_timestamp():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    record["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no posting timestamp"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_posted_transaction_before_document_posting():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    record["status"] = "reviewed"
+    record["posted_at"] = None
+    record["posted_transaction_id"] = record["posted_transaction_id"]
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="linked to a posted ledger transaction"):
+        validate_container_reclassification_documents(db)
 
 
 def test_container_reclassification_rejects_transaction_from_another_company():
