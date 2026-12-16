@@ -139,7 +139,7 @@ def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
         GMReplicaHTTPTransport(**values)
 
 
-def test_request_rejects_oversized_and_non_object_responses():
+def test_request_rejects_oversized_non_object_and_non_standard_json_responses():
     opener = FakeOpener({"payload": "x" * 2000})
     client = transport(opener, max_response_bytes=1024)
     with pytest.raises(SyncTransportError, match="size limit"):
@@ -148,6 +148,18 @@ def test_request_rejects_oversized_and_non_object_responses():
     opener = FakeOpener(["not", "an", "object"])
     with pytest.raises(SyncTransportError, match="response shape"):
         transport(opener).create_snapshot()
+
+    class RawResponse(FakeResponse):
+        def __init__(self, body: bytes):
+            self.status = 200
+            self.body = body
+            self.closed = False
+
+    opener = FakeOpener({})
+    opener.response = RawResponse(b'{"revision": NaN}')
+    with pytest.raises(SyncTransportError, match="invalid JSON"):
+        transport(opener).create_snapshot()
+    assert opener.response.closed
 
 
 def test_http_error_is_sanitized_and_reports_status():
