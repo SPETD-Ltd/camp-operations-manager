@@ -565,3 +565,36 @@ def test_transfer_discrepancy_rejects_item_from_another_company():
         match="does not match its item company or base unit",
     ):
         validate_transfer_discrepancy_documents(db)
+
+
+
+def test_transfer_revalidates_when_inventory_item_metadata_changes():
+    from camp_replica.cross_document_validation import validate_stock_transfer_documents
+    db, transfer, *_ = transfer_fixture()
+    item_id = transfer["lines"][0]["item_id"]
+    item = {
+        "id": item_id, "company_id": transfer["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "pcs",
+    }
+    add_entity(db, "inventory_item", item)
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="does not match its item company or base unit",
+    ):
+        validate_stock_transfer_documents(db, changed_entity_type="inventory_item")
+
+
+def test_transfer_receipt_full_empty_item_requires_whole_quantity():
+    from camp_replica.cross_document_validation import validate_stock_transfer_documents
+    db, _, _, receipt, *_ = transfer_fixture()
+    receipt["lines"][0]["quantity_received"] = "1.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid full/empty container quantity",
+    ):
+        validate_stock_transfer_documents(db)
