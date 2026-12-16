@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
+import threading
 import uuid
 
 import pytest
@@ -199,6 +201,56 @@ def test_existing_replica_rejects_invalid_durable_cursors(field, value, message)
 
     assert transport.operations == []
     assert store.operations == []
+
+
+def test_sync_lock_serializes_clients_sharing_a_database_file(tmp_path):
+    database_path = tmp_path / "replica.db"
+    first_store = FakeStore(ready=True)
+    second_store = FakeStore(ready=True)
+    first_store.database_path = str(database_path)
+    second_store.database_path = str(database_path)
+    first = GMReplicaSyncClient(
+        store=first_store, transport=FakeTransport(), company_id=COMPANY
+    )
+    second = GMReplicaSyncClient(
+        store=second_store, transport=FakeTransport(), company_id=COMPANY
+    )
+    acquired = threading.Event()
+    started = threading.Event()
+
+    with first._exclusive_sync_lock():
+        lock_path = tmp_path / "replica.db.sync.lock"
+        assert lock_path.exists()
+        assert stat.S_IMODE(lock_path.stat().st_mode) == 0o600
+
+        def acquire_from_second_client():
+            started.set()
+            with second._exclusive_sync_lock():
+                acquired.set()
+
+        worker = threading.Thread(target=acquire_from_second_client)
+        worker.start()
+        assert started.wait(1)
+        assert not acquired.wait(0.1)
+
+    assert acquired.wait(1)
+    worker.join(timeout=1)
+    assert not worker.is_alive()
+
+
+def test_sync_lock_releases_after_sync_exception(tmp_path):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+
+    with pytest.raises(RuntimeError, match="simulated"):
+        with client._exclusive_sync_lock():
+            raise RuntimeError("simulated sync failure")
+
+    with client._exclusive_sync_lock():
+        pass
 
 
 def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
