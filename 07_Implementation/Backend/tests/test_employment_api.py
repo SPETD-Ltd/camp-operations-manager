@@ -8,6 +8,7 @@ from starlette.requests import Request
 from sqlalchemy import delete, select, text
 
 from app.api import employment as employment_api
+from app.api import employees as employees_api
 from app.database import SessionLocal
 from app.models import (
     Company,
@@ -253,3 +254,60 @@ def test_close_employment_period_requires_dedicated_permission(
         employee = db.get(Employee, ids["employee_id"])
         assert period.status == "active"
         assert employee.is_active is True
+
+
+
+def test_generic_deactivation_cannot_bypass_active_employment(
+    employment_case, monkeypatch
+):
+    ids = employment_case
+    monkeypatch.setattr(
+        employees_api, "require_company_permission", lambda *a, **k: None
+    )
+
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employees_api.deactivate_employee(
+                ids["employee_id"], _request(), db, _auth(ids["user_id"])
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        assert employee.is_active is True
+
+
+def test_generic_reactivation_cannot_bypass_rehire_workflow(
+    employment_case, employment_api_stubs, monkeypatch
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        employment_api.close_employment_period(
+            ids["employee_id"],
+            EmploymentStatusClose(
+                status="resigned",
+                effective_date=date.today(),
+                reason="Resigned",
+            ),
+            _request(),
+            db,
+            _auth(ids["user_id"]),
+        )
+
+    monkeypatch.setattr(
+        employees_api, "require_company_permission", lambda *a, **k: None
+    )
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employees_api.reactivate_employee(
+                ids["employee_id"], _request(), db, _auth(ids["user_id"])
+            )
+        assert exc.value.status_code == 409
+        db.rollback()
+
+    with SessionLocal() as db:
+        employee = db.get(Employee, ids["employee_id"])
+        period = db.get(EmploymentPeriod, ids["period_id"])
+        assert employee.is_active is False
+        assert period.status == "resigned"
