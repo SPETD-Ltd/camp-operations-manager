@@ -1194,11 +1194,39 @@ def validate_stock_request_issue_documents(
     issues = _entities(db, "inventory_stock_issue")
     for issue in issues:
         issue_id = issue["id"]
+        issue_status = issue.get("status")
+        if issue_status not in {"posted", "acknowledged"}:
+            raise CrossDocumentValidationError(
+                f"Stock issue {issue_id} has an invalid delivered lifecycle status."
+            )
+        if issue_status == "acknowledged" and not issue.get("acknowledged_at"):
+            raise CrossDocumentValidationError(
+                f"Acknowledged stock issue {issue_id} has no acknowledgement timestamp."
+            )
+        if issue_status == "posted" and issue.get("acknowledged_at") is not None:
+            raise CrossDocumentValidationError(
+                f"Posted stock issue {issue_id} has acknowledgement evidence before acknowledgement."
+            )
+
         transaction_id = issue.get("stock_transaction_id")
-        if issue.get("status") in {"posted", "acknowledged"} and not transaction_id:
+        if not transaction_id:
             raise CrossDocumentValidationError(
                 f"Posted stock issue {issue_id} has no ledger transaction link."
             )
+
+        # Check the request relationship independently of transaction delivery.
+        # The issue and request can arrive before the ledger transaction.
+        request = requests.get(issue.get("request_id"))
+        if request is not None:
+            if request.get("company_id") != issue.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} points to a request from another company."
+                )
+            if request.get("status") not in {"approved", "partially_approved", "fulfilled"}:
+                raise CrossDocumentValidationError(
+                    f"Stock issue {issue_id} points to a request that was not approved."
+                )
+
         transaction = transactions.get(transaction_id)
         if transaction is None:
             continue
@@ -1210,25 +1238,12 @@ def validate_stock_request_issue_documents(
             raise CrossDocumentValidationError(
                 f"Stock issue {issue_id} is linked to an unposted transaction."
             )
-        if issue.get("status") not in {"posted", "acknowledged"}:
-            raise CrossDocumentValidationError(
-                f"Stock issue {issue_id} has an invalid delivered lifecycle status."
-            )
         if transaction.get("company_id") != issue.get("company_id"):
             raise CrossDocumentValidationError(
                 f"Stock issue {issue_id} and its transaction belong to different companies."
             )
-        request = requests.get(issue.get("request_id"))
         if request is None:
             continue
-        if request.get("company_id") != issue.get("company_id"):
-            raise CrossDocumentValidationError(
-                f"Stock issue {issue_id} points to a request from another company."
-            )
-        if request.get("status") not in {"approved", "partially_approved", "fulfilled"}:
-            raise CrossDocumentValidationError(
-                f"Stock issue {issue_id} points to a request that was not approved."
-            )
 
         issue_quantities_by_request_line: dict[str, Decimal] = {}
         approved_by_request_line: dict[str, Decimal] = {}
