@@ -29,6 +29,8 @@ The client schema registry currently mirrors all 38 backend GM delivery entity p
 - Cross-document checks run within the same transaction as snapshot installation, legacy-store index rebuild, or relevant delta application. Failed validation rolls back the affected operation.
 - Versioned local-store schema migration and fail-closed rebuilding of reference indexes for legacy stores.
 - Full synchronous commits and SQLite foreign-key enforcement.
+- Authenticated GM desktop HTTP transport for snapshot creation, fixed-page reads, snapshot acknowledgement, company-revision delta pulls, and delta acknowledgement. HTTPS is required outside loopback development; bearer and device credentials are sent separately, responses are bounded, and credentials are excluded from transport error messages.
+- GM snapshot/delta orchestration that resumes locally staged pages, checks server page metadata against the staged manifest, installs the verified snapshot before acknowledging it, and applies delta batches transactionally before server acknowledgement. A lost delta-acknowledgement response is recovered from the durable locally applied cursor.
 
 The validators intentionally enforce only deterministic relationships available in the approved GM projection. They do not claim to validate history-wide stock totals, backend-only actor identities, or historical state transitions where the required complete history is not guaranteed.
 
@@ -36,11 +38,10 @@ The validators intentionally enforce only deterministic relationships available 
 
 1. Declare and lock the approved SQLCipher runtime dependency for every supported Linux/macOS platform; verify encrypted file creation, ciphertext at rest, key rejection, and reopen/persistence in the release build.
 2. Implement Linux/macOS OS-key-store adapters, device credential storage, key rotation/recovery policy, encrypted backups, and restore reconciliation.
-3. Add authenticated HTTP transport for GM snapshot/page/acknowledgement and the versioned delta contract.
-4. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests.
-5. Complete the desktop application integration and operational recovery UX.
-6. Decide whether typed local relational projections are needed for query performance and application ergonomics. Do not weaken the generic journal, snapshot, transaction, or reference-index guarantees.
-7. Keep Android delivery and inbound replica writes disabled until separately specified, authorised, and tested.
+3. Add process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests for the new transport and orchestration.
+4. Complete the desktop application integration, secure credential/key lifecycle, and operational recovery UX.
+5. Decide whether typed local relational projections are needed for query performance and application ergonomics. Do not weaken the generic journal, snapshot, transaction, or reference-index guarantees.
+6. Keep Android delivery and inbound replica writes disabled until separately specified, authorised, and tested.
 
 ## Validation boundary
 
