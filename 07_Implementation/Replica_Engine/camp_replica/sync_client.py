@@ -260,6 +260,8 @@ class GMReplicaSyncClient:
 
     def _create_and_download_snapshot(self) -> None:
         remote = self.transport.create_snapshot()
+        if not isinstance(remote, dict):
+            raise ReplicaSyncError("Snapshot manifest response is not an object.")
         snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
         company_id = _require_text(remote.get("company_id"), "company ID")
         device_id = _require_text(remote.get("device_id"), "device ID")
@@ -292,6 +294,21 @@ class GMReplicaSyncClient:
         }
         if manifest is None or set(manifest) != required:
             raise ReplicaSyncError("Snapshot staging manifest is incomplete.")
+        if (
+            manifest["company_id"] != self.company_id
+            or manifest["device_id"] != self.transport.device_id
+            or manifest["status"] != "receiving"
+        ):
+            raise ReplicaSyncError(
+                "Snapshot staging manifest belongs to a different identity or state."
+            )
+        staged_digest = _require_text(
+            manifest["manifest_sha256"], "staged snapshot digest"
+        )
+        if len(staged_digest) != 64 or any(
+            character not in "0123456789abcdef" for character in staged_digest
+        ):
+            raise ReplicaSyncError("Staged snapshot digest is not lowercase SHA-256.")
         snapshot_revision = _require_int(
             manifest["snapshot_revision"], "staged snapshot revision"
         )
