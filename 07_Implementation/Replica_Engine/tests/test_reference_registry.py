@@ -1,4 +1,5 @@
 import pytest
+import uuid
 
 from camp_replica.reference_registry import (
     INVENTORY_STOCK_TRANSACTION_REFERENCES,
@@ -293,7 +294,7 @@ def test_task_reference_registry_covers_project_and_task_parent_links():
 def test_reference_extractor_indexes_task_project_and_parent_task_links():
     from camp_replica.reference_validation import extract_entity_reference_links
 
-    company_id, project_id, task_id, child_id = [__import__("uuid").uuid4().__str__() for _ in range(4)]
+    company_id, project_id, task_id, child_id = [str(uuid.uuid4()) for _ in range(4)]
     links = extract_entity_reference_links(
         "task_contributor",
         {
