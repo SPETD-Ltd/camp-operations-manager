@@ -278,11 +278,14 @@ def validate_stock_transfer_documents(
 ) -> None:
     """Validate transfer dispatch and receipt source-document relationships."""
     if changed_entity_type is not None and changed_entity_type not in {
-        "inventory_stock_transfer", "inventory_stock_transfer_receipt",
-        "inventory_stock_transaction",
+        "inventory_item", "inventory_stock_transfer",
+        "inventory_stock_transfer_receipt", "inventory_stock_transaction",
     }:
         return
     transfers = _entities(db, "inventory_stock_transfer")
+    items = {
+        value["id"]: value for value in _entities(db, "inventory_item")
+    }
     transactions = {
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
     }
@@ -290,6 +293,35 @@ def validate_stock_transfer_documents(
 
     for transfer in transfers:
         transfer_id = transfer["id"]
+        for transfer_line in transfer.get("lines", []):
+            item = items.get(transfer_line.get("item_id"))
+            if item is None:
+                continue
+            if (
+                item.get("company_id") != transfer.get("company_id")
+                or transfer_line.get("unit") != item.get("base_unit")
+            ):
+                raise CrossDocumentValidationError(
+                    f"Transfer {transfer_id} line does not match its item company or base unit."
+                )
+            if item.get("stock_method") == "full_empty_containers":
+                try:
+                    dispatched_quantity = Decimal(
+                        str(transfer_line.get("quantity_dispatched"))
+                    )
+                except (InvalidOperation, TypeError, ValueError) as exc:
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} has an invalid full/empty container quantity or state."
+                    ) from exc
+                if (
+                    transfer_line.get("container_state") not in {"full", "empty"}
+                    or not dispatched_quantity.is_finite()
+                    or dispatched_quantity <= 0
+                    or dispatched_quantity != dispatched_quantity.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer {transfer_id} has an invalid full/empty container quantity or state."
+                    )
         dispatch_id = transfer.get("dispatch_transaction_id")
         if dispatch_id:
             dispatch = transactions.get(dispatch_id)
@@ -398,14 +430,33 @@ def validate_stock_transfer_documents(
                     f"Transfer receipt {receipt_id} references a line from another transfer."
                 )
             transfer_line = _line(transfer, transfer_line_id)
-            if transfer_line is not None and (
-                receipt_line.get("item_id") != transfer_line.get("item_id")
-                or receipt_line.get("container_state") != transfer_line.get("container_state")
-                or receipt_line.get("stock_condition") != transfer_line.get("stock_condition")
-            ):
-                raise CrossDocumentValidationError(
-                    f"Transfer receipt {receipt_id} line does not match its dispatched transfer line."
-                )
+            if transfer_line is not None:
+                if (
+                    receipt_line.get("item_id") != transfer_line.get("item_id")
+                    or receipt_line.get("container_state") != transfer_line.get("container_state")
+                    or receipt_line.get("stock_condition") != transfer_line.get("stock_condition")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Transfer receipt {receipt_id} line does not match its dispatched transfer line."
+                    )
+                item = items.get(receipt_line.get("item_id"))
+                if item is not None and item.get("stock_method") == "full_empty_containers":
+                    try:
+                        received_quantity = Decimal(
+                            str(receipt_line.get("quantity_received"))
+                        )
+                    except (InvalidOperation, TypeError, ValueError) as exc:
+                        raise CrossDocumentValidationError(
+                            f"Transfer receipt {receipt_id} has an invalid full/empty container quantity."
+                        ) from exc
+                    if (
+                        not received_quantity.is_finite()
+                        or received_quantity <= 0
+                        or received_quantity != received_quantity.to_integral_value()
+                    ):
+                        raise CrossDocumentValidationError(
+                            f"Transfer receipt {receipt_id} has an invalid full/empty container quantity."
+                        )
 
         if receipt.get("status") == "posted" and transfer.get("status") not in {
             "in_transit", "partially_received", "received", "closed_with_discrepancy"
