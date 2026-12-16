@@ -265,6 +265,38 @@ def test_valid_transfer_discrepancy_line_matches_dispatched_transfer_line():
     validate_transfer_discrepancy_documents(db)
 
 
+def test_posted_transfer_discrepancy_requires_dispatched_transfer():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, _, _ = discrepancy_fixture()
+    transfer["status"] = "draft"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="belongs to a transfer that was not dispatched",
+    ):
+        validate_transfer_discrepancy_documents(db)
+
+
+def test_posted_transfer_discrepancy_requires_loss_lines():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy["lines"] = []
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="has no loss lines",
+    ):
+        validate_transfer_discrepancy_documents(db)
+
+
 def test_transfer_discrepancy_rejects_line_from_another_transfer():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, _, _ = discrepancy_fixture()
