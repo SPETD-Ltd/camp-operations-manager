@@ -133,6 +133,9 @@ class ReplicaStore:
         encrypted: bool,
     ) -> None:
         self._db = connection
+        database_rows = self._db.execute("PRAGMA database_list").fetchall()
+        main_database = next((row[2] for row in database_rows if row[1] == "main"), "")
+        self._database_path = str(Path(main_database).resolve()) if main_database else None
         self._encrypted = encrypted
         self._schemas = {
             str(name).casefold(): frozenset(versions)
@@ -199,6 +202,11 @@ class ReplicaStore:
     ) -> "ReplicaStore":
         """Inject an ordinary SQLite connection for tests only."""
         return cls(connection, supported_schemas=supported_schemas, encrypted=False)
+
+    @property
+    def database_path(self) -> str | None:
+        """Absolute path of the main database, or None for an in-memory store."""
+        return self._database_path
 
     @property
     def encrypted(self) -> bool:
