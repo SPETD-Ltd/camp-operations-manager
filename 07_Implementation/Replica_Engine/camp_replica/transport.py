@@ -81,6 +81,34 @@ class GMReplicaHTTPTransport:
         self._max_response_bytes = max_response_bytes
         self._opener = opener or urllib.request.build_opener(_NoRedirectHandler())
 
+    @classmethod
+    def from_credential_store(
+        cls,
+        *,
+        base_url: str,
+        device_id: str,
+        bearer_token: str,
+        credential_store: Any,
+        **transport_options: Any,
+    ) -> "GMReplicaHTTPTransport":
+        """Build a transport using the device token held in the OS keyring.
+
+        The caller supplies the short-lived user bearer token separately.
+        The opaque device credential is loaded only when constructing the
+        transport and is never copied into application configuration.
+        """
+        load_credential = getattr(credential_store, "load_credential", None)
+        if not callable(load_credential):
+            raise TypeError("A device credential store is required.")
+        device_token = load_credential(device_id)
+        return cls(
+            base_url=base_url,
+            device_id=device_id,
+            bearer_token=bearer_token,
+            device_token=device_token,
+            **transport_options,
+        )
+
     @property
     def device_id(self) -> str:
         return self._device_id
