@@ -182,6 +182,57 @@ def test_stock_return_requires_at_least_one_line():
         validate_stock_return_documents(db)
 
 
+def test_acknowledged_stock_return_with_complete_timestamps_is_valid():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["status"] = "acknowledged"
+    return_doc["acknowledged_at"] = "2026-12-16T00:01:00+00:00"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    validate_stock_return_documents(db)
+
+
+def test_draft_stock_return_requires_ledger_transaction_link():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["status"] = "draft"
+    return_doc["posted_at"] = None
+    return_doc["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="has no ledger transaction link"):
+        validate_stock_return_documents(db)
+
+
+def test_stock_return_requires_original_issue_transaction_link():
+    db, issue_tx, _, _, _ = fixture()
+    issue = {
+        "id": None,
+    }
+    row = db.execute(
+        "SELECT payload_json FROM replica_entities "
+        "WHERE entity_type='inventory_stock_issue'"
+    ).fetchone()
+    issue = json.loads(row[0])
+    issue["stock_transaction_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    db.execute(
+        "DELETE FROM replica_entities "
+        "WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (issue_tx["id"],),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="Original issue .* has no ledger transaction link"):
+        validate_stock_return_documents(db)
+
+
 def test_return_rejects_original_issue_from_another_company():
     db, _, return_doc, _, _ = fixture()
     return_doc["company_id"] = uid()
