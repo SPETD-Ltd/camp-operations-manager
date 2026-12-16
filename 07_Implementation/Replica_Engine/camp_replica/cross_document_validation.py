@@ -355,7 +355,6 @@ def validate_stock_transfer_documents(
             transfer.get("dispatched_at"),
             transfer.get("dispatched_by_employee_id"),
             transfer.get("dispatched_by_user_id"),
-            transfer.get("dispatch_transaction_id"),
         )
         if (
             (transfer_status in {"draft", "cancelled"} and any(
