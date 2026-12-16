@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+import uuid
 
 from .store import ReplicaIntegrityError, ReplicaStore
 from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
@@ -33,10 +34,14 @@ class GMReplicaSyncClient:
 
     def __init__(
         self, *, store: ReplicaStore, transport: GMReplicaHTTPTransport,
-        delta_batch_size: int = 100,
+        company_id: str, delta_batch_size: int = 100,
     ) -> None:
         if not 1 <= delta_batch_size <= 500:
             raise ValueError("Delta batch size must be between 1 and 500.")
+        try:
+            self.company_id = str(uuid.UUID(company_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("Company ID must be a UUID.") from exc
         self.store = store
         self.transport = transport
         self.delta_batch_size = delta_batch_size
@@ -132,6 +137,11 @@ class GMReplicaSyncClient:
             manifest = self.store.snapshot_metadata(snapshot_id)
             if manifest is None:
                 raise ReplicaSyncError("Receiving snapshot metadata is missing.")
+            if (
+                manifest["company_id"] != self.company_id
+                or manifest["device_id"] != self.transport.device_id
+            ):
+                raise ReplicaSyncError("Receiving snapshot belongs to a different company or device.")
             try:
                 self._download_snapshot_pages(
                     snapshot_id, manifest, local["received_page_offsets"]
@@ -157,8 +167,9 @@ class GMReplicaSyncClient:
     def _create_and_download_snapshot(self) -> None:
         remote = self.transport.create_snapshot()
         snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
-        company_id = _require_text(remote.get("company_id"), "company ID")
         device_id = _require_text(remote.get("device_id"), "device ID")
+        if device_id != self.transport.device_id:
+            raise ReplicaSyncError("Snapshot was issued for a different device.")
         revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
         item_count = _require_int(remote.get("item_count"), "snapshot item count")
         page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
@@ -166,7 +177,7 @@ class GMReplicaSyncClient:
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ReplicaSyncError("Snapshot manifest digest is not lowercase SHA-256.")
         self.store.begin_snapshot(
-            company_id=company_id, device_id=device_id, snapshot_id=snapshot_id,
+            company_id=self.company_id, device_id=device_id, snapshot_id=snapshot_id,
             snapshot_revision=revision, item_count=item_count,
             manifest_digest=digest, page_size=page_size,
         )
