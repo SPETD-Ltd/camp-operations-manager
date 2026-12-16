@@ -1897,8 +1897,18 @@ def validate_receipt_count_adjustment_documents(
             )
         lines = count.get("lines", [])
         variances: dict[str, dict[str, Any]] = {}
+        count_buckets: set[tuple[Any, Any, Any]] = set()
         for line in lines:
             line_id = line.get("id")
+            bucket = (
+                line.get("item_id"), line.get("stock_condition"),
+                line.get("container_state"),
+            )
+            if bucket in count_buckets:
+                raise CrossDocumentValidationError(
+                    f"Stock count {count_id} repeats an item condition/container bucket."
+                )
+            count_buckets.add(bucket)
             try:
                 system_quantity = Decimal(str(line.get("system_quantity")))
                 counted_quantity = Decimal(str(line.get("counted_quantity")))
@@ -2065,7 +2075,18 @@ def validate_receipt_count_adjustment_documents(
             "correction": {"increase", "decrease"},
             "other": {"increase", "decrease"},
         }[reason_code]
+        adjustment_buckets: set[tuple[Any, Any, Any, Any, Any]] = set()
         for source in adjustment.get("lines", []):
+            bucket = (
+                source.get("item_id"), source.get("direction"),
+                source.get("stock_condition"), source.get("container_state"),
+                source.get("unit"),
+            )
+            if bucket in adjustment_buckets:
+                raise CrossDocumentValidationError(
+                    f"Stock adjustment {adjustment_id} repeats an item adjustment bucket."
+                )
+            adjustment_buckets.add(bucket)
             try:
                 source_quantity = Decimal(str(source.get("quantity")))
             except (InvalidOperation, TypeError, ValueError) as exc:
@@ -2105,6 +2126,10 @@ def validate_receipt_count_adjustment_documents(
         if adjustment.get("status") == "posted" and not transaction_id:
             raise CrossDocumentValidationError(
                 f"Posted stock adjustment {adjustment_id} has no ledger transaction link."
+            )
+        if adjustment.get("status") != "posted" and transaction_id is not None:
+            raise CrossDocumentValidationError(
+                f"Unposted stock adjustment {adjustment_id} has a posting transaction link."
             )
         if not transaction_id:
             continue
