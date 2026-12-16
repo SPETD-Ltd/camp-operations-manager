@@ -175,8 +175,13 @@ class GMReplicaHTTPTransport:
         if len(raw) > self._max_response_bytes:
             raise SyncTransportError("Sync response exceeded the configured size limit.")
         try:
-            result = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            result = json.loads(
+                raw.decode("utf-8"),
+                parse_constant=lambda _value: (_ for _ in ()).throw(
+                    ValueError("Non-standard JSON numeric constant.")
+                ),
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             raise SyncTransportError("Sync server returned invalid JSON.") from None
         if not isinstance(result, dict):
             raise SyncTransportError("Sync server returned an unexpected response shape.")
