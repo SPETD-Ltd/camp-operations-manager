@@ -1570,15 +1570,17 @@ def test_goods_receipt_full_empty_item_requires_whole_quantities_and_state():
 
 def test_stock_adjustment_full_empty_item_requires_whole_quantity_and_state():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
-    db, receipt, receipt_tx, _, _, adjustment, _ = source_document_fixture()
-    db.execute(
-        "DELETE FROM replica_entities WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
-        (receipt["id"],),
-    )
-    db.execute(
-        "DELETE FROM replica_entities WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
-        (receipt_tx["id"],),
-    )
+    db, receipt, receipt_tx, count, count_tx, adjustment, _ = source_document_fixture()
+    for entity_type, entity_id in (
+        ("inventory_goods_receipt", receipt["id"]),
+        ("inventory_stock_count", count["id"]),
+        ("inventory_stock_transaction", receipt_tx["id"]),
+        ("inventory_stock_transaction", count_tx["id"]),
+    ):
+        db.execute(
+            "DELETE FROM replica_entities WHERE entity_type=? AND entity_id=?",
+            (entity_type, entity_id),
+        )
     item_id = adjustment["lines"][0]["item_id"]
     put_entity(db, "inventory_item", {
         "id": item_id, "company_id": adjustment["company_id"],
