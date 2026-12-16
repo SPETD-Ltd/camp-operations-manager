@@ -17,6 +17,10 @@ DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
 class SyncTransportError(RuntimeError):
     """A safe-to-display transport or protocol failure."""
 
@@ -177,9 +181,7 @@ class GMReplicaHTTPTransport:
         try:
             result = json.loads(
                 raw.decode("utf-8"),
-                parse_constant=lambda _value: (_ for _ in ()).throw(
-                    ValueError("Non-standard JSON numeric constant.")
-                ),
+                parse_constant=_reject_json_constant,
             )
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             raise SyncTransportError("Sync server returned invalid JSON.") from None
