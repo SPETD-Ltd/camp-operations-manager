@@ -73,13 +73,16 @@ class GMReplicaSyncClient:
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
             descriptor = os.open(lock_path, flags, 0o600)
+            locked = False
             try:
                 os.fchmod(descriptor, 0o600)
                 fcntl.flock(descriptor, fcntl.LOCK_EX)
+                locked = True
                 yield
             finally:
                 try:
-                    fcntl.flock(descriptor, fcntl.LOCK_UN)
+                    if locked:
+                        fcntl.flock(descriptor, fcntl.LOCK_UN)
                 finally:
                     os.close(descriptor)
 
