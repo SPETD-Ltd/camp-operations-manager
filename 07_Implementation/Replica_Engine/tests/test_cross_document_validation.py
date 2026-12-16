@@ -108,6 +108,18 @@ def test_posted_stock_return_requires_ledger_transaction_link():
         validate_stock_return_documents(db)
 
 
+def test_stock_return_requires_original_issue_and_location_links():
+    db, _, return_doc, _, _ = fixture()
+    return_doc["original_issue_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_return' AND entity_id=?",
+        (json.dumps(return_doc), return_doc["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="missing its original issue or receiving-location link"):
+        validate_stock_return_documents(db)
+
+
 def test_stock_return_rejects_unknown_lifecycle_status():
     db, _, return_doc, _, _ = fixture()
     return_doc["status"] = "cancelled"
@@ -867,6 +879,19 @@ def test_posted_stock_issue_requires_ledger_transaction_link():
         (json.dumps(issue), issue["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="has no ledger transaction link"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_issue_requires_request_and_location_links():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, _, issue, *_ = stock_request_issue_fixture()
+    issue["request_id"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_issue' AND entity_id=?",
+        (json.dumps(issue), issue["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="missing its request or issue-location link"):
         validate_stock_request_issue_documents(db)
 
 
