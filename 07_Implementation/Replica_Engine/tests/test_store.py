@@ -6,8 +6,8 @@ import uuid
 import pytest
 
 from camp_replica import (
-    ReplicaIntegrityError, ReplicaStore, UnsupportedSchemaError, manifest_sha256,
-    SUPPORTED_ENTITY_SCHEMAS,
+    EncryptionUnavailable, ReplicaIntegrityError, ReplicaStore,
+    UnsupportedSchemaError, manifest_sha256, SUPPORTED_ENTITY_SCHEMAS,
 )
 from camp_replica import store as store_module
 
@@ -1127,6 +1127,39 @@ def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
     assert resumed_store.get_entity("employee", values[0]["entity_id"]) is not None
     assert resumed_store.get_entity("employee", values[1]["entity_id"]) is not None
     resumed_store.close()
+
+
+
+
+def test_encrypted_store_rejects_invalid_key_before_touching_disk(tmp_path):
+    database_path = tmp_path / "replica.db"
+
+    with pytest.raises(EncryptionUnavailable, match="32 random bytes"):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=b"too-short",
+            supported_schemas=SCHEMAS,
+        )
+
+    assert not database_path.exists()
+
+
+def test_encrypted_store_refuses_plaintext_fallback_when_sqlcipher_is_missing(
+    tmp_path, monkeypatch
+):
+    import sys
+
+    database_path = tmp_path / "replica.db"
+    monkeypatch.setitem(sys.modules, "sqlcipher3", None)
+
+    with pytest.raises(EncryptionUnavailable, match="SQLCipher is not installed"):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=b"k" * 32,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert not database_path.exists()
 
 
 def test_delta_event_allows_nullable_actor_user_id():
