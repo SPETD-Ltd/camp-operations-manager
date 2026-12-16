@@ -207,17 +207,6 @@ def test_lost_snapshot_ack_response_retries_without_reinstalling_snapshot():
 
 
 def test_snapshot_download_resumes_from_durable_received_page_offsets():
-    store = FakeStore()
-    store.manifests[SNAPSHOT] = {
-        "company_id": COMPANY,
-        "device_id": DEVICE,
-        "snapshot_revision": 5,
-        "item_count": 501,
-        "manifest_sha256": DIGEST,
-        "page_size": 500,
-        "status": "receiving",
-    }
-
     class RestartedReceivingStore(FakeStore):
         def list_receiving_snapshots(self):
             return [{
