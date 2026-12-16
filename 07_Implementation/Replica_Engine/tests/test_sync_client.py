@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+
+import pytest
+
+from camp_replica.sync_client import GMReplicaSyncClient, ReplicaSyncError
+
+
+COMPANY = "11111111-1111-4111-8111-111111111111"
+DEVICE = "22222222-2222-4222-8222-222222222222"
+SNAPSHOT = "33333333-3333-4333-8333-333333333333"
+EVENT_ID = "44444444-4444-4444-8444-444444444444"
+ENTITY_ID = "55555555-5555-4555-8555-555555555555"
+ACTOR_ID = "66666666-6666-4666-8666-666666666666"
+DIGEST = hashlib.sha256(b"[]").hexdigest()
+
+
+class FakeStore:
+    def __init__(self, ready=False):
+        self._metadata = None
+        self.manifests = {}
+        self.operations = []
+        self._revision = 5 if ready else 0
+        self._acknowledged = 5 if ready else 0
+        if ready:
+            self._metadata = {
+                "company_id": COMPANY, "device_id": DEVICE,
+                "active_snapshot_id": SNAPSHOT, "manifest_sha256": DIGEST,
+                "last_applied_company_revision": 5,
+                "last_acknowledged_company_revision": 5, "state": "ready",
+            }
+
+    def metadata(self):
+        return None if self._metadata is None else dict(self._metadata)
+
+    def list_receiving_snapshots(self):
+        return []
+
+    def begin_snapshot(self, **kwargs):
+        self.operations.append("begin_snapshot")
+        self.manifests[kwargs["snapshot_id"]] = {
+            "company_id": kwargs["company_id"], "device_id": kwargs["device_id"],
+            "snapshot_revision": kwargs["snapshot_revision"],
+            "item_count": kwargs["item_count"], "manifest_sha256": kwargs["manifest_digest"],
+            "page_size": kwargs["page_size"], "status": "receiving",
+        }
+
+    def snapshot_metadata(self, snapshot_id):
+        return self.manifests.get(snapshot_id)
+
+    def add_snapshot_page(self, **kwargs):
+        self.operations.append("add_page")
+
+    def install_snapshot(self, snapshot_id):
+        self.operations.append("install_snapshot")
+        self.manifests[snapshot_id]["status"] = "installed"
+        manifest = self.manifests[snapshot_id]
+        self._revision = manifest["snapshot_revision"]
+        self._metadata = {
+            "company_id": manifest["company_id"], "device_id": manifest["device_id"],
+            "active_snapshot_id": snapshot_id,
+            "manifest_sha256": manifest["manifest_sha256"],
+            "last_applied_company_revision": self._revision,
+            "last_acknowledged_company_revision": 0,
+            "state": "awaiting_snapshot_ack",
+        }
+        return self._revision
+
+    def mark_snapshot_acknowledged(self, *, snapshot_id, manifest_digest):
+        self.operations.append("mark_snapshot_acknowledged")
+        self._metadata["last_acknowledged_company_revision"] = self._revision
+        self._metadata["state"] = "ready"
+        return self._revision
+
+    def apply_delta_batch(self, events):
+        self.operations.append("apply_delta_batch")
+        self._revision = events[-1]["company_revision"]
+        self._metadata["last_applied_company_revision"] = self._revision
+        return self._revision
+
+    def mark_acknowledged(self, revision):
+        self.operations.append("mark_acknowledged")
+        self._acknowledged = revision
+        self._metadata["last_acknowledged_company_revision"] = revision
+        return revision
+
+
+class FakeTransport:
+    def __init__(self, *, fail_delta_ack_once=False, changes=None):
+        self.operations = []
+        self.fail_delta_ack_once = fail_delta_ack_once
+        self.changes = changes or []
+        self.remote_ack = 0
+
+    def create_snapshot(self):
+        self.operations.append("create_snapshot")
+        return {
+            "snapshot_id": SNAPSHOT, "device_id": DEVICE, "company_id": COMPANY,
+            "snapshot_revision": 5, "item_count": 0,
+            "manifest_sha256": DIGEST, "page_size": 500,
+        }
+
+    def get_snapshot_page(self, snapshot_id, *, offset):
+        self.operations.append("get_snapshot_page")
+        raise AssertionError("An empty snapshot must not request a page.")
+
+    def acknowledge_snapshot(self, snapshot_id, *, item_count, manifest_sha256):
+        self.operations.append("acknowledge_snapshot")
+        return {"snapshot_id": snapshot_id, "acknowledged": True, "snapshot_required": False}
+
+    def pull_changes(self, *, after_revision, limit):
+        self.operations.append(("pull_changes", after_revision))
+        changes = [item for item in self.changes if item["company_revision"] > after_revision]
+        selected = changes[:limit]
+        through = selected[-1]["company_revision"] if selected else after_revision
+        return {
+            "device_id": DEVICE, "after_revision": after_revision,
+            "through_revision": through, "has_more": len(changes) > len(selected),
+            "changes": selected,
+        }
+
+    def acknowledge_changes(self, *, through_revision):
+        self.operations.append(("acknowledge_changes", through_revision))
+        if self.fail_delta_ack_once:
+            self.fail_delta_ack_once = False
+            self.remote_ack = through_revision
+            raise RuntimeError("simulated lost acknowledgement response")
+        self.remote_ack = through_revision
+        return {
+            "device_id": DEVICE, "last_delivered_revision": through_revision,
+            "last_acknowledged_revision": through_revision,
+        }
+
+
+def event(revision=6):
+    return {
+        "id": EVENT_ID, "company_revision": revision, "entity_type": "employee",
+        "entity_id": ENTITY_ID, "entity_revision": 1, "operation_type": "create",
+        "is_tombstone": False, "schema_version": 1,
+        "payload": {"id": ENTITY_ID, "company_id": COMPANY},
+        "actor_user_id": ACTOR_ID, "origin_device_id": None,
+        "source_change_id": None, "occurred_at": "2026-12-16T00:00:00+00:00",
+        "recorded_at": "2026-12-16T00:00:01+00:00",
+    }
+
+
+def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
+    store = FakeStore()
+    transport = FakeTransport()
+    result = GMReplicaSyncClient(store=store, transport=transport).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert result["last_applied_revision"] == 5
+    assert result["last_acknowledged_revision"] == 5
+    assert store.operations.index("install_snapshot") < store.operations.index(
+        "mark_snapshot_acknowledged"
+    )
+    assert transport.operations.index("create_snapshot") < transport.operations.index(
+        "acknowledge_snapshot"
+    )
+
+
+def test_delta_acknowledgement_occurs_only_after_local_commit():
+    store = FakeStore(ready=True)
+    transport = FakeTransport(changes=[event()])
+    result = GMReplicaSyncClient(store=store, transport=transport).sync_once()
+
+    assert result["events_applied"] == 1
+    assert result["last_acknowledged_revision"] == 6
+    assert store.operations.index("apply_delta_batch") < transport.operations.index(
+        ("acknowledge_changes", 6)
+    )
+    assert transport.operations.index(("acknowledge_changes", 6)) < store.operations.index(
+        "mark_acknowledged"
+    )
+
+
+def test_lost_delta_ack_response_is_retried_from_durable_applied_cursor():
+    store = FakeStore(ready=True)
+    transport = FakeTransport(fail_delta_ack_once=True, changes=[event()])
+    client = GMReplicaSyncClient(store=store, transport=transport)
+
+    with pytest.raises(RuntimeError, match="lost acknowledgement"):
+        client.sync_once()
+    assert store.metadata()["last_applied_company_revision"] == 6
+    assert store.metadata()["last_acknowledged_company_revision"] == 5
+
+    result = client.sync_once()
+    assert result["last_acknowledged_revision"] == 6
+    assert transport.operations.count(("acknowledge_changes", 6)) == 2
+    assert store.operations.count("apply_delta_batch") == 1
+
+
+def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
+    store = FakeStore(ready=True)
+
+    class BadTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            return {
+                "after_revision": after_revision + 1, "through_revision": after_revision,
+                "has_more": False, "changes": [],
+            }
+
+    with pytest.raises(ReplicaSyncError, match="cursor"):
+        GMReplicaSyncClient(store=store, transport=BadTransport()).sync_once()
+
+
+def test_delta_batch_size_is_bounded():
+    with pytest.raises(ValueError):
+        GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), delta_batch_size=501)
