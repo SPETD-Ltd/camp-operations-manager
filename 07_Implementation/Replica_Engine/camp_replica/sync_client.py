@@ -68,7 +68,9 @@ class GMReplicaSyncClient:
             self._finish_snapshot_with_recovery(metadata)
             snapshot_installed = True
             metadata = self.store.metadata()
-        elif metadata["state"] != "ready":
+        elif metadata["state"] == "ready":
+            self._discard_abandoned_receiving_snapshots()
+        else:
             raise ReplicaSyncError("Local replica is in an unsupported recovery state.")
 
         if metadata is None or metadata["state"] != "ready":
@@ -188,6 +190,27 @@ class GMReplicaSyncClient:
                 != final["last_acknowledged_company_revision"]
             ),
         }
+
+    def _discard_abandoned_receiving_snapshots(self) -> None:
+        """Remove incomplete stages left behind after a ready replica restarted.
+
+        A receiving snapshot is only authoritative during initial bootstrap or
+        while a replacement snapshot is being installed. If the durable replica
+        is already ready, an interrupted replacement can be safely discarded:
+        the next server cursor check will request a fresh baseline if needed.
+        """
+        for staged in self.store.list_receiving_snapshots():
+            snapshot_id = _require_text(
+                staged.get("snapshot_id"), "staged snapshot ID"
+            )
+            if (
+                staged.get("company_id") != self.company_id
+                or staged.get("device_id") != self.transport.device_id
+            ):
+                raise ReplicaSyncError(
+                    "Abandoned snapshot stage belongs to a different company or device."
+                )
+            self.store.abort_snapshot(snapshot_id)
 
     def _recover_from_server_cursor_conflict(self) -> None:
         """Replace a stale local baseline after the server rejects its cursor.
