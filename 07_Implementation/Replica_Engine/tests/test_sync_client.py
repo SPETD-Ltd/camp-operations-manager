@@ -24,6 +24,7 @@ class FakeStore:
         self._metadata = None
         self.manifests = {}
         self.operations = operations if operations is not None else []
+        self.receiving_snapshots = []
         self._revision = 5 if ready else 0
         self._acknowledged = 5 if ready else 0
         if ready:
@@ -38,7 +39,15 @@ class FakeStore:
         return None if self._metadata is None else dict(self._metadata)
 
     def list_receiving_snapshots(self):
-        return []
+        return [dict(item) for item in self.receiving_snapshots]
+
+    def abort_snapshot(self, snapshot_id):
+        self.operations.append(("abort_snapshot", snapshot_id))
+        self.receiving_snapshots = [
+            item for item in self.receiving_snapshots
+            if item["snapshot_id"] != snapshot_id
+        ]
+        return True
 
     def begin_snapshot(self, **kwargs):
         self.operations.append("begin_snapshot")
@@ -957,3 +966,44 @@ def test_snapshot_page_invalidation_aborts_only_the_snapshot_that_failed():
     assert store.manifests[stale_snapshot_id]["status"] == "receiving"
     assert store.operations.count(("abort_snapshot", SNAPSHOT)) == 1
     assert ("abort_snapshot", stale_snapshot_id) not in store.operations
+
+
+
+def test_ready_replica_discards_abandoned_receiving_snapshot_before_delta_pull():
+    store = FakeStore(ready=True)
+    store.receiving_snapshots = [{
+        "snapshot_id": "77777777-7777-4777-8777-777777777777",
+        "company_id": COMPANY,
+        "device_id": DEVICE,
+    }]
+    transport = FakeTransport()
+
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["last_acknowledged_revision"] == 5
+    assert store.receiving_snapshots == []
+    assert store.operations == [
+        ("abort_snapshot", "77777777-7777-4777-8777-777777777777")
+    ]
+    assert transport.operations[0] == ("pull_changes", 5)
+
+
+def test_ready_replica_preserves_abandoned_stage_with_wrong_identity():
+    store = FakeStore(ready=True)
+    store.receiving_snapshots = [{
+        "snapshot_id": "77777777-7777-4777-8777-777777777777",
+        "company_id": "88888888-8888-4888-8888-888888888888",
+        "device_id": DEVICE,
+    }]
+    transport = FakeTransport()
+
+    with pytest.raises(ReplicaSyncError, match="different company or device"):
+        GMReplicaSyncClient(
+            store=store, transport=transport, company_id=COMPANY
+        ).sync_once()
+
+    assert len(store.receiving_snapshots) == 1
+    assert not store.operations
+    assert not transport.operations
