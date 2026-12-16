@@ -13,7 +13,11 @@ class ReplicaSyncError(RuntimeError):
 
 
 class _SnapshotRestartRequired(RuntimeError):
-    """The server invalidated or expired a snapshot before acknowledgement."""
+    """The server invalidated or expired a specific snapshot."""
+
+    def __init__(self, message: str, *, snapshot_id: str) -> None:
+        super().__init__(message)
+        self.snapshot_id = snapshot_id
 
 
 def _require_int(value: Any, label: str, *, minimum: int = 0) -> int:
@@ -279,12 +283,7 @@ class GMReplicaSyncClient:
         try:
             self._create_and_download_snapshot()
         except _SnapshotRestartRequired as exc:
-            receiving = self.store.list_receiving_snapshots()
-            if len(receiving) != 1:
-                raise ReplicaSyncError(
-                    "Invalidated snapshot staging state is ambiguous; explicit recovery is required."
-                ) from exc
-            self.store.abort_snapshot(receiving[0]["snapshot_id"])
+            self.store.abort_snapshot(exc.snapshot_id)
             # Retry exactly once. A second invalidation is surfaced to the caller
             # rather than creating an unbounded snapshot loop.
             self._create_and_download_snapshot()
@@ -318,7 +317,8 @@ class GMReplicaSyncClient:
             if exc.status_code not in {404, 409, 410}:
                 raise
             raise _SnapshotRestartRequired(
-                "Server no longer accepts the snapshot during page transfer."
+                "Server no longer accepts the snapshot during page transfer.",
+                snapshot_id=snapshot_id,
             ) from exc
         self.store.install_snapshot(snapshot_id)
 
@@ -374,7 +374,8 @@ class GMReplicaSyncClient:
                 and page.get("snapshot_id") == snapshot_id
             ):
                 raise _SnapshotRestartRequired(
-                    "Server invalidated the snapshot during page transfer."
+                    "Server invalidated the snapshot during page transfer.",
+                    snapshot_id=snapshot_id,
                 )
             page_revision = _require_int(
                 page.get("snapshot_revision"), "snapshot page revision"
@@ -432,7 +433,8 @@ class GMReplicaSyncClient:
                 # install is durable but cannot become the active sync
                 # baseline, so replace it with a fresh authorised snapshot.
                 raise _SnapshotRestartRequired(
-                    "Server no longer accepts the installed snapshot."
+                    "Server no longer accepts the installed snapshot.",
+                    snapshot_id=snapshot_id,
                 ) from exc
             raise
         if (
@@ -441,7 +443,8 @@ class GMReplicaSyncClient:
             or response.get("acknowledged") is not True
         ):
             raise _SnapshotRestartRequired(
-                "Server no longer accepts the installed snapshot."
+                "Server no longer accepts the installed snapshot.",
+                snapshot_id=snapshot_id,
             )
         self.store.mark_snapshot_acknowledged(
             snapshot_id=snapshot_id, manifest_digest=manifest["manifest_sha256"]
