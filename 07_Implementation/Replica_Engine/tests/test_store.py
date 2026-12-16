@@ -1040,3 +1040,14 @@ def test_snapshot_transfer_resumes_after_store_close_and_reopen(tmp_path):
     assert resumed_store.get_entity("employee", values[0]["entity_id"]) is not None
     assert resumed_store.get_entity("employee", values[1]["entity_id"]) is not None
     resumed_store.close()
+
+
+def test_delta_event_allows_nullable_actor_user_id():
+    store = make_store()
+    install(store)
+    event_data = event(11, entity_revision=1)
+    event_data["actor_user_id"] = None
+
+    assert store.apply_delta_batch([event_data]) == 11
+    assert store.metadata()["last_applied_company_revision"] == 11
+    store.close()
