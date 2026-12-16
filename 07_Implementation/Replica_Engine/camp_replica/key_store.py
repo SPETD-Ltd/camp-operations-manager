@@ -123,7 +123,7 @@ class OSKeyStore:
         *,
         lock_path: str | os.PathLike[str],
     ) -> None:
-        self._backend = backend
+        self._backend = validate_system_backend(backend)
         self._lock_path = Path(lock_path)
 
     @classmethod
