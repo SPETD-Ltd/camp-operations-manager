@@ -311,6 +311,14 @@ def rotate_device_credential(
     ):
         return device
 
+    # Equal current/proposed values are permitted only for the exact retry
+    # above, after the server has already committed this rotation.
+    if data.current_credential == data.new_credential:
+        raise HTTPException(
+            status_code=422,
+            detail="The new credential must differ from the current credential.",
+        )
+
     if device.credential_version != data.expected_version:
         raise HTTPException(
             status_code=409,
