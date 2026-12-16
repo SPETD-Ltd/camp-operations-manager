@@ -907,10 +907,12 @@ def validate_container_reclassification_documents(
     """Validate posted full-to-empty container reclassification movements."""
     if changed_entity_type is not None and changed_entity_type not in {
         "inventory_container_reclassification", "inventory_stock_transaction",
+        "inventory_item",
     }:
         return
 
     records = _entities(db, "inventory_container_reclassification")
+    items = {value["id"]: value for value in _entities(db, "inventory_item")}
     transactions = {
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
     }
@@ -981,6 +983,27 @@ def validate_container_reclassification_documents(
                     f"Container reclassification {record_id} repeats a source line."
                 )
             matched.add(line_id)
+            item = items.get(source_line.get("item_id"))
+            if item is not None:
+                try:
+                    source_quantity = Decimal(str(source_line.get("quantity")))
+                except (InvalidOperation, TypeError, ValueError) as exc:
+                    raise CrossDocumentValidationError(
+                        f"Container reclassification line {line_id} has an invalid full/empty container quantity."
+                    ) from exc
+                if (
+                    item.get("company_id") != record.get("company_id")
+                    or item.get("stock_method") != "full_empty_containers"
+                    or source_line.get("unit") != item.get("base_unit")
+                    or source_line.get("from_container_state") != "full"
+                    or source_line.get("to_container_state") != "empty"
+                    or not source_quantity.is_finite()
+                    or source_quantity <= 0
+                    or source_quantity != source_quantity.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Container reclassification line {line_id} does not match its full/empty item company, base unit, state or whole quantity."
+                    )
             if (
                 movement.get("item_id") != source_line.get("item_id")
                 or movement.get("quantity") != source_line.get("quantity")
