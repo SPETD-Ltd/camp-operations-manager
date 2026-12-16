@@ -650,6 +650,24 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has no ledger transaction link."
             )
+        receipt_tx = transactions.get(receipt_transaction_id)
+        if receipt_tx is not None:
+            if receipt_tx.get("company_id") != receipt.get("company_id"):
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} and its transaction belong to different companies."
+                )
+            if receipt_tx.get("transaction_type") != "receipt":
+                raise CrossDocumentValidationError(
+                    f"Transfer receipt {receipt_id} is linked to a non-receipt transaction."
+                )
+            if receipt_status == "posted" and receipt_tx.get("status") != "posted":
+                raise CrossDocumentValidationError(
+                    f"Posted transfer receipt {receipt_id} is linked to an unposted transaction."
+                )
+            if receipt_status == "draft" and receipt_tx.get("status") == "posted":
+                raise CrossDocumentValidationError(
+                    f"Draft transfer receipt {receipt_id} is linked to a posted transaction."
+                )
         if transfer is None:
             continue
         for receipt_line in receipt_lines:
@@ -679,26 +697,7 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Posted transfer receipt {receipt_id} belongs to a transfer that was not dispatched."
             )
-        receipt_tx = transactions.get(receipt_transaction_id)
-        if receipt_tx is None:
-            continue
-        if receipt_tx.get("company_id") != receipt.get("company_id"):
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} and its transaction belong to different companies."
-            )
-        if receipt_tx.get("transaction_type") != "receipt":
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} is linked to a non-receipt transaction."
-            )
-        if receipt_status == "posted" and receipt_tx.get("status") != "posted":
-            raise CrossDocumentValidationError(
-                f"Posted transfer receipt {receipt_id} is linked to an unposted transaction."
-            )
-        if receipt_status == "draft" and receipt_tx.get("status") == "posted":
-            raise CrossDocumentValidationError(
-                f"Draft transfer receipt {receipt_id} is linked to a posted transaction."
-            )
-        if receipt_tx.get("status") != "posted":
+        if receipt_tx is None or receipt_tx.get("status") != "posted":
             continue
         receipt_lines = receipt.get("lines", [])
         movement_lines = receipt_tx.get("lines", [])
