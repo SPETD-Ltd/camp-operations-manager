@@ -2137,7 +2137,22 @@ def validate_receipt_count_adjustment_documents(
             "other": {"increase", "decrease"},
         }[reason_code]
         adjustment_buckets: set[tuple[Any, Any, Any, Any, Any]] = set()
+        seen_line_numbers: set[int] = set()
         for source in adjustment.get("lines", []):
+            line_number = source.get("line_number")
+            if (
+                isinstance(line_number, bool)
+                or not isinstance(line_number, int)
+                or line_number <= 0
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock adjustment {adjustment_id} has an invalid line number."
+                )
+            if line_number in seen_line_numbers:
+                raise CrossDocumentValidationError(
+                    f"Stock adjustment {adjustment_id} repeats a line number."
+                )
+            seen_line_numbers.add(line_number)
             bucket = (
                 source.get("item_id"), source.get("direction"),
                 source.get("stock_condition"), source.get("container_state"),
