@@ -296,6 +296,11 @@ def test_stale_restored_replica_rebuilds_from_snapshot_after_pull_cursor_conflic
 
 def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
     store = FakeStore(ready=True)
+    # Simulate a durable local delta commit whose server acknowledgement was
+    # not completed before this backup was restored.
+    store._revision = 6
+    store._metadata["last_applied_company_revision"] = 6
+    store._metadata["last_acknowledged_company_revision"] = 5
 
     class StaleAcknowledgementTransport(FakeTransport):
         def __init__(self):
@@ -322,6 +327,6 @@ def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
     assert result["snapshot_installed"] is True
     assert result["last_applied_revision"] == 8
     assert result["last_acknowledged_revision"] == 8
-    assert ("acknowledge_changes", 5) in transport.operations
+    assert ("acknowledge_changes", 6) in transport.operations
     assert ("pull_changes", 8) in transport.operations
     assert "mark_acknowledged" not in store.operations
