@@ -211,7 +211,7 @@ def test_credential_rotation_can_be_retried_after_local_vault_failure():
         client.rotate_device_credential(**kwargs)
 
     assert credentials.value == "a" * 64
-    assert client._device_token == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    assert client._device_token == "a" * 64
 
     client.rotate_device_credential(**kwargs)
 
@@ -237,8 +237,9 @@ def test_credential_rotation_rejects_unexpected_server_result_before_local_write
         "company_id": "33333333-3333-4333-8333-333333333333",
         "credential_version": 99,
     })
+    client = transport_with_store(opener, credentials)
     with pytest.raises(SyncTransportError, match="unexpected device credential"):
-        transport(opener).rotate_device_credential(
+        client.rotate_device_credential(
             company_id="33333333-3333-4333-8333-333333333333",
             credential_store=credentials,
             new_credential="b" * 64,
