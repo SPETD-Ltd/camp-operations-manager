@@ -422,3 +422,59 @@ def test_dismissed_or_deceased_employee_cannot_be_rehired(
         assert employee.is_active is False
         assert len(periods) == 1
         assert periods[0].status == terminal_status
+
+
+
+def test_employment_history_returns_periods_and_reason_free_events(
+    employment_case, employment_api_stubs
+):
+    ids = employment_case
+    with SessionLocal() as db:
+        db.add(EmploymentStatusEvent(
+            company_id=ids["company_id"],
+            employee_id=ids["employee_id"],
+            employment_period_id=ids["period_id"],
+            event_type="commenced",
+            from_status=None,
+            to_status="active",
+            effective_date=date(2020, 1, 1),
+            actor_user_id=ids["user_id"],
+            reason=None,
+        ))
+        db.commit()
+
+    with SessionLocal() as db:
+        result = employment_api.list_employment_history(
+            ids["employee_id"], 100, 0, db, _auth(ids["user_id"])
+        )
+
+    assert result["employee_id"] == ids["employee_id"]
+    assert len(result["periods"]) == 1
+    assert result["periods"][0].status == "active"
+    assert len(result["events"]) == 1
+    event_data = employment_api.EmploymentStatusEventHistoryRead.model_validate(
+        result["events"][0]
+    ).model_dump()
+    assert event_data["event_type"] == "commenced"
+    assert "reason" not in event_data
+    assert "actor_user_id" not in event_data
+
+
+def test_employment_history_requires_dedicated_read_permission(
+    employment_case, monkeypatch
+):
+    ids = employment_case
+
+    def deny_history_read(db, auth, company_id, permission):
+        assert permission == "employment.history.read"
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    monkeypatch.setattr(
+        employment_api, "require_company_permission", deny_history_read
+    )
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            employment_api.list_employment_history(
+                ids["employee_id"], 100, 0, db, _auth(ids["user_id"])
+            )
+        assert exc.value.status_code == 403
