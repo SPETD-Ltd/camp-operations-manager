@@ -178,6 +178,29 @@ def test_existing_replica_must_match_configured_company_and_device(state, identi
     assert store.operations == []
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("last_applied_company_revision", True, "invalid local applied"),
+        ("last_acknowledged_company_revision", True, "invalid local acknowledged"),
+        ("last_acknowledged_company_revision", 6, "ahead of the applied"),
+    ],
+)
+def test_existing_replica_rejects_invalid_durable_cursors(field, value, message):
+    store = FakeStore(ready=True)
+    store._metadata[field] = value
+    transport = FakeTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(ReplicaSyncError, match=message):
+        client.sync_once()
+
+    assert transport.operations == []
+    assert store.operations == []
+
+
 def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
     store = FakeStore()
     transport = FakeTransport()
