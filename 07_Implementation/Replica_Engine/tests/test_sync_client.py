@@ -496,6 +496,19 @@ def test_delta_feed_rejects_boolean_final_event_revision():
     assert "apply_delta_batch" not in store.operations
 
 
+def test_snapshot_create_rejects_non_object_manifest_response():
+    store = make_store()
+    transport = FakeTransport()
+    transport.create_snapshot = lambda: []
+    client = make_client(store, transport)
+
+    with pytest.raises(ReplicaSyncError, match="not an object"):
+        client.sync_once()
+
+    assert store.metadata() is None
+    store.close()
+
+
 def test_snapshot_page_rejects_boolean_page_size():
     store = FakeStore()
     client = GMReplicaSyncClient(
