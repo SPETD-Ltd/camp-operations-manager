@@ -39,3 +39,10 @@ The existing employee and employment-assignment outbox contracts publish the saf
 ## Verification
 
 The API tests cover separation, assignment closure, future-assignment rejection, dedicated permission enforcement, generic activation/deactivation bypass protection, resignation-based rehire, and the dismissal/death rehire prohibition. Run them only after applying the current Alembic heads to the isolated backend test database.
+
+
+## Read-only employment history
+
+`GET /api/v1/employees/{employee_id}/employment-history` returns a bounded list of employment periods and status events, ordered newest first. It requires the separate company-wide `employment.history.read` permission; ordinary `employees.read` access does not grant access to HR lifecycle history.
+
+The history projection deliberately omits free-text separation reasons and actor user IDs. Those details remain in protected central HR/audit records and are not exposed by this summary endpoint. Pagination uses `limit` (1–200, default 100) and `offset`. Periods and events are independently bounded by the same page values. This endpoint is read-only and emits no sync events.
