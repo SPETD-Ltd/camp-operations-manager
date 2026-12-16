@@ -562,7 +562,10 @@ def source_document_fixture():
     }
     adjustment = {
         "id": adjustment_id, "company_id": company, "location_id": location,
-        "status": "posted", "posted_transaction_id": adjustment_tx_id,
+        "status": "posted", "reason_code": "loss",
+        "reviewed_at": "2026-12-16T00:00:00+00:00",
+        "posted_at": "2026-12-16T00:01:00+00:00",
+        "posted_transaction_id": adjustment_tx_id,
         "lines": [adjustment_line],
     }
     adjustment_tx = {
@@ -1273,4 +1276,72 @@ def test_stock_adjustment_rejects_non_positive_or_non_finite_source_quantity(qua
         (json.dumps(transaction), transaction["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="invalid line quantity"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_stock_adjustment_rejects_unknown_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    adjustment["status"] = "approved"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_reviewed_stock_adjustment_requires_review_timestamp():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    adjustment["reviewed_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no review timestamp"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_posted_stock_adjustment_requires_posting_timestamp():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, _ = source_document_fixture()
+    adjustment["posted_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no posting timestamp"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+@pytest.mark.parametrize(
+    ("reason_code", "direction"),
+    [("found_stock", "decrease"), ("opening_balance", "decrease"),
+     ("loss", "increase"), ("write_off", "increase")],
+)
+def test_stock_adjustment_rejects_reason_and_direction_conflict(reason_code, direction):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, *_, adjustment, transaction = source_document_fixture()
+    adjustment["reason_code"] = reason_code
+    adjustment["lines"][0]["direction"] = direction
+    transaction["lines"][0]["movement_type"] = (
+        "adjustment_in" if direction == "increase" else "adjustment_out"
+    )
+    transaction["lines"][0]["from_location_id"] = (
+        None if direction == "increase" else adjustment["location_id"]
+    )
+    transaction["lines"][0]["to_location_id"] = (
+        adjustment["location_id"] if direction == "increase" else None
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_adjustment' AND entity_id=?",
+        (json.dumps(adjustment), adjustment["id"]),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_transaction' AND entity_id=?",
+        (json.dumps(transaction), transaction["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not match its source line and direction"):
         validate_receipt_count_adjustment_documents(db)
