@@ -12,7 +12,10 @@ from app.authorization import (
     require_employee_permission,
 )
 from app.database import get_db
-from app.models import Employee, EmploymentAssignment, Site, Department, Project, Position
+from app.models import (
+    Employee, EmploymentAssignment, EmploymentPeriod, EmploymentStatusEvent,
+    Site, Department, Project, Position,
+)
 from app.schemas.employee import EmployeeCreate, EmployeeRead, EmployeeUpdate
 from app.schemas.onboarding import EmployeeOnboardCreate, EmployeeOnboardRead
 from app.security import CurrentAuth, get_current_auth
@@ -34,8 +37,8 @@ def create_employee(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    # Creation remains company-wide until the creation workflow also
-    # creates and validates an employment assignment.
+    # This creates a permanent employee identity only. The employee is not
+    # considered hired until the onboarding workflow creates an employment period.
     require_company_permission(
         db, auth, data.company_id, "employees.create"
     )
@@ -168,6 +171,14 @@ def onboard_employee(
     try:
         db.flush()
 
+        period = EmploymentPeriod(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            start_date=data.start_date,
+        )
+        db.add(period)
+        db.flush()
+
         assignment = EmploymentAssignment(
             company_id=employee.company_id,
             employee_id=employee.id,
@@ -180,6 +191,20 @@ def onboard_employee(
         )
         db.add(assignment)
         db.flush()
+
+        event = EmploymentStatusEvent(
+            company_id=employee.company_id,
+            employee_id=employee.id,
+            employment_period_id=period.id,
+            event_type="commenced",
+            from_status=None,
+            to_status="active",
+            effective_date=data.start_date,
+            actor_user_id=auth.user.id,
+        )
+        db.add(event)
+        db.flush()
+
         record_employee_sync_event(
             db,
             employee=employee,
@@ -198,6 +223,21 @@ def onboard_employee(
             entity_type="employee",
             entity_id=employee.id,
             details=audit_details,
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        record_audit_event(
+            db,
+            actor_user_id=auth.user.id,
+            company_id=employee.company_id,
+            action="employment.commenced",
+            entity_type="employment_period",
+            entity_id=period.id,
+            details={
+                "employee_id": str(employee.id),
+                "start_date": data.start_date.isoformat(),
+                "event_id": str(event.id),
+            },
             ip_address=get_client_ip(request),
             user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
