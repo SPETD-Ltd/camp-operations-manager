@@ -73,7 +73,7 @@ class GMReplicaSyncClient:
         # Recover a lost server acknowledgement before asking for another page.
         if metadata["last_applied_company_revision"] > metadata["last_acknowledged_company_revision"]:
             applied = metadata["last_applied_company_revision"]
-            self.transport.acknowledge_changes(through_revision=applied)
+            self._acknowledge_changes(applied)
             self.store.mark_acknowledged(applied)
             metadata = self.store.metadata()
 
@@ -85,9 +85,15 @@ class GMReplicaSyncClient:
             pulled = self.transport.pull_changes(
                 after_revision=cursor, limit=self.delta_batch_size
             )
+            if not isinstance(pulled, dict):
+                raise ReplicaSyncError("Change-feed response is not an object.")
+            if pulled.get("device_id") != self.transport.device_id:
+                raise ReplicaSyncError("Change-feed response belongs to a different device.")
             if not isinstance(pulled.get("changes"), list):
                 raise ReplicaSyncError("Change-feed response has no changes list.")
             changes = pulled["changes"]
+            if any(not isinstance(change, dict) for change in changes):
+                raise ReplicaSyncError("Change-feed response contains an invalid event.")
             through = _require_int(pulled.get("through_revision"), "through revision")
             if pulled.get("after_revision") != cursor:
                 raise ReplicaSyncError("Change-feed response cursor does not match the request.")
@@ -109,7 +115,7 @@ class GMReplicaSyncClient:
             if committed != through:
                 raise ReplicaSyncError("Local committed cursor does not match the delivered batch.")
 
-            self.transport.acknowledge_changes(through_revision=through)
+            self._acknowledge_changes(through)
             self.store.mark_acknowledged(through)
             events_applied += len(changes)
             batches += 1
@@ -128,6 +134,19 @@ class GMReplicaSyncClient:
                 != final["last_acknowledged_company_revision"]
             ),
         }
+
+    def _acknowledge_changes(self, through_revision: int) -> None:
+        response = self.transport.acknowledge_changes(
+            through_revision=through_revision
+        )
+        if (
+            not isinstance(response, dict)
+            or response.get("device_id") != self.transport.device_id
+            or response.get("last_acknowledged_revision") != through_revision
+        ):
+            raise ReplicaSyncError(
+                "Server acknowledgement does not confirm the requested device revision."
+            )
 
     def _bootstrap_snapshot(self) -> None:
         receiving = self.store.list_receiving_snapshots()
@@ -261,7 +280,11 @@ class GMReplicaSyncClient:
             item_count=manifest["item_count"],
             manifest_sha256=manifest["manifest_sha256"],
         )
-        if response.get("acknowledged") is not True:
+        if (
+            not isinstance(response, dict)
+            or response.get("snapshot_id") != snapshot_id
+            or response.get("acknowledged") is not True
+        ):
             raise _SnapshotRestartRequired(
                 "Server no longer accepts the installed snapshot."
             )
