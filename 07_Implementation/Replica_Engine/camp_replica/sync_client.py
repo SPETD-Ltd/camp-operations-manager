@@ -390,11 +390,22 @@ class GMReplicaSyncClient:
         manifest = self.store.snapshot_metadata(snapshot_id)
         if manifest is None or manifest["status"] != "installed":
             raise ReplicaSyncError("Installed snapshot manifest is unavailable.")
-        response = self.transport.acknowledge_snapshot(
-            snapshot_id,
-            item_count=manifest["item_count"],
-            manifest_sha256=manifest["manifest_sha256"],
-        )
+        try:
+            response = self.transport.acknowledge_snapshot(
+                snapshot_id,
+                item_count=manifest["item_count"],
+                manifest_sha256=manifest["manifest_sha256"],
+            )
+        except SyncHTTPError as exc:
+            if exc.status_code in {404, 409, 410}:
+                # The server may have expired, invalidated, or removed the
+                # installed snapshot while the client was offline. Its local
+                # install is durable but cannot become the active sync
+                # baseline, so replace it with a fresh authorised snapshot.
+                raise _SnapshotRestartRequired(
+                    "Server no longer accepts the installed snapshot."
+                ) from exc
+            raise
         if (
             not isinstance(response, dict)
             or response.get("snapshot_id") != snapshot_id
