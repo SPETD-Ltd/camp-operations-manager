@@ -1452,3 +1452,28 @@ def test_cancelled_goods_receipt_rejects_ledger_transaction_link():
     )
     with pytest.raises(CrossDocumentValidationError, match="Unposted goods receipt"):
         validate_receipt_count_adjustment_documents(db)
+
+
+
+def test_goods_receipt_rejects_non_finite_expected_quantity():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["lines"][0]["quantity_expected"] = "Infinity"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="does not reconcile received, accepted and rejected quantities"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+def test_stock_count_rejects_unknown_stock_condition():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, _, _, count, _, *_ = source_document_fixture()
+    count["lines"][0]["stock_condition"] = "lost"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? WHERE entity_type='inventory_stock_count' AND entity_id=?",
+        (json.dumps(count), count["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid quantity or line detail"):
+        validate_receipt_count_adjustment_documents(db)
