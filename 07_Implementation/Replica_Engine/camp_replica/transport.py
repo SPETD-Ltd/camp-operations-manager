@@ -315,9 +315,6 @@ class GMReplicaHTTPTransport:
             )
         ):
             raise SyncTransportError("Stored device credential is invalid.")
-        if current_credential == new_credential:
-            raise ValueError("New device credential must differ from the current credential.")
-
         result = self._request(
             "POST",
             f"/sync/companies/{company_id}/devices/{self._device_id}/credential/rotate",
