@@ -62,6 +62,7 @@ class GMReplicaSyncClient:
         metadata = self.store.metadata()
         if metadata is not None:
             self._require_replica_identity(metadata)
+            self._validate_replica_cursors(metadata)
         if metadata is None:
             self._bootstrap_snapshot()
             snapshot_installed = True
@@ -214,6 +215,21 @@ class GMReplicaSyncClient:
         ):
             raise ReplicaSyncError(
                 "Local replica belongs to a different company or device."
+            )
+
+    def _validate_replica_cursors(self, metadata: dict[str, Any]) -> None:
+        """Reject impossible durable cursor state before any network activity."""
+        applied = _require_int(
+            metadata.get("last_applied_company_revision"),
+            "local applied company revision",
+        )
+        acknowledged = _require_int(
+            metadata.get("last_acknowledged_company_revision"),
+            "local acknowledged company revision",
+        )
+        if acknowledged > applied:
+            raise ReplicaSyncError(
+                "Local acknowledged revision is ahead of the applied revision."
             )
 
     def _discard_abandoned_receiving_snapshots(self) -> None:
