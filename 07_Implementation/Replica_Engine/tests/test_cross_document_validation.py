@@ -714,7 +714,7 @@ def source_document_fixture():
         uid() for _ in range(7)
     ]
     receipt_line = {
-        "id": receipt_line_id, "item_id": item, "quantity_received": "3.000",
+        "id": receipt_line_id, "line_number": 1, "item_id": item, "quantity_received": "3.000",
         "quantity_accepted": "2.000", "quantity_rejected": "1.000",
         "unit": "pcs", "stock_condition": "available", "container_state": None,
     }
@@ -818,6 +818,34 @@ def test_valid_receipt_count_and_adjustment_movements_match_source_documents():
     from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
     db, *_ = source_document_fixture()
     validate_receipt_count_adjustment_documents(db)
+
+
+def test_goods_receipt_rejects_duplicate_line_numbers():
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    duplicate = {**receipt["lines"][0], "id": uid()}
+    receipt["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_receipt_count_adjustment_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_goods_receipt_rejects_invalid_line_numbers(line_number):
+    from camp_replica.cross_document_validation import validate_receipt_count_adjustment_documents
+    db, receipt, *_ = source_document_fixture()
+    receipt["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_goods_receipt' AND entity_id=?",
+        (json.dumps(receipt), receipt["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
+        validate_receipt_count_adjustment_documents(db)
 
 
 def test_goods_receipt_rejects_transaction_from_another_company():
