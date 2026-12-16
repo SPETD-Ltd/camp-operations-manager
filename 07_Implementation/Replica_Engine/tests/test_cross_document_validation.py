@@ -613,7 +613,8 @@ def stock_request_issue_fixture():
     }
     stock_request = {
         "id": request_id, "company_id": company, "status": "approved",
-        "project_id": None, "lines": [request_line],
+        "project_id": None, "approved_at": "2026-12-16T00:00:00+00:00",
+        "lines": [request_line],
     }
     reservation = {
         "id": reservation_id, "company_id": company,
@@ -665,6 +666,59 @@ def test_valid_stock_request_reservation_and_issue_relationships():
     from camp_replica.cross_document_validation import validate_stock_request_issue_documents
     db, *_ = stock_request_issue_fixture()
     validate_stock_request_issue_documents(db)
+
+
+def test_stock_request_rejects_unknown_lifecycle_status():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    request["status"] = "awaiting_magic"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid lifecycle status"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_decided_stock_request_requires_approval_timestamp():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    request["approved_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no approval timestamp"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_request_line_rejects_approved_quantity_above_requested():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    request["lines"][0]["quantity_approved"] = "5.001"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid requested or approved details"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_released_stock_reservation_requires_release_timestamp():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, _, reservation, *_ = stock_request_issue_fixture()
+    reservation["status"] = "released"
+    reservation["released_at"] = None
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_reservation' AND entity_id=?",
+        (json.dumps(reservation), reservation["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="no release timestamp"):
+        validate_stock_request_issue_documents(db)
 
 
 def test_posted_stock_issue_requires_ledger_transaction_link():
