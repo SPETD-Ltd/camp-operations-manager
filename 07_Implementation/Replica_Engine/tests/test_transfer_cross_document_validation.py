@@ -534,6 +534,10 @@ def test_transfer_discrepancy_defers_pending_transfer_line_reference():
 def test_transfer_discrepancy_revalidates_when_inventory_item_arrives_later():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, _, discrepancy, line = discrepancy_fixture()
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_item' AND entity_id=?",
+        (line["item_id"],),
+    )
     item = {
         "id": line["item_id"],
         "company_id": discrepancy["company_id"],
@@ -554,6 +558,10 @@ def test_transfer_discrepancy_revalidates_when_inventory_item_arrives_later():
 def test_transfer_discrepancy_rejects_item_from_another_company():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, _, discrepancy, line = discrepancy_fixture()
+    db.execute(
+        "DELETE FROM replica_entities WHERE entity_type='inventory_item' AND entity_id=?",
+        (line["item_id"],),
+    )
     add_entity(db, "inventory_item", {
         "id": line["item_id"],
         "company_id": uid(),
@@ -576,7 +584,11 @@ def test_transfer_revalidates_when_inventory_item_metadata_changes():
         "id": item_id, "company_id": transfer["company_id"],
         "stock_method": "full_empty_containers", "base_unit": "pcs",
     }
-    add_entity(db, "inventory_item", item)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_item' AND entity_id=?",
+        (json.dumps(item), item_id),
+    )
     with pytest.raises(
         CrossDocumentValidationError,
         match="does not match its item company or base unit",
