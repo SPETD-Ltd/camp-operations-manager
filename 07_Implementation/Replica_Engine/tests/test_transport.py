@@ -73,7 +73,7 @@ def test_transport_requires_https_except_loopback():
         )
     local = GMReplicaHTTPTransport(
         base_url="http://127.0.0.1:8000", device_id=DEVICE_ID,
-        bearer_token="a", device_token="b",
+        bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     )
     assert local
 
