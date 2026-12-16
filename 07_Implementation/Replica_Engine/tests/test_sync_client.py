@@ -166,6 +166,7 @@ def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
     assert result["snapshot_installed"] is True
     assert result["last_applied_revision"] == 5
     assert result["last_acknowledged_revision"] == 5
+    assert result["has_more_deltas"] is False
     assert store.operations.index("install_snapshot") < store.operations.index(
         "mark_snapshot_acknowledged"
     )
@@ -967,6 +968,25 @@ def test_snapshot_page_invalidation_aborts_only_the_snapshot_that_failed():
     assert store.operations.count(("abort_snapshot", SNAPSHOT)) == 1
     assert ("abort_snapshot", stale_snapshot_id) not in store.operations
 
+
+
+def test_sync_reports_more_server_deltas_when_batch_limit_is_reached():
+    store = FakeStore(ready=True)
+    transport = FakeTransport(changes=[event(6), event(7)])
+    client = GMReplicaSyncClient(
+        store=store,
+        transport=transport,
+        company_id=COMPANY,
+        delta_batch_size=1,
+    )
+
+    result = client.sync_once(max_delta_batches=1)
+
+    assert result["delta_batches"] == 1
+    assert result["events_applied"] == 1
+    assert result["last_acknowledged_revision"] == 6
+    assert result["has_more_deltas"] is True
+    assert result["has_pending_deltas"] is False
 
 
 def test_ready_replica_discards_abandoned_receiving_snapshot_before_delta_pull():
