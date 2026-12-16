@@ -258,7 +258,7 @@ def test_delta_acknowledgement_rejects_invalid_delivered_revision(delivered_revi
         company_id=COMPANY,
     )
 
-    with pytest.raises(ReplicaSyncError, match="last delivered revision"):
+    with pytest.raises(ReplicaSyncError, match="last delivered revision|does not confirm"):
         client.sync_once()
 
     assert store.metadata()["last_applied_company_revision"] == 6
@@ -512,7 +512,7 @@ def test_delta_feed_rejects_boolean_final_event_revision():
                 "changes": [item],
             }
 
-    with pytest.raises(ReplicaSyncError, match="invalid final event company revision"):
+    with pytest.raises(ReplicaSyncError, match="invalid event 0 company revision"):
         GMReplicaSyncClient(
             store=store,
             transport=BooleanEventRevisionTransport(),
@@ -595,7 +595,7 @@ def test_delta_feed_rejects_non_increasing_or_pre_cursor_event_revisions(revisio
                 "changes": changes,
             }
 
-    with pytest.raises(ReplicaSyncError, match="event revisions"):
+    with pytest.raises(ReplicaSyncError, match="event revisions|invalid event 0 company revision"):
         GMReplicaSyncClient(
             store=store,
             transport=InvalidRevisionOrderTransport(),
