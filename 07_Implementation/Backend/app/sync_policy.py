@@ -642,7 +642,7 @@ SYNC_ENTITY_POLICIES = {
         create_permission=None,
         update_permission=None,
         delete_permission=None,
-        create_fields=frozenset({"start_date", "status"}),
+        create_fields=frozenset({"employee_id", "start_date", "status"}),
         update_fields=frozenset({"end_date", "status", "status_changed_at", "updated_at"}),
         delivery_fields=frozenset({
             "id", "company_id", "employee_id", "start_date", "end_date",
