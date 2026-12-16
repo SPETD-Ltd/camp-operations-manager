@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .store import ReplicaIntegrityError, ReplicaStore
-from .transport import GMReplicaHTTPTransport, SyncTransportError
+from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
 
 
 class ReplicaSyncError(RuntimeError):
@@ -132,32 +132,48 @@ class GMReplicaSyncClient:
             manifest = self.store.snapshot_metadata(snapshot_id)
             if manifest is None:
                 raise ReplicaSyncError("Receiving snapshot metadata is missing.")
-            self._download_snapshot_pages(
-                snapshot_id, manifest, local["received_page_offsets"]
-            )
+            try:
+                self._download_snapshot_pages(
+                    snapshot_id, manifest, local["received_page_offsets"]
+                )
+            except SyncHTTPError as exc:
+                if exc.status_code not in {404, 409, 410}:
+                    raise
+                # The server snapshot expired or its entitlement was invalidated.
+                # Discard only the incomplete local stage and obtain a fresh,
+                # independently authorised baseline.
+                self.store.abort_snapshot(snapshot_id)
+                self._create_and_download_snapshot()
         else:
-            remote = self.transport.create_snapshot()
-            snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
-            company_id = _require_text(remote.get("company_id"), "company ID")
-            device_id = _require_text(remote.get("device_id"), "device ID")
-            revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
-            item_count = _require_int(remote.get("item_count"), "snapshot item count")
-            page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
-            digest = _require_text(remote.get("manifest_sha256"), "snapshot digest")
-            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-                raise ReplicaSyncError("Snapshot manifest digest is not lowercase SHA-256.")
-            self.store.begin_snapshot(
-                company_id=company_id, device_id=device_id, snapshot_id=snapshot_id,
-                snapshot_revision=revision, item_count=item_count,
-                manifest_digest=digest, page_size=page_size,
-            )
-            manifest = self.store.snapshot_metadata(snapshot_id)
-            self._download_snapshot_pages(snapshot_id, manifest, [])
+            self._create_and_download_snapshot()
 
-        revision = self.store.install_snapshot(snapshot_id)
-        self._finish_snapshot_acknowledgement(self.store.metadata())
-        if revision != self.store.metadata()["last_acknowledged_company_revision"]:
-            raise ReplicaSyncError("Installed snapshot acknowledgement cursor is inconsistent.")
+        metadata = self.store.metadata()
+        if metadata is None:
+            raise ReplicaSyncError("Snapshot installation did not create replica metadata.")
+        if metadata["state"] == "awaiting_snapshot_ack":
+            self._finish_snapshot_acknowledgement(metadata)
+
+    def _create_and_download_snapshot(self) -> None:
+        remote = self.transport.create_snapshot()
+        snapshot_id = _require_text(remote.get("snapshot_id"), "snapshot ID")
+        company_id = _require_text(remote.get("company_id"), "company ID")
+        device_id = _require_text(remote.get("device_id"), "device ID")
+        revision = _require_int(remote.get("snapshot_revision"), "snapshot revision")
+        item_count = _require_int(remote.get("item_count"), "snapshot item count")
+        page_size = _require_int(remote.get("page_size"), "snapshot page size", minimum=1)
+        digest = _require_text(remote.get("manifest_sha256"), "snapshot digest")
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ReplicaSyncError("Snapshot manifest digest is not lowercase SHA-256.")
+        self.store.begin_snapshot(
+            company_id=company_id, device_id=device_id, snapshot_id=snapshot_id,
+            snapshot_revision=revision, item_count=item_count,
+            manifest_digest=digest, page_size=page_size,
+        )
+        manifest = self.store.snapshot_metadata(snapshot_id)
+        if manifest is None:
+            raise ReplicaSyncError("New snapshot staging metadata could not be read.")
+        self._download_snapshot_pages(snapshot_id, manifest, [])
+        self.store.install_snapshot(snapshot_id)
 
     def _download_snapshot_pages(
         self, snapshot_id: str, manifest: dict[str, Any],
