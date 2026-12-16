@@ -5,7 +5,7 @@ from typing import Any
 import uuid
 
 from .store import ReplicaIntegrityError, ReplicaStore
-from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
+from .transport import GMReplicaHTTPTransport, SyncHTTPError
 
 
 class ReplicaSyncError(RuntimeError):
