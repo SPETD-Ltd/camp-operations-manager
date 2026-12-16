@@ -1146,6 +1146,62 @@ def test_encrypted_store_rejects_invalid_key_before_touching_disk(tmp_path):
 
 
 
+
+
+def test_encrypted_store_sanitizes_wrong_key_errors_and_closes_connection(
+    tmp_path, monkeypatch
+):
+    import sys
+    from types import SimpleNamespace
+
+    class Cursor:
+        def __init__(self, value=None):
+            self.value = value
+
+        def fetchone(self):
+            return self.value
+
+    class RejectingConnection:
+        def __init__(self):
+            self.closed = False
+            self.statements = []
+
+        def execute(self, statement):
+            self.statements.append(statement)
+            if statement == "PRAGMA cipher_version":
+                return Cursor(("4.6.1",))
+            if statement == "SELECT count(*) FROM sqlite_master":
+                raise RuntimeError(f"file is encrypted or is not a database: {tmp_path}")
+            return Cursor()
+
+        def close(self):
+            self.closed = True
+
+    connection = RejectingConnection()
+    fake_sqlcipher = SimpleNamespace(
+        connect=lambda *args, **kwargs: connection
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "sqlcipher3",
+        SimpleNamespace(dbapi2=fake_sqlcipher),
+    )
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="Could not unlock the encrypted replica database",
+    ) as exc_info:
+        ReplicaStore.open_encrypted(
+            tmp_path / "replica.db",
+            key=b"k" * 32,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert str(tmp_path) not in str(exc_info.value)
+    assert connection.closed is True
+    assert "PRAGMA journal_mode = WAL" not in connection.statements
+
+
 def test_encrypted_store_rejects_driver_without_cipher_support_before_schema_writes(
     tmp_path, monkeypatch
 ):
