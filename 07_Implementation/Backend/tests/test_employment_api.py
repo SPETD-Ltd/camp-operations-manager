@@ -121,9 +121,6 @@ def employment_api_stubs(monkeypatch):
         employment_api, "record_employee_sync_event", lambda *a, **k: None
     )
     monkeypatch.setattr(
-        employment_api, "record_employee_scope_refresh_event", lambda *a, **k: None
-    )
-    monkeypatch.setattr(
         employment_api, "record_employment_assignment_sync_event",
         lambda *a, **k: None,
     )
