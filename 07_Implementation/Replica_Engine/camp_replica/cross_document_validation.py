@@ -1484,6 +1484,9 @@ def validate_receipt_count_adjustment_documents(
     transactions = {
         value["id"]: value for value in _entities(db, "inventory_stock_transaction")
     }
+    items = {
+        value["id"]: value for value in _entities(db, "inventory_item")
+    }
 
     # Goods receipts post only accepted quantities. Rejected quantities never
     # create stock movements; an entirely rejected receipt has no transaction.
@@ -1655,12 +1658,10 @@ def validate_receipt_count_adjustment_documents(
             raise CrossDocumentValidationError(
                 f"Posted stock count {count_id} has no posting timestamp."
             )
-        if count_status != "posted":
-            if count.get("posted_transaction_id") is not None:
-                raise CrossDocumentValidationError(
-                    f"Unposted stock count {count_id} has a posting transaction link."
-                )
-            continue
+        if count_status != "posted" and count.get("posted_transaction_id") is not None:
+            raise CrossDocumentValidationError(
+                f"Unposted stock count {count_id} has a posting transaction link."
+            )
         lines = count.get("lines", [])
         variances: dict[str, dict[str, Any]] = {}
         for line in lines:
@@ -1686,8 +1687,27 @@ def validate_receipt_count_adjustment_documents(
                 raise CrossDocumentValidationError(
                     f"Stock count {count_id} contains an invalid quantity or line detail."
                 )
-            if counted_quantity != system_quantity:
+            item = items.get(line.get("item_id"))
+            if item is not None:
+                if (
+                    item.get("company_id") != count.get("company_id")
+                    or line.get("unit") != item.get("base_unit")
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock count {count_id} line does not match its item company or base unit."
+                    )
+                if item.get("stock_method") == "full_empty_containers" and (
+                    line.get("container_state") not in {"full", "empty"}
+                    or system_quantity != system_quantity.to_integral_value()
+                    or counted_quantity != counted_quantity.to_integral_value()
+                ):
+                    raise CrossDocumentValidationError(
+                        f"Stock count {count_id} has an invalid full/empty container quantity or state."
+                    )
+            if count_status == "posted" and counted_quantity != system_quantity:
                 variances[line_id] = line
+        if count_status != "posted":
+            continue
         transaction_id = count.get("posted_transaction_id")
         if not transaction_id:
             if variances:
