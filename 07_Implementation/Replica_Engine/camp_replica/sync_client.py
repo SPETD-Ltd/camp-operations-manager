@@ -244,8 +244,8 @@ class GMReplicaSyncClient:
                     snapshot_id, manifest, local["received_page_offsets"]
                 )
                 self.store.install_snapshot(snapshot_id)
-            except SyncHTTPError as exc:
-                if exc.status_code not in {404, 409, 410}:
+            except (_SnapshotRestartRequired, SyncHTTPError) as exc:
+                if isinstance(exc, SyncHTTPError) and exc.status_code not in {404, 409, 410}:
                     raise
                 # The server snapshot expired or its entitlement was invalidated.
                 # Discard only the incomplete local stage and obtain a fresh,
