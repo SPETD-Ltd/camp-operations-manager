@@ -56,6 +56,21 @@ def make_store():
     return ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
 
 
+def test_database_path_is_none_for_in_memory_replica():
+    store = make_store()
+    assert store.database_path is None
+    store.close()
+
+
+def test_database_path_is_absolute_for_file_backed_replica(tmp_path):
+    database_path = tmp_path / "replica.db"
+    db = sqlite3.connect(database_path, isolation_level=None)
+    store = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
+
+    assert store.database_path == str(database_path.resolve())
+    store.close()
+
+
 def install(store, items=None, revision=10, snapshot_id=SNAPSHOT):
     items = items if items is not None else [item()]
     digest = manifest_sha256(items)
