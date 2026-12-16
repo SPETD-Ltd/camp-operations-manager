@@ -117,6 +117,126 @@ def test_transport_rejects_missing_credential_store_interface():
         )
 
 
+def test_credential_rotation_updates_server_before_local_vault():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.rotations = []
+
+        def load_credential(self, device_id):
+            assert device_id == DEVICE_ID
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            self.rotations.append((device_id, credential))
+            self.value = credential
+
+    credentials = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_version": 5,
+    })
+    client = transport(opener)
+    result = client.rotate_device_credential(
+        company_id="33333333-3333-4333-8333-333333333333",
+        credential_store=credentials,
+        new_credential="b" * 64,
+        expected_version=4,
+    )
+
+    assert result["credential_version"] == 5
+    assert opener.request.method == "POST"
+    assert opener.request.full_url.endswith(
+        f"/sync/companies/33333333-3333-4333-8333-333333333333/devices/{DEVICE_ID}/credential/rotate"
+    )
+    assert json.loads(opener.request.data) == {
+        "current_credential": "a" * 64,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+    assert credentials.value == "b" * 64
+    assert credentials.rotations == [(DEVICE_ID, "b" * 64)]
+    assert client._device_token == "b" * 64
+
+
+def test_credential_rotation_can_be_retried_after_local_vault_failure():
+    class CredentialStore:
+        def __init__(self):
+            self.value = "a" * 64
+            self.fail_once = True
+
+        def load_credential(self, device_id):
+            return self.value
+
+        def rotate_credential(self, device_id, credential):
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("keyring temporarily unavailable")
+            self.value = credential
+
+    class SequenceOpener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            return FakeResponse({
+                "id": DEVICE_ID,
+                "company_id": "33333333-3333-4333-8333-333333333333",
+                "credential_version": 5,
+            })
+
+    credentials = CredentialStore()
+    opener = SequenceOpener()
+    client = transport(opener)
+
+    kwargs = {
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_store": credentials,
+        "new_credential": "b" * 64,
+        "expected_version": 4,
+    }
+    with pytest.raises(RuntimeError, match="keyring temporarily unavailable"):
+        client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "a" * 64
+    assert client._device_token == "device-secret"
+
+    client.rotate_device_credential(**kwargs)
+
+    assert credentials.value == "b" * 64
+    assert len(opener.requests) == 2
+    assert json.loads(opener.requests[1].data)["current_credential"] == "a" * 64
+
+
+def test_credential_rotation_rejects_unexpected_server_result_before_local_write():
+    class CredentialStore:
+        def __init__(self):
+            self.rotated = False
+
+        def load_credential(self, device_id):
+            return "a" * 64
+
+        def rotate_credential(self, device_id, credential):
+            self.rotated = True
+
+    credentials = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": "33333333-3333-4333-8333-333333333333",
+        "credential_version": 99,
+    })
+    with pytest.raises(SyncTransportError, match="unexpected device credential"):
+        transport(opener).rotate_device_credential(
+            company_id="33333333-3333-4333-8333-333333333333",
+            credential_store=credentials,
+            new_credential="b" * 64,
+            expected_version=4,
+        )
+    assert not credentials.rotated
+
+
 def test_snapshot_page_uses_encoded_offset_and_ack_posts_exact_contract():
     opener = FakeOpener({"items": []})
     client = transport(opener)
