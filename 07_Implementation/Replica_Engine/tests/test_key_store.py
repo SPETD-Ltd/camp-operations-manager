@@ -1,4 +1,3 @@
-import os
 import stat
 import threading
 import uuid
@@ -17,6 +16,9 @@ DEVICE = str(uuid.uuid4())
 
 
 class FakeKeyring:
+    __module__ = "keyring.backends.SecretService"
+    priority = 5
+
     def __init__(self, *, persist=True):
         self.values = {}
         self.persist = persist
