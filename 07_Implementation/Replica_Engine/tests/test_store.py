@@ -667,7 +667,7 @@ def test_legacy_local_store_rebuilds_reference_index_before_opening(tmp_path):
     db = sqlite3.connect(path, isolation_level=None)
     upgraded = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
 
-    assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 2
     target = db.execute(
         "SELECT target_entity_type, target_id, target_path, root_entity_id, company_id "
         "FROM replica_reference_targets"
@@ -708,13 +708,13 @@ def test_local_store_rejects_a_newer_schema_version(tmp_path):
     path = tmp_path / "future-replica.sqlite"
     db = sqlite3.connect(path, isolation_level=None)
     store = ReplicaStore.from_connection_for_tests(db, supported_schemas=SCHEMAS)
-    db.execute("PRAGMA user_version = 2")
+    db.execute("PRAGMA user_version = 3")
     store.close()
 
     newer_db = sqlite3.connect(path, isolation_level=None)
     with pytest.raises(UnsupportedSchemaError, match="newer than supported"):
         ReplicaStore.from_connection_for_tests(newer_db, supported_schemas=SCHEMAS)
-    assert newer_db.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert newer_db.execute("PRAGMA user_version").fetchone()[0] == 3
     newer_db.close()
 
 
