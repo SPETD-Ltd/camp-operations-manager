@@ -167,7 +167,7 @@ def test_empty_snapshot_bootstrap_acknowledges_only_after_local_install():
 def test_delta_acknowledgement_occurs_only_after_local_commit():
     store = FakeStore(ready=True)
     transport = FakeTransport(changes=[event()])
-    result = GMReplicaSyncClient(store=store, transport=transport).sync_once()
+    result = GMReplicaSyncClient(store=store, transport=transport, company_id=COMPANY).sync_once()
 
     assert result["events_applied"] == 1
     assert result["last_acknowledged_revision"] == 6
