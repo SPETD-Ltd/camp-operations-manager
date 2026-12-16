@@ -7,6 +7,7 @@ import uuid
 import pytest
 
 from camp_replica.sync_client import GMReplicaSyncClient, ReplicaSyncError
+from camp_replica.transport import SyncHTTPError
 
 
 COMPANY = "11111111-1111-4111-8111-111111111111"
@@ -258,3 +259,69 @@ def test_delta_feed_must_identify_the_registered_device():
             transport=WrongDeviceTransport(),
             company_id=COMPANY,
         ).sync_once()
+
+
+
+def test_stale_restored_replica_rebuilds_from_snapshot_after_pull_cursor_conflict():
+    store = FakeStore(ready=True)
+
+    class StaleCursorTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.conflict_once = True
+
+        def create_snapshot(self):
+            result = super().create_snapshot()
+            result["snapshot_revision"] = 8
+            return result
+
+        def pull_changes(self, *, after_revision, limit):
+            if self.conflict_once:
+                self.conflict_once = False
+                raise SyncHTTPError(409, "request rejected")
+            return super().pull_changes(after_revision=after_revision, limit=limit)
+
+    transport = StaleCursorTransport()
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert result["last_applied_revision"] == 8
+    assert result["last_acknowledged_revision"] == 8
+    assert transport.operations.count("create_snapshot") == 1
+    assert ("pull_changes", 8) in transport.operations
+    assert store.operations.count("install_snapshot") == 1
+
+
+def test_stale_restored_replica_rebuilds_when_server_rejects_old_pending_ack():
+    store = FakeStore(ready=True)
+
+    class StaleAcknowledgementTransport(FakeTransport):
+        def __init__(self):
+            super().__init__()
+            self.conflict_once = True
+
+        def create_snapshot(self):
+            result = super().create_snapshot()
+            result["snapshot_revision"] = 8
+            return result
+
+        def acknowledge_changes(self, *, through_revision):
+            self.operations.append(("acknowledge_changes", through_revision))
+            if self.conflict_once:
+                self.conflict_once = False
+                raise SyncHTTPError(409, "request rejected")
+            return super().acknowledge_changes(through_revision=through_revision)
+
+    transport = StaleAcknowledgementTransport()
+    result = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    ).sync_once()
+
+    assert result["snapshot_installed"] is True
+    assert result["last_applied_revision"] == 8
+    assert result["last_acknowledged_revision"] == 8
+    assert ("acknowledge_changes", 5) in transport.operations
+    assert ("pull_changes", 8) in transport.operations
+    assert "mark_acknowledged" not in store.operations
