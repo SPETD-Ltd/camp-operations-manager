@@ -1463,7 +1463,7 @@ def test_gm_projection_permission_contract_covers_every_policy_and_catalogue_ent
     )
 
     required = gm_replica_required_permissions()
-    assert len(required) == 27
+    assert len(required) == 28
     assert {
         policy.read_permission for policy in SYNC_ENTITY_POLICIES.values()
     } <= required
