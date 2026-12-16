@@ -9,6 +9,7 @@ from camp_replica import (
     ReplicaIntegrityError, ReplicaStore, UnsupportedSchemaError, manifest_sha256,
     SUPPORTED_ENTITY_SCHEMAS,
 )
+from camp_replica import store as store_module
 
 COMPANY = str(uuid.uuid4())
 DEVICE = str(uuid.uuid4())
@@ -111,6 +112,49 @@ def test_snapshot_metadata_respects_server_item_and_page_limits():
     assert store._db.execute(
         "SELECT COUNT(*) FROM snapshot_staging"
     ).fetchone()[0] == 0
+    store.close()
+
+
+def test_snapshot_pages_enforce_total_utf8_manifest_byte_limit(monkeypatch):
+    store = make_store()
+    values = [
+        item(0, str(uuid.uuid4()), {"first_name": "First"}),
+        item(1, str(uuid.uuid4()), {"first_name": "Second"}),
+    ]
+    digest = manifest_sha256(values)
+    one_item_bytes = len(store_module.canonical_json([values[0]]).encode("utf-8"))
+    monkeypatch.setattr(store_module, "SNAPSHOT_MAX_BYTES", one_item_bytes)
+
+    store.begin_snapshot(
+        company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+        snapshot_revision=3, item_count=2, manifest_digest=digest, page_size=1,
+    )
+    add_page(
+        store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=values[:1]
+    )
+    # A lost acknowledgement and exact page replay must not consume the byte
+    # budget twice.
+    add_page(
+        store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=values[:1]
+    )
+    with pytest.raises(ReplicaIntegrityError, match="total byte-size limit"):
+        add_page(
+            store, snapshot_id=SNAPSHOT, offset=1, page_size=1, items=values[1:]
+        )
+
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0] == 1
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_pages WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0] == 1
+    stored_bytes = store._db.execute(
+        "SELECT total_bytes FROM snapshot_staging WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0]
+    assert stored_bytes == len(store_module.canonical_json(values[:1][0]).encode("utf-8"))
     store.close()
 
 
