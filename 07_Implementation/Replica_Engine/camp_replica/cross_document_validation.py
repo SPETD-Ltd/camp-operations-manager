@@ -70,13 +70,70 @@ def validate_stock_return_documents(
     transaction_by_id = {value["id"]: value for value in transactions}
     for return_doc in returns:
         return_id = return_doc["id"]
+        return_status = return_doc.get("status")
+        if return_status not in {"draft", "posted", "acknowledged"}:
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} has an invalid lifecycle status."
+            )
+        posted_at = return_doc.get("posted_at")
+        acknowledged_at = return_doc.get("acknowledged_at")
+        if (
+            (return_status == "draft" and (posted_at is not None or acknowledged_at is not None))
+            or (return_status == "posted" and (not posted_at or acknowledged_at is not None))
+            or (return_status == "acknowledged" and (not posted_at or not acknowledged_at))
+        ):
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} has inconsistent lifecycle timestamps."
+            )
+
+        return_lines = return_doc.get("lines", [])
+        if not return_lines:
+            raise CrossDocumentValidationError(
+                f"Stock return {return_id} has no return lines."
+            )
+        valid_return_conditions = {
+            "usable", "damaged", "incomplete", "requires_inspection", "unusable",
+        }
+        expected_stock_condition = {
+            "usable": "available",
+            "incomplete": "quarantined",
+            "requires_inspection": "quarantined",
+            "damaged": "damaged",
+            "unusable": "damaged",
+        }
+        for return_line in return_lines:
+            line_id = return_line["id"]
+            try:
+                quantity_returned = Decimal(str(return_line.get("quantity_returned")))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise CrossDocumentValidationError(
+                    f"Stock return line {line_id} has an invalid quantity."
+                ) from exc
+            condition = return_line.get("return_condition")
+            if (
+                quantity_returned <= 0
+                or not isinstance(return_line.get("unit"), str)
+                or not return_line["unit"].strip()
+                or condition not in valid_return_conditions
+                or return_line.get("stock_condition") != expected_stock_condition.get(condition)
+                or return_line.get("container_state") not in {None, "full", "empty"}
+            ):
+                raise CrossDocumentValidationError(
+                    f"Stock return line {line_id} has an invalid quantity, unit or condition disposition."
+                )
+
         issue_doc = _entity(db, "inventory_stock_issue", return_doc["original_issue_id"])
         if issue_doc is not None:
             if issue_doc.get("company_id") != return_doc.get("company_id"):
                 raise CrossDocumentValidationError(
                     f"Stock return {return_id} and its original issue belong to different companies."
                 )
-            issue_tx = transaction_by_id.get(issue_doc["stock_transaction_id"])
+            if issue_doc.get("status") not in {"posted", "acknowledged"}:
+                raise CrossDocumentValidationError(
+                    f"Stock return {return_id} points to an issue that is not posted or acknowledged."
+                )
+            issue_transaction_id = issue_doc.get("stock_transaction_id")
+            issue_tx = transaction_by_id.get(issue_transaction_id)
             if issue_tx is not None:
                 if issue_tx.get("company_id") != issue_doc.get("company_id"):
                     raise CrossDocumentValidationError(
@@ -85,10 +142,6 @@ def validate_stock_return_documents(
                 if issue_tx.get("transaction_type") != "issue" or issue_tx.get("status") != "posted":
                     raise CrossDocumentValidationError(
                         f"Stock return {return_id} points to an issue that is not a posted issue transaction."
-                    )
-                if issue_doc.get("status") not in {"posted", "acknowledged"}:
-                    raise CrossDocumentValidationError(
-                        f"Stock return {return_id} points to an issue that is not posted or acknowledged."
                     )
                 for return_line in return_doc.get("lines", []):
                     original_line_id = return_line["original_issue_transaction_line_id"]
@@ -114,7 +167,7 @@ def validate_stock_return_documents(
                         )
 
         return_transaction_id = return_doc.get("stock_transaction_id")
-        if return_doc.get("status") in {"posted", "acknowledged"} and not return_transaction_id:
+        if return_status in {"posted", "acknowledged"} and not return_transaction_id:
             raise CrossDocumentValidationError(
                 f"Posted stock return {return_id} has no ledger transaction link."
             )
@@ -134,9 +187,16 @@ def validate_stock_return_documents(
                 f"Posted stock return {return_id} is linked to an unposted transaction."
             )
         if return_tx.get("status") != "posted":
+            if return_status in {"posted", "acknowledged"}:
+                raise CrossDocumentValidationError(
+                    f"Posted stock return {return_id} is linked to an unposted transaction."
+                )
             continue
+        if return_status == "draft":
+            raise CrossDocumentValidationError(
+                f"Draft stock return {return_id} is linked to a posted transaction."
+            )
 
-        return_lines = return_doc.get("lines", [])
         movement_lines = return_tx.get("lines", [])
         if len(return_lines) != len(movement_lines) or not return_lines:
             raise CrossDocumentValidationError(
