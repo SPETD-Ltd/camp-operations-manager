@@ -317,6 +317,7 @@ def validate_stock_transfer_documents(
     }
     receipts = _entities(db, "inventory_stock_transfer_receipt")
 
+    seen_transfer_codes: set[tuple[Any, Any]] = set()
     for transfer in transfers:
         transfer_id = transfer["id"]
         transfer_status = transfer.get("status")
@@ -332,6 +333,12 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer {transfer_id} has an invalid transfer code."
             )
+        transfer_code_key = (transfer.get("company_id"), transfer_code)
+        if transfer_code_key in seen_transfer_codes:
+            raise CrossDocumentValidationError(
+                f"Transfer {transfer_id} duplicates a transfer code within its company."
+            )
+        seen_transfer_codes.add(transfer_code_key)
         if (
             not transfer.get("requested_at")
             or not transfer.get("created_by_user_id")
@@ -517,6 +524,7 @@ def validate_stock_transfer_documents(
                 f"Dispatched transfer {transfer_id} has no dispatch transaction link."
             )
 
+    seen_receipt_codes: set[tuple[Any, Any]] = set()
     for receipt in receipts:
         receipt_id = receipt["id"]
         receipt_status = receipt.get("status")
@@ -537,6 +545,12 @@ def validate_stock_transfer_documents(
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has an invalid receipt code."
             )
+        receipt_code_key = (receipt.get("company_id"), receipt_code)
+        if receipt_code_key in seen_receipt_codes:
+            raise CrossDocumentValidationError(
+                f"Transfer receipt {receipt_id} duplicates a receipt code within its company."
+            )
+        seen_receipt_codes.add(receipt_code_key)
         if (
             not receipt.get("transfer_id")
             or not receipt.get("received_at")
