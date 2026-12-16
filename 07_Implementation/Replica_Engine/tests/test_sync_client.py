@@ -416,7 +416,22 @@ def test_empty_delta_batch_cannot_claim_more_events_are_available():
 
 def test_delta_feed_cannot_exceed_requested_batch_size():
     store = FakeStore(ready=True)
-    transport = FakeTransport(changes=[event(6), event(7)])
+
+    class OversizedFeedTransport(FakeTransport):
+        def pull_changes(self, *, after_revision, limit):
+            self.operations.append(("pull_changes", after_revision))
+            # Deliberately ignore the requested limit to simulate a
+            # non-conforming or faulty server response.
+            changes = [event(6), event(7)]
+            return {
+                "device_id": DEVICE,
+                "after_revision": after_revision,
+                "through_revision": changes[-1]["company_revision"],
+                "has_more": False,
+                "changes": changes,
+            }
+
+    transport = OversizedFeedTransport()
 
     with pytest.raises(ReplicaSyncError, match="exceeds the requested batch size"):
         GMReplicaSyncClient(
