@@ -578,10 +578,11 @@ def test_snapshot_page_rejects_boolean_page_size():
         [6, 6],
         [7, 6],
         [5, 6],
+        [6, 8],
         [True, 6],
     ],
 )
-def test_delta_feed_rejects_non_increasing_or_pre_cursor_event_revisions(revisions):
+def test_delta_feed_rejects_non_contiguous_or_pre_cursor_event_revisions(revisions):
     store = FakeStore(ready=True)
     changes = [event(revision) for revision in revisions]
 
