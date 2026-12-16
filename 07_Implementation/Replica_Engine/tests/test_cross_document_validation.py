@@ -1027,7 +1027,7 @@ def stock_request_issue_fixture():
         uid() for _ in range(9)
     ]
     request_line = {
-        "id": request_line_id, "item_id": item,
+        "id": request_line_id, "line_number": 1, "item_id": item,
         "quantity_requested": "5.000", "quantity_approved": "5.000",
         "unit": "pcs", "container_state": None,
     }
@@ -1111,6 +1111,35 @@ def test_decided_stock_request_requires_approval_timestamp():
         (json.dumps(request), request["id"]),
     )
     with pytest.raises(CrossDocumentValidationError, match="no approval timestamp"):
+        validate_stock_request_issue_documents(db)
+
+
+def test_stock_request_rejects_duplicate_line_numbers():
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    duplicate = dict(request["lines"][0])
+    duplicate["id"] = uid()
+    request["lines"].append(duplicate)
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="repeats a line number"):
+        validate_stock_request_issue_documents(db)
+
+
+@pytest.mark.parametrize("line_number", [0, -1, 1.5, True, "1", None])
+def test_stock_request_rejects_invalid_line_numbers(line_number):
+    from camp_replica.cross_document_validation import validate_stock_request_issue_documents
+    db, request, *_ = stock_request_issue_fixture()
+    request["lines"][0]["line_number"] = line_number
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_request' AND entity_id=?",
+        (json.dumps(request), request["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
         validate_stock_request_issue_documents(db)
 
 
