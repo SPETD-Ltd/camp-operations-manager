@@ -787,3 +787,70 @@ def test_transfer_rejects_invalid_line_numbers(line_number):
     )
     with pytest.raises(CrossDocumentValidationError, match="invalid line number"):
         validate_stock_transfer_documents(db)
+
+@pytest.mark.parametrize(
+    "quantity",
+    ["0", "-1", "NaN", "Infinity", "-Infinity", "not-a-number", None],
+)
+def test_transfer_rejects_invalid_dispatched_quantities(quantity):
+    db, transfer, *_ = transfer_fixture()
+    transfer["lines"][0]["quantity_dispatched"] = quantity
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid dispatched quantity|invalid quantity, unit or stock condition",
+    ):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("unit", ["", "   ", None, 7])
+def test_transfer_rejects_empty_or_invalid_line_units(unit):
+    db, transfer, *_ = transfer_fixture()
+    transfer["lines"][0]["unit"] = unit
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid quantity, unit or stock condition",
+    ):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("condition", ["", "unknown", None, "returned"])
+def test_transfer_rejects_invalid_line_stock_conditions(condition):
+    db, transfer, *_ = transfer_fixture()
+    transfer["lines"][0]["stock_condition"] = condition
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid quantity, unit or stock condition",
+    ):
+        validate_stock_transfer_documents(db)
+
+
+@pytest.mark.parametrize("container_state", ["sealed", "", "damaged"])
+def test_transfer_rejects_invalid_line_container_states(container_state):
+    db, transfer, *_ = transfer_fixture()
+    transfer["lines"][0]["container_state"] = container_state
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="invalid quantity, unit or stock condition",
+    ):
+        validate_stock_transfer_documents(db)
+
