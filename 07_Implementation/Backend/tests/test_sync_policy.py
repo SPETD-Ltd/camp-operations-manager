@@ -4095,6 +4095,7 @@ def test_remaining_twelve_sync_entity_scope_resolvers_execute(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     entity_types = (
         "site", "department", "position", "employment_assignment",
+        "employment_period", "employment_status_event",
         "reference_category", "reference_item", "reference_item_version",
         "project_site_assignment", "project_department_assignment",
         "project_team_appointment",
