@@ -1134,7 +1134,7 @@ def validate_stock_request_issue_documents(
             )
         if reservation_status in {"released", "cancelled"} and not reservation.get("released_at"):
             raise CrossDocumentValidationError(
-                f"Released stock reservation {reservation_id} has no release timestamp."
+                f"Released or cancelled stock reservation {reservation_id} has no release timestamp."
             )
         line_id = reservation.get("request_line_id")
         request_root = _target_root(
