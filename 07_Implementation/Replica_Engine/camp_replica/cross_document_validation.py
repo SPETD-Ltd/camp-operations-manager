@@ -1489,6 +1489,19 @@ def validate_receipt_count_adjustment_documents(
     # create stock movements; an entirely rejected receipt has no transaction.
     for receipt in _entities(db, "inventory_goods_receipt"):
         receipt_id = receipt["id"]
+        receipt_status = receipt.get("status")
+        if receipt_status not in {"draft", "posted", "rejected", "cancelled"}:
+            raise CrossDocumentValidationError(
+                f"Goods receipt {receipt_id} has an invalid lifecycle status."
+            )
+        if receipt_status == "posted" and not receipt.get("posted_at"):
+            raise CrossDocumentValidationError(
+                f"Posted goods receipt {receipt_id} has no posting timestamp."
+            )
+        if receipt_status in {"draft", "cancelled"} and receipt.get("stock_transaction_id") is not None:
+            raise CrossDocumentValidationError(
+                f"Unposted goods receipt {receipt_id} has a ledger transaction link."
+            )
         lines = receipt.get("lines", [])
         accepted_total = Decimal("0")
         for line in lines:
