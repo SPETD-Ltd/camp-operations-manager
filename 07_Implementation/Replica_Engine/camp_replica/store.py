@@ -43,6 +43,7 @@ from .reference_index import (
 
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_PAGE_SIZE = 500
+SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
 
 
 class ReplicaError(RuntimeError):
@@ -216,6 +217,7 @@ class ReplicaStore:
                 item_count INTEGER NOT NULL CHECK (item_count >= 0),
                 manifest_sha256 TEXT NOT NULL,
                 page_size INTEGER NOT NULL CHECK (page_size > 0),
+                total_bytes INTEGER NOT NULL DEFAULT 0 CHECK (total_bytes >= 0),
                 status TEXT NOT NULL CHECK (status IN ('receiving', 'installed'))
             );
             CREATE TABLE IF NOT EXISTS snapshot_staging_pages (
@@ -298,7 +300,7 @@ class ReplicaStore:
         created before those indexes existed must not resume delta sync with
         empty derived tables.
         """
-        current_version = 1
+        current_version = 2
         version = self._db.execute("PRAGMA user_version").fetchone()[0]
         if version > current_version:
             raise UnsupportedSchemaError(
@@ -308,6 +310,30 @@ class ReplicaStore:
             return
 
         with self._transaction() as db:
+            staging_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(snapshot_staging)").fetchall()
+            }
+            if "total_bytes" not in staging_columns:
+                db.execute(
+                    "ALTER TABLE snapshot_staging ADD COLUMN total_bytes "
+                    "INTEGER NOT NULL DEFAULT 0 CHECK (total_bytes >= 0)"
+                )
+                staged_ids = db.execute(
+                    "SELECT snapshot_id FROM snapshot_staging"
+                ).fetchall()
+                for (staged_id,) in staged_ids:
+                    staged_items = db.execute(
+                        "SELECT item_json FROM snapshot_staging_items "
+                        "WHERE snapshot_id = ? ORDER BY ordinal",
+                        (staged_id,),
+                    ).fetchall()
+                    stored_bytes = sum(
+                        len(item_json.encode("utf-8")) for (item_json,) in staged_items
+                    )
+                    db.execute(
+                        "UPDATE snapshot_staging SET total_bytes = ? WHERE snapshot_id = ?",
+                        (stored_bytes, staged_id),
+                    )
             rows = db.execute(
                 "SELECT entity_type, entity_id, payload_json "
                 "FROM replica_entities WHERE is_tombstone = 0 "
@@ -429,7 +455,8 @@ class ReplicaStore:
             raise ReplicaIntegrityError("Snapshot page items must be a sequence.")
         with self._transaction() as db:
             stage = db.execute(
-                "SELECT snapshot_revision, item_count, manifest_sha256, page_size, status FROM snapshot_staging WHERE snapshot_id = ?",
+                "SELECT snapshot_revision, item_count, manifest_sha256, page_size, status, total_bytes "
+                "FROM snapshot_staging WHERE snapshot_id = ?",
                 (snapshot_id,),
             ).fetchone()
             if stage is None or stage[4] != "receiving":
@@ -444,6 +471,8 @@ class ReplicaStore:
             if page_size != stage[3] or expected_count == 0 or len(items) != expected_count:
                 raise ReplicaIntegrityError("Snapshot page size or item count is invalid.")
             canonical_items: list[dict[str, Any]] = []
+            added_bytes = 0
+            added_count = 0
             for index, item in enumerate(items):
                 if not isinstance(item, dict) or set(item) != {
                     "ordinal", "entity_type", "schema_version", "entity_revision", "entity_id", "payload"
@@ -489,6 +518,27 @@ class ReplicaStore:
                         (snapshot_id, ordinal, entity_type, entity_id, item["schema_version"],
                          entity_revision, payload_json, item_json),
                     )
+                    added_bytes += len(item_json.encode("utf-8"))
+                    added_count += 1
+            current_count = db.execute(
+                "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+                (snapshot_id,),
+            ).fetchone()[0]
+            projected_count = current_count
+            projected_bytes = stage[5] + added_bytes
+            projected_manifest_bytes = (
+                projected_bytes + 2 + max(projected_count - 1, 0)
+            )
+            if projected_manifest_bytes > SNAPSHOT_MAX_BYTES:
+                raise ReplicaIntegrityError(
+                    "Snapshot exceeds the supported total byte-size limit."
+                )
+            if added_bytes:
+                db.execute(
+                    "UPDATE snapshot_staging SET total_bytes = total_bytes + ? "
+                    "WHERE snapshot_id = ?",
+                    (added_bytes, snapshot_id),
+                )
             page_digest = hashlib.sha256(canonical_json(canonical_items).encode("utf-8")).hexdigest()
             prior_page = db.execute(
                 "SELECT item_count, page_sha256 FROM snapshot_staging_pages WHERE snapshot_id = ? AND page_offset = ?",
