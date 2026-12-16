@@ -49,7 +49,7 @@ def transport(opener=None, **kwargs):
         base_url="https://sync.example.test",
         device_id=DEVICE_ID,
         bearer_token="bearer-secret",
-        device_token="device-secret",
+        device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         opener=opener or FakeOpener({"ok": True}),
         **kwargs,
     )
@@ -76,7 +76,7 @@ def test_snapshot_create_sends_both_credentials_and_closes_response():
     assert opener.request.method == "POST"
     assert opener.request.full_url.endswith(f"/sync/devices/{DEVICE_ID}/gm-snapshots")
     assert opener.request.get_header("Authorization") == "Bearer bearer-secret"
-    assert opener.request.get_header("X-sync-device-token") == "device-secret"
+    assert opener.request.get_header("X-sync-device-token") == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     assert opener.response.closed
     assert opener.timeout == 30.0
 
@@ -88,7 +88,7 @@ def test_transport_loads_device_token_from_credential_store():
 
         def load_credential(self, device_id):
             self.requested_device = device_id
-            return "vaulted-device-secret"
+            return "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
 
     credentials = CredentialStore()
     opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
@@ -104,7 +104,7 @@ def test_transport_loads_device_token_from_credential_store():
     assert client.device_id == DEVICE_ID
     client.create_snapshot()
     assert opener.request.get_header("Authorization") == "Bearer fresh-user-bearer"
-    assert opener.request.get_header("X-sync-device-token") == "vaulted-device-secret"
+    assert opener.request.get_header("X-sync-device-token") == "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
 
 
 def test_transport_rejects_missing_credential_store_interface():
@@ -201,7 +201,7 @@ def test_credential_rotation_can_be_retried_after_local_vault_failure():
         client.rotate_device_credential(**kwargs)
 
     assert credentials.value == "a" * 64
-    assert client._device_token == "device-secret"
+    assert client._device_token == "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 
     client.rotate_device_credential(**kwargs)
 
