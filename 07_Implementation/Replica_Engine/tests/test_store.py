@@ -476,6 +476,47 @@ def test_snapshot_page_metadata_must_match_staged_manifest():
                                 manifest_digest=digest, items=values)
 
 
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("snapshot_revision", True),
+        ("item_count", True),
+    ],
+)
+def test_snapshot_page_rejects_boolean_manifest_integers(field, value):
+    store = make_store()
+    values = [item()]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(
+        company_id=COMPANY,
+        device_id=DEVICE,
+        snapshot_id=SNAPSHOT,
+        snapshot_revision=10,
+        item_count=1,
+        manifest_digest=digest,
+        page_size=1,
+    )
+
+    arguments = {
+        "snapshot_id": SNAPSHOT,
+        "offset": 0,
+        "page_size": 1,
+        "snapshot_revision": 10,
+        "item_count": 1,
+        "manifest_digest": digest,
+        "items": values,
+    }
+    arguments[field] = value
+    with pytest.raises(ReplicaIntegrityError, match="integer"):
+        store.add_snapshot_page(**arguments)
+
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging_items WHERE snapshot_id = ?",
+        (SNAPSHOT,),
+    ).fetchone()[0] == 0
+    store.close()
+
 def test_client_registry_covers_all_38_backend_gm_delivery_entities():
     assert len(SUPPORTED_ENTITY_SCHEMAS) == 38
     assert all(versions == frozenset({1}) for versions in SUPPORTED_ENTITY_SCHEMAS.values())
