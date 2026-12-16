@@ -1,0 +1,171 @@
+"""Authenticated HTTP transport for the GM desktop replica protocol.
+
+This module deliberately contains no replica-store logic. It provides a small,
+stdlib-only HTTP boundary that can be tested with an injected opener.
+"""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from typing import Any
+
+DEFAULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+class SyncTransportError(RuntimeError):
+    """A safe-to-display transport or protocol failure."""
+
+
+class SyncHTTPError(SyncTransportError):
+    def __init__(self, status_code: int, message: str):
+        self.status_code = status_code
+        super().__init__(f"Sync server returned HTTP {status_code}: {message}")
+
+
+class GMReplicaHTTPTransport:
+    """Calls the authenticated GM snapshot and company-revision endpoints."""
+
+    def __init__(
+        self, *, base_url: str, device_id: str, bearer_token: str,
+        device_token: str, timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        opener: Any | None = None,
+    ) -> None:
+        parsed = urllib.parse.urlsplit(base_url.strip())
+        if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+            raise ValueError("Sync base URL must be an absolute HTTP(S) URL.")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Sync base URL cannot contain credentials, query, or fragment.")
+        host = (parsed.hostname or "").casefold()
+        if parsed.scheme != "https" and host not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("Sync requires HTTPS except for loopback development.")
+        if not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError("Sync timeout must be positive.")
+        if not isinstance(max_response_bytes, int) or max_response_bytes < 1024:
+            raise ValueError("Maximum response size must be at least 1024 bytes.")
+        try:
+            self._device_id = str(uuid.UUID(device_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("Device ID must be a UUID.") from exc
+        if not bearer_token or not device_token:
+            raise ValueError("Both bearer and device credentials are required.")
+        self._base_url = base_url.rstrip("/")
+        self._bearer_token = bearer_token
+        self._device_token = device_token
+        self._timeout = float(timeout)
+        self._max_response_bytes = max_response_bytes
+        self._opener = opener or urllib.request.build_opener()
+
+    def create_snapshot(self) -> dict[str, Any]:
+        return self._request("POST", self._device_path("gm-snapshots"))
+
+    def get_snapshot_page(self, snapshot_id: str, *, offset: int) -> dict[str, Any]:
+        snapshot_id = self._uuid(snapshot_id, "snapshot ID")
+        if not isinstance(offset, int) or offset < 0:
+            raise ValueError("Snapshot page offset must be a non-negative integer.")
+        query = urllib.parse.urlencode({"offset": offset})
+        return self._request(
+            "GET", self._device_path(f"gm-snapshots/{snapshot_id}/pages") + "?" + query
+        )
+
+    def acknowledge_snapshot(
+        self, snapshot_id: str, *, item_count: int, manifest_sha256: str
+    ) -> dict[str, Any]:
+        snapshot_id = self._uuid(snapshot_id, "snapshot ID")
+        if not isinstance(item_count, int) or item_count < 0:
+            raise ValueError("Snapshot item count must be non-negative.")
+        if (
+            not isinstance(manifest_sha256, str) or len(manifest_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in manifest_sha256)
+        ):
+            raise ValueError("Snapshot manifest digest must be lowercase SHA-256.")
+        return self._request(
+            "POST", self._device_path(f"gm-snapshots/{snapshot_id}/acknowledge"),
+            {"item_count": item_count, "manifest_sha256": manifest_sha256},
+        )
+
+    def pull_changes(self, *, after_revision: int, limit: int = 100) -> dict[str, Any]:
+        if not isinstance(after_revision, int) or after_revision < 0:
+            raise ValueError("Change cursor must be a non-negative integer.")
+        if not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("Change limit must be between 1 and 500.")
+        query = urllib.parse.urlencode({"after_revision": after_revision, "limit": limit})
+        return self._request("GET", self._device_path("changes") + "?" + query)
+
+    def acknowledge_changes(self, *, through_revision: int) -> dict[str, Any]:
+        if not isinstance(through_revision, int) or through_revision < 0:
+            raise ValueError("Acknowledged revision must be non-negative.")
+        return self._request(
+            "POST", self._device_path("acknowledge"),
+            {"through_revision": through_revision},
+        )
+
+    def _device_path(self, suffix: str) -> str:
+        return f"/sync/devices/{self._device_id}/{suffix}"
+
+    @staticmethod
+    def _uuid(value: str, label: str) -> str:
+        try:
+            return str(uuid.UUID(value))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError(f"{label} must be a UUID.") from exc
+
+    def _request(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        data = None if body is None else json.dumps(
+            body, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        headers = {
+            "Accept": "application/json",
+            "Authorization": f"Bearer {self._bearer_token}",
+            "X-Sync-Device-Token": self._device_token,
+            "User-Agent": "CampOperations-GMReplica/0.1",
+        }
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self._base_url + path, data=data, headers=headers, method=method
+        )
+        try:
+            response = self._opener.open(request, timeout=self._timeout)
+            try:
+                status_code = getattr(response, "status", 200)
+                raw = response.read(self._max_response_bytes + 1)
+            finally:
+                close = getattr(response, "close", None)
+                if close:
+                    close()
+        except urllib.error.HTTPError as exc:
+            try:
+                raw_error = exc.read(min(self._max_response_bytes, 4096))
+            except Exception:
+                raw_error = b""
+            message = "request rejected"
+            try:
+                parsed_error = json.loads(raw_error.decode("utf-8"))
+                detail = parsed_error.get("detail") if isinstance(parsed_error, dict) else None
+                if isinstance(detail, str) and detail:
+                    message = detail[:300]
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pass
+            raise SyncHTTPError(exc.code, message) from None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            # Never expose exception text: URL handlers may include request details.
+            raise SyncTransportError("Could not reach the sync server.") from None
+
+        if status_code < 200 or status_code >= 300:
+            raise SyncHTTPError(status_code, "unexpected response status")
+        if len(raw) > self._max_response_bytes:
+            raise SyncTransportError("Sync response exceeded the configured size limit.")
+        try:
+            result = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise SyncTransportError("Sync server returned invalid JSON.") from None
+        if not isinstance(result, dict):
+            raise SyncTransportError("Sync server returned an unexpected response shape.")
+        return result
