@@ -26,6 +26,7 @@ _SUPPORTED_BACKENDS = {
     },
     "Linux": {
         "keyring.backends.SecretService.Keyring",
+        "keyring.backends.libsecret.Keyring",
         "keyring.backends.kwallet.DBusKeyring",
     },
 }
