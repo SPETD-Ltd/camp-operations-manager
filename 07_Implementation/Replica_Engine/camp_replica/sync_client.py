@@ -121,6 +121,8 @@ class GMReplicaSyncClient:
             if not isinstance(pulled.get("changes"), list):
                 raise ReplicaSyncError("Change-feed response has no changes list.")
             changes = pulled["changes"]
+            if len(changes) > self.delta_batch_size:
+                raise ReplicaSyncError("Change-feed response exceeds the requested batch size.")
             if any(not isinstance(change, dict) for change in changes):
                 raise ReplicaSyncError("Change-feed response contains an invalid event.")
             through = _require_int(pulled.get("through_revision"), "through revision")
@@ -134,6 +136,8 @@ class GMReplicaSyncClient:
             if not changes:
                 if through != cursor:
                     raise ReplicaSyncError("An empty change batch advanced the company revision.")
+                if pulled["has_more"]:
+                    raise ReplicaSyncError("An empty change batch cannot advertise more events.")
                 break
             if changes[-1].get("company_revision") != through:
                 raise ReplicaSyncError("Change-feed through revision does not match its final event.")
