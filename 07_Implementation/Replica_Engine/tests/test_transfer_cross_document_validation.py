@@ -265,6 +265,25 @@ def test_valid_transfer_discrepancy_line_matches_dispatched_transfer_line():
     validate_transfer_discrepancy_documents(db)
 
 
+def test_closed_with_discrepancy_transfer_accepts_its_posted_receipts_and_losses():
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, transfer, discrepancy, _ = discrepancy_fixture()
+    transfer["status"] = "closed_with_discrepancy"
+    discrepancy["lines"][0]["quantity_lost"] = "2.000"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
+        (json.dumps(transfer), transfer["id"]),
+    )
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    validate_stock_transfer_documents(db)
+    validate_transfer_discrepancy_documents(db)
+
+
 def test_posted_transfer_discrepancy_requires_dispatched_transfer():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
     db, transfer, _, _ = discrepancy_fixture()
