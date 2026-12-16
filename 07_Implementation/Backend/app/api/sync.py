@@ -1219,6 +1219,7 @@ def create_gm_device_snapshot(
     device.last_seen_at = datetime.now(timezone.utc)
     result = SyncDeviceSnapshotRead(
         snapshot_id=snapshot.id,
+        company_id=device.company_id,
         device_id=device.id,
         snapshot_revision=snapshot.snapshot_revision,
         policy_epoch=snapshot.policy_epoch,
@@ -1392,6 +1393,7 @@ def create_android_snapshot(
     device.last_seen_at = datetime.now(timezone.utc)
     result = SyncDeviceSnapshotRead(
         snapshot_id=snapshot.id,
+        company_id=device.company_id,
         device_id=device.id,
         snapshot_revision=snapshot.snapshot_revision,
         policy_epoch=snapshot.policy_epoch,
