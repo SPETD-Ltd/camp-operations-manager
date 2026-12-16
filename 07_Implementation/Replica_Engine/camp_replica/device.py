@@ -91,7 +91,7 @@ def open_device_replica(
                 )
             database_exists = True
 
-        active_key_store = key_store or OSKeyStore.from_system(
+        active_key_store = key_store if key_store is not None else OSKeyStore.from_system(
             lock_path=database_path.with_name(database_path.name + ".key.lock")
         )
         try:
