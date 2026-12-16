@@ -450,6 +450,56 @@ def test_container_reclassification_rejects_wrong_quantity():
         validate_container_reclassification_documents(db)
 
 
+def test_container_reclassification_rejects_item_from_another_company():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    put_entity(db, "inventory_item", {
+        "id": record["lines"][0]["item_id"], "company_id": uid(),
+        "stock_method": "full_empty_containers", "base_unit": "drum",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="full/empty item company"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_item_base_unit_mismatch():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    put_entity(db, "inventory_item", {
+        "id": record["lines"][0]["item_id"], "company_id": record["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "litre",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="full/empty item company"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_rejects_fractional_container_quantity():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    put_entity(db, "inventory_item", {
+        "id": record["lines"][0]["item_id"], "company_id": record["company_id"],
+        "stock_method": "full_empty_containers", "base_unit": "drum",
+    })
+    record["lines"][0]["quantity"] = "1.500"
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_container_reclassification' AND entity_id=?",
+        (json.dumps(record), record["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="whole quantity"):
+        validate_container_reclassification_documents(db)
+
+
+def test_container_reclassification_revalidates_when_item_arrives_later():
+    from camp_replica.cross_document_validation import validate_container_reclassification_documents
+    db, record, _, _ = reclassification_fixture()
+    put_entity(db, "inventory_item", {
+        "id": record["lines"][0]["item_id"], "company_id": record["company_id"],
+        "stock_method": "quantity", "base_unit": "drum",
+    })
+    with pytest.raises(CrossDocumentValidationError, match="full/empty item company"):
+        validate_container_reclassification_documents(db, changed_entity_type="inventory_item")
+
+
 def test_container_reclassification_rejects_wrong_location():
     from camp_replica.cross_document_validation import validate_container_reclassification_documents
     db, _, transaction, _ = reclassification_fixture()
