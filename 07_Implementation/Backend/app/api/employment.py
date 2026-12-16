@@ -22,11 +22,9 @@ from app.schemas.employment import (
     EmploymentStatusChangeRead,
     EmploymentStatusClose,
 )
-from app.schemas.employee import EmployeeRead
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
 from app.services.sync_events import (
-    record_employee_scope_refresh_event,
     record_employee_sync_event,
     record_employment_assignment_sync_event,
 )
@@ -110,7 +108,7 @@ def close_employment_period(
         db, auth, employee.company_id, "assignments.manage"
     )
 
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     if payload.effective_date > today:
         raise HTTPException(
             status_code=422,
@@ -194,11 +192,13 @@ def close_employment_period(
     try:
         db.flush()
 
+        closed_assignment_ids = []
         for assignment in assignments:
             if assignment.end_date is not None:
                 continue
             assignment.end_date = payload.effective_date
             db.flush()
+            closed_assignment_ids.append(str(assignment.id))
             record_employment_assignment_sync_event(
                 db,
                 assignment=assignment,
@@ -242,12 +242,6 @@ def close_employment_period(
             operation_type="update",
             changed_fields={"is_active"},
         )
-        record_employee_scope_refresh_event(
-            db,
-            employee=employee,
-            actor_user_id=auth.user.id,
-        )
-
         _audit(
             db,
             auth=auth,
@@ -262,8 +256,7 @@ def close_employment_period(
                 "event_id": str(event.id),
                 "reason": payload.reason,
                 "closed_assignment_ids": [
-                    str(item.id) for item in assignments
-                    if item.end_date == payload.effective_date
+                    *closed_assignment_ids
                 ],
             },
         )
