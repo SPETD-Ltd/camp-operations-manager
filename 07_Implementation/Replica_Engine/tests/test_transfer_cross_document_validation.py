@@ -341,7 +341,6 @@ def test_draft_transfer_receipt_rejects_posted_ledger_transaction():
     db, _, receipt, receipt_tx = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
-    receipt["posted_by_user_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
@@ -685,8 +684,6 @@ def test_cancelled_transfer_discrepancy_requires_cancellation_timestamp():
     db, _, discrepancy, _ = discrepancy_fixture()
     discrepancy["status"] = "cancelled"
     discrepancy["cancelled_at"] = None
-    discrepancy["cancelled_by_user_id"] = uid()
-    discrepancy["cancellation_reason"] = "Cancelled for correction."
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
@@ -835,7 +832,7 @@ def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-002",
-        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reason_code": "missing",
         "reported_at": "2026-12-16T00:00:00+00:00",
         "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
@@ -867,11 +864,9 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
         "discrepancy_code": "TR-LOSS-002",
         "reason_code": "missing", "reason_details": "Additional items missing.",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -1254,7 +1249,7 @@ def test_transfer_discrepancy_rejects_duplicate_company_codes():
         "transfer_id": transfer["id"], "status": "draft",
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:02:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reason_code": "missing",
         "lines": [],
     }
