@@ -956,3 +956,25 @@ def test_non_bytes_http_response_body_is_rejected(body):
         transport(opener).create_snapshot()
 
     assert opener.response.closed
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"ok":true,"ok":false}',
+        b'{"outer":{"revision":1,"revision":2}}',
+        b'[' * 2000 + b'0' + b']' * 2000,
+    ],
+)
+def test_ambiguous_or_excessively_nested_json_is_rejected_and_closed(body):
+    class RawBodyResponse(FakeResponse):
+        def read(self, size=-1):
+            return body if size < 0 else body[:size]
+
+    opener = FakeOpener({})
+    opener.response = RawBodyResponse({})
+
+    with pytest.raises(SyncTransportError, match="invalid JSON"):
+        transport(opener).create_snapshot()
+
+    assert opener.response.closed
