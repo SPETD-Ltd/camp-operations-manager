@@ -926,10 +926,10 @@ These checks complement, rather than duplicate, the durable reference index: the
 The validator runs during legacy reference-index rebuild, complete snapshot installation and relevant delta application. A Task project change therefore revalidates existing child records; a mismatch rejects the operation atomically. Regression coverage includes valid relationships, each child family, both dependency endpoints, Task updates, unrelated-event filtering and unavailable targets.
 
 
-### 15.7 Transfer-discrepancy safe projection and lifecycle validation
+### 15.7 Warehouse source-document safe projection and lifecycle validation
 
-**Implemented:** The transfer-discrepancy validator now matches the approved GM delivery contract. It validates only fields present in the reason-free, actor-free projection: report time and employee, coded reason, status timestamps, transfer/item ownership and quantities. It does not require free-text reason details, creator/reviewer/poster user IDs, cancellation reasons or cancellation actor IDs.
+**Implemented:** Transfer, transfer-receipt and transfer-discrepancy validators now consume only fields present in the approved GM projections. User actor IDs and private narrative fields remain excluded and are not required for local validation. Delivered employee attribution and lifecycle timestamps remain checked, together with source-line ownership, transaction links, item/company relationships and quantity invariants.
 
-The lifecycle validator now distinguishes valid draft, reviewed, posted and cancelled timestamp shapes. Cancellation is valid from either draft or reviewed state; posting requires prior review. Reviewed and posted records require at least one loss line, matching the backend review workflow.
+Discrepancy lifecycle validation distinguishes draft, reviewed, posted and cancelled timestamp shapes. Cancellation is valid from draft or reviewed state; posting requires review; reviewed and posted records require at least one loss line, matching the backend review workflow.
 
-**Verification:** Regression fixtures now use the safe projected shape and cover valid lifecycle states plus inconsistent timestamp combinations. Local test execution is pending.
+**Verification:** Regression fixtures now use safe projected transfer, receipt and discrepancy shapes. Tests cover safe-field evidence and lifecycle consistency; local execution is pending.
