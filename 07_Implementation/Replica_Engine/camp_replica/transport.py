@@ -29,6 +29,16 @@ def _reject_json_constant(value: str) -> Any:
     raise ValueError(f"Non-standard JSON numeric constant: {value}")
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects instead of silently keeping the last value."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key.")
+        result[key] = value
+    return result
+
+
 def _close_response(response: Any) -> None:
     """Close an HTTP response best-effort without masking its primary result."""
     close = getattr(response, "close", None)
@@ -459,8 +469,9 @@ class GMReplicaHTTPTransport:
             result = json.loads(
                 raw.decode("utf-8"),
                 parse_constant=_reject_json_constant,
+                object_pairs_hook=_reject_duplicate_json_keys,
             )
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError):
             raise SyncTransportError("Sync server returned invalid JSON.") from None
         if not isinstance(result, dict):
             raise SyncTransportError("Sync server returned an unexpected response shape.")
