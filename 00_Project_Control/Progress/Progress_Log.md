@@ -3637,4 +3637,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - The existing post-backup reopen and payload assertions then verify that the SQLCipher online-backup API captures that committed WAL content in the standalone encrypted backup without requiring a prior source checkpoint.
 - Test and documentation changes only. No runtime backup, store, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **15 passed in 0.31s**. Full Replica Engine suite: **754 passed in 3.31s**. The requested `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors.
