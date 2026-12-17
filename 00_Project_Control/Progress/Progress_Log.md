@@ -3708,7 +3708,7 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to distinguish best-effort cleanup from a guaranteed rollback when the filesystem refuses the unlink operation.
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **30 passed in 0.51s**. Full Replica Engine suite: **769 passed in 3.47s**. The requested `git diff --check origin/fix/replica-backup-temp-cleanup-failure...HEAD` completed with no output/errors.
 
 
 **Consolidated stacked-branch verification (2026-12-17):** Focused backup/restore integration tests: **27 passed in 0.46s**. Full Replica Engine suite: **766 passed in 3.31s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified. These results were run on the PR #78 test worktree, containing the durable rollback implementation, the double-failure fsync regressions, and the rollback-unlink failure regressions.
