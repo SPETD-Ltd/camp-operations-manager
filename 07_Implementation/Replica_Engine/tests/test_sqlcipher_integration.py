@@ -1,5 +1,6 @@
 """Real SQLCipher integration checks for encrypted replica files."""
 
+import sqlite3
 import uuid
 
 import pytest
@@ -123,3 +124,38 @@ def test_sqlcipher_open_fails_closed_on_ciphertext_corruption(tmp_path):
         )
 
     assert database_path.read_bytes() == damaged_bytes
+
+
+def test_sqlcipher_open_rejects_existing_plaintext_database_without_conversion(tmp_path):
+    database_path = tmp_path / "legacy-plaintext.db"
+    plaintext_marker = "PLAINTEXT-REPLICA-MUST-NEVER-BE-ACCEPTED"
+    connection = sqlite3.connect(database_path)
+    try:
+        connection.execute(
+            "CREATE TABLE legacy_private_data (value TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO legacy_private_data (value) VALUES (?)",
+            (plaintext_marker,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    original = database_path.read_bytes()
+    assert original.startswith(b"SQLite format 3\\x00")
+    assert plaintext_marker.encode("ascii") in original
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="Could not unlock the encrypted replica database",
+    ):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=bytes(range(32)),
+            supported_schemas=SCHEMAS,
+        )
+
+    # A production open must neither accept nor silently convert an existing
+    # plaintext database. Recovery/migration requires a separate explicit flow.
+    assert database_path.read_bytes() == original
