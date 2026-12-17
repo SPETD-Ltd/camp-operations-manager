@@ -1,5 +1,7 @@
 """SQLCipher encrypted backup staging-restore integration tests."""
 
+import hashlib
+import json
 import os
 import sqlite3
 import stat
@@ -47,7 +49,20 @@ def _source_backup(tmp_path):
         company_id = str(uuid.uuid4())
         device_id = str(uuid.uuid4())
         snapshot_id = str(uuid.uuid4())
-        digest = "a" * 64
+        item = {
+            "ordinal": 0,
+            "entity_type": "employee",
+            "schema_version": 1,
+            "entity_revision": 7,
+            "entity_id": entity_id,
+            "payload": json.loads(payload),
+        }
+        item_json = json.dumps(
+            item, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        digest = hashlib.sha256(
+            json.dumps([item], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
         store._db.execute(
             """
             INSERT INTO snapshot_staging (
@@ -66,6 +81,29 @@ def _source_backup(tmp_path):
             ) VALUES (1, ?, ?, ?, ?, 12, 12, 'ready')
             """,
             (company_id, device_id, snapshot_id, digest),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_items (
+                snapshot_id, ordinal, entity_type, entity_id, schema_version,
+                entity_revision, payload_json, item_json
+            ) VALUES (?, 0, 'employee', ?, 1, 7, ?, ?)
+            """,
+            (snapshot_id, entity_id, json.dumps(item["payload"], sort_keys=True, separators=(",", ":")), item_json),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_pages (
+                snapshot_id, page_offset, item_count, page_sha256
+            ) VALUES (?, 0, 1, ?)
+            """,
+            (snapshot_id, hashlib.sha256(
+                json.dumps([item], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()),
+        )
+        store._db.execute(
+            "UPDATE snapshot_staging SET total_bytes = ? WHERE snapshot_id = ?",
+            (len(item_json.encode("utf-8")), snapshot_id),
         )
         metadata = store.metadata()
         create_encrypted_backup(store, backup, key=BACKUP_KEY)
