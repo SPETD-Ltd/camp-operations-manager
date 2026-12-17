@@ -1,10 +1,10 @@
 import multiprocessing
 import stat
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pathlib import Path
 
 import camp_replica.key_store as key_store
 from camp_replica.device_credentials import (
