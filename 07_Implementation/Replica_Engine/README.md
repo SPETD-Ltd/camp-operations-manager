@@ -42,10 +42,16 @@ The validators intentionally enforce only deterministic relationships available 
 
 The runtime dependencies are pinned in `pyproject.toml` and resolved with hashes in `uv.lock`. The Replica Engine CI matrix installs with `uv sync --locked` and verifies that the installed SQLCipher runtime exposes a cipher version before running the suite. The matrix covers CPython 3.11 and 3.14 on Linux x86_64, macOS x86_64 and macOS arm64. `tests/test_dependency_lock_contract.py` guards the project-to-lock version agreement and the presence of hashed SQLCipher wheels for each supported target, plus the universal keyring wheel. The encrypted-file integration test remains the runtime gate for ciphertext at rest, wrong-key rejection and reopen/persistence.
 
+## Encrypted replica backup primitive
+
+`create_encrypted_backup()` uses the SQLCipher connection's online-backup API to capture a consistent database image, including committed WAL content. It writes into a mode-0600 temporary file in the destination directory, verifies the copied database with SQLCipher's integrity check, fsyncs it, and publishes it with a no-overwrite hard link. Failed publication removes the incomplete artifact. The caller supplies a 32-byte backup key from the approved OS credential store. Plaintext test stores, in-memory stores, the live database path, and existing destinations are rejected.
+
+This is the encrypted backup-creation primitive only. Backup catalog/version metadata, restore into a live device location, key recovery, and end-to-end post-restore cursor reconciliation remain separate release gates.
+
 ## Remaining before production desktop integration
 
 1. Verify the committed SQLCipher/keyring dependency lock and cross-platform CI on every supported Linux/macOS target; retain release-build verification of encrypted file creation, ciphertext at rest, wrong-key rejection, and reopen/persistence as a release gate.
-2. Wire `open_device_replica()` and `DeviceCredentialStore` into the desktop application's startup/provisioning flow. Define the remaining server-side revocation ordering and key recovery policy, then implement encrypted backup creation and restore tooling. Server-cursor reconciliation after restoring an older replica is implemented, but encrypted backup handling and its end-to-end recovery workflow remain release gates.
+2. Wire `open_device_replica()` and `DeviceCredentialStore` into the desktop application's startup/provisioning flow. Define the remaining server-side revocation ordering and key recovery policy, complete backup catalog/version metadata and restore tooling. Server-cursor reconciliation after restoring an older replica is implemented, but end-to-end recovery remains a release gate.
 3. Extend process-crash, disk-full, corruption, backup/restore, and cross-platform integration tests for the new transport and orchestration. A subprocess test now covers rollback of an uncommitted store transaction after process termination; disk-full commit-failure rollback/retry tests already exist. The sync lock is a local-process coordination safeguard, not a substitute for those recovery tests.
 4. Complete the desktop application integration, secure credential/key lifecycle, and operational recovery UX.
 5. Decide whether typed local relational projections are needed for query performance and application ergonomics. Do not weaken the generic journal, snapshot, transaction, or reference-index guarantees.

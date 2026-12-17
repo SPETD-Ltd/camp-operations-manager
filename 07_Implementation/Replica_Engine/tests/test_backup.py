@@ -1,0 +1,125 @@
+"""SQLCipher encrypted replica backup integration tests."""
+
+import sqlite3
+import stat
+import uuid
+
+import pytest
+
+from camp_replica import (
+    EncryptionUnavailable,
+    ReplicaBackupError,
+    ReplicaStore,
+    create_encrypted_backup,
+)
+
+
+SCHEMAS = {"employee": {1}}
+BACKUP_KEY = bytes(range(32))
+PLAINTEXT_MARKER = "BACKUP-MUST-REMAIN-ENCRYPTED-8c6d2f"
+
+
+def _encrypted_store(path):
+    return ReplicaStore.open_encrypted(
+        path,
+        key=BACKUP_KEY,
+        supported_schemas=SCHEMAS,
+    )
+
+
+def test_encrypted_backup_is_consistent_private_and_reopenable(tmp_path):
+    database = tmp_path / "replica.db"
+    backup = tmp_path / "backups" / "replica-20261217.db"
+    backup.parent.mkdir()
+    entity_id = str(uuid.uuid4())
+    payload = (
+        '{"id":"' + entity_id + '","private_marker":"' + PLAINTEXT_MARKER + '"}'
+    )
+    store = _encrypted_store(database)
+    try:
+        store._db.execute(
+            """
+            INSERT INTO replica_entities (
+                entity_type, entity_id, schema_version, entity_revision,
+                payload_json, is_tombstone
+            ) VALUES (?, ?, ?, ?, ?, 0)
+            """,
+            ("employee", entity_id, 1, 1, payload),
+        )
+
+        result = create_encrypted_backup(store, backup, key=BACKUP_KEY)
+
+        assert result == backup
+        assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+        backup_bytes = backup.read_bytes()
+        assert not backup_bytes.startswith(b"SQLite format 3\x00")
+        assert PLAINTEXT_MARKER.encode("ascii") not in backup_bytes
+        assert list(backup.parent.iterdir()) == [backup]
+
+        with pytest.raises(
+            EncryptionUnavailable,
+            match="Could not unlock the encrypted replica database",
+        ):
+            ReplicaStore.open_encrypted(
+                backup,
+                key=bytes(reversed(range(32))),
+                supported_schemas=SCHEMAS,
+            )
+
+        restored = ReplicaStore.open_encrypted(
+            backup,
+            key=BACKUP_KEY,
+            supported_schemas=SCHEMAS,
+        )
+        try:
+            row = restored._db.execute(
+                """
+                SELECT schema_version, entity_revision, payload_json, is_tombstone
+                FROM replica_entities
+                WHERE entity_type = ? AND entity_id = ?
+                """,
+                ("employee", entity_id),
+            ).fetchone()
+            assert row == (1, 1, payload, 0)
+        finally:
+            restored.close()
+    finally:
+        store.close()
+
+
+def test_plaintext_test_store_cannot_be_backed_up_as_encrypted(tmp_path):
+    connection = sqlite3.connect(":memory:")
+    store = ReplicaStore.from_connection_for_tests(
+        connection,
+        supported_schemas=SCHEMAS,
+    )
+    destination = tmp_path / "backup.db"
+    try:
+        with pytest.raises(ReplicaBackupError, match="open encrypted replica"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert not destination.exists()
+    finally:
+        store.close()
+
+
+def test_backup_refuses_existing_destination_without_modifying_it(tmp_path):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "existing-backup.db"
+    destination.write_bytes(b"preserve this file")
+    store = _encrypted_store(database)
+    try:
+        with pytest.raises(ReplicaBackupError, match="already exists"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert destination.read_bytes() == b"preserve this file"
+    finally:
+        store.close()
+
+
+def test_backup_refuses_live_database_path(tmp_path):
+    database = tmp_path / "replica.db"
+    store = _encrypted_store(database)
+    try:
+        with pytest.raises(ReplicaBackupError, match="live replica"):
+            create_encrypted_backup(store, database, key=BACKUP_KEY)
+    finally:
+        store.close()
