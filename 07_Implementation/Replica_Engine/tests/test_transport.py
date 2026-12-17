@@ -919,3 +919,40 @@ def test_real_vault_registration_retry_recovers_after_uncertain_readback(
     assert opener.requests[0].data == opener.requests[1].data
     assert opener.requests[0].get_header("X-sync-device-token") is None
     assert opener.requests[1].get_header("X-sync-device-token") is None
+
+
+@pytest.mark.parametrize("status", [None, "200", True, 99, 600])
+def test_invalid_http_status_is_rejected_and_response_is_closed(status):
+    class InvalidStatusResponse(FakeResponse):
+        def __init__(self, payload, status):
+            super().__init__(payload)
+            self.status = status
+            self.read_called = False
+
+        def read(self, size=-1):
+            self.read_called = True
+            return super().read(size)
+
+    opener = FakeOpener({})
+    opener.response = InvalidStatusResponse({}, status)
+
+    with pytest.raises(SyncTransportError, match="unexpected response status"):
+        transport(opener).create_snapshot()
+
+    assert opener.response.closed
+    assert not opener.response.read_called
+
+
+@pytest.mark.parametrize("body", ["{}", None, bytearray(b"{}")])
+def test_non_bytes_http_response_body_is_rejected(body):
+    class NonBytesResponse(FakeResponse):
+        def read(self, size=-1):
+            return body
+
+    opener = FakeOpener({})
+    opener.response = NonBytesResponse({})
+
+    with pytest.raises(SyncTransportError, match="invalid response body"):
+        transport(opener).create_snapshot()
+
+    assert opener.response.closed
