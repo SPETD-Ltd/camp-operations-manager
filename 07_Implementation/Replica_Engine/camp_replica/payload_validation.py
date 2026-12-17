@@ -588,7 +588,8 @@ def _validate_object(
                 f"must be on or after {start_field}",
             )
 
-    for first_field, second_field in _IDENTITY_DIFFERENCE_CONSTRAINTS.get(entity_type, ()):
+    identity_constraints = _IDENTITY_DIFFERENCE_CONSTRAINTS.get(entity_type, ())
+    for first_field, second_field in identity_constraints:
         first_value = payload.get(first_field)
         second_value = payload.get(second_field)
         if (
