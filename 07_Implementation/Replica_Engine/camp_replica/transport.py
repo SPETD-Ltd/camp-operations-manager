@@ -18,6 +18,7 @@ from typing import Any
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+MAX_JSON_NESTING_DEPTH = 64
 
 
 def generate_device_credential() -> str:
@@ -37,6 +38,30 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             raise ValueError("Duplicate JSON object key.")
         result[key] = value
     return result
+
+
+def _reject_excessive_json_nesting(value: str) -> None:
+    """Reject deeply nested JSON before the decoder builds recursive objects."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in value:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "[{":
+            depth += 1
+            if depth > MAX_JSON_NESTING_DEPTH:
+                raise ValueError("JSON nesting depth exceeded.")
+        elif character in "]}":
+            depth -= 1
 
 
 def _close_response(response: Any) -> None:
@@ -466,8 +491,10 @@ class GMReplicaHTTPTransport:
         if len(raw) > self._max_response_bytes:
             raise SyncTransportError("Sync response exceeded the configured size limit.")
         try:
+            decoded = raw.decode("utf-8")
+            _reject_excessive_json_nesting(decoded)
             result = json.loads(
-                raw.decode("utf-8"),
+                decoded,
                 parse_constant=_reject_json_constant,
                 object_pairs_hook=_reject_duplicate_json_keys,
             )
