@@ -203,6 +203,31 @@ def test_backup_refuses_live_database_path(tmp_path):
         store.close()
 
 
+def test_backup_removes_published_file_when_directory_fsync_fails(tmp_path, monkeypatch):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "backup.db"
+    store = _encrypted_store(database)
+    original_fsync = os.fsync
+    calls = 0
+
+    def fail_directory_fsync(descriptor):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated directory fsync failure")
+        return original_fsync(descriptor)
+
+    monkeypatch.setattr("camp_replica.backup.os.fsync", fail_directory_fsync)
+    try:
+        with pytest.raises(ReplicaBackupError, match="Could not create and verify"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert calls == 2
+        assert not destination.exists()
+        assert list(tmp_path.glob(".*.backup-tmp")) == []
+    finally:
+        store.close()
+
+
 def test_backup_of_closed_store_fails_without_publishing_artifact(tmp_path):
     database = tmp_path / "replica.db"
     destination = tmp_path / "backup.db"
