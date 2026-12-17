@@ -282,3 +282,4 @@ def test_lock_close_failure_does_not_mask_credential_store_error(tmp_path, monke
     monkeypatch.setattr(key_store.os, "close", close_then_report_error)
     with pytest.raises(OSKeyStoreError, match="Could not read the replica encryption key"):
         store.load_or_create_key(DEVICE)
+    assert close_error_reported
