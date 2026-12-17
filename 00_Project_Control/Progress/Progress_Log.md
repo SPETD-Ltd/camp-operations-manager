@@ -3630,3 +3630,19 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - No backend API, PostgreSQL schema, migration, production data, sync policy or live replica activation changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused backup/restore integration tests: **15 passed in 0.31s**. Full Replica Engine suite: **754 passed in 3.18s**. The requested `git diff --check origin/fix/replica-backup-catalog-validation...HEAD` completed without reported errors.
+
+## 17 December 2026 — Verify encrypted backup capture of committed WAL content
+
+- Strengthened the encrypted-backup integration test to assert that committed replica data is still present in a non-empty SQLCipher WAL sidecar immediately before backup creation.
+- The existing post-backup reopen and payload checks then verify that the SQLCipher online-backup API captures that committed WAL content in the standalone encrypted backup without requiring a prior source checkpoint.
+- Test and documentation changes only. No runtime backup, store, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **15 passed in 0.31s**. Full Replica Engine suite: **754 passed in 3.31s**. The requested `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors.
+
+## 17 December 2026 — Verify backup source immutability and safe destination handling
+
+- Extended the WAL-backed backup integration test to verify catalog creation remains confined to the copied backup and that the open source replica retains its committed entity payload.
+- Added backup- and restore-destination symlink regressions: both operations must reject an existing symlink without following it, modifying its target, or leaving a temporary artifact.
+- Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Consolidated stacked-branch verification (2026-12-17):** `tests/test_backup.py tests/test_restore.py`: **19 passed in 0.35s**. Full Replica Engine suite: **758 passed in 3.34s**. `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors. These results were run on the descendant branch containing this PR and the subsequent failure-cleanup PR.
