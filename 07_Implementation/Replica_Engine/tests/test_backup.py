@@ -329,3 +329,36 @@ def test_backup_preserves_publication_error_when_rollback_unlink_fails(
         assert list(tmp_path.glob(".*.backup-tmp")) == []
     finally:
         store.close()
+
+
+
+def test_rollback_cleanup_survives_directory_open_failure(tmp_path, monkeypatch):
+    from camp_replica.backup import _remove_published_file
+
+    published = tmp_path / "unconfirmed-backup.db"
+    published.write_bytes(b"unconfirmed")
+
+    def fail_directory_open(*args, **kwargs):
+        raise OSError("simulated rollback directory open failure")
+
+    monkeypatch.setattr("camp_replica.backup.os.open", fail_directory_open)
+    _remove_published_file(published)
+
+    assert not published.exists()
+
+
+def test_rollback_cleanup_survives_directory_close_failure(tmp_path, monkeypatch):
+    from camp_replica.backup import _remove_published_file
+
+    published = tmp_path / "unconfirmed-backup.db"
+    published.write_bytes(b"unconfirmed")
+    original_close = os.close
+
+    def close_then_fail(descriptor):
+        original_close(descriptor)
+        raise OSError("simulated rollback directory close failure")
+
+    monkeypatch.setattr("camp_replica.backup.os.close", close_then_fail)
+    _remove_published_file(published)
+
+    assert not published.exists()
