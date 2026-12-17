@@ -114,7 +114,7 @@ def test_restore_removes_published_file_when_directory_fsync_fails(tmp_path, mon
         return original_fsync(descriptor)
 
     monkeypatch.setattr("camp_replica.restore.os.fsync", fail_directory_fsync)
-    with pytest.raises(ReplicaBackupError, match="Could not stage the encrypted replica restore"):
+    with pytest.raises(ReplicaBackupError, match="Could not verify and stage the encrypted replica backup"):
         restore_encrypted_backup_to_staging(
             backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
         )
