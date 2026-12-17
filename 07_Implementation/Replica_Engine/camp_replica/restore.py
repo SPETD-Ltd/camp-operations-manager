@@ -222,7 +222,18 @@ def _validate_installed_snapshot_contents(connection: Any, snapshot_id: str) -> 
                 "ordinal", "entity_type", "schema_version", "entity_revision",
                 "entity_id", "payload",
             }
+            or isinstance(item.get("ordinal"), bool)
+            or not isinstance(item.get("ordinal"), int)
             or item["ordinal"] != expected_ordinal
+            or not isinstance(entity_type, str)
+            or not isinstance(entity_id, str)
+            or isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version < 1
+            or isinstance(entity_revision, bool)
+            or not isinstance(entity_revision, int)
+            or entity_revision < 0
+            or not isinstance(payload, dict)
             or item["entity_type"] != entity_type
             or item["entity_id"] != entity_id
             or item["schema_version"] != schema_version
