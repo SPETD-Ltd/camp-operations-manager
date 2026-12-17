@@ -837,3 +837,56 @@ def test_nested_aggregate_rejects_duplicate_line_numbers():
 
     with pytest.raises(PayloadValidationError, match="duplicate nested aggregate line_number"):
         validate_delivery_payload("inventory_goods_receipt", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "start_field", "end_field"),
+    [
+        ("task", "planned_start_date", "target_completion_date"),
+        (
+            "task_workforce_requirement",
+            "required_start_date",
+            "required_end_date",
+        ),
+    ],
+)
+def test_task_schedule_date_constraints_reject_end_before_start(
+    entity, start_field, end_field
+):
+    payload = make_payload(entity)
+    payload[start_field] = "2026-12-10"
+    payload[end_field] = "2026-12-09"
+
+    with pytest.raises(PayloadValidationError, match="must be on or after"):
+        validate_delivery_payload(entity, 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "start_field", "end_field", "start_value", "end_value"),
+    [
+        ("task", "planned_start_date", "target_completion_date", "2026-12-10", "2026-12-10"),
+        (
+            "task_workforce_requirement",
+            "required_start_date",
+            "required_end_date",
+            "2026-12-10",
+            "2026-12-10",
+        ),
+        ("task", "planned_start_date", "target_completion_date", None, "2026-12-10"),
+        (
+            "task_workforce_requirement",
+            "required_start_date",
+            "required_end_date",
+            "2026-12-10",
+            None,
+        ),
+    ],
+)
+def test_task_schedule_date_constraints_accept_equal_or_nullable_endpoints(
+    entity, start_field, end_field, start_value, end_value
+):
+    payload = make_payload(entity)
+    payload[start_field] = start_value
+    payload[end_field] = end_value
+
+    validate_delivery_payload(entity, 1, payload)
