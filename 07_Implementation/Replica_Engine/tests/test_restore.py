@@ -182,3 +182,28 @@ def test_restore_rejects_symlinked_backup_source(tmp_path):
         )
 
     assert not destination.exists()
+
+
+
+def test_restore_rejects_non_utc_catalog_timestamp(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "non-utc-catalog.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE replica_backup_catalog "
+        "SET created_at_utc = '2026-12-17T12:00:00+05:00'"
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "non-utc-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="catalog format or schema metadata is invalid"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
