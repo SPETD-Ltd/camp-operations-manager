@@ -3930,3 +3930,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - **Local verification:** Pending focused and full Replica Engine test runs.
 
 **Local verification (2026-12-17):** Focused key-store, credential and device tests: **79 passed in 2.24s**. Full Replica Engine suite: **844 passed in 4.93s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors. This verifies the finite-priority validation together with all stacked credential and transport changes through PR #99. All stacked pull requests remain draft and unmerged.
+
+## 17 December 2026 — Reject overflowing replica transport timeout values
+
+- Hardened constructor validation so extremely large integer timeout values are rejected as a normal configuration error instead of leaking `OverflowError` during finite-number validation or float conversion.
+- Normalizes accepted integer and floating-point timeout values once, then stores the validated finite positive float used by the HTTP opener.
+- Added a regression using an integer too large to convert to a finite float. Existing NaN, infinity, boolean and non-positive timeout coverage remains in place.
+- Runtime and test changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.

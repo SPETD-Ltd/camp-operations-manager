@@ -87,6 +87,12 @@ def test_transport_requires_https_except_loopback():
     assert ipv6_local
 
 
+def test_integer_timeout_is_normalized_to_float():
+    client = transport(timeout=5)
+    assert client._timeout == 5.0
+    assert isinstance(client._timeout, float)
+
+
 def test_snapshot_create_sends_both_credentials_and_closes_response():
     opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
     result = transport(opener).create_snapshot()
@@ -599,6 +605,11 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"device_token": "x" * 8193},
         {"timeout": float("nan")},
         {"timeout": float("inf")},
+        {"timeout": 10**10000},
+        {"timeout": 0},
+        {"timeout": -1},
+        {"timeout": "5"},
+        {"timeout": None},
         {"timeout": True},
         {"max_response_bytes": True},
     ],

@@ -141,12 +141,13 @@ class GMReplicaHTTPTransport:
             raise ValueError("Sync base URL cannot contain credentials, query, fragment, or an invalid port.")
         if parsed.scheme != "https" and host not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("Sync requires HTTPS except for loopback development.")
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
-            or timeout <= 0
-        ):
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise ValueError("Sync timeout must be a finite positive number.")
+        try:
+            normalized_timeout = float(timeout)
+        except (OverflowError, ValueError):
+            raise ValueError("Sync timeout must be a finite positive number.") from None
+        if not math.isfinite(normalized_timeout) or normalized_timeout <= 0:
             raise ValueError("Sync timeout must be a finite positive number.")
         if (
             isinstance(max_response_bytes, bool)
@@ -180,7 +181,7 @@ class GMReplicaHTTPTransport:
         self._base_url = base_url.rstrip("/")
         self._bearer_token = bearer_token
         self._device_token = device_token
-        self._timeout = float(timeout)
+        self._timeout = normalized_timeout
         self._max_response_bytes = max_response_bytes
         self._opener = opener or urllib.request.build_opener(_NoRedirectHandler())
 
