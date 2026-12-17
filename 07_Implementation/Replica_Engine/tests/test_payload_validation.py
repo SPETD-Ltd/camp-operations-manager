@@ -273,6 +273,40 @@ def test_nullable_minimum_experience_months_remains_accepted():
     validate_delivery_payload("task_workforce_requirement", 1, payload)
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("container_capacity_litres", "0.000", "greater than zero"),
+        ("container_capacity_litres", "-0.001", "greater than zero"),
+        ("minimum_stock_threshold", "-0.001", "non-negative"),
+    ],
+)
+def test_inventory_item_rejects_decimal_values_below_database_minimum(
+    field, value, message
+):
+    payload = make_payload("inventory_item")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+def test_inventory_item_accepts_decimal_database_minimum_boundaries():
+    payload = make_payload("inventory_item")
+    payload["container_capacity_litres"] = "0.001"
+    payload["minimum_stock_threshold"] = "0.000"
+
+    validate_delivery_payload("inventory_item", 1, payload)
+
+
+def test_inventory_item_nullable_decimal_domain_fields_remain_accepted():
+    payload = make_payload("inventory_item")
+    payload["container_capacity_litres"] = None
+    payload["minimum_stock_threshold"] = None
+
+    validate_delivery_payload("inventory_item", 1, payload)
+
+
 def test_date_field_rejects_invalid_date():
     payload = make_payload("employment_assignment")
     payload["start_date"] = "08/12/2026"

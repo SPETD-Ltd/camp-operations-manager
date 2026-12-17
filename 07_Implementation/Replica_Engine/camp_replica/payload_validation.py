@@ -43,6 +43,11 @@ _DECIMAL_PRECISION: dict[str, tuple[int, int]] = {
     "expected_duration_hours": (10, 2),
     "estimated_hours_per_person": (10, 2),
 }
+# Mirror the backend CHECK constraints for delivered decimal fields.
+_DECIMAL_MINIMUMS = {
+    "container_capacity_litres": (Decimal("0"), False),
+    "minimum_stock_threshold": (Decimal("0"), True),
+}
 
 
 class PayloadValidationError(ValueError):
@@ -389,6 +394,13 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             _fail(path, "invalid decimal value")
         precision, scale = _DECIMAL_PRECISION[name]
         _validate_numeric_precision(value, path, precision=precision, scale=scale)
+        minimum_rule = _DECIMAL_MINIMUMS.get(name)
+        if minimum_rule is not None:
+            minimum, inclusive = minimum_rule
+            number = Decimal(value)
+            if number < minimum or (not inclusive and number == minimum):
+                message = "must be greater than zero" if not inclusive else "must be non-negative"
+                _fail(path, message)
         return
 
     if _is_uuid_field(name):
