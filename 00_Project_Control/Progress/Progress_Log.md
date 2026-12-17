@@ -3654,3 +3654,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Consolidated stacked-branch verification (2026-12-17):** `tests/test_backup.py tests/test_restore.py`: **19 passed in 0.35s**. Full Replica Engine suite: **758 passed in 3.34s**. `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors. These results were run on the descendant branch containing this PR and the subsequent failure-cleanup PR.
+
+## 17 December 2026 — Verify atomic backup and restore publication races
+
+- Added backup and staged-restore race regressions that simulate a competing process creating the destination immediately before the atomic hard-link publication.
+- Both operations must preserve the competing file byte-for-byte, fail with the existing-destination error, and remove their own temporary artifacts.
+- Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
