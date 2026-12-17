@@ -34,6 +34,10 @@ The HTTP transport can now be constructed directly from the credential vault, wh
 
 The validators intentionally enforce only deterministic relationships available in the approved GM projection. They do not claim to validate history-wide stock totals, backend-only actor identities, or historical state transitions where the required complete history is not guaranteed.
 
+## Runtime dependency and platform contract
+
+The runtime dependencies are pinned in `pyproject.toml` and resolved with hashes in `uv.lock`. The Replica Engine CI matrix installs with `uv sync --locked` and verifies that the installed SQLCipher runtime exposes a cipher version before running the suite. The matrix covers CPython 3.11 and 3.14 on Linux x86_64, macOS x86_64 and macOS arm64. `tests/test_dependency_lock_contract.py` guards the project-to-lock version agreement and the presence of hashed SQLCipher wheels for each supported target, plus the universal keyring wheel. The encrypted-file integration test remains the runtime gate for ciphertext at rest, wrong-key rejection and reopen/persistence.
+
 ## Remaining before production desktop integration
 
 1. Verify the committed SQLCipher/keyring dependency lock and cross-platform CI on every supported Linux/macOS target; retain release-build verification of encrypted file creation, ciphertext at rest, wrong-key rejection, and reopen/persistence as a release gate.
