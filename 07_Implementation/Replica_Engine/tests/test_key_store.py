@@ -141,6 +141,23 @@ def test_concurrent_first_run_creates_one_shared_key(tmp_path):
     assert len(backend.values) == 1
 
 
+def test_key_lock_refuses_a_hard_link_without_changing_target(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("do not modify")
+    target.chmod(0o644)
+    lock_path = tmp_path / "replica.key.lock"
+    lock_path.hardlink_to(target)
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+    original_mode = stat.S_IMODE(target.stat().st_mode)
+
+    with pytest.raises(OSKeyStoreError, match="hard-linked aliases"):
+        store.load_or_create_key(DEVICE)
+
+    assert target.read_text() == "do not modify"
+    assert stat.S_IMODE(target.stat().st_mode) == original_mode
+    assert not store._backend.values
+
+
 def test_key_lock_refuses_a_symlink(tmp_path):
     target = tmp_path / "target"
     target.write_text("do not modify")

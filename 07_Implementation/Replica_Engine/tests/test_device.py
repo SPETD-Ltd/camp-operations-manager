@@ -138,6 +138,29 @@ def test_database_symlink_is_rejected_before_key_access(tmp_path):
     assert target.read_bytes() == b"do not modify"
 
 
+def test_open_lock_hard_link_is_rejected_without_changing_target(tmp_path):
+    target = tmp_path / "target"
+    target.write_text("do not modify")
+    target.chmod(0o644)
+    lock = tmp_path / "replica.db.open.lock"
+    lock.hardlink_to(target)
+    original_mode = stat.S_IMODE(target.stat().st_mode)
+    keys = FakeKeyStore()
+
+    with pytest.raises(EncryptionUnavailable, match="hard-linked aliases"):
+        open_device_replica(
+            tmp_path / "replica.db",
+            device_id=DEVICE,
+            supported_schemas=SCHEMAS,
+            key_store=keys,
+        )
+
+    assert target.read_text() == "do not modify"
+    assert stat.S_IMODE(target.stat().st_mode) == original_mode
+    assert keys.create_calls == 0
+    assert keys.load_calls == 0
+
+
 def test_open_lock_symlink_is_rejected(tmp_path):
     target = tmp_path / "target"
     target.write_text("do not modify")

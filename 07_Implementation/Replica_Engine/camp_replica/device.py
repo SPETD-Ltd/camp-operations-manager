@@ -31,9 +31,14 @@ def _exclusive_open_lock(path: Path) -> Iterator[None]:
     locked = False
     try:
         try:
-            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
                 raise EncryptionUnavailable(
                     "The replica opening lock must be a regular file."
+                )
+            if metadata.st_nlink != 1:
+                raise EncryptionUnavailable(
+                    "The replica opening lock must not have hard-linked aliases."
                 )
             os.fchmod(descriptor, 0o600)
             fcntl.flock(descriptor, fcntl.LOCK_EX)
