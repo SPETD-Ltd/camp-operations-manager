@@ -3813,3 +3813,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - After the recovery check, verifies a normal OS-key credential provisioning operation succeeds using that lock path.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff --check.
+
+
+## 17 December 2026 — Verify device-credential vault failure recovery
+
+- Added regressions for credential rotation write failures and uncertain read-back after a successful write. The latter verifies an exact-proposal retry safely completes the rotation.
+- Added deletion regressions for backend errors and uncertain read-back after deletion. They verify sanitized errors, preservation when deletion fails, and safe idempotent retry when deletion already reached the keyring.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused credential/key-store/device tests, full Replica Engine suite, and incremental diff check.
