@@ -3511,4 +3511,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added focused valid/invalid lifecycle matrix tests, including cancellation from both draft and reviewed states.
 - No backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user execution on the isolated PR branch.
+**Local verification (2026-12-17):** Focused container-reclassification lifecycle and existing cross-document validation tests: **175 passed in 0.42s**. Full Replica Engine suite: **731 passed in 2.00s**. `git diff --check origin/test/replica-validator-guard-completeness-v2...HEAD` completed with no output/errors.
