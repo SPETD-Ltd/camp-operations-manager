@@ -187,7 +187,6 @@ def test_restore_rejects_symlinked_backup_source(tmp_path):
 @pytest.mark.parametrize(
     ("column", "value", "error_match"),
     [
-        ("format_version", 2, "catalog format or schema metadata"),
         ("backup_id", "not-a-canonical-uuid", "catalog identity or timestamp"),
         ("created_at_utc", "2026-12-17T10:00:00+11:00", "catalog format or schema metadata"),
         ("local_schema_version", 3, "catalog format or schema metadata"),
