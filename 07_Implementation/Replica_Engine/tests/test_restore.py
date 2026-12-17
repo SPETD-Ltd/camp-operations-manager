@@ -338,11 +338,12 @@ def test_restore_preserves_publication_error_when_rollback_unlink_fails(
     backup, _, _, _ = _source_backup(tmp_path)
     destination = tmp_path / "unlink-failed-restore.db"
     original_unlink = Path.unlink
+    original_fsync = os.fsync
 
     def fail_publication_fsync(descriptor):
         if stat.S_ISDIR(os.fstat(descriptor).st_mode):
             raise OSError("simulated directory fsync failure")
-        return os.fsync(descriptor)
+        return original_fsync(descriptor)
 
     def fail_published_unlink(path, *args, **kwargs):
         if path == destination:
