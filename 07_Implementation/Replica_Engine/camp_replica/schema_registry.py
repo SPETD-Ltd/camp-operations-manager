@@ -9,6 +9,8 @@ SUPPORTED_ENTITY_SCHEMAS: dict[str, frozenset[int]] = {
     "department": frozenset({1}),
     "employee": frozenset({1}),
     "employment_assignment": frozenset({1}),
+    "employment_period": frozenset({1}),
+    "employment_status_event": frozenset({1}),
     "inventory_container_reclassification": frozenset({1}),
     "inventory_goods_receipt": frozenset({1}),
     "inventory_item": frozenset({1}),
