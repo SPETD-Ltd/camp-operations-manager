@@ -3585,3 +3585,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - The caller supplies the backup key; production integration must retrieve it from the approved OS credential store. This slice does not yet implement backup catalog/version metadata, restore tooling, or end-to-end recovery.
 - Runtime API addition only within the Replica Engine. No backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 **Local verification (2026-12-17):** Focused encrypted-backup integration tests: **4 passed in 0.16s**. Full Replica Engine suite: **743 passed in 3.13s**. `git diff --check origin/test/replica-plaintext-downgrade-fail-closed...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Verified encrypted backup staging restore
+
+- Added `restore_encrypted_backup_to_staging()`, a non-activating recovery primitive that restores an encrypted backup into a new isolated file. It never replaces or opens the live device replica and does not alter OS key storage.
+- Opens the source read-only with SQLCipher; checks the supported local schema version, required tables, SQLCipher integrity, foreign-key integrity, and applied/acknowledged cursor ordering.
+- Uses SQLCipher's online-backup API to create the staging copy in a mode-0600 temporary file. Reopens the staged copy through the production `ReplicaStore.open_encrypted()` boundary before atomically publishing it without overwriting an existing destination.
+- Added integration coverage for successful encrypted restore and payload preservation, wrong-key rejection, plaintext-source rejection, existing-destination preservation, and inconsistent cursor rejection.
+- Server-cursor reconciliation remains mandatory before a staged restore can be activated. This slice does not implement live-file replacement, backup catalog/version metadata, or recovery-key policy. Production sync remains disabled.
+
+**Local verification (2026-12-17):** Focused restore integration tests: **6 passed in 0.12s**. Full Replica Engine suite: **749 passed in 2.71s**. The requested `git diff --check origin/feat/replica-encrypted-backup-create...HEAD` completed with no output/errors.

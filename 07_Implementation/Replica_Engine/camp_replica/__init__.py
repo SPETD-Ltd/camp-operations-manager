@@ -6,6 +6,7 @@ from .key_store import OSKeyStore, OSKeyStoreError, load_system_backend
 from .device import open_device_replica
 from .device_credentials import DeviceCredentialError, DeviceCredentialStore
 from .backup import ReplicaBackupError, create_encrypted_backup
+from .restore import restore_encrypted_backup_to_staging
 from .store import (
     EncryptionUnavailable,
     ReplicaError,
@@ -25,6 +26,7 @@ __all__ = [
     "ReplicaError",
     "ReplicaBackupError",
     "create_encrypted_backup",
+    "restore_encrypted_backup_to_staging",
     "ReplicaIntegrityError",
     "ReplicaStore",
     "UnsupportedSchemaError",
