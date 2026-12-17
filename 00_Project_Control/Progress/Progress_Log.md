@@ -3722,7 +3722,9 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document that temporary cleanup is best-effort and a mode-0600 temporary artifact may require operator cleanup if the filesystem refuses unlink.
 - Runtime and test changes are limited to backup/restore failure cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification:** Focused backup/restore tests: **29 passed in 0.49s**. Full Replica Engine suite: **768 passed in 3.37s**. `git diff --check` was included in the command sequence, but its completion/result was not visible and is not claimed as verified.
+
+**Consolidated stacked-branch verification (2026-12-17):** These results were run on the PR #80 test worktree, containing the preceding rollback durability, rollback fsync/unlink failure, and temporary cleanup failure coverage.
 
 
 ## 17 December 2026 — Preserve restore failures when SQLite sidecar cleanup fails
