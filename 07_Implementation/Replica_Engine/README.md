@@ -22,6 +22,7 @@ The HTTP transport can now be constructed directly from the credential vault, wh
 - Durable reference-link states for resolved, pending (visibility/order may withhold the target), and external references.
 - Company and same-item identity checks for declared references; duplicate nested target IDs are rejected.
 - Transactional delta journal, entity projection mutation, reference-index mutation, and applied-cursor update.
+- A subprocess regression test verifies that the OS releases the cross-process sync lock when its owning process terminates, allowing a waiting sync process to continue.
 - Contiguous company and entity revision checks; exact duplicate event replay is idempotent; unknown or changed replays stop sync.
 - Partial update payloads are merged; deletes are retained as tombstones.
 - Explicit entity/schema allowlist and per-entity payload validation; unknown schema fails closed.
