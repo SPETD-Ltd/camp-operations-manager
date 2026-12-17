@@ -3502,3 +3502,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification (2026-12-17):** Focused projection-contract tests: **29 passed in 0.47s**. Full Replica Engine suite: **711 passed in 2.74s**. The requested git diff --check against the PR #57 base completed with no output/errors.
 
 **Safety boundary:** Test and progress documentation only. No runtime validation, backend serializers, APIs, delivery policies, database schema, migrations, production data or sync behaviour changed. Production sync remains disabled; no merge to main was made.
+
+## 17 December 2026 — Container reclassification lifecycle evidence
+
+- Compared the GM delivery projection with the backend container-reclassification state machine and model constraints.
+- Confirmed the replica receives `reviewed_at`, `posted_at`, `cancelled_at` and `posted_transaction_id`, while user actor IDs remain withheld.
+- Tightened the local validator to enforce the backend lifecycle evidence matrix: drafts have no review/post/cancel evidence or transaction link; reviewed records require review time and have no later-stage evidence; posted records require review and posting times plus a transaction link; cancelled records require cancellation time, cannot have posting evidence or a transaction link, and may retain review time when cancellation followed review.
+- Added focused valid/invalid lifecycle matrix tests, including cancellation from both draft and reviewed states.
+- No backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification (2026-12-17):** Focused container-reclassification lifecycle and existing cross-document validation tests: **175 passed in 0.42s**. Full Replica Engine suite: **731 passed in 2.00s**. `git diff --check origin/test/replica-validator-guard-completeness-v2...HEAD` completed with no output/errors.

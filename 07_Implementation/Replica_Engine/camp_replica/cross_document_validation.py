@@ -1120,15 +1120,10 @@ def validate_container_reclassification_documents(
             raise CrossDocumentValidationError(
                 f"Container reclassification {record_id} has an invalid lifecycle status."
             )
-        if status in {"reviewed", "posted"} and not record.get("reviewed_at"):
-            raise CrossDocumentValidationError(
-                f"Reviewed container reclassification {record_id} has no review timestamp."
-            )
-        if status == "posted" and not record.get("posted_at"):
-            raise CrossDocumentValidationError(
-                f"Posted container reclassification {record_id} has no posting timestamp."
-            )
-
+        reviewed_at = record.get("reviewed_at")
+        posted_at = record.get("posted_at")
+        cancelled_at = record.get("cancelled_at")
+        transaction_id = record.get("posted_transaction_id")
         # The backend permits only one line per item in a reclassification.
         # Enforce that identity even while the source document is still a draft.
         reclassified_items: set[str] = set()
@@ -1172,14 +1167,60 @@ def validate_container_reclassification_documents(
                     f"Container reclassification line {source_line.get('id')} does not match its full/empty item company, base unit, state or whole quantity."
                 )
 
-        transaction_id = record.get("posted_transaction_id")
         if transaction_id is None:
-            if record.get("status") == "posted":
+            transaction = None
+        else:
+            transaction = transactions.get(transaction_id)
+
+        if transaction is not None and transaction.get("status") == "posted" and status != "posted":
+            raise CrossDocumentValidationError(
+                f"Unposted container reclassification {record_id} is linked to a posted ledger transaction."
+            )
+
+        # Preserve the established, specific validation errors above and below:
+        # line integrity and ledger-state errors should be reported before the
+        # more general lifecycle evidence matrix.
+        if status == "draft" and any(
+            value is not None for value in (reviewed_at, posted_at, cancelled_at, transaction_id)
+        ):
+            raise CrossDocumentValidationError(
+                f"Draft container reclassification {record_id} has inconsistent lifecycle evidence."
+            )
+        if status == "reviewed":
+            if not reviewed_at:
+                raise CrossDocumentValidationError(
+                    f"Reviewed container reclassification {record_id} has no review timestamp."
+                )
+            if posted_at is not None or cancelled_at is not None or transaction_id is not None:
+                raise CrossDocumentValidationError(
+                    f"Reviewed container reclassification {record_id} has inconsistent lifecycle evidence."
+                )
+        if status == "posted":
+            if not reviewed_at:
+                raise CrossDocumentValidationError(
+                    f"Posted container reclassification {record_id} has no review timestamp."
+                )
+            if not posted_at:
+                raise CrossDocumentValidationError(
+                    f"Posted container reclassification {record_id} has no posting timestamp."
+                )
+            if cancelled_at is not None:
+                raise CrossDocumentValidationError(
+                    f"Posted container reclassification {record_id} has inconsistent lifecycle evidence."
+                )
+            if transaction_id is None:
                 raise CrossDocumentValidationError(
                     f"Posted container reclassification {record_id} has no ledger transaction link."
                 )
-            continue
-        transaction = transactions.get(transaction_id)
+        if status == "cancelled":
+            if not cancelled_at:
+                raise CrossDocumentValidationError(
+                    f"Cancelled container reclassification {record_id} has no cancellation timestamp."
+                )
+            if posted_at is not None or transaction_id is not None:
+                raise CrossDocumentValidationError(
+                    f"Cancelled container reclassification {record_id} has inconsistent lifecycle evidence."
+                )
         if transaction is None:
             continue
         if transaction.get("company_id") != record.get("company_id"):

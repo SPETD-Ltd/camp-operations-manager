@@ -930,6 +930,6 @@ The validator runs during legacy reference-index rebuild, complete snapshot inst
 
 **Implemented:** Transfer, transfer-receipt and transfer-discrepancy validators now consume only fields present in the approved GM projections. User actor IDs and private narrative fields remain excluded and are not required for local validation. Delivered employee attribution and lifecycle timestamps remain checked, together with source-line ownership, transaction links, item/company relationships and quantity invariants.
 
-Discrepancy lifecycle validation distinguishes draft, reviewed, posted and cancelled timestamp shapes. Cancellation is valid from draft or reviewed state; posting requires review; reviewed and posted records require at least one loss line, matching the backend review workflow.
+Discrepancy lifecycle validation distinguishes draft, reviewed, posted and cancelled timestamp shapes. Cancellation is valid from draft or reviewed state; posting requires review; reviewed and posted records require at least one loss line, matching the backend review workflow. Container reclassification lifecycle validation now also enforces the delivered timestamp and transaction-link matrix: draft, reviewed, posted and cancelled evidence cannot be mixed; cancellation requires its timestamp, may retain prior review evidence, and cannot retain a posting transaction.
 
 **Verification:** Regression fixtures now use safe projected transfer, receipt and discrepancy shapes. Tests cover safe-field evidence and lifecycle consistency; local execution is pending.
