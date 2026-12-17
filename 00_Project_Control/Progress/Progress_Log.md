@@ -3945,5 +3945,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Hardened the per-replica sync lock against symlink, non-regular-file and hard-link attacks. The lock file is checked as a single-link regular file before its permissions are changed.
 - Added non-blocking lock-file open flags where supported, sanitised acquisition failures, and best-effort unlock/close cleanup so filesystem cleanup errors cannot replace the primary sync result.
 - Added regressions for symlink and hard-link rejection, unchanged permissions on a hard-linked target, sanitised failures at descriptor inspection/permission/lock acquisition, and cleanup failures while preserving the original sync exception.
+- Tightened sync batch configuration so both delta page size and maximum batches reject booleans, floats, strings and out-of-range values before any network or store operation; added boundary regressions.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
