@@ -3563,4 +3563,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Confirms the failed open leaves the damaged encrypted file byte-for-byte unchanged.
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused SQLCipher integration and full Replica Engine tests.
+**Local verification (2026-12-17):** Focused SQLCipher integration tests: **2 passed in 0.15s**. Full Replica Engine suite: **738 passed in 3.08s**. `git diff --check origin/test/replica-store-corruption-fail-closed...HEAD` completed with no output/errors.
