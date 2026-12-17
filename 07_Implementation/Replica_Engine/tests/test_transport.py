@@ -3,6 +3,7 @@ from __future__ import annotations
 import http
 import io
 import json
+import sys
 from types import SimpleNamespace
 import urllib.error
 import urllib.parse
@@ -612,6 +613,8 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"timeout": None},
         {"timeout": True},
         {"max_response_bytes": True},
+        {"max_response_bytes": sys.maxsize},
+        {"max_response_bytes": 10**10000},
     ],
 )
 def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
@@ -624,6 +627,11 @@ def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
     values.update(kwargs)
     with pytest.raises(ValueError):
         GMReplicaHTTPTransport(**values)
+
+
+def test_max_response_size_accepts_platform_safe_read_boundary():
+    client = transport(FakeOpener({}), max_response_bytes=sys.maxsize - 1)
+    assert client._max_response_bytes == sys.maxsize - 1
 
 
 def test_request_rejects_oversized_non_object_and_non_standard_json_responses():

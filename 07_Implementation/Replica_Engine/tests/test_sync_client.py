@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
 import threading
 import uuid
 
 import pytest
 
+import camp_replica.sync_client as sync_client
 from camp_replica.sync_client import GMReplicaSyncClient, ReplicaSyncError
 from camp_replica.transport import SyncHTTPError
 
@@ -249,11 +251,97 @@ def test_sync_lock_refuses_a_symlink_lock_file(tmp_path):
     target.write_text("not a lock")
     (tmp_path / "replica.db.sync.lock").symlink_to(target)
 
-    with pytest.raises(OSError):
+    with pytest.raises(ReplicaSyncError, match="securely open"):
         with client._exclusive_sync_lock():
             pytest.fail("A symlink lock file must not be followed")
 
     assert target.read_text() == "not a lock"
+
+
+def test_sync_lock_refuses_non_regular_lock_file(tmp_path):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+    lock_path = tmp_path / "replica.db.sync.lock"
+    os.mkfifo(lock_path)
+
+    with pytest.raises(ReplicaSyncError, match="not a regular file"):
+        with client._exclusive_sync_lock():
+            pytest.fail("A FIFO lock file must be rejected")
+
+
+def test_sync_lock_refuses_hard_link_alias_without_changing_target_permissions(tmp_path):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+    target = tmp_path / "unrelated-file"
+    target.write_text("unrelated data")
+    target.chmod(0o644)
+    lock_path = tmp_path / "replica.db.sync.lock"
+    lock_path.hardlink_to(target)
+
+    with pytest.raises(ReplicaSyncError, match="hard-linked aliases"):
+        with client._exclusive_sync_lock():
+            pytest.fail("A hard-linked lock file must be rejected")
+
+    assert target.read_text() == "unrelated data"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    assert target.stat().st_nlink == 2
+
+
+@pytest.mark.parametrize("failure_point", ["fstat", "fchmod", "flock"])
+def test_sync_lock_acquisition_errors_are_sanitized(tmp_path, monkeypatch, failure_point):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+
+    def fail(*args, **kwargs):
+        raise OSError("private filesystem diagnostic")
+
+    if failure_point == "fstat":
+        monkeypatch.setattr(sync_client, "_fstat", fail)
+    elif failure_point == "fchmod":
+        monkeypatch.setattr(sync_client.os, "fchmod", fail)
+    else:
+        monkeypatch.setattr(sync_client.fcntl, "flock", fail)
+
+    with pytest.raises(ReplicaSyncError, match="Could not acquire") as error:
+        with client._exclusive_sync_lock():
+            pytest.fail("Lock acquisition should have failed")
+
+    assert "private filesystem diagnostic" not in str(error.value)
+
+
+def test_sync_lock_cleanup_errors_do_not_mask_sync_failure(tmp_path, monkeypatch):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+    original_flock = sync_client.fcntl.flock
+    original_close = os.close
+
+    def fail_unlock(descriptor, operation):
+        if operation == sync_client.fcntl.LOCK_UN:
+            raise OSError("private unlock diagnostic")
+        return original_flock(descriptor, operation)
+
+    def close_then_fail(descriptor):
+        original_close(descriptor)
+        raise OSError("private close diagnostic")
+
+    monkeypatch.setattr(sync_client.fcntl, "flock", fail_unlock)
+    monkeypatch.setattr(sync_client.os, "close", close_then_fail)
+
+    with pytest.raises(RuntimeError, match="primary sync failure"):
+        with client._exclusive_sync_lock():
+            raise RuntimeError("primary sync failure")
 
 
 def test_sync_lock_releases_after_sync_exception(tmp_path):
@@ -419,9 +507,28 @@ def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
         GMReplicaSyncClient(store=store, transport=BadTransport(), company_id=COMPANY).sync_once()
 
 
-def test_delta_batch_size_is_bounded():
-    with pytest.raises(ValueError):
-        GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), company_id=COMPANY, delta_batch_size=501)
+@pytest.mark.parametrize("delta_batch_size", [0, 501, True, 1.5, "2", None])
+def test_delta_batch_size_requires_bounded_non_boolean_integer(delta_batch_size):
+    with pytest.raises(ValueError, match="integer between 1 and 500"):
+        GMReplicaSyncClient(
+            store=FakeStore(), transport=FakeTransport(),
+            company_id=COMPANY, delta_batch_size=delta_batch_size,
+        )
+
+
+@pytest.mark.parametrize("max_delta_batches", [0, 101, True, 1.5, "2", None])
+def test_max_delta_batches_requires_bounded_non_boolean_integer(max_delta_batches):
+    store = FakeStore(ready=True)
+    transport = FakeTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(ValueError, match="integer between 1 and 100"):
+        client.sync_once(max_delta_batches=max_delta_batches)
+
+    assert transport.operations == []
+    assert store.operations == []
 
 
 

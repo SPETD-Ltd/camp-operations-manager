@@ -5,7 +5,10 @@ from typing import Any
 from contextlib import contextmanager
 import fcntl
 import os
+
+_fstat = os.fstat
 from pathlib import Path
+import stat
 import threading
 import uuid
 
@@ -49,8 +52,12 @@ class GMReplicaSyncClient:
         self, *, store: ReplicaStore, transport: GMReplicaHTTPTransport,
         company_id: str, delta_batch_size: int = 100,
     ) -> None:
-        if not 1 <= delta_batch_size <= 500:
-            raise ValueError("Delta batch size must be between 1 and 500.")
+        if (
+            isinstance(delta_batch_size, bool)
+            or not isinstance(delta_batch_size, int)
+            or not 1 <= delta_batch_size <= 500
+        ):
+            raise ValueError("Delta batch size must be an integer between 1 and 500.")
         try:
             self.company_id = str(uuid.UUID(company_id))
         except (ValueError, TypeError, AttributeError) as exc:
@@ -72,27 +79,61 @@ class GMReplicaSyncClient:
             flags = os.O_CREAT | os.O_RDWR
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
-            descriptor = os.open(lock_path, flags, 0o600)
+            if hasattr(os, "O_NONBLOCK"):
+                flags |= os.O_NONBLOCK
+            try:
+                descriptor = os.open(lock_path, flags, 0o600)
+            except OSError:
+                raise ReplicaSyncError(
+                    "Could not securely open the replica sync coordination lock."
+                ) from None
+
             locked = False
             try:
-                os.fchmod(descriptor, 0o600)
-                fcntl.flock(descriptor, fcntl.LOCK_EX)
-                locked = True
+                try:
+                    metadata = _fstat(descriptor)
+                    if not stat.S_ISREG(metadata.st_mode):
+                        raise ReplicaSyncError(
+                            "Replica sync coordination lock is not a regular file."
+                        )
+                    if metadata.st_nlink != 1:
+                        raise ReplicaSyncError(
+                            "Replica sync coordination lock must not have hard-linked aliases."
+                        )
+                    os.fchmod(descriptor, 0o600)
+                    fcntl.flock(descriptor, fcntl.LOCK_EX)
+                    locked = True
+                except ReplicaSyncError:
+                    raise
+                except OSError:
+                    raise ReplicaSyncError(
+                        "Could not acquire the replica sync coordination lock."
+                    ) from None
                 yield
             finally:
-                try:
-                    if locked:
+                # Lock release is cleanup. Never let an unlock or close failure
+                # replace a sync operation's primary result or exception.
+                if locked:
+                    try:
                         fcntl.flock(descriptor, fcntl.LOCK_UN)
-                finally:
+                    except OSError:
+                        pass
+                try:
                     os.close(descriptor)
+                except OSError:
+                    pass
 
     def sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
         with self._exclusive_sync_lock():
             return self._sync_once(max_delta_batches=max_delta_batches)
 
     def _sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
-        if not 1 <= max_delta_batches <= 100:
-            raise ValueError("Maximum delta batches must be between 1 and 100.")
+        if (
+            isinstance(max_delta_batches, bool)
+            or not isinstance(max_delta_batches, int)
+            or not 1 <= max_delta_batches <= 100
+        ):
+            raise ValueError("Maximum delta batches must be an integer between 1 and 100.")
 
         snapshot_installed = False
         metadata = self.store.metadata()
