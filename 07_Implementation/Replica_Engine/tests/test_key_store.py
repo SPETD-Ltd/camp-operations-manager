@@ -88,6 +88,8 @@ def test_malformed_stored_key_fails_closed(tmp_path, value):
     with pytest.raises(OSKeyStoreError, match="Stored replica encryption key is invalid"):
         store.load_or_create_key(DEVICE)
 
+    assert close_error_reported
+
 
 def test_keyring_read_failure_is_sanitized(tmp_path):
     backend = FakeKeyring()
@@ -260,6 +262,7 @@ def test_lock_close_failure_does_not_mask_credential_store_error(tmp_path, monke
     original_flock = key_store.fcntl.flock
     original_close = key_store.os.close
     lock_descriptor = None
+    close_error_reported = False
 
     def record_lock(descriptor, operation):
         nonlocal lock_descriptor
@@ -269,8 +272,10 @@ def test_lock_close_failure_does_not_mask_credential_store_error(tmp_path, monke
         return result
 
     def close_then_report_error(descriptor):
+        nonlocal close_error_reported
         original_close(descriptor)
         if descriptor == lock_descriptor:
+            close_error_reported = True
             raise OSError("simulated lock descriptor close failure")
 
     monkeypatch.setattr(key_store.fcntl, "flock", record_lock)
