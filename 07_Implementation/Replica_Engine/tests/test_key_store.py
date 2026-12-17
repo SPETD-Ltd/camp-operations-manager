@@ -224,3 +224,19 @@ def test_device_id_must_be_canonical_uuid(tmp_path):
 
     with pytest.raises(OSKeyStoreError, match="device identity"):
         store.load_or_create_key(DEVICE.upper())
+
+
+def test_lock_release_failure_does_not_mask_credential_store_error(tmp_path, monkeypatch):
+    backend = FakeKeyring()
+    backend.fail_reads = True
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+    original_flock = key_store.fcntl.flock
+
+    def fail_unlock(descriptor, operation):
+        if operation == key_store.fcntl.LOCK_UN:
+            raise OSError("simulated lock release failure")
+        return original_flock(descriptor, operation)
+
+    monkeypatch.setattr(key_store.fcntl, "flock", fail_unlock)
+    with pytest.raises(OSKeyStoreError, match="Could not read the replica encryption key"):
+        store.load_or_create_key(DEVICE)
