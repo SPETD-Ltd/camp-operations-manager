@@ -155,6 +155,9 @@ def test_restore_rejects_inconsistent_backup_cursors(tmp_path):
     connection.execute(
         "UPDATE replica_metadata SET last_acknowledged_company_revision = 13"
     )
+    connection.execute(
+        "UPDATE replica_backup_catalog SET last_acknowledged_company_revision = 13"
+    )
     connection.close()
     tampered.write_bytes(backup.read_bytes())
     destination = tmp_path / "invalid-cursor-restore.db"
