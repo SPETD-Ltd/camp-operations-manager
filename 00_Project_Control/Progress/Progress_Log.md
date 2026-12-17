@@ -4082,3 +4082,36 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Cross-checked the authoritative inventory model and migration constraints. Replica Engine validation, tests and documentation only; no backend schema, migration, API or production-data changes. Production sync remains disabled.
 - Local validation (2026-12-18): focused payload-validation tests **132 passed**; full Replica Engine suite **936 passed**; cumulative `git diff --check` against PR #117 completed with no output/errors.
 - Draft PR #118 remains open and unmerged.
+
+## 18 December 2026 — Enforce fixed-three-place inventory quantity domain constraints
+
+- Extended replica payload validation to mirror backend CHECK constraints for delivered reorder thresholds and reorder-alert acknowledgement quantities (non-negative), plus transfer-discrepancy loss quantities (strictly positive).
+- Applied the rules by entity and field so valid zero availability/minimum thresholds remain accepted while zero or negative confirmed losses are rejected.
+- Added boundary and negative-value regression tests for all three delivered entity types, including the nested discrepancy line.
+- Cross-checked the authoritative SQLAlchemy inventory models and migration constraints. Replica Engine validation, tests and documentation only; no backend schema, migration, API or production-data changes. Production sync remains disabled.
+- Local validation (2026-12-18): focused payload-validation tests **140 passed**; full Replica Engine suite **944 passed**; cumulative `git diff --check` against the base branch completed with no output/errors.
+- Draft PR #119 remains open and unmerged.
+
+## 18 December 2026 — Replica inventory quantity domain validation checkpoint
+
+**Status:** Completed — Expanded backend-mirrored fixed-three-place quantity constraints locally validated.
+
+**Work performed:**
+
+Completed entity-specific Replica Engine payload validation for backend inventory constraints:
+- Reorder thresholds require `minimum_quantity >= 0`.
+- Reorder-alert acknowledgement quantities require `quantity_available >= 0` and `minimum_quantity >= 0`.
+- Nested confirmed stock-transfer discrepancy lines require `quantity_lost > 0`.
+
+Added regression tests for negative values and zero boundaries, and updated the Replica Engine validation documentation.
+
+**Validation:**
+- Focused `tests/test_payload_validation.py`: 143 passed.
+- Full Replica Engine suite: 947 passed.
+- Cumulative `git diff --check` against `fix/replica-decimal-domain-bounds`: clean.
+
+**Implementation impact:** Replica Engine payload validation, tests, documentation and project progress record only. No backend schema, migration, API, sync-policy or production-data changes. Production sync remains disabled.
+
+**Outstanding matters:** Continue the evidence-backed audit of delivered replica payload validators against backend model CHECK constraints, avoiding duplication of constraints already enforced by cross-document validation.
+
+**Related references:** PR #119, `fix/replica-fixed-quantity-domain-bounds`, backend inventory model constraints, Replica Engine payload validation and cross-document validation.

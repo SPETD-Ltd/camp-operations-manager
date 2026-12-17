@@ -307,6 +307,56 @@ def test_inventory_item_nullable_decimal_domain_fields_remain_accepted():
     validate_delivery_payload("inventory_item", 1, payload)
 
 
+@pytest.mark.parametrize("field", ["quantity_available", "minimum_quantity"])
+@pytest.mark.parametrize("value", ["-0.001", "-1.000"])
+def test_reorder_alert_acknowledgement_rejects_negative_quantities(field, value):
+    payload = make_payload("inventory_reorder_alert_acknowledgement")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError, match="non-negative"):
+        validate_delivery_payload("inventory_reorder_alert_acknowledgement", 1, payload)
+
+
+def test_reorder_alert_acknowledgement_accepts_zero_quantity_boundaries():
+    payload = make_payload("inventory_reorder_alert_acknowledgement")
+    payload["quantity_available"] = "0.000"
+    payload["minimum_quantity"] = "0.000"
+
+    validate_delivery_payload("inventory_reorder_alert_acknowledgement", 1, payload)
+
+
+@pytest.mark.parametrize("value", ["-0.001", "-1.000"])
+def test_reorder_threshold_rejects_negative_minimum_quantity(value):
+    payload = make_payload("inventory_reorder_threshold")
+    payload["minimum_quantity"] = value
+
+    with pytest.raises(PayloadValidationError, match="non-negative"):
+        validate_delivery_payload("inventory_reorder_threshold", 1, payload)
+
+
+def test_reorder_threshold_accepts_zero_minimum_quantity():
+    payload = make_payload("inventory_reorder_threshold")
+    payload["minimum_quantity"] = "0.000"
+
+    validate_delivery_payload("inventory_reorder_threshold", 1, payload)
+
+
+@pytest.mark.parametrize("value", ["0.000", "-0.001"])
+def test_transfer_discrepancy_rejects_non_positive_lost_quantity(value):
+    payload = make_payload("inventory_stock_transfer_discrepancy")
+    payload["lines"][0]["quantity_lost"] = value
+
+    with pytest.raises(PayloadValidationError, match="greater than zero"):
+        validate_delivery_payload("inventory_stock_transfer_discrepancy", 1, payload)
+
+
+def test_transfer_discrepancy_accepts_positive_lost_quantity():
+    payload = make_payload("inventory_stock_transfer_discrepancy")
+    payload["lines"][0]["quantity_lost"] = "0.001"
+
+    validate_delivery_payload("inventory_stock_transfer_discrepancy", 1, payload)
+
+
 def test_date_field_rejects_invalid_date():
     payload = make_payload("employment_assignment")
     payload["start_date"] = "08/12/2026"
