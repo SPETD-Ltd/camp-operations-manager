@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import stat
 import sqlite3
 import uuid
@@ -1490,3 +1491,29 @@ def test_begin_snapshot_rejects_non_string_manifest_digest(invalid_digest):
         "SELECT COUNT(*) FROM snapshot_staging"
     ).fetchone()[0] == 0
     store.close()
+
+
+
+def test_encrypted_store_rejects_hard_linked_database_without_changing_target(
+    tmp_path
+):
+    target_path = tmp_path / "existing-target.db"
+    target_path.write_bytes(b"preserve this unrelated file")
+    target_path.chmod(0o644)
+    database_path = tmp_path / "replica.db"
+    os.link(target_path, database_path)
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="regular, unaliased file",
+    ):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=b"k" * 32,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert target_path.read_bytes() == b"preserve this unrelated file"
+    assert stat.S_IMODE(target_path.stat().st_mode) == 0o644
+    assert target_path.stat().st_ino == database_path.stat().st_ino
+    assert target_path.stat().st_nlink == 2

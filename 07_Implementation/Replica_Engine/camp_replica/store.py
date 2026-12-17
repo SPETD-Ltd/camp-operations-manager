@@ -63,9 +63,10 @@ def _secure_database_file(path: Path) -> None:
 
     try:
         try:
-            if not stat.S_ISREG(_fstat(descriptor).st_mode):
+            metadata = _fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
                 raise EncryptionUnavailable(
-                    "The encrypted replica database path must be a regular file."
+                    "The encrypted replica database path must be a regular, unaliased file."
                 )
             os.fchmod(descriptor, 0o600)
         except EncryptionUnavailable:
