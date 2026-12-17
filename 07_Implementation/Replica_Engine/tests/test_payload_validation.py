@@ -666,3 +666,22 @@ def test_nested_aggregate_rejects_duplicate_line_numbers():
 
     with pytest.raises(PayloadValidationError, match="duplicate nested aggregate line_number"):
         validate_delivery_payload("inventory_goods_receipt", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "nested"),
+    [
+        ("inventory_stock_transaction", "line_number", True),
+        ("task_workforce_requirement", "version_number", False),
+        ("task_workforce_requirement", "required_headcount", False),
+        ("task_workforce_requirement", "minimum_experience_months", False),
+        ("task_dependency", "lag_days", False),
+    ],
+)
+def test_integer_fields_reject_postgresql_integer_underflow(entity, field, nested):
+    payload = make_payload(entity)
+    target = payload["lines"][0] if nested else payload
+    target[field] = -(2**31) - 1
+
+    with pytest.raises(PayloadValidationError, match="database INTEGER range"):
+        validate_delivery_payload(entity, 1, payload)
