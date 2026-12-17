@@ -325,6 +325,22 @@ def test_reorder_alert_acknowledgement_accepts_zero_quantity_boundaries():
     validate_delivery_payload("inventory_reorder_alert_acknowledgement", 1, payload)
 
 
+@pytest.mark.parametrize("value", ["-0.001", "-1.000"])
+def test_reorder_threshold_rejects_negative_minimum_quantity(value):
+    payload = make_payload("inventory_reorder_threshold")
+    payload["minimum_quantity"] = value
+
+    with pytest.raises(PayloadValidationError, match="non-negative"):
+        validate_delivery_payload("inventory_reorder_threshold", 1, payload)
+
+
+def test_reorder_threshold_accepts_zero_minimum_quantity():
+    payload = make_payload("inventory_reorder_threshold")
+    payload["minimum_quantity"] = "0.000"
+
+    validate_delivery_payload("inventory_reorder_threshold", 1, payload)
+
+
 @pytest.mark.parametrize("value", ["0.000", "-0.001"])
 def test_transfer_discrepancy_rejects_non_positive_lost_quantity(value):
     payload = make_payload("inventory_stock_transfer_discrepancy")
