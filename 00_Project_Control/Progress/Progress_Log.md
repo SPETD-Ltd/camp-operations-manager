@@ -328,6 +328,23 @@ A completed design does not automatically mean the software has been implemented
 
 **Related reference:** Draft PR #121, `fix/replica-task-date-order-constraints`.
 
+
+## 18 December 2026 — Task assignment employee-change validation
+
+**Status:** Implemented; awaiting local validation.
+
+**Work performed:**
+
+- Audited the backend `OperationalTaskAssignmentHistory` CHECK constraint requiring `previous_employee_id` to be null or different from `new_employee_id`.
+- Confirmed both employee references are delivered in the approved GM payload and are already subject to visibility validation.
+- Confirmed neither payload validation nor Task cross-document validation previously enforced the distinct-employee rule.
+- Added entity-specific payload validation and regression coverage for identical IDs, different IDs, and an initial assignment with no previous employee.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Awaiting focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #122, `fix/replica-task-assignment-employee-change`.
+
 **End of Progress Log — Version 0.2 Working Draft**
 
 **Save location:**
