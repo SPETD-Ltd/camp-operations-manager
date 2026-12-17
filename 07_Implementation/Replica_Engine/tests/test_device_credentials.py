@@ -82,7 +82,9 @@ def test_initial_store_allows_exact_retry_without_overwriting(tmp_path):
     assert backend.values[(SERVICE_NAME, DEVICE)] == credential
 
 
-def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(tmp_path):
+def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(
+    tmp_path, monkeypatch
+):
     class ReadbackFailureKeyring(FakeKeyring):
         def __init__(self):
             super().__init__()
@@ -100,16 +102,12 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(t
 
     # The production validator accepts only exact approved backend classes.
     # Make this test double the exact class returned by the patched backend import.
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(
-        key_store,
-        "import_module",
-        lambda module_name: (
-            SimpleNamespace(Keyring=ReadbackFailureKeyring)
-            if module_name == "keyring.backends.SecretService"
-            else (_ for _ in ()).throw(ImportError(module_name))
-        ),
-    )
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=ReadbackFailureKeyring)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
     backend = ReadbackFailureKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
     credential = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
@@ -121,7 +119,6 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(t
     # accepted without overwriting or weakening the explicit-rotation rule.
     store.store_credential(DEVICE, credential)
     assert store.load_credential(DEVICE) == credential
-    monkeypatch.undo()
 
 
 def test_initial_store_rejects_different_credential_after_partial_success(tmp_path):
