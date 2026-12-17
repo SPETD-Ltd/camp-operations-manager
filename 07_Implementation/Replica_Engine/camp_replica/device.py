@@ -45,9 +45,17 @@ def _exclusive_open_lock(path: Path) -> Iterator[None]:
             "Could not securely acquire the replica opening lock."
         ) from None
     finally:
+        # Releasing a opening lock is cleanup. Never let an unlock or
+        # close error replace the replica-opening operation's real result.
         if locked:
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
-        os.close(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 def open_device_replica(
