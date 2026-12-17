@@ -6,6 +6,7 @@ import os
 import stat
 import tempfile
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ _REQUIRED_TABLES = {
     "replica_reference_targets",
     "replica_reference_links",
     "replica_event_journal",
+    "replica_backup_catalog",
 }
 
 
@@ -48,6 +50,33 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
     if not _REQUIRED_TABLES.issubset(tables):
         raise ReplicaBackupError("The backup is missing required replica tables.")
 
+    catalog_rows = connection.execute(
+        """
+        SELECT format_version, backup_id, created_at_utc, local_schema_version,
+               company_id, device_id, active_snapshot_id, manifest_sha256,
+               last_applied_company_revision, last_acknowledged_company_revision,
+               replica_state
+        FROM replica_backup_catalog WHERE singleton = 1
+        """
+    ).fetchall()
+    if len(catalog_rows) != 1:
+        raise ReplicaBackupError("The backup catalog is missing or ambiguous.")
+    catalog = catalog_rows[0]
+    try:
+        backup_id = uuid.UUID(catalog[1])
+        created_at = datetime.fromisoformat(catalog[2])
+    except (ValueError, TypeError, AttributeError):
+        raise ReplicaBackupError("The backup catalog identity or timestamp is invalid.") from None
+    if (
+        catalog[0] != 1
+        or str(backup_id) != catalog[1]
+        or created_at.tzinfo is None
+        or created_at.utcoffset() is None
+        or catalog[3] != connection.execute("PRAGMA user_version").fetchone()[0]
+        or catalog[3] <= 0
+    ):
+        raise ReplicaBackupError("The backup catalog format or schema metadata is invalid.")
+
     integrity = connection.execute("PRAGMA integrity_check").fetchall()
     if integrity != [("ok",)]:
         raise ReplicaBackupError("The encrypted backup failed its integrity check.")
@@ -63,6 +92,8 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
     ).fetchall()
     if len(rows) > 1:
         raise ReplicaBackupError("The backup contains invalid replica metadata.")
+    if tuple(catalog[4:11]) != (rows[0] if rows else (None,) * 7):
+        raise ReplicaBackupError("The backup catalog does not match replica metadata.")
     if not rows:
         return None
 
