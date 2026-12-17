@@ -98,13 +98,10 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(
         def __init__(self):
             super().__init__()
             self.fail_next_read = False
-            self.fail_once = True
 
         def set_password(self, service, account, password):
             super().set_password(service, account, password)
-            if self.fail_once:
-                self.fail_next_read = True
-                self.fail_once = False
+            self.fail_next_read = True
 
         def get_password(self, service, account):
             if self.fail_next_read:
@@ -235,10 +232,13 @@ def test_rotation_readback_failure_can_be_retried_with_exact_proposal(tmp_path, 
         def __init__(self):
             super().__init__()
             self.fail_next_read = False
+            self.fail_once = True
 
         def set_password(self, service, account, password):
             super().set_password(service, account, password)
-            self.fail_next_read = True
+            if self.fail_once:
+                self.fail_next_read = True
+                self.fail_once = False
 
         def get_password(self, service, account):
             if self.fail_next_read:
