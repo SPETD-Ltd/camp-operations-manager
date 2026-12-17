@@ -862,7 +862,7 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-002",
-        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reason_code": "missing",
         "reported_at": "2026-12-16T00:00:00+00:00",
         "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
@@ -1327,7 +1327,7 @@ def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
         "transfer_id": uid(), "status": "draft",
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:03:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reason_code": "missing",
         "lines": [],
     }
