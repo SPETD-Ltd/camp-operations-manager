@@ -3706,3 +3706,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+
+
+**Consolidated stacked-branch verification (2026-12-17):** Focused backup/restore integration tests: **27 passed in 0.46s**. Full Replica Engine suite: **766 passed in 3.31s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified. These results were run on the PR #78 test worktree, containing the durable rollback implementation, the double-failure fsync regressions, and the rollback-unlink failure regressions.
