@@ -1316,9 +1316,9 @@ def validate_transfer_discrepancy_documents(
                 f"Transfer discrepancy {discrepancy_id} has an invalid lifecycle status."
             )
         discrepancy_code = discrepancy.get("discrepancy_code")
-        reason_details = discrepancy.get("reason_details")
         if (
             not isinstance(discrepancy_code, str)
+            or not discrepancy_code
             or discrepancy_code != discrepancy_code.upper()
         ):
             raise CrossDocumentValidationError(
@@ -1331,20 +1331,15 @@ def validate_transfer_discrepancy_documents(
                 f"{discrepancy_code} within its company."
             )
         seen_codes[code_key] = discrepancy_id
+
+        # Only validate evidence present in the approved GM projection. Free-text
+        # reasons and user actor IDs are intentionally withheld from replicas.
         if (
             not discrepancy.get("reported_at")
             or not discrepancy.get("reported_by_employee_id")
-            or not discrepancy.get("created_by_user_id")
         ):
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has incomplete reporting evidence."
-            )
-        if (
-            not isinstance(reason_details, str)
-            or len(reason_details.strip()) < 10
-        ):
-            raise CrossDocumentValidationError(
-                f"Transfer discrepancy {discrepancy_id} has insufficient reason details."
             )
         if discrepancy.get("reason_code") not in {
             "missing", "lost_in_transit", "stolen", "destroyed", "other"
@@ -1352,32 +1347,37 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Transfer discrepancy {discrepancy_id} has an invalid reason code."
             )
-        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_at"):
-            raise CrossDocumentValidationError(
-                f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
-            )
-        if status in {"reviewed", "posted"} and not discrepancy.get("reviewed_by_user_id"):
-            raise CrossDocumentValidationError(
-                f"Reviewed transfer discrepancy {discrepancy_id} has incomplete review evidence."
-            )
-        if status == "posted" and not discrepancy.get("posted_at"):
-            raise CrossDocumentValidationError(
-                f"Posted transfer discrepancy {discrepancy_id} has no posting timestamp."
-            )
-        if status == "posted" and not discrepancy.get("posted_by_user_id"):
-            raise CrossDocumentValidationError(
-                f"Posted transfer discrepancy {discrepancy_id} has incomplete posting evidence."
-            )
-        if status == "cancelled" and not discrepancy.get("cancelled_at"):
-            raise CrossDocumentValidationError(
-                f"Cancelled transfer discrepancy {discrepancy_id} has no cancellation timestamp."
-            )
-        if status == "cancelled" and (
-            not discrepancy.get("cancelled_by_user_id")
-            or discrepancy.get("cancellation_reason") is None
+
+        reviewed_at = discrepancy.get("reviewed_at")
+        posted_at = discrepancy.get("posted_at")
+        cancelled_at = discrepancy.get("cancelled_at")
+        if status == "draft" and any(
+            value is not None for value in (reviewed_at, posted_at, cancelled_at)
         ):
             raise CrossDocumentValidationError(
-                f"Cancelled transfer discrepancy {discrepancy_id} has incomplete cancellation evidence."
+                f"Draft transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+            )
+        if status == "reviewed" and (
+            not reviewed_at or posted_at is not None or cancelled_at is not None
+        ):
+            raise CrossDocumentValidationError(
+                f"Reviewed transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+            )
+        if status == "posted" and (
+            not reviewed_at or not posted_at or cancelled_at is not None
+        ):
+            raise CrossDocumentValidationError(
+                f"Posted transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+            )
+        if status == "cancelled" and (
+            not cancelled_at or posted_at is not None
+        ):
+            raise CrossDocumentValidationError(
+                f"Cancelled transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+            )
+        if status in {"reviewed", "posted"} and not discrepancy.get("lines"):
+            raise CrossDocumentValidationError(
+                f"Reviewed or posted transfer discrepancy {discrepancy_id} has no loss lines."
             )
         # Header and line-local constraints remain enforceable even while the
         # referenced transfer has not arrived in the local projection.
