@@ -120,7 +120,8 @@ def test_restore_removes_published_file_when_directory_fsync_fails(tmp_path, mon
             backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
         )
 
-    assert calls == 2
+    # The failed publication sync is followed by a rollback directory sync.
+    assert calls == 3
     assert not destination.exists()
     assert list(tmp_path.glob(".*.restore-tmp")) == []
 
