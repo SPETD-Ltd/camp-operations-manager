@@ -3523,3 +3523,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused dependency-lock contract tests: **3 passed in 0.06s**. Full Replica Engine suite: **734 passed in 2.63s**. `git diff --check origin/fix/replica-container-reclassification-lifecycle-evidence...HEAD` completed with no output/errors. Tests were run on the isolated PR branch at commit `6d487e6`. The six-target CI matrix remains the cross-platform installation/runtime verification gate.
+
+## 17 December 2026 — Replica sync process-lock recovery
+
+- Added a subprocess-level regression test for the OS-backed sync lock.
+- The test starts one process holding the database sync lock, confirms a second process cannot enter the critical section, terminates the lock owner, and verifies the waiting process acquires the lock and exits cleanly.
+- This checks the process-crash boundary that thread-only lock tests cannot establish. No runtime code or sync semantics changed.
+
+**Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
+
+**Safety boundary:** Test and documentation changes only. Production sync remains disabled; no merge to main was made.
