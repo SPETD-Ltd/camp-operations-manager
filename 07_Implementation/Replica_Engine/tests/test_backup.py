@@ -19,6 +19,23 @@ BACKUP_KEY = bytes(range(32))
 PLAINTEXT_MARKER = "BACKUP-MUST-REMAIN-ENCRYPTED-8c6d2f"
 
 
+def _read_catalog(path):
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(path), isolation_level=None)
+    try:
+        connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+        return connection.execute(
+            """
+            SELECT format_version, backup_id, created_at_utc, local_schema_version,
+                   company_id, device_id, active_snapshot_id
+            FROM replica_backup_catalog WHERE singleton = 1
+            """
+        ).fetchone()
+    finally:
+        connection.close()
+
+
 def _encrypted_store(path):
     return ReplicaStore.open_encrypted(
         path,
@@ -54,6 +71,12 @@ def test_encrypted_backup_is_consistent_private_and_reopenable(tmp_path):
         backup_bytes = backup.read_bytes()
         assert not backup_bytes.startswith(b"SQLite format 3\x00")
         assert PLAINTEXT_MARKER.encode("ascii") not in backup_bytes
+        catalog = _read_catalog(backup)
+        assert catalog[0] == 1
+        assert str(uuid.UUID(catalog[1])) == catalog[1]
+        assert catalog[2].endswith("+00:00")
+        assert catalog[3] == 2
+        assert catalog[4:7] == (None, None, None)
         assert list(backup.parent.iterdir()) == [backup]
 
         with pytest.raises(
