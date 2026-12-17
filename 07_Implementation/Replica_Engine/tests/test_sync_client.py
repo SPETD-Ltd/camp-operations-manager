@@ -258,6 +258,20 @@ def test_sync_lock_refuses_a_symlink_lock_file(tmp_path):
     assert target.read_text() == "not a lock"
 
 
+def test_sync_lock_refuses_non_regular_lock_file(tmp_path):
+    store = FakeStore(ready=True)
+    store.database_path = str(tmp_path / "replica.db")
+    client = GMReplicaSyncClient(
+        store=store, transport=FakeTransport(), company_id=COMPANY
+    )
+    lock_path = tmp_path / "replica.db.sync.lock"
+    os.mkfifo(lock_path)
+
+    with pytest.raises(ReplicaSyncError, match="not a regular file"):
+        with client._exclusive_sync_lock():
+            pytest.fail("A FIFO lock file must be rejected")
+
+
 def test_sync_lock_refuses_hard_link_alias_without_changing_target_permissions(tmp_path):
     store = FakeStore(ready=True)
     store.database_path = str(tmp_path / "replica.db")
