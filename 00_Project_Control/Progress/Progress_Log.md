@@ -300,6 +300,25 @@ A completed design does not automatically mean the software has been implemented
 
 **Related reference:** Draft PR #120, `fix/replica-task-decimal-domain-minimums`.
 
+
+## 18 December 2026 — Task schedule date-order validation
+
+**Status:** In progress — Backend constraint gap identified; implementation and local validation pending.
+
+**Work performed:**
+
+- Compared delivered Task and Task workforce-requirement payloads against their backend model CHECK constraints.
+- Identified two date-order invariants not enforced by payload validation or the existing cross-document validator:
+  - A Task target completion date cannot precede its planned start date when both are present.
+  - A workforce requirement end date cannot precede its required start date when both are present.
+- Confirmed both field pairs are included in the approved GM delivery contracts.
+
+**Implementation plan:**
+
+Add entity-specific payload validation and regression tests for reversed, equal and nullable date endpoints. No backend schema or production sync changes are required.
+
+**Related reference:** Draft PR #121, `fix/replica-task-date-order-constraints`.
+
 **End of Progress Log — Version 0.2 Working Draft**
 
 **Save location:**
