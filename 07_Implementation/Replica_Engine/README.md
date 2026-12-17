@@ -75,3 +75,6 @@ A reference marked pending is not automatically corrupt: the target may be withh
 History-wide quantities, reservation availability, actor separation requiring user/membership data, and comparisons of historical events against today's mutable asset state remain outside the current validation boundary. Do not infer these guarantees from a reference being marked resolved.
 
 The package is still a development foundation. Production sync must remain disabled until dependency packaging, key management, transport, recovery, integration testing, and application-level controls are complete.
+
+
+Incoming snapshot, entity, company and acknowledgement revisions are bounded to SQLite's signed 64-bit integer range. Oversized values fail validation before they reach the database driver.
