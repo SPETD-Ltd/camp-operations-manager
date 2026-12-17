@@ -3777,4 +3777,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for both lock paths. Each creates a hard link to a separate target file and verifies the lock is rejected, the target contents and permissions remain unchanged, and device key access/provisioning does not begin.
 - Updated the Replica Engine README to document the hard-link boundary.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
-- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and `git diff --check`.
+- **Local verification (2026-12-17):** Focused key-store/device tests: **36 passed in 0.45s**. Full Replica Engine suite: **778 passed in 3.96s**. `git diff --check origin/fix/replica-key-lock-directory-errors...HEAD` completed with no output/errors.
