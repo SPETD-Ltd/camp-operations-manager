@@ -3921,3 +3921,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **148 passed in 2.51s**. Full Replica Engine suite: **837 passed in 4.88s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
 - Confirms strict JSON duplicate-key rejection, the 64-level structural nesting boundary and string-escape handling, plus malformed URL authority/port rejection and explicit IPv4/IPv6 loopback HTTP support.
 - All stacked changes remain draft and unmerged. Production sync remains disabled.
+
+## 17 December 2026 — Reject invalid OS keyring backend priorities
+
+- Tightened the approved native-backend check so the selected keyring must report a finite numeric priority of at least 1. Boolean, non-numeric, non-finite, zero, and negative priorities fail closed.
+- Added parameterized regressions for NaN, positive/negative infinity, booleans, missing/non-numeric values, and below-minimum priorities.
+- Updated the Replica Engine README. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending focused and full Replica Engine test runs.
+
+**Local verification (2026-12-17):** Focused key-store, credential and device tests: **79 passed in 2.24s**. Full Replica Engine suite: **844 passed in 4.93s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors. This verifies the finite-priority validation together with all stacked credential and transport changes through PR #99. All stacked pull requests remain draft and unmerged.
