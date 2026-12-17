@@ -1,3 +1,4 @@
+import multiprocessing
 import stat
 import threading
 from pathlib import Path
@@ -16,6 +17,17 @@ from camp_replica.key_store import (
 
 
 DEVICE = str(uuid.uuid4())
+
+
+def _hold_key_lock_in_process(lock_path, acquired, release):
+    with key_store._exclusive_key_lock(Path(lock_path)):
+        acquired.set()
+        release.wait(timeout=30)
+
+
+def _acquire_key_lock_in_process(lock_path, acquired):
+    with key_store._exclusive_key_lock(Path(lock_path)):
+        acquired.set()
 
 
 class FakeKeyring:
@@ -48,6 +60,48 @@ def _provide_test_secret_service_class(monkeypatch):
         raise ImportError(module_name)
 
     monkeypatch.setattr(key_store, "import_module", import_test_backend)
+
+
+def test_key_lock_is_released_when_process_terminates(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    lock_path = str(tmp_path / "replica.key.lock")
+    owner_acquired = context.Event()
+    owner_release = context.Event()
+    owner = context.Process(
+        target=_hold_key_lock_in_process,
+        args=(lock_path, owner_acquired, owner_release),
+    )
+
+    owner.start()
+    try:
+        assert owner_acquired.wait(timeout=10), "child process did not acquire key lock"
+        owner.terminate()
+        owner.join(timeout=5)
+        assert not owner.is_alive(), "terminated key-lock owner did not exit"
+
+        waiter_acquired = context.Event()
+        waiter = context.Process(
+            target=_acquire_key_lock_in_process,
+            args=(lock_path, waiter_acquired),
+        )
+        waiter.start()
+        waiter.join(timeout=10)
+        if waiter.is_alive():
+            waiter.terminate()
+            waiter.join(timeout=5)
+        assert not waiter.is_alive(), "key lock remained blocked after owner termination"
+        assert waiter.exitcode == 0
+        assert waiter_acquired.is_set()
+
+        backend = FakeKeyring()
+        store = OSKeyStore(backend, lock_path=lock_path)
+        key = store.load_or_create_key(DEVICE)
+        assert len(key) == 32
+        assert backend.values[(SERVICE_NAME, DEVICE)] == key.hex()
+    finally:
+        if owner.is_alive():
+            owner.terminate()
+            owner.join(timeout=5)
 
 
 def test_load_or_create_persists_and_returns_a_256_bit_key(tmp_path):
