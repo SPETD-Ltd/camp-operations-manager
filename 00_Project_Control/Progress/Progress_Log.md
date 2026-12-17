@@ -4069,9 +4069,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 ## 18 December 2026 — Replica integer underflow regression coverage
 
-**Status:** Implemented on draft PR #116; local validation pending.
+**Status:** Implemented and locally validated on draft PR #116.
 
 - Added lower-bound overflow regressions for all five delivered integer fields, complementing PR #115's upper-bound coverage.
 - Each case supplies one below PostgreSQL INTEGER minimum and asserts rejection by the database-range validator.
-- No production code or backend schema changes are required; this is regression-test and documentation coverage only.
-- Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/116.
+- Focused payload-validation tests: **119 passed**. Full Replica Engine suite: **923 passed**. Cumulative `git diff --check` against PR #115: clean.
+- No production code or backend schema changes; this is regression-test and documentation coverage only. Production sync remains disabled.
+- Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/116. It remains open and unmerged.
