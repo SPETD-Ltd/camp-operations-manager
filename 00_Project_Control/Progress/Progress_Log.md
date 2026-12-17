@@ -3797,3 +3797,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Validation completed; exact local results are recorded below.
 
 **Local verification (2026-12-17):** Focused key-store/device tests: **44 passed in 0.96s**. Full Replica Engine suite: **786 passed in 3.87s**. Incremental `git diff --check origin/test/replica-lock-acquisition-failure-boundaries...HEAD` completed with no output/errors. The results validate the cross-process first-open regression together with the stacked lock-acquisition coverage.
+
+
+## 17 December 2026 — Verify replica opening lock recovery after process termination
+
+- Added a spawned-process regression that holds the device-opening advisory lock in a child process, terminates the lock owner, and verifies a subsequent first-run replica open acquires the lock and provisions its key successfully.
+- This exercises the operating-system guarantee that process termination closes the lock descriptor and releases its advisory lock, preventing an abandoned opening lock from permanently blocking desktop startup.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff --check.
