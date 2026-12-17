@@ -279,8 +279,12 @@ def test_backend_with_spoofed_module_and_class_names_is_rejected(monkeypatch):
         validate_system_backend(impostor_type(), platform_name="Linux")
 
 
-def test_system_backend_with_low_priority_is_rejected(monkeypatch):
-    backend_type = type("Keyring", (), {"priority": 0})
+@pytest.mark.parametrize(
+    "priority",
+    [0, -1, float("nan"), float("inf"), float("-inf"), True, None, "5"],
+)
+def test_system_backend_with_invalid_priority_is_rejected(monkeypatch, priority):
+    backend_type = type("Keyring", (), {"priority": priority})
     monkeypatch.setattr(
         key_store,
         "import_module",
