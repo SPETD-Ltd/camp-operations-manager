@@ -259,7 +259,10 @@ def test_integer_fields_reject_values_below_database_check_minimum(
     target = payload["lines"][0] if nested else payload
     target[field] = minimum - 1
 
-    with pytest.raises(PayloadValidationError, match=f"at least {minimum}"):
+    with pytest.raises(
+        PayloadValidationError,
+        match="greater than zero" if minimum == 1 else "non-negative",
+    ):
         validate_delivery_payload(entity, 1, payload)
 
 
