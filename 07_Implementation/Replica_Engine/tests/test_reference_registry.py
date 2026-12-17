@@ -325,3 +325,43 @@ def test_task_external_reference_targets_are_explained():
     external = [spec for spec in TASK_REFERENCE_SPECS if spec.target_visibility == "external"]
     assert len(external) == 6
     assert all(spec.notes.strip() for spec in external)
+
+
+def test_employment_history_reference_specs_capture_employee_and_period_links():
+    from camp_replica.reference_registry import EMPLOYMENT_REFERENCE_SPECS
+    from camp_replica.reference_validation import extract_entity_reference_links
+
+    company_id = str(uuid.uuid4())
+    employee_id = str(uuid.uuid4())
+    period_id = str(uuid.uuid4())
+    period_links = extract_entity_reference_links(
+        "employment_period",
+        {"id": str(uuid.uuid4()), "company_id": company_id, "employee_id": employee_id},
+    )
+    event_links = extract_entity_reference_links(
+        "employment_status_event",
+        {
+            "id": str(uuid.uuid4()), "company_id": company_id,
+            "employee_id": employee_id, "employment_period_id": period_id,
+        },
+    )
+
+    assert {(link.target_entity, link.target_id) for link in period_links} == {
+        ("employee", employee_id)
+    }
+    assert {(link.target_entity, link.target_id) for link in event_links} == {
+        ("employee", employee_id), ("employment_period", period_id)
+    }
+    assert all(link.target_visibility == "may_be_withheld" for link in period_links + event_links)
+    assert len(EMPLOYMENT_REFERENCE_SPECS) == 3
+
+
+def test_employment_history_reference_nullability_matches_delivery_contracts():
+    from camp_replica.payload_validation import _NULLABLE_FIELDS
+    from camp_replica.reference_registry import EMPLOYMENT_REFERENCE_SPECS
+
+    for spec in EMPLOYMENT_REFERENCE_SPECS:
+        assert spec.nullable is (
+            spec.source_path in _NULLABLE_FIELDS[spec.source_entity]
+        ), (spec.source_entity, spec.source_path)
+
