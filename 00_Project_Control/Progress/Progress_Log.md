@@ -3499,6 +3499,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - The discovered validator set must exactly match the projection-conformance guard mapping. A newly added validator therefore fails the test suite until its approved entity family and allowed projection fields are declared.
 - This closes the coverage gap left by checking only the validators already listed in the guard: future validators cannot silently escape the producer/consumer boundary test.
 
-**Local verification:** Pending focused projection-contract tests and the full Replica Engine suite.
+**Local verification (2026-12-17):** Focused projection-contract tests: **29 passed in 0.47s**. Full Replica Engine suite: **711 passed in 2.74s**. The requested git diff --check against the PR #57 base completed with no output/errors.
 
 **Safety boundary:** Test and progress documentation only. No runtime validation, backend serializers, APIs, delivery policies, database schema, migrations, production data or sync behaviour changed. Production sync remains disabled; no merge to main was made.
