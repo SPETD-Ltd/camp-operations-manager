@@ -3608,3 +3608,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - This is metadata only. It does not implement retention/pruning, live activation, key recovery, or a complete recovery workflow. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused backup/restore integration tests: **10 passed in 0.31s**. Full Replica Engine suite: **749 passed in 3.24s**. `git diff --check origin/feat/replica-encrypted-backup-restore-staging...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Enforce canonical backup catalog metadata
+
+- Tightened staged-restore validation so catalog timestamps must be canonical ISO-8601 values with an explicit zero UTC offset, matching the `created_at_utc` contract.
+- Added fail-closed integration cases for unsupported catalog format versions, malformed backup UUIDs, non-UTC timestamps, mismatched local schema versions, and catalog/replica identity disagreement.
+- Each tampering case verifies that restore publishes no destination and leaves no temporary restore artifact.
+- No live replica activation, key handling, server cursor, backend API, PostgreSQL schema, migration, or production sync behaviour changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused catalog/restore tests, full Replica Engine suite, and `git diff --check`.
