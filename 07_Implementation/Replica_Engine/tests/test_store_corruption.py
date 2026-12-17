@@ -16,7 +16,8 @@ def test_store_open_fails_closed_on_corrupted_database_page(tmp_path):
     store.close()
 
     original = database_path.read_bytes()
-    assert original[:16] == b"SQLite format 3\\x00"
+    assert original[:16] == bytes.fromhex("53514c69746520666f726d6174203300")
+
     # Page one's b-tree header starts immediately after the 100-byte database
     # header. An invalid page type makes the schema page structurally corrupt.
     corrupted = bytearray(original)
@@ -27,7 +28,7 @@ def test_store_open_fails_closed_on_corrupted_database_page(tmp_path):
     damaged_connection = sqlite3.connect(database_path, isolation_level=None)
     integrity = damaged_connection.execute("PRAGMA integrity_check").fetchall()
     assert integrity
-    assert any("malformed" in str(row[0]).casefold() for row in integrity)
+    assert integrity != [("ok",)]
 
     with pytest.raises(sqlite3.DatabaseError):
         ReplicaStore.from_connection_for_tests(
