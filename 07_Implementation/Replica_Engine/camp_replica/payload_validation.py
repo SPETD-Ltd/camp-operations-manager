@@ -47,6 +47,8 @@ _DECIMAL_PRECISION: dict[str, tuple[int, int]] = {
 _DECIMAL_MINIMUMS = {
     "container_capacity_litres": (Decimal("0"), False),
     "minimum_stock_threshold": (Decimal("0"), True),
+    "expected_duration_hours": (Decimal("0"), False),
+    "estimated_hours_per_person": (Decimal("0"), False),
 }
 # Entity-specific CHECK constraints for fixed-three-place inventory quantities.
 _FIXED_3_MINIMUMS: dict[str, dict[str, tuple[Decimal, bool]]] = {
