@@ -271,9 +271,27 @@ def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
     keys = FakeKeyStore()
 
     if failure_point == "fstat":
-        def fail_fstat(descriptor):
-            raise OSError("private descriptor diagnostic")
-        monkeypatch.setattr(device_module.os, "fstat", fail_fstat)
+        import os
+
+        lock_path = database.with_name(database.name + ".open.lock")
+        original_open = device_module.os.open
+        original_fstat = device_module.os.fstat
+        lock_descriptor = None
+
+        def record_lock_open(path, flags, mode=0o777):
+            nonlocal lock_descriptor
+            descriptor = original_open(path, flags, mode)
+            if os.fspath(path) == os.fspath(lock_path):
+                lock_descriptor = descriptor
+            return descriptor
+
+        def fail_lock_fstat(descriptor):
+            if descriptor == lock_descriptor:
+                raise OSError("private descriptor diagnostic")
+            return original_fstat(descriptor)
+
+        monkeypatch.setattr(device_module.os, "open", record_lock_open)
+        monkeypatch.setattr(device_module.os, "fstat", fail_lock_fstat)
     elif failure_point == "fchmod":
         def fail_fchmod(descriptor, mode):
             raise OSError("private permission diagnostic")
