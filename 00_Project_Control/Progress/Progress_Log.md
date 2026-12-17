@@ -4013,3 +4013,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a regression proving a hard-linked target is rejected without changing its contents or permissions.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Revalidate installed snapshot contents during restore
+
+- Restore now rechecks the active installed snapshot's item envelopes, canonical JSON, byte accounting, page coverage, page digests and manifest digest before publishing the restored database.
+- Added regressions for tampered snapshot item records and page digests; updated the restore fixture to contain a complete, internally consistent installed snapshot.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.

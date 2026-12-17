@@ -1,5 +1,7 @@
 """SQLCipher encrypted backup staging-restore integration tests."""
 
+import hashlib
+import json
 import os
 import sqlite3
 import stat
@@ -47,15 +49,47 @@ def _source_backup(tmp_path):
         company_id = str(uuid.uuid4())
         device_id = str(uuid.uuid4())
         snapshot_id = str(uuid.uuid4())
-        digest = "a" * 64
+        item = {
+            "ordinal": 0,
+            "entity_type": "employee",
+            "schema_version": 1,
+            "entity_revision": 7,
+            "entity_id": entity_id,
+            "payload": json.loads(payload),
+        }
+        canonical = lambda value: json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        item_json = canonical(item)
+        payload_json = canonical(item["payload"])
+        digest = hashlib.sha256(canonical([item]).encode("utf-8")).hexdigest()
+        page_digest = digest
         store._db.execute(
             """
             INSERT INTO snapshot_staging (
                 snapshot_id, company_id, device_id, snapshot_revision,
-                item_count, manifest_sha256, page_size, status
-            ) VALUES (?, ?, ?, 12, 1, ?, 100, 'installed')
+                item_count, manifest_sha256, page_size, total_bytes, status
+            ) VALUES (?, ?, ?, 12, 1, ?, 100, ?, 'installed')
             """,
-            (snapshot_id, company_id, device_id, digest),
+            (snapshot_id, company_id, device_id, digest, len(item_json.encode("utf-8"))),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_items (
+                snapshot_id, ordinal, entity_type, entity_id, schema_version,
+                entity_revision, payload_json, item_json
+            ) VALUES (?, 0, 'employee', ?, 1, 7, ?, ?)
+            """,
+            (snapshot_id, entity_id, payload_json, item_json),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_pages (
+                snapshot_id, page_offset, item_count, page_sha256
+            ) VALUES (?, 0, 1, ?)
+            """,
+            (snapshot_id, page_digest),
         )
         store._db.execute(
             """
@@ -72,6 +106,54 @@ def _source_backup(tmp_path):
         return backup, entity_id, payload, metadata
     finally:
         store.close()
+
+
+def test_restore_rejects_corrupt_active_snapshot_page_digest(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-page-digest.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE snapshot_staging_pages SET page_sha256 = ?",
+        ("0" * 64,),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-page-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="page verification failed"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_rejects_corrupt_active_snapshot_item_record(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-snapshot-item.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE snapshot_staging_items SET payload_json = ?",
+        ('{"id":"00000000-0000-4000-8000-000000000000"}',),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-item-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="item records are inconsistent"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
 
 
 def test_restore_stages_verified_encrypted_copy_without_touching_source(tmp_path):

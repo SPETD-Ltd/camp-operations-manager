@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import stat
 import tempfile
@@ -11,7 +13,15 @@ from pathlib import Path
 from typing import Any
 
 from .backup import ReplicaBackupError, _remove_published_file
-from .store import EncryptionUnavailable, ReplicaStore
+from .store import (
+    SNAPSHOT_MAX_BYTES,
+    SNAPSHOT_MAX_ITEMS,
+    SNAPSHOT_MAX_PAGE_SIZE,
+    EncryptionUnavailable,
+    ReplicaStore,
+    canonical_json,
+    manifest_sha256,
+)
 
 
 _SUPPORTED_LOCAL_SCHEMA_VERSION = 2
@@ -153,7 +163,117 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         or snapshot[2] > metadata["last_applied_company_revision"]
     ):
         raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
+    _validate_installed_snapshot_contents(connection, metadata["active_snapshot_id"])
     return metadata
+
+
+def _validate_installed_snapshot_contents(connection: Any, snapshot_id: str) -> None:
+    """Recheck the installed snapshot manifest before trusting a restored backup."""
+    stage = connection.execute(
+        """
+        SELECT item_count, page_size, total_bytes, manifest_sha256
+        FROM snapshot_staging WHERE snapshot_id = ?
+        """,
+        (snapshot_id,),
+    ).fetchone()
+    if stage is None:
+        raise ReplicaBackupError("The backup is missing its active snapshot staging record.")
+
+    item_count, page_size, total_bytes, expected_digest = stage
+    if (
+        isinstance(item_count, bool)
+        or not isinstance(item_count, int)
+        or not 0 <= item_count <= SNAPSHOT_MAX_ITEMS
+        or isinstance(page_size, bool)
+        or not isinstance(page_size, int)
+        or not 1 <= page_size <= SNAPSHOT_MAX_PAGE_SIZE
+        or isinstance(total_bytes, bool)
+        or not isinstance(total_bytes, int)
+        or not 0 <= total_bytes <= SNAPSHOT_MAX_BYTES
+        or not isinstance(expected_digest, str)
+        or len(expected_digest) != 64
+        or any(character not in "0123456789abcdef" for character in expected_digest)
+    ):
+        raise ReplicaBackupError("The backup contains invalid active snapshot bounds.")
+
+    rows = connection.execute(
+        """
+        SELECT ordinal, entity_type, entity_id, schema_version, entity_revision,
+               payload_json, item_json
+        FROM snapshot_staging_items WHERE snapshot_id = ? ORDER BY ordinal
+        """,
+        (snapshot_id,),
+    ).fetchall()
+    if len(rows) != item_count:
+        raise ReplicaBackupError("The backup active snapshot item count is inconsistent.")
+
+    items: list[dict[str, Any]] = []
+    stored_bytes = 0
+    for expected_ordinal, row in enumerate(rows):
+        ordinal, entity_type, entity_id, schema_version, entity_revision, payload_json, item_json = row
+        try:
+            item = json.loads(item_json)
+            payload = json.loads(payload_json)
+        except (TypeError, ValueError):
+            raise ReplicaBackupError("The backup active snapshot contains invalid JSON.") from None
+        if (
+            not isinstance(item, dict)
+            or set(item) != {
+                "ordinal", "entity_type", "schema_version", "entity_revision",
+                "entity_id", "payload",
+            }
+            or isinstance(item.get("ordinal"), bool)
+            or not isinstance(item.get("ordinal"), int)
+            or item["ordinal"] != expected_ordinal
+            or not isinstance(entity_type, str)
+            or not isinstance(entity_id, str)
+            or isinstance(schema_version, bool)
+            or not isinstance(schema_version, int)
+            or schema_version < 1
+            or isinstance(entity_revision, bool)
+            or not isinstance(entity_revision, int)
+            or entity_revision < 0
+            or not isinstance(payload, dict)
+            or item["entity_type"] != entity_type
+            or item["entity_id"] != entity_id
+            or item["schema_version"] != schema_version
+            or item["entity_revision"] != entity_revision
+            or item["payload"] != payload
+            or canonical_json(item) != item_json
+            or canonical_json(payload) != payload_json
+        ):
+            raise ReplicaBackupError("The backup active snapshot item records are inconsistent.")
+        stored_bytes += len(item_json.encode("utf-8"))
+        items.append(item)
+
+    manifest_bytes = stored_bytes + 2 + max(item_count - 1, 0)
+    if stored_bytes != total_bytes or manifest_bytes > SNAPSHOT_MAX_BYTES:
+        raise ReplicaBackupError("The backup active snapshot byte count is inconsistent.")
+
+    page_rows = connection.execute(
+        """
+        SELECT page_offset, item_count, page_sha256
+        FROM snapshot_staging_pages WHERE snapshot_id = ? ORDER BY page_offset
+        """,
+        (snapshot_id,),
+    ).fetchall()
+    expected_offsets = list(range(0, item_count, page_size))
+    if [row[0] for row in page_rows] != expected_offsets:
+        raise ReplicaBackupError("The backup active snapshot pages are incomplete.")
+    for page_offset, recorded_count, recorded_digest in page_rows:
+        page_items = items[page_offset:page_offset + page_size]
+        actual_digest = hashlib.sha256(
+            canonical_json(page_items).encode("utf-8")
+        ).hexdigest()
+        if (
+            recorded_count != len(page_items)
+            or not isinstance(recorded_digest, str)
+            or recorded_digest != actual_digest
+        ):
+            raise ReplicaBackupError("The backup active snapshot page verification failed.")
+
+    if manifest_sha256(items) != expected_digest:
+        raise ReplicaBackupError("The backup active snapshot manifest verification failed.")
 
 
 def restore_encrypted_backup_to_staging(
