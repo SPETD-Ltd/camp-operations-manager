@@ -45,6 +45,7 @@ from .reference_index import (
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_PAGE_SIZE = 500
 SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
+SQLITE_INTEGER_MAX = (1 << 63) - 1
 _fstat = os.fstat
 
 
@@ -153,7 +154,7 @@ def _validate_update(entity_type: str, schema_version: int, payload: Any) -> Non
 def _positive_int(value: Any, field: str, *, allow_zero: bool = False) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ReplicaIntegrityError(f"Invalid {field} integer.")
-    if value < (0 if allow_zero else 1):
+    if value < (0 if allow_zero else 1) or value > SQLITE_INTEGER_MAX:
         raise ReplicaIntegrityError(f"Invalid {field} integer.")
     return value
 
