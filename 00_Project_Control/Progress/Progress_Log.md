@@ -4005,3 +4005,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added encrypted-backup tampering regressions for negative/fractional active snapshot revisions and fractional catalog format versions.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Reject hard-linked encrypted database paths
+
+- Encrypted replica database preparation now requires the opened database file to be regular and have exactly one hard link before changing permissions or opening SQLCipher.
+- Added a regression proving a hard-linked target is rejected without changing its contents or permissions.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
