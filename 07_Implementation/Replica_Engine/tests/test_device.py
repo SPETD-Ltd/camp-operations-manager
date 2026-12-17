@@ -1,5 +1,6 @@
 """Device-aware encrypted replica opening and key lifecycle tests."""
 
+import multiprocessing
 import stat
 
 import pytest
@@ -31,6 +32,48 @@ class FakeKeyStore:
         return self.key
 
 
+class SharedProcessKeyStore:
+    """File-independent key-store fake with state shared by spawned processes."""
+
+    def __init__(self, values, calls, lock):
+        self.values = values
+        self.calls = calls
+        self.lock = lock
+
+    def load_or_create_key(self, device_id):
+        with self.lock:
+            self.calls.append("create")
+            if device_id not in self.values:
+                self.values[device_id] = bytes(range(32)).hex()
+            return bytes.fromhex(self.values[device_id])
+
+    def load_key(self, device_id):
+        with self.lock:
+            self.calls.append("load")
+            value = self.values.get(device_id)
+            if value is None:
+                raise OSKeyStoreError("No replica encryption key exists")
+            return bytes.fromhex(value)
+
+
+def _open_replica_in_process(database, values, calls, key_lock, start, results):
+    try:
+        start.wait(timeout=10)
+        keys = SharedProcessKeyStore(values, calls, key_lock)
+        store = open_device_replica(
+            database,
+            device_id=DEVICE,
+            supported_schemas=SCHEMAS,
+            key_store=keys,
+        )
+        try:
+            results.put(("ok", store.encrypted))
+        finally:
+            store.close()
+    except Exception as exc:
+        results.put(("error", type(exc).__name__, str(exc)))
+
+
 def test_new_database_provisions_key_and_opens_encrypted_store(tmp_path):
     database = tmp_path / "replica.db"
     keys = FakeKeyStore()
@@ -52,6 +95,46 @@ def test_new_database_provisions_key_and_opens_encrypted_store(tmp_path):
     assert keys.load_calls == 0
     assert stat.S_IMODE(database.stat().st_mode) == 0o600
     assert stat.S_IMODE((tmp_path / "replica.db.open.lock").stat().st_mode) == 0o600
+
+
+def test_concurrent_first_open_across_processes_provisions_one_key(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    database = str(tmp_path / "replica.db")
+
+    with context.Manager() as manager:
+        values = manager.dict()
+        calls = manager.list()
+        key_lock = manager.Lock()
+        start = context.Barrier(3)
+        results = context.Queue()
+        processes = [
+            context.Process(
+                target=_open_replica_in_process,
+                args=(database, values, calls, key_lock, start, results),
+            )
+            for _ in range(2)
+        ]
+
+        for process in processes:
+            process.start()
+        start.wait(timeout=10)
+
+        for process in processes:
+            process.join(timeout=20)
+
+        still_running = [process for process in processes if process.is_alive()]
+        for process in still_running:
+            process.terminate()
+            process.join(timeout=5)
+
+        assert not still_running, "concurrent replica opens did not finish"
+        assert [process.exitcode for process in processes] == [0, 0]
+        outcomes = [results.get(timeout=5) for _ in processes]
+        assert outcomes == [("ok", True), ("ok", True)]
+        assert list(calls).count("create") == 1
+        assert list(calls).count("load") == 1
+        assert len(values) == 1
+        assert DEVICE in values
 
 
 def test_existing_database_uses_load_only_and_reopens(tmp_path):
