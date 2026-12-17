@@ -24,6 +24,7 @@ The HTTP transport can now be constructed directly from the credential vault, wh
 - Transactional delta journal, entity projection mutation, reference-index mutation, and applied-cursor update.
 - Subprocess regression tests verify that the OS releases the cross-process sync lock when its owning process terminates, allowing a waiting sync process to continue, and that terminating a process with an uncommitted local-store transaction causes SQLite recovery to roll back the incomplete transaction before the store can be used again.
 - A spawned-process regression test starts two independent first-run desktop opens together and verifies the opening lock serializes key provisioning: exactly one process creates the key, the other loads it, and both open the same encrypted database successfully.
+- A process-termination regression test holds the device-opening lock in a child process, terminates that process, and verifies a subsequent first-run open acquires the lock and provisions its key successfully.
 - A corruption regression test damages the SQLite schema page and verifies that store initialisation fails closed without silently rewriting the damaged database file.
 - A real SQLCipher integration regression damages an authenticated ciphertext page and verifies that opening with the correct key fails closed without rewriting the damaged encrypted file.
 - A SQLCipher downgrade regression verifies that an existing plaintext SQLite database is rejected and left byte-for-byte unchanged; production opening never silently converts plaintext data.
