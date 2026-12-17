@@ -8,7 +8,6 @@ import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 from .backup import ReplicaBackupError
 from .store import EncryptionUnavailable, ReplicaStore
@@ -97,6 +96,23 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         or metadata["state"] not in {"awaiting_snapshot_ack", "ready"}
     ):
         raise ReplicaBackupError("The backup contains inconsistent replica cursors.")
+
+    snapshot = connection.execute(
+        """
+        SELECT company_id, device_id, snapshot_revision, manifest_sha256, status
+        FROM snapshot_staging WHERE snapshot_id = ?
+        """,
+        (metadata["active_snapshot_id"],),
+    ).fetchone()
+    if (
+        snapshot is None
+        or snapshot[0] != metadata["company_id"]
+        or snapshot[1] != metadata["device_id"]
+        or snapshot[3] != metadata["manifest_sha256"]
+        or snapshot[4] != "installed"
+        or snapshot[2] > metadata["last_applied_company_revision"]
+    ):
+        raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
     return metadata
 
 
