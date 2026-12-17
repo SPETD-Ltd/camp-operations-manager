@@ -91,3 +91,6 @@ The encrypted database opener rejects hard-linked database paths before changing
 
 
 Encrypted backup restore revalidates the installed active snapshot's stored item envelopes, payload projections, page offsets and page digests, manifest digest, item count, and byte counters before publishing a staging copy. This catches internally inconsistent snapshot staging data even when the SQLite file-level integrity check succeeds.
+
+
+Restore also requires installed snapshot item and payload JSON to retain the exact canonical encoding used by the replica store. This rejects duplicate-key or non-canonical JSON representations and enforces integer types for numeric item-envelope fields.
