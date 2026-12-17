@@ -3863,3 +3863,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for missing, empty, malformed, timezone-naive, and non-string timestamps. Every invalid response must leave the local credential untouched.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
 - **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.
+
+
+## 17 December 2026 — Exercise the real credential vault through the transport lifecycle
+
+- Added integration coverage using the actual `DeviceCredentialStore` with a native-backend test double, rather than a transport-only mock.
+- Exercised bearer-only registration, persisted credential loading, server-first rotation and local vault replacement, followed by server-confirmed revocation and local deletion.
+- Added an end-to-end registration retry where the first keyring write succeeds but read-back fails. The exact registration request is retried, the existing credential is recognised without a second write, and the transport is constructed successfully.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.
