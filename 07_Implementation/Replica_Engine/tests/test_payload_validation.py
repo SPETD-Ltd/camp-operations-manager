@@ -68,6 +68,14 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "employment_period":
+        payload["status"] = "active"
+
+    if entity == "employment_status_event":
+        payload["event_type"] = "commenced"
+        payload["from_status"] = None
+        payload["to_status"] = "active"
+
     if entity == "inventory_stock_transaction":
         payload["status"] = "posted"
         payload["transaction_type"] = "receipt"
@@ -323,6 +331,82 @@ def test_partial_task_reference_update_is_checked_against_merged_record():
 
     with pytest.raises(PayloadValidationError, match="must be null"):
         validate_delivery_payload("task", 1, merged)
+
+
+def test_active_employment_period_accepts_null_separation_fields():
+    payload = make_payload("employment_period")
+    assert payload["end_date"] is None
+    assert payload["status_changed_at"] is None
+    validate_delivery_payload("employment_period", 1, payload)
+
+
+def test_active_employment_period_rejects_separation_date():
+    payload = make_payload("employment_period")
+    payload["end_date"] = "2026-12-16"
+
+    with pytest.raises(PayloadValidationError, match="active periods"):
+        validate_delivery_payload("employment_period", 1, payload)
+
+
+def test_separated_employment_period_requires_change_timestamp():
+    payload = make_payload("employment_period")
+    payload["status"] = "resigned"
+    payload["end_date"] = "2026-12-16"
+    payload["status_changed_at"] = None
+
+    with pytest.raises(PayloadValidationError, match="require an end date"):
+        validate_delivery_payload("employment_period", 1, payload)
+
+
+def test_employment_period_rejects_private_hr_fields():
+    payload = make_payload("employment_period")
+    payload["status_reason"] = "Confidential HR note"
+
+    with pytest.raises(PayloadValidationError, match="unexpected fields"):
+        validate_delivery_payload("employment_period", 1, payload)
+
+
+def test_employment_period_update_accepts_only_contract_fields():
+    validate_update_payload(
+        "employment_period",
+        1,
+        {
+            "end_date": "2026-12-16",
+            "status": "resigned",
+            "status_changed_at": "2026-12-16T08:00:00+11:00",
+        },
+    )
+
+
+def test_employment_status_event_accepts_commencement_with_null_from_status():
+    payload = make_payload("employment_status_event")
+    assert payload["from_status"] is None
+    validate_delivery_payload("employment_status_event", 1, payload)
+
+
+def test_employment_status_event_rejects_mismatched_transition():
+    payload = make_payload("employment_status_event")
+    payload["event_type"] = "resigned"
+    payload["from_status"] = "active"
+    payload["to_status"] = "dismissed"
+
+    with pytest.raises(PayloadValidationError, match="transition from active"):
+        validate_delivery_payload("employment_status_event", 1, payload)
+
+
+def test_employment_status_event_rejects_private_reason_and_actor_fields():
+    payload = make_payload("employment_status_event")
+    payload["reason"] = "Confidential HR note"
+
+    with pytest.raises(PayloadValidationError, match="unexpected fields"):
+        validate_delivery_payload("employment_status_event", 1, payload)
+
+
+def test_employment_status_event_is_immutable():
+    with pytest.raises(PayloadValidationError, match="does not permit"):
+        validate_update_payload(
+            "employment_status_event", 1, {"to_status": "resigned"}
+        )
 
 
 def test_unknown_entity_fails_closed():
