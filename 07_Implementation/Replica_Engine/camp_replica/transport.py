@@ -116,8 +116,10 @@ class GMReplicaHTTPTransport:
             not isinstance(base_url, str)
             or not base_url
             or base_url != base_url.strip()
-            or any(ord(character) < 33 or ord(character) == 127 for character in base_url)
+            or any(character.isspace() or ord(character) < 33 or ord(character) == 127 for character in base_url)
             or "\\" in base_url
+            or "?" in base_url
+            or "#" in base_url
         ):
             raise ValueError("Sync base URL must be a valid absolute HTTP(S) URL.")
         try:
