@@ -69,11 +69,15 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
     except (ValueError, TypeError, AttributeError):
         raise ReplicaBackupError("The backup catalog identity or timestamp is invalid.") from None
     if (
-        catalog[0] != 1
+        isinstance(catalog[0], bool)
+        or not isinstance(catalog[0], int)
+        or catalog[0] != 1
         or str(backup_id) != catalog[1]
         or created_at.tzinfo is None
         or created_at.utcoffset() != timedelta(0)
         or created_at.isoformat(timespec="seconds") != catalog[2]
+        or isinstance(catalog[3], bool)
+        or not isinstance(catalog[3], int)
         or catalog[3] != connection.execute("PRAGMA user_version").fetchone()[0]
         or catalog[3] <= 0
     ):
@@ -143,6 +147,9 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         or snapshot[1] != metadata["device_id"]
         or snapshot[3] != metadata["manifest_sha256"]
         or snapshot[4] != "installed"
+        or isinstance(snapshot[2], bool)
+        or not isinstance(snapshot[2], int)
+        or snapshot[2] < 1
         or snapshot[2] > metadata["last_applied_company_revision"]
     ):
         raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
