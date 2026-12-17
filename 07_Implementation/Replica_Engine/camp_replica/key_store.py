@@ -110,9 +110,17 @@ def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
             "Could not acquire the replica key coordination lock."
         ) from None
     finally:
+        # Releasing a coordination lock is cleanup. Never let an unlock or
+        # close error replace the credential-store operation's real result.
         if locked:
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
-        os.close(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 class OSKeyStore:
