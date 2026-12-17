@@ -3787,3 +3787,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test-only changes. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - Initial validation exposed test-harness interference: monkeypatching the shared `os.fstat` function affected unrelated descriptors used by pytest and filesystem helpers. The fault injection is now scoped to the exact lock descriptor by recording the descriptor returned for the lock path; production lock handling was already translating the intended `fstat` error correctly.
 **Local verification (2026-12-17):** Focused key-store/device tests: **43 passed in 0.22s**. Full Replica Engine suite: **785 passed in 2.92s**. Incremental `git diff --check origin/fix/replica-lock-hardlink-rejection...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Verify concurrent first-run replica opening across processes
+
+- Added a spawned-process regression that starts two independent first-run desktop opens together against the same new database.
+- Uses process-shared fake credential storage to verify the opening lock serializes first-run detection and key provisioning: exactly one process creates the key, the other loads it, and both successfully open the same encrypted database.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused device tests, full Replica Engine suite, and incremental `git diff --check`.
