@@ -80,6 +80,11 @@ def test_transport_requires_https_except_loopback():
         bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     )
     assert local
+    ipv6_local = GMReplicaHTTPTransport(
+        base_url="http://[::1]:8000", device_id=DEVICE_ID,
+        bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    )
+    assert ipv6_local
 
 
 def test_snapshot_create_sends_both_credentials_and_closes_response():
@@ -568,6 +573,9 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
     [
         {"base_url": "https://user:pass@example.test"},
         {"base_url": "https://@example.test"},
+        {"base_url": "https:///missing-host"},
+        {"base_url": "https://:443"},
+        {"base_url": "ftp://sync.example.test"},
         {"base_url": "https://example.test?token=x"},
         {"base_url": "https://example.test#fragment"},
         {"base_url": "https://example.test?"},
