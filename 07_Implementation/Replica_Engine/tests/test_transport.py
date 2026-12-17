@@ -599,6 +599,7 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"device_token": "x" * 8193},
         {"timeout": float("nan")},
         {"timeout": float("inf")},
+        {"timeout": 10**10000},
         {"timeout": True},
         {"max_response_bytes": True},
     ],
