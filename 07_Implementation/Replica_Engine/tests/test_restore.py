@@ -361,3 +361,35 @@ def test_restore_preserves_publication_error_when_rollback_unlink_fails(
         )
     assert destination.is_file()
     assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_preserves_publication_error_when_temporary_unlink_fails(
+    tmp_path, monkeypatch
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "temp-cleanup-failed-restore.db"
+    original_unlink = Path.unlink
+
+    def fail_publication(source, target, *, follow_symlinks=True):
+        raise OSError("simulated restore publication failure")
+
+    def fail_temporary_unlink(path, *args, **kwargs):
+        if path.name.endswith(".restore-tmp"):
+            raise OSError("simulated temporary restore unlink failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr("camp_replica.restore.os.link", fail_publication)
+    monkeypatch.setattr(Path, "unlink", fail_temporary_unlink)
+    with pytest.raises(
+        ReplicaBackupError,
+        match="Could not verify and stage the encrypted replica backup",
+    ):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    leftovers = list(tmp_path.glob(".*.restore-tmp"))
+    assert len(leftovers) == 1
+    assert stat.S_IMODE(leftovers[0].stat().st_mode) == 0o600
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp-wal")) == []
