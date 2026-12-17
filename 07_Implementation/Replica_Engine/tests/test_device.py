@@ -261,7 +261,7 @@ def test_open_lock_close_failure_does_not_mask_key_store_error(tmp_path, monkeyp
     assert database.read_bytes() == b"existing encrypted database"
 
 
-@pytest.mark.parametrize("failure_point", ["fstat", "flock"])
+@pytest.mark.parametrize("failure_point", ["fstat", "fchmod", "flock"])
 def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
     tmp_path, monkeypatch, failure_point
 ):
@@ -274,6 +274,10 @@ def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
         def fail_fstat(descriptor):
             raise OSError("private descriptor diagnostic")
         monkeypatch.setattr(device_module.os, "fstat", fail_fstat)
+    elif failure_point == "fchmod":
+        def fail_fchmod(descriptor, mode):
+            raise OSError("private permission diagnostic")
+        monkeypatch.setattr(device_module.os, "fchmod", fail_fchmod)
     else:
         def fail_flock(descriptor, operation):
             raise OSError("private flock diagnostic")
@@ -290,3 +294,32 @@ def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
     assert keys.load_calls == 0
     assert keys.create_calls == 0
     assert not database.exists()
+
+
+
+def test_database_parent_directory_preparation_failure_is_sanitized_before_key_access(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    database = tmp_path / "nested" / "replica.db"
+    keys = FakeKeyStore()
+    original_mkdir = Path.mkdir
+
+    def fail_database_directory(path, *args, **kwargs):
+        if path == database.parent:
+            raise OSError("private directory diagnostic")
+        return original_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", fail_database_directory)
+    with pytest.raises(
+        EncryptionUnavailable, match="Could not prepare the replica database directory"
+    ) as error:
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert "private" not in str(error.value)
+    assert keys.load_calls == 0
+    assert keys.create_calls == 0
+    assert not database.parent.exists()
