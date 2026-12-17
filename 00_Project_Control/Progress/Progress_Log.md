@@ -3543,3 +3543,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
+
+## 17 December 2026 — Replica store corruption fail-closed regression
+
+- Added a regression test that creates a valid local SQLite store, corrupts the schema page's b-tree header, and confirms SQLite reports the damaged database.
+- Verifies store initialisation raises a database error rather than silently accepting the damaged store, and confirms the damaged file bytes remain unchanged after the failed open.
+- Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused and full Replica Engine tests.
