@@ -322,7 +322,7 @@ def test_key_lock_parent_directory_failure_is_sanitized(tmp_path, monkeypatch):
     assert not lock_path.parent.exists()
 
 
-@pytest.mark.parametrize("failure_point", ["fstat", "flock"])
+@pytest.mark.parametrize("failure_point", ["fstat", "fchmod", "flock"])
 def test_key_lock_acquisition_os_errors_are_sanitized_before_backend_access(
     tmp_path, monkeypatch, failure_point
 ):
@@ -333,6 +333,10 @@ def test_key_lock_acquisition_os_errors_are_sanitized_before_backend_access(
         def fail_fstat(descriptor):
             raise OSError("private descriptor diagnostic")
         monkeypatch.setattr(key_store.os, "fstat", fail_fstat)
+    elif failure_point == "fchmod":
+        def fail_fchmod(descriptor, mode):
+            raise OSError("private permission diagnostic")
+        monkeypatch.setattr(key_store.os, "fchmod", fail_fchmod)
     else:
         def fail_flock(descriptor, operation):
             raise OSError("private flock diagnostic")
