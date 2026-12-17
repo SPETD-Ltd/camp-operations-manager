@@ -163,3 +163,17 @@ def test_restore_rejects_inconsistent_backup_cursors(tmp_path):
         )
 
     assert not destination.exists()
+
+
+def test_restore_rejects_symlinked_backup_source(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    symlink = tmp_path / "backup-link.db"
+    symlink.symlink_to(backup)
+    destination = tmp_path / "symlink-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="not a symlink"):
+        restore_encrypted_backup_to_staging(
+            symlink, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
