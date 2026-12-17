@@ -281,6 +281,37 @@ def test_goods_receipt_nested_quantity_requires_three_decimals():
         validate_delivery_payload("inventory_goods_receipt", 1, payload)
 
 
+def test_fixed_three_place_quantity_rejects_numeric_precision_overflow():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0]["quantity"] = "10000000000000.000"
+
+    with pytest.raises(PayloadValidationError, match="numeric precision or scale"):
+        validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_fixed_three_place_quantity_accepts_numeric_precision_boundary():
+    payload = make_payload("inventory_stock_transaction")
+    payload["lines"][0]["quantity"] = "9999999999999.999"
+
+    validate_delivery_payload("inventory_stock_transaction", 1, payload)
+
+
+def test_numeric_decimal_rejects_scale_beyond_database_column():
+    payload = make_payload("task")
+    payload["expected_duration_hours"] = "1.234"
+
+    with pytest.raises(PayloadValidationError, match="numeric precision or scale"):
+        validate_delivery_payload("task", 1, payload)
+
+
+def test_numeric_decimal_rejects_integer_precision_overflow():
+    payload = make_payload("task")
+    payload["expected_duration_hours"] = "100000000.00"
+
+    with pytest.raises(PayloadValidationError, match="numeric precision or scale"):
+        validate_delivery_payload("task", 1, payload)
+
+
 def test_nested_line_rejects_unexpected_field():
     payload = make_payload("inventory_goods_receipt")
     payload["lines"][0]["extra"] = "not allowed"
