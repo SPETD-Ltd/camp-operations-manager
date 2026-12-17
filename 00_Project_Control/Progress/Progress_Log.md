@@ -3812,4 +3812,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a spawned-process regression that holds the OS-key coordination lock, terminates the lock-owning process, and verifies a waiting process can acquire the same lock.
 - After the recovery check, verifies a normal OS-key credential provisioning operation succeeds using that lock path.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
-- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff --check.
+**Local verification (2026-12-17):** Focused key-store/device tests: **46 passed in 1.79s**. Full Replica Engine suite: **788 passed in 6.25s**. Incremental `git diff --check origin/test/replica-open-lock-process-crash-recovery...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Verify device-credential vault failure recovery
+
+- Added regressions for credential rotation write failures and uncertain read-back after a successful write. The latter verifies an exact-proposal retry safely completes the rotation.
+- Added deletion regressions for backend errors and uncertain read-back after deletion. They verify sanitized errors, preservation when deletion fails, and safe idempotent retry when deletion already reached the keyring.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+**Local verification (2026-12-17):** Focused credential/key-store/device tests: **67 passed in 1.64s**. Full Replica Engine suite: **792 passed in 4.31s**. Incremental `git diff --check origin/test/replica-key-lock-process-crash-recovery...HEAD` completed with no output/errors.
