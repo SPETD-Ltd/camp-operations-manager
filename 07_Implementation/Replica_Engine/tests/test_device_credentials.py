@@ -98,10 +98,13 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(
         def __init__(self):
             super().__init__()
             self.fail_next_read = False
+            self.fail_once = True
 
         def set_password(self, service, account, password):
             super().set_password(service, account, password)
-            self.fail_next_read = True
+            if self.fail_once:
+                self.fail_next_read = True
+                self.fail_once = False
 
         def get_password(self, service, account):
             if self.fail_next_read:
@@ -206,7 +209,6 @@ def test_noncanonical_device_identity_is_rejected(tmp_path, device_id):
 
     with pytest.raises(DeviceCredentialError, match="identity"):
         store.store_credential(device_id, "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt")
-
 
 
 def test_rotation_write_failure_preserves_existing_credential(tmp_path, monkeypatch):
