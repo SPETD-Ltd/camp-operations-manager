@@ -79,3 +79,47 @@ def test_sqlcipher_file_is_encrypted_rejects_wrong_key_and_reopens(tmp_path):
         assert row == (1, 1, payload, 0)
     finally:
         reopened.close()
+
+
+def test_sqlcipher_open_fails_closed_on_ciphertext_corruption(tmp_path):
+    database_path = tmp_path / "corrupted-replica.db"
+    key = bytes(range(32))
+
+    store = ReplicaStore.open_encrypted(
+        database_path,
+        key=key,
+        supported_schemas=SCHEMAS,
+    )
+    store._db.execute(
+        """
+        INSERT INTO replica_entities (
+            entity_type, entity_id, schema_version, entity_revision,
+            payload_json, is_tombstone
+        ) VALUES (?, ?, ?, ?, ?, 0)
+        """,
+        ("employee", str(uuid.uuid4()), 1, 1, '{"id":"ciphertext-corruption-probe"}'),
+    )
+    store.close()
+
+    original = database_path.read_bytes()
+    assert len(original) > 128
+    assert not original.startswith(b"SQLite format 3\\x00")
+
+    # SQLCipher reserves the first 16 bytes for the database salt. Damage a
+    # ciphertext byte in page one so authentication must fail on the next open.
+    corrupted = bytearray(original)
+    corrupted[64] ^= 0x01
+    database_path.write_bytes(corrupted)
+    damaged_bytes = database_path.read_bytes()
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="Could not unlock the encrypted replica database",
+    ):
+        ReplicaStore.open_encrypted(
+            database_path,
+            key=key,
+            supported_schemas=SCHEMAS,
+        )
+
+    assert database_path.read_bytes() == damaged_bytes
