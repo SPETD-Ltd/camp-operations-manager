@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from .store import EncryptionUnavailable, ReplicaBackupError, ReplicaStore
+from .backup import ReplicaBackupError
+from .store import EncryptionUnavailable, ReplicaStore
 
 
 _SUPPORTED_LOCAL_SCHEMA_VERSION = 2
