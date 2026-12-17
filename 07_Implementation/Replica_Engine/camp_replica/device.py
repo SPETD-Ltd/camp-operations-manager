@@ -15,12 +15,16 @@ from typing import Any, Iterator
 from .key_store import OSKeyStore, OSKeyStoreError
 from .store import EncryptionUnavailable, ReplicaStore
 
+_fstat = os.fstat
+
 
 @contextmanager
 def _exclusive_open_lock(path: Path) -> Iterator[None]:
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
     try:
         descriptor = os.open(path, flags, 0o600)
     except OSError:
@@ -31,7 +35,7 @@ def _exclusive_open_lock(path: Path) -> Iterator[None]:
     locked = False
     try:
         try:
-            metadata = os.fstat(descriptor)
+            metadata = _fstat(descriptor)
             if not stat.S_ISREG(metadata.st_mode):
                 raise EncryptionUnavailable(
                     "The replica opening lock must be a regular file."
