@@ -30,20 +30,21 @@ def _exclusive_open_lock(path: Path) -> Iterator[None]:
 
     locked = False
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise EncryptionUnavailable(
+                    "The replica opening lock must be a regular file."
+                )
+            os.fchmod(descriptor, 0o600)
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            locked = True
+        except EncryptionUnavailable:
+            raise
+        except OSError:
             raise EncryptionUnavailable(
-                "The replica opening lock must be a regular file."
-            )
-        os.fchmod(descriptor, 0o600)
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        locked = True
+                "Could not securely acquire the replica opening lock."
+            ) from None
         yield
-    except EncryptionUnavailable:
-        raise
-    except OSError:
-        raise EncryptionUnavailable(
-            "Could not securely acquire the replica opening lock."
-        ) from None
     finally:
         # Releasing a opening lock is cleanup. Never let an unlock or
         # close error replace the replica-opening operation's real result.
