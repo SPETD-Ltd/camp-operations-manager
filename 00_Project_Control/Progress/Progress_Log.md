@@ -3662,3 +3662,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
+
+## 17 December 2026 — Verify publication rollback after directory fsync failure
+
+- Added backup and staged-restore fault-injection tests that allow the temporary file fsync to succeed, then fail the containing-directory fsync after atomic publication.
+- Both operations must remove the newly published destination and leave no temporary artifact when durable publication cannot be confirmed.
+- Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
