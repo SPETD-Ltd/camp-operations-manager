@@ -25,16 +25,30 @@ def test_store_open_fails_closed_on_corrupted_database_page(tmp_path):
     database_path.write_bytes(corrupted)
     damaged_bytes = database_path.read_bytes()
 
+    # SQLite versions may report this corruption either as a diagnostic row
+    # or by raising DatabaseError while running integrity_check.
+    integrity_connection = sqlite3.connect(database_path, isolation_level=None)
+    try:
+        try:
+            integrity = integrity_connection.execute(
+                "PRAGMA integrity_check"
+            ).fetchall()
+        except sqlite3.DatabaseError:
+            integrity_detected = True
+        else:
+            integrity_detected = bool(integrity) and integrity != [("ok",)]
+        assert integrity_detected
+    finally:
+        integrity_connection.close()
+
     damaged_connection = sqlite3.connect(database_path, isolation_level=None)
-    integrity = damaged_connection.execute("PRAGMA integrity_check").fetchall()
-    assert integrity
-    assert integrity != [("ok",)]
+    try:
+        with pytest.raises(sqlite3.DatabaseError):
+            ReplicaStore.from_connection_for_tests(
+                damaged_connection, supported_schemas=SCHEMAS
+            )
+    finally:
+        damaged_connection.close()
 
-    with pytest.raises(sqlite3.DatabaseError):
-        ReplicaStore.from_connection_for_tests(
-            damaged_connection, supported_schemas=SCHEMAS
-        )
-
-    damaged_connection.close()
     # Opening a damaged store must not silently replace or rewrite its bytes.
     assert database_path.read_bytes() == damaged_bytes
