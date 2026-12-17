@@ -1126,7 +1126,8 @@ def validate_container_reclassification_documents(
         transaction_id = record.get("posted_transaction_id")
         if (
             (status == "draft" and any(
-                value is not None for value in (reviewed_at, posted_at, cancelled_at, transaction_id)
+                value is not None
+                for value in (reviewed_at, posted_at, cancelled_at, transaction_id)
             ))
             or (status == "reviewed" and (
                 not reviewed_at
@@ -1193,7 +1194,6 @@ def validate_container_reclassification_documents(
                     f"Container reclassification line {source_line.get('id')} does not match its full/empty item company, base unit, state or whole quantity."
                 )
 
-        transaction_id = record.get("posted_transaction_id")
         if transaction_id is None:
             if record.get("status") == "posted":
                 raise CrossDocumentValidationError(
