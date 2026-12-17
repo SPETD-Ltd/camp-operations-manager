@@ -696,3 +696,24 @@ def test_http_error_close_failure_does_not_mask_sanitized_status():
     assert str(error.value) == "Sync server returned HTTP 403: request rejected"
     assert "private" not in str(error.value)
     assert "sensitive" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        http.client.RemoteDisconnected("private connection diagnostic"),
+        http.client.IncompleteRead(b"partial response", 100),
+    ],
+)
+def test_http_protocol_failures_are_sanitized(failure):
+    opener = FakeOpener({})
+
+    def reject(request, timeout):
+        raise failure
+
+    opener.open = reject
+    with pytest.raises(SyncTransportError, match="Could not reach the sync server") as error:
+        transport(opener).create_snapshot()
+
+    assert "private" not in str(error.value)
+    assert "partial response" not in str(error.value)
