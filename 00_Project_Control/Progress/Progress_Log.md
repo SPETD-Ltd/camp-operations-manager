@@ -3805,3 +3805,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - This exercises the operating-system guarantee that process termination closes the lock descriptor and releases its advisory lock, preventing an abandoned opening lock from permanently blocking desktop startup.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff --check.
+
+
+## 17 December 2026 — Verify OS-key lock recovery after process termination
+
+- Added a spawned-process regression that holds the OS-key coordination lock, terminates the lock-owning process, and verifies a waiting process can acquire the same lock.
+- After the recovery check, verifies a normal OS-key credential provisioning operation succeeds using that lock path.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff --check.
