@@ -1,6 +1,7 @@
 """Device-aware encrypted replica opening and key lifecycle tests."""
 
 import multiprocessing
+import os
 import stat
 from pathlib import Path
 
@@ -288,6 +289,23 @@ def test_open_lock_hard_link_is_rejected_without_changing_target(tmp_path):
     assert keys.load_calls == 0
 
 
+def test_open_lock_fifo_is_rejected_without_blocking(tmp_path):
+    lock = tmp_path / "replica.db.open.lock"
+    os.mkfifo(lock)
+    keys = FakeKeyStore()
+
+    with pytest.raises(EncryptionUnavailable, match="regular file"):
+        open_device_replica(
+            tmp_path / "replica.db",
+            device_id=DEVICE,
+            supported_schemas=SCHEMAS,
+            key_store=keys,
+        )
+
+    assert keys.create_calls == 0
+    assert keys.load_calls == 0
+
+
 def test_open_lock_symlink_is_rejected(tmp_path):
     target = tmp_path / "target"
     target.write_text("do not modify")
@@ -398,27 +416,9 @@ def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
     keys = FakeKeyStore()
 
     if failure_point == "fstat":
-        import os
-
-        lock_path = database.with_name(database.name + ".open.lock")
-        original_open = device_module.os.open
-        original_fstat = device_module.os.fstat
-        lock_descriptor = None
-
-        def record_lock_open(path, flags, mode=0o777):
-            nonlocal lock_descriptor
-            descriptor = original_open(path, flags, mode)
-            if os.fspath(path) == os.fspath(lock_path):
-                lock_descriptor = descriptor
-            return descriptor
-
         def fail_lock_fstat(descriptor):
-            if descriptor == lock_descriptor:
-                raise OSError("private descriptor diagnostic")
-            return original_fstat(descriptor)
-
-        monkeypatch.setattr(device_module.os, "open", record_lock_open)
-        monkeypatch.setattr(device_module.os, "fstat", fail_lock_fstat)
+            raise OSError("private descriptor diagnostic")
+        monkeypatch.setattr(device_module, "_fstat", fail_lock_fstat)
     elif failure_point == "fchmod":
         def fail_fchmod(descriptor, mode):
             raise OSError("private permission diagnostic")
