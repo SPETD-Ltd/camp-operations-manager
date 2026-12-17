@@ -126,6 +126,39 @@ def test_restore_removes_published_file_when_directory_fsync_fails(tmp_path, mon
     assert list(tmp_path.glob(".*.restore-tmp")) == []
 
 
+
+def test_restore_preserves_cleanup_when_rollback_directory_fsync_also_fails(
+    tmp_path, monkeypatch
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "rollback-fsync-failed-restore.db"
+    original_fsync = os.fsync
+    calls = 0
+
+    def fail_publication_and_rollback_directory_fsync(descriptor):
+        nonlocal calls
+        calls += 1
+        if calls in {2, 3}:
+            raise OSError("simulated directory fsync failure")
+        return original_fsync(descriptor)
+
+    monkeypatch.setattr(
+        "camp_replica.restore.os.fsync",
+        fail_publication_and_rollback_directory_fsync,
+    )
+    with pytest.raises(
+        ReplicaBackupError,
+        match="Could not verify and stage the encrypted replica backup",
+    ):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    # A failed best-effort rollback sync must not mask the publication error.
+    assert calls == 3
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
 def test_restore_rejects_ciphertext_corruption_without_publishing_output(tmp_path):
     backup, _, _, _ = _source_backup(tmp_path)
     tampered = tmp_path / "corrupted-backup.db"
