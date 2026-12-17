@@ -3899,7 +3899,8 @@ The three new focused test modules currently contain 14 tests in total. They hav
 ## 17 December 2026 — Reject ambiguous and pathological JSON responses
 
 - JSON response parsing now rejects duplicate object keys at every nesting level instead of silently accepting the final duplicate value.
-- Excessively nested JSON that triggers Python's recursion limit is translated into the same sanitised invalid-JSON transport error as other malformed response documents.
+- JSON structural nesting is checked before parsing with a string- and escape-aware scan; documents deeper than the explicit 64-level limit are rejected, including deeply nested arrays that Python's decoder may otherwise parse successfully.
+- Duplicate-key, excessive-nesting, and parser-recursion failures are translated into the same sanitised invalid-JSON transport error as other malformed response documents.
 - Added regressions for duplicate top-level keys, duplicate nested keys, and pathological nesting, including response-closure assertions.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
-- **Local verification:** Pending the next consolidated local test batch.
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **131 passed in 2.31s**. Full Replica Engine suite: **820 passed in 4.84s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
