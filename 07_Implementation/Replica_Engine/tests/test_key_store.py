@@ -1,5 +1,6 @@
 import stat
 import threading
+from pathlib import Path
 import uuid
 from types import SimpleNamespace
 
@@ -281,3 +282,24 @@ def test_lock_close_failure_does_not_mask_credential_store_error(tmp_path, monke
     with pytest.raises(OSKeyStoreError, match="Could not read the replica encryption key"):
         store.load_or_create_key(DEVICE)
     assert close_error_reported
+
+
+def test_key_lock_parent_directory_failure_is_sanitized(tmp_path, monkeypatch):
+    lock_path = tmp_path / "missing" / "nested" / "replica.key.lock"
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+    original_mkdir = Path.mkdir
+
+    def fail_target_directory(path, *args, **kwargs):
+        if path == lock_path.parent:
+            raise OSError("private filesystem diagnostic")
+        return original_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", fail_target_directory)
+    with pytest.raises(
+        OSKeyStoreError,
+        match="Could not securely prepare the replica key coordination lock directory",
+    ) as error:
+        store.load_key(DEVICE)
+
+    assert "private filesystem diagnostic" not in str(error.value)
+    assert not lock_path.parent.exists()
