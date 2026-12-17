@@ -3768,3 +3768,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 
 **Consolidated stacked-branch verification (2026-12-17, PR #84 head; includes PR #83):** Focused key-store/device tests: **34 passed in 0.17s**. Full Replica Engine suite: **776 passed in 3.55s**. Both `git diff --check` checks completed with no output/errors: cumulative PR #83 range `origin/fix/replica-lock-release-error-preservation...HEAD`, and incremental PR #84 range `origin/test/replica-lock-close-failure-preservation...HEAD`. These results validate both stacked changes together.
+
+
+## 17 December 2026 — Reject hard-linked replica coordination lock files
+
+- Hardened both OS-key coordination and device-opening lock setup to inspect the opened descriptor's link count before changing its permissions or acquiring the advisory lock.
+- Lock files must be regular files with exactly one hard link. This rejects a pre-planted hard link before `fchmod(0600)` can change the permissions of an unrelated file sharing the same inode.
+- Added regressions for both lock paths. Each creates a hard link to a separate target file and verifies the lock is rejected, the target contents and permissions remain unchanged, and device key access/provisioning does not begin.
+- Updated the Replica Engine README to document the hard-link boundary.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and `git diff --check`.
