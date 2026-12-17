@@ -3946,5 +3946,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added non-blocking lock-file open flags where supported, sanitised acquisition failures, and best-effort unlock/close cleanup so filesystem cleanup errors cannot replace the primary sync result.
 - Added regressions for symlink and hard-link rejection, unchanged permissions on a hard-linked target, sanitised failures at descriptor inspection/permission/lock acquisition, and cleanup failures while preserving the original sync exception.
 - Tightened sync batch configuration so both delta page size and maximum batches reject booleans, floats, strings and out-of-range values before any network or store operation; added boundary regressions.
+- Bounded configurable HTTP response sizes to the platform-safe read-size range, preventing an oversized integer from overflowing the `read(max_bytes + 1)` call. Added regressions for the rejected `sys.maxsize`/huge-integer values and the accepted upper boundary.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
