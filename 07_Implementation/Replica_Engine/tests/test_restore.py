@@ -108,6 +108,54 @@ def _source_backup(tmp_path):
         store.close()
 
 
+def test_restore_rejects_corrupt_active_snapshot_page_digest(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-page-digest.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE snapshot_staging_pages SET page_sha256 = ?",
+        ("0" * 64,),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-page-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="page verification failed"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_rejects_corrupt_active_snapshot_item_record(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-snapshot-item.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE snapshot_staging_items SET payload_json = ?",
+        ('{"id":"00000000-0000-4000-8000-000000000000"}',),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-item-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="item records are inconsistent"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
 def test_restore_stages_verified_encrypted_copy_without_touching_source(tmp_path):
     backup, entity_id, payload, metadata = _source_backup(tmp_path)
     destination = tmp_path / "staging" / "recovered.db"
