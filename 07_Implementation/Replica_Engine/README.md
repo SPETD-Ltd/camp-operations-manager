@@ -94,3 +94,6 @@ Encrypted backup restore revalidates the installed active snapshot's stored item
 
 
 Restore also requires installed snapshot item and payload JSON to retain the exact canonical encoding used by the replica store. This rejects duplicate-key or non-canonical JSON representations and enforces integer types for numeric item-envelope fields.
+
+
+Snapshot installation now verifies the stored item-envelope columns and payload JSON projections against the canonical item records before replacing the active replica. The same shared validator is used during encrypted backup restore.
