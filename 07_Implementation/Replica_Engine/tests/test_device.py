@@ -259,3 +259,34 @@ def test_open_lock_close_failure_does_not_mask_key_store_error(tmp_path, monkeyp
     assert keys.load_calls == 1
     assert keys.create_calls == 0
     assert database.read_bytes() == b"existing encrypted database"
+
+
+@pytest.mark.parametrize("failure_point", ["fstat", "flock"])
+def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
+    tmp_path, monkeypatch, failure_point
+):
+    import camp_replica.device as device_module
+
+    database = tmp_path / "replica.db"
+    keys = FakeKeyStore()
+
+    if failure_point == "fstat":
+        def fail_fstat(descriptor):
+            raise OSError("private descriptor diagnostic")
+        monkeypatch.setattr(device_module.os, "fstat", fail_fstat)
+    else:
+        def fail_flock(descriptor, operation):
+            raise OSError("private flock diagnostic")
+        monkeypatch.setattr(device_module.fcntl, "flock", fail_flock)
+
+    with pytest.raises(
+        EncryptionUnavailable, match="Could not securely acquire the replica opening lock"
+    ) as error:
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert "private" not in str(error.value)
+    assert keys.load_calls == 0
+    assert keys.create_calls == 0
+    assert not database.exists()
