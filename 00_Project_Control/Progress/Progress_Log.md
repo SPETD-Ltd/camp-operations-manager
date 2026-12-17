@@ -4118,7 +4118,7 @@ Added regression tests for negative values and zero boundaries, and updated the 
 
 ## 18 December 2026 — Task decimal domain validation gap identified and addressed
 
-**Status:** In progress — Backend constraints and delivered projections reviewed; local validation pending.
+**Status:** Completed — Backend constraints, delivered projections and local validation confirmed.
 
 **Work performed:**
 
@@ -4132,6 +4132,6 @@ Added entity-specific regression coverage for zero and negative values, positive
 
 **Implementation impact:** Replica Engine payload validation, tests and documentation only. No backend schema, migration, API, sync policy or production data changes.
 
-**Validation:** Pending local focused and full Replica Engine test runs.
+**Validation:** Local focused `tests/test_payload_validation.py`: **149 passed**; full Replica Engine suite: **953 passed**; cumulative `git diff --check` against `fix/replica-fixed-quantity-domain-bounds` completed with no output/errors.
 
 **Related references:** PR #120, `fix/replica-task-decimal-domain-minimums`, backend `operational_tasks.py` and `competency.py`, Replica Engine `payload_validation.py`.
