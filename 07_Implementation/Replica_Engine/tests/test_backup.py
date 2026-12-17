@@ -3,6 +3,7 @@
 import sqlite3
 import stat
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -63,6 +64,12 @@ def test_encrypted_backup_is_consistent_private_and_reopenable(tmp_path):
             """,
             ("employee", entity_id, 1, 1, payload),
         )
+
+        # The production store uses WAL mode. Keep committed content in the
+        # WAL and prove the online backup captures it without a checkpoint.
+        wal_path = Path(f"{database}-wal")
+        assert wal_path.is_file()
+        assert wal_path.stat().st_size > 32
 
         result = create_encrypted_backup(store, backup, key=BACKUP_KEY)
 
