@@ -3746,3 +3746,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused key-store/device tests: **31 passed in 0.24s**. Full Replica Engine suite: **773 passed in 3.49s**. The requested `git diff --check origin/fix/replica-restore-sidecar-cleanup-failure...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Preserve primary errors when lock descriptor close reports failure
+
+- Added fault-injection regressions for descriptor-close errors in both OS-key coordination and device-opening lock contexts.
+- The tests perform the real descriptor close and then simulate an `OSError` report, verifying that cleanup remains best-effort and does not replace the primary credential-store or missing-key error.
+- Corrected the device-opening lock cleanup comment.
+- Test and comment changes only. No runtime behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused key-store/device tests, full Replica Engine suite, and `git diff --check`.
