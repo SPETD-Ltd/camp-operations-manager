@@ -133,6 +133,8 @@ def create_encrypted_backup(
         integrity = target.execute("PRAGMA integrity_check").fetchall()
         if integrity != [("ok",)]:
             raise ReplicaBackupError("The encrypted backup failed its integrity check.")
+        if target.execute("PRAGMA foreign_key_check").fetchall():
+            raise ReplicaBackupError("The encrypted backup contains foreign-key violations.")
         target.close()
         target = None
 
