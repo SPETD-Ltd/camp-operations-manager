@@ -924,3 +924,12 @@ No PostgreSQL trigger, backend migration, production database or production conf
 These checks complement, rather than duplicate, the durable reference index: the index establishes target existence and company identity, while this validator enforces the additional same-project invariant confirmed in the backend model constraints. A target that is not currently available is left to the reference index's required/pending lifecycle rules.
 
 The validator runs during legacy reference-index rebuild, complete snapshot installation and relevant delta application. A Task project change therefore revalidates existing child records; a mismatch rejects the operation atomically. Regression coverage includes valid relationships, each child family, both dependency endpoints, Task updates, unrelated-event filtering and unavailable targets.
+
+
+### 15.7 Warehouse source-document safe projection and lifecycle validation
+
+**Implemented:** Transfer, transfer-receipt and transfer-discrepancy validators now consume only fields present in the approved GM projections. User actor IDs and private narrative fields remain excluded and are not required for local validation. Delivered employee attribution and lifecycle timestamps remain checked, together with source-line ownership, transaction links, item/company relationships and quantity invariants.
+
+Discrepancy lifecycle validation distinguishes draft, reviewed, posted and cancelled timestamp shapes. Cancellation is valid from draft or reviewed state; posting requires review; reviewed and posted records require at least one loss line, matching the backend review workflow.
+
+**Verification:** Regression fixtures now use safe projected transfer, receipt and discrepancy shapes. Tests cover safe-field evidence and lifecycle consistency; local execution is pending.

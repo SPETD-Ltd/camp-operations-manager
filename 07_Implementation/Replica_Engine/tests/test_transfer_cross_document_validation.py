@@ -60,8 +60,8 @@ def transfer_fixture():
         "status": "partially_received", "requested_at": "2026-12-16T00:00:00+00:00",
         "source_location_id": source, "destination_location_id": destination,
         "dispatched_at": "2026-12-16T00:01:00+00:00",
-        "dispatched_by_employee_id": uid(), "dispatched_by_user_id": uid(),
-        "dispatch_transaction_id": dispatch_id, "created_by_user_id": uid(),
+        "dispatched_by_employee_id": uid(),
+        "dispatch_transaction_id": dispatch_id,
         "lines": [transfer_line],
     }
     dispatch = {
@@ -84,10 +84,10 @@ def transfer_fixture():
     receipt = {
         "id": receipt_id, "company_id": company, "transfer_id": transfer_id,
         "receipt_code": "RCV-001", "received_at": "2026-12-16T00:00:00+00:00",
-        "received_by_employee_id": uid(), "created_by_user_id": uid(),
-        "received_by_user_id": uid(), "stock_transaction_id": receipt_tx_id,
+        "received_by_employee_id": uid(),
+        "stock_transaction_id": receipt_tx_id,
         "status": "posted", "posted_at": "2026-12-16T00:00:00+00:00",
-        "posted_by_user_id": uid(), "lines": [receipt_line],
+        "lines": [receipt_line],
     }
     receipt_tx = {
         "id": receipt_tx_id, "company_id": company, "transaction_type": "receipt",
@@ -327,7 +327,6 @@ def test_draft_transfer_receipt_requires_ledger_transaction_link():
     db, _, receipt, _ = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
-    receipt["posted_by_user_id"] = None
     receipt["stock_transaction_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
@@ -342,7 +341,6 @@ def test_draft_transfer_receipt_rejects_posted_ledger_transaction():
     db, _, receipt, receipt_tx = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
-    receipt["posted_by_user_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
@@ -446,7 +444,7 @@ def test_transfer_rejects_unknown_lifecycle_status():
 
 
 @pytest.mark.parametrize("field", [
-    "requested_at", "created_by_user_id",
+    "requested_at",
     "source_location_id", "destination_location_id",
 ])
 def test_transfer_requires_header_details(field):
@@ -486,7 +484,7 @@ def test_transfer_rejects_lowercase_transfer_code():
 
 def test_transfer_requires_dispatch_audit_evidence():
     db, transfer, _, _ = transfer_fixture()
-    transfer["dispatched_by_user_id"] = None
+    transfer["dispatched_by_employee_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
@@ -520,36 +518,10 @@ def test_transfer_receipt_rejects_lowercase_receipt_code():
         validate_stock_transfer_documents(db)
 
 
-def test_posted_transfer_receipt_requires_poster_identity():
-    db, _, receipt, _ = transfer_fixture()
-    receipt["posted_by_user_id"] = None
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
-        (json.dumps(receipt), receipt["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
-        validate_stock_transfer_documents(db)
-
-
-def test_draft_transfer_receipt_rejects_poster_identity():
-    db, _, receipt, _ = transfer_fixture()
-    receipt.update({
-        "status": "draft", "posted_at": None, "posted_by_user_id": uid(),
-    })
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
-        (json.dumps(receipt), receipt["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
-        validate_stock_transfer_documents(db)
-
-
-@pytest.mark.parametrize("field", [
-    "transfer_id", "received_at", "received_by_employee_id",
-    "created_by_user_id", "received_by_user_id",
-])
+@pytest.mark.parametrize(
+    "field",
+    ["transfer_id", "received_at", "received_by_employee_id"],
+)
 def test_transfer_receipt_requires_receiving_header_evidence(field):
     db, _, receipt, _ = transfer_fixture()
     receipt[field] = None
@@ -652,14 +624,11 @@ def discrepancy_fixture():
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-001",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Items missing on arrival.",
+        "reported_by_employee_id": uid(),
+        "reason_code": "missing",
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
-        "cancelled_at": None, "cancelled_by_user_id": None,
-        "cancellation_reason": None,
+        "cancelled_at": None,
         "lines": [line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", discrepancy)
@@ -719,8 +688,6 @@ def test_cancelled_transfer_discrepancy_requires_cancellation_timestamp():
     db, _, discrepancy, _ = discrepancy_fixture()
     discrepancy["status"] = "cancelled"
     discrepancy["cancelled_at"] = None
-    discrepancy["cancelled_by_user_id"] = uid()
-    discrepancy["cancellation_reason"] = "Cancelled for correction."
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
@@ -869,13 +836,11 @@ def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-002",
-        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reason_code": "missing",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -901,13 +866,11 @@ def test_transfer_discrepancy_allows_cumulative_receipts_and_losses_equal_dispat
         "id": second_id, "company_id": transfer["company_id"],
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-002",
-        "reason_code": "missing", "reason_details": "Additional items missing.",
+        "reason_code": "missing",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -1265,51 +1228,9 @@ def test_transfer_discrepancy_rejects_invalid_codes(code):
         validate_transfer_discrepancy_documents(db)
 
 
-@pytest.mark.parametrize("details", ["", "   ", "Too short", None, 12])
-def test_transfer_discrepancy_rejects_insufficient_reason_details(details):
-    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
-    db, _, discrepancy, _ = discrepancy_fixture()
-    discrepancy["reason_details"] = details
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
-        (json.dumps(discrepancy), discrepancy["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="insufficient reason details"):
-        validate_transfer_discrepancy_documents(db)
-
-
-@pytest.mark.parametrize(
-    ("field", "status", "message"),
-    [
-        ("reviewed_by_user_id", "reviewed", "incomplete review evidence"),
-        ("reviewed_by_user_id", "posted", "incomplete review evidence"),
-        ("posted_by_user_id", "posted", "incomplete posting evidence"),
-        ("cancelled_by_user_id", "cancelled", "incomplete cancellation evidence"),
-        ("cancellation_reason", "cancelled", "incomplete cancellation evidence"),
-    ],
-)
-def test_transfer_discrepancy_requires_lifecycle_actor_evidence(field, status, message):
-    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
-    db, _, discrepancy, _ = discrepancy_fixture()
-    discrepancy["status"] = status
-    discrepancy[field] = None
-    if status == "cancelled":
-        discrepancy["cancelled_at"] = "2026-12-16T00:02:00+00:00"
-        discrepancy["cancelled_by_user_id"] = uid()
-        discrepancy["cancellation_reason"] = "Cancelled for correction."
-        discrepancy[field] = None
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
-        (json.dumps(discrepancy), discrepancy["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match=message):
-        validate_transfer_discrepancy_documents(db)
-
 @pytest.mark.parametrize(
     "field",
-    ["reported_at", "reported_by_employee_id", "created_by_user_id"],
+    ["reported_at", "reported_by_employee_id"],
 )
 def test_transfer_discrepancy_requires_reporting_evidence(field):
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
@@ -1332,13 +1253,73 @@ def test_transfer_discrepancy_rejects_duplicate_company_codes():
         "transfer_id": transfer["id"], "status": "draft",
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:02:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Another missing item report.",
+        "reported_by_employee_id": uid(),
+        "reason_code": "missing",
         "lines": [],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", duplicate)
     with pytest.raises(CrossDocumentValidationError, match="duplicates discrepancy code"):
         validate_transfer_discrepancy_documents(db)
+
+
+
+@pytest.mark.parametrize(
+    ("status", "reviewed_at", "posted_at", "cancelled_at"),
+    [
+        ("draft", None, None, None),
+        ("reviewed", "2026-12-16T00:00:00+00:00", None, None),
+        ("posted", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", None),
+        ("cancelled", None, None, "2026-12-16T00:02:00+00:00"),
+        ("cancelled", "2026-12-16T00:00:00+00:00", None, "2026-12-16T00:02:00+00:00"),
+    ],
+)
+def test_discrepancy_lifecycle_accepts_only_safe_projected_evidence(
+    status, reviewed_at, posted_at, cancelled_at
+):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy.update({
+        "status": status,
+        "reviewed_at": reviewed_at,
+        "posted_at": posted_at,
+        "cancelled_at": cancelled_at,
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    validate_transfer_discrepancy_documents(db)
+
+
+@pytest.mark.parametrize(
+    ("status", "reviewed_at", "posted_at", "cancelled_at"),
+    [
+        ("draft", "2026-12-16T00:00:00+00:00", None, None),
+        ("reviewed", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", None),
+        ("posted", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
+        ("cancelled", None, "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
+    ],
+)
+def test_discrepancy_lifecycle_rejects_inconsistent_projected_timestamps(
+    status, reviewed_at, posted_at, cancelled_at
+):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy.update({
+        "status": status,
+        "reviewed_at": reviewed_at,
+        "posted_at": posted_at,
+        "cancelled_at": cancelled_at,
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_transfer_discrepancy_documents(db)
+
 
 def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
@@ -1348,8 +1329,8 @@ def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
         "transfer_id": uid(), "status": "draft",
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:03:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Pending transfer report.",
+        "reported_by_employee_id": uid(),
+        "reason_code": "missing",
         "lines": [],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", pending)

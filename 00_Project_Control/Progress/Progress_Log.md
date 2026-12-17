@@ -3456,3 +3456,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Safety boundary:** Replica Engine tests, validation and documentation only. No backend migration, PostgreSQL schema, production database, production data or production configuration changed. Production delta sync remains disabled; no merge to `main` was made.
 
 **Next:** Continue source-backed review of remaining warehouse document lifecycle invariants. Inspect backend posting rules, delivery projections and reference visibility before adding checks; preserve pending-reference semantics and avoid history-wide arithmetic without proven completeness/order guarantees.
+
+
+## 17 December 2026 — Warehouse source-document safe-projection lifecycle audit
+
+- Compared GM delivery allowlists and backend serializers for stock transfers, transfer receipts and transfer discrepancies against their Replica Engine cross-document validators.
+- Found that transfer validation required `created_by_user_id` and `dispatched_by_user_id`; receipt validation required creator, receiver and poster user IDs; discrepancy validation required free-text `reason_details` and creator/reviewer/poster/cancellation actor fields. These fields are intentionally absent from the approved GM projections, so correctly filtered records could be rejected locally.
+- Removed those unavailable-field dependencies. The validators now rely on delivered employee attribution, coded reason, lifecycle timestamps, transfer/item references, source lines, ledger links and quantity relationships.
+- Tightened discrepancy status/timestamp consistency for draft, reviewed, posted and cancelled states. Cancellation remains valid from draft or reviewed; posting requires prior review; review and posting require at least one loss line, matching backend workflow gates.
+- Reworked regression fixtures to match the safe transfer, receipt and discrepancy projection shapes and added valid/invalid discrepancy lifecycle matrix coverage.
+
+**Safety boundary:** Replica Engine validators, tests and project documentation only. No backend API, PostgreSQL schema, migration, production data or production configuration changed. Production sync remains disabled. Local tests are pending.
