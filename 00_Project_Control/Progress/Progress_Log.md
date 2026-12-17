@@ -3778,3 +3778,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document the hard-link boundary.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - **Local verification (2026-12-17):** Focused key-store/device tests: **36 passed in 0.45s**. Full Replica Engine suite: **778 passed in 3.96s**. `git diff --check origin/fix/replica-key-lock-directory-errors...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Verify replica lock acquisition failure boundaries
+
+- Added fault-injection regressions for both OS-key coordination and device-opening locks when descriptor inspection (fstat) or advisory-lock acquisition (flock) raises an operating-system error.
+- The tests verify each public boundary returns its stable sanitized error and that no credential backend access, key provisioning, or database creation begins.
+- Test-only changes. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff check.
