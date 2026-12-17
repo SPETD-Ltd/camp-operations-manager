@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.access_control_catalogue import seed_access_control
 from app.database import SessionLocal
 from app.main import app
 from app.models import (
@@ -238,6 +239,11 @@ def api_context():
         "sync.delivery.task_workforce_requirement",
     ]
     with SessionLocal() as db:
+        # Keep the dedicated test database aligned with the canonical permission catalogue.
+        # New catalogue entries must be available even when the database was bootstrapped
+        # before the current feature branch was checked out.
+        seed_access_control(db, audit_changes=False)
+
         # Insert the company first because the role has a company FK.
         db.add(company)
         db.flush()
