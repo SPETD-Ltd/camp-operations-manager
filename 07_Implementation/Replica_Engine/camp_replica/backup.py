@@ -41,6 +41,7 @@ def create_encrypted_backup(
         raise ReplicaBackupError("The backup destination is invalid.")
 
     temporary_path: Path | None = None
+    published_path: Path | None = None
     target: Any | None = None
     try:
         parent = requested.parent.resolve(strict=True)
@@ -101,6 +102,7 @@ def create_encrypted_backup(
         # A hard link publishes the verified file atomically and never replaces
         # a destination created concurrently by another process.
         os.link(temporary_path, final_path, follow_symlinks=False)
+        published_path = final_path
         temporary_path.unlink()
         temporary_path = None
 
@@ -109,12 +111,28 @@ def create_encrypted_backup(
             os.fsync(directory_descriptor)
         finally:
             os.close(directory_descriptor)
+        published_path = None
         return final_path
     except ReplicaBackupError:
+        if published_path is not None:
+            try:
+                published_path.unlink()
+            except FileNotFoundError:
+                pass
         raise
     except FileExistsError:
+        if published_path is not None:
+            try:
+                published_path.unlink()
+            except FileNotFoundError:
+                pass
         raise ReplicaBackupError("The backup destination already exists.") from None
     except Exception:
+        if published_path is not None:
+            try:
+                published_path.unlink()
+            except FileNotFoundError:
+                pass
         raise ReplicaBackupError(
             "Could not create and verify the encrypted replica backup."
         ) from None
