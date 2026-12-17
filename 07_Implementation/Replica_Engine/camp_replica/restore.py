@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -71,6 +72,21 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         "last_applied_company_revision", "last_acknowledged_company_revision", "state",
     )
     metadata = dict(zip(keys, rows[0]))
+    for field in ("company_id", "device_id", "active_snapshot_id"):
+        try:
+            parsed = uuid.UUID(metadata[field])
+        except (ValueError, TypeError, AttributeError):
+            raise ReplicaBackupError("The backup contains invalid replica identity metadata.") from None
+        if str(parsed) != metadata[field]:
+            raise ReplicaBackupError("The backup contains non-canonical replica identity metadata.")
+    digest = metadata["manifest_sha256"]
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+    ):
+        raise ReplicaBackupError("The backup contains an invalid snapshot manifest digest.")
+
     if (
         not isinstance(metadata["last_applied_company_revision"], int)
         or not isinstance(metadata["last_acknowledged_company_revision"], int)
@@ -107,6 +123,9 @@ def restore_encrypted_backup_to_staging(
     source: Any | None = None
     target: Any | None = None
     try:
+        requested_source_info = requested_backup.lstat()
+        if stat.S_ISLNK(requested_source_info.st_mode) or not stat.S_ISREG(requested_source_info.st_mode):
+            raise ReplicaBackupError("The backup source must be a regular file, not a symlink.")
         source_path = requested_backup.resolve(strict=True)
         source_info = source_path.lstat()
         if not stat.S_ISREG(source_info.st_mode):
@@ -181,8 +200,14 @@ def restore_encrypted_backup_to_staging(
         try:
             if verified.metadata() != source_metadata:
                 raise ReplicaBackupError("The staged restore metadata changed during verification.")
+            checkpoint = verified._db.execute(
+                "PRAGMA wal_checkpoint(TRUNCATE)"
+            ).fetchone()
+            if checkpoint and checkpoint[0] != 0:
+                raise ReplicaBackupError("The staged restore could not checkpoint its WAL.")
         finally:
             verified.close()
+        _remove_sqlite_sidecars(temporary_path)
 
         file_descriptor = os.open(
             temporary_path,
