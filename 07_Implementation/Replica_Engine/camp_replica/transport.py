@@ -9,6 +9,7 @@ import http.client
 import json
 import math
 import secrets
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -153,8 +154,9 @@ class GMReplicaHTTPTransport:
             isinstance(max_response_bytes, bool)
             or not isinstance(max_response_bytes, int)
             or max_response_bytes < 1024
+            or max_response_bytes > sys.maxsize - 1
         ):
-            raise ValueError("Maximum response size must be at least 1024 bytes.")
+            raise ValueError("Maximum response size must be between 1024 bytes and the platform-safe read limit.")
         try:
             self._device_id = str(uuid.UUID(device_id))
         except (ValueError, TypeError, AttributeError) as exc:
