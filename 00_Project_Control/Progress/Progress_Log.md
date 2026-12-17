@@ -4052,3 +4052,16 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added upper-bound acceptance and overflow regressions across nested inventory line numbers, workforce requirement fields and task dependency lag values.
 - Updated the Replica Engine README.
 - Local validation (2026-12-18): focused payload-validation tests **114 passed**; full Replica Engine suite **918 passed**. Cumulative `git diff --check` against PR #114 completed with no output/errors.
+
+
+## 18 December 2026 — Replica integer payloads bounded to PostgreSQL columns
+
+**Status:** Implemented and locally validated on draft PR #115.
+
+- Replica delivery validation now enforces the signed 32-bit range of PostgreSQL INTEGER for all delivered integer fields, including nested inventory line numbers, workforce requirement values and task dependency lag days.
+- Added regression coverage for the maximum accepted value and overflow rejection across all five integer fields; updated Replica Engine documentation.
+- Focused payload validation: **114 passed**. Full Replica Engine suite: **918 passed**. Cumulative `git diff --check` against PR #114: clean.
+- No backend schema, migration, API or production-data changes. Production sync remains disabled.
+- Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/115. It remains open and unmerged.
+
+**Next:** continue evidence-based review of Replica Engine delivery and update contract boundaries, checking each accepted value against the authoritative backend schema and lifecycle rules.
