@@ -3608,3 +3608,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - This is metadata only. It does not implement retention/pruning, live activation, key recovery, or a complete recovery workflow. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused backup/restore integration tests: **10 passed in 0.31s**. Full Replica Engine suite: **749 passed in 3.24s**. `git diff --check origin/feat/replica-encrypted-backup-restore-staging...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Enforce UTC backup catalog timestamps
+
+- Tightened restore validation so catalog creation timestamps must be timezone-aware and have a zero UTC offset. Non-UTC offsets are rejected rather than silently accepted as UTC metadata.
+- Added a SQLCipher integration regression that tampers with a valid backup catalog timestamp to use a non-UTC offset and verifies restore fails closed without publishing a staging file or leaving temporary artifacts.
+- This is a focused validation hardening change. It does not alter backup format version 1 or production recovery/activation policy.
