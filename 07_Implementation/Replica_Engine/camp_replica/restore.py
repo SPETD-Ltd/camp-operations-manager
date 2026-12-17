@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .backup import ReplicaBackupError
+from .backup import ReplicaBackupError, _remove_published_file
 from .store import EncryptionUnavailable, ReplicaStore
 
 
@@ -283,24 +283,15 @@ def restore_encrypted_backup_to_staging(
         return final_path
     except (ReplicaBackupError, EncryptionUnavailable):
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise
     except FileExistsError:
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise ReplicaBackupError("The staging destination already exists.") from None
     except Exception:
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise ReplicaBackupError(
             "Could not verify and stage the encrypted replica backup."
         ) from None

@@ -17,6 +17,27 @@ class ReplicaBackupError(ReplicaError):
     """A replica backup could not be created and verified safely."""
 
 
+def _remove_published_file(path: Path) -> None:
+    """Remove an unconfirmed publication and best-effort sync its directory."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return
+    except OSError:
+        return
+
+    try:
+        descriptor = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        # Preserve the original publication error. Cleanup is best-effort when
+        # the filesystem also refuses the rollback directory sync.
+        pass
+
+
 def create_encrypted_backup(
     store: ReplicaStore,
     destination: str | os.PathLike[str],
@@ -166,24 +187,15 @@ def create_encrypted_backup(
         return final_path
     except ReplicaBackupError:
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise
     except FileExistsError:
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise ReplicaBackupError("The backup destination already exists.") from None
     except Exception:
         if published_path is not None:
-            try:
-                published_path.unlink()
-            except FileNotFoundError:
-                pass
+            _remove_published_file(published_path)
         raise ReplicaBackupError(
             "Could not create and verify the encrypted replica backup."
         ) from None
