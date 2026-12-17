@@ -828,7 +828,6 @@ def build_sync_entity_scope_statement(
         return statement
 
     if policy.scope_kind == "employee":
-        membership = aliased(CompanyMembership)
         assignment = aliased(EmploymentAssignment)
         active_assignment = and_(
             assignment.employee_id == Employee.id,
@@ -899,16 +898,14 @@ def build_sync_entity_scope_statement(
             has_company_read_grant,
             and_(has_active_assignment, ~has_uncovered_assignment),
         )
+        # Each qualifying read grant is already tied to an active membership
+        # for this user and company. Keeping the authorisation predicate directly
+        # on the employee query avoids an unnecessary extra EXISTS nesting level,
+        # which can interfere with SQLAlchemy's correlation of the assignment
+        # grant subqueries.
         return select(Employee).where(
             Employee.company_id == company_id,
-            exists(
-                select(membership.id).where(
-                    membership.user_id == auth.user.id,
-                    membership.company_id == Employee.company_id,
-                    membership.is_active.is_(True),
-                    employee_scope_is_authorised,
-                )
-            ),
+            employee_scope_is_authorised,
         )
 
     if policy.scope_kind == "project":
