@@ -20,6 +20,7 @@ from typing import Any
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_JSON_NESTING_DEPTH = 64
+MAX_PROTOCOL_INTEGER = (1 << 63) - 1
 
 
 def generate_device_credential() -> str:
@@ -312,7 +313,7 @@ class GMReplicaHTTPTransport:
 
     def get_snapshot_page(self, snapshot_id: str, *, offset: int) -> dict[str, Any]:
         snapshot_id = self._uuid(snapshot_id, "snapshot ID")
-        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= MAX_PROTOCOL_INTEGER:
             raise ValueError("Snapshot page offset must be a non-negative integer.")
         query = urllib.parse.urlencode({"offset": offset})
         return self._request(
@@ -323,7 +324,7 @@ class GMReplicaHTTPTransport:
         self, snapshot_id: str, *, item_count: int, manifest_sha256: str
     ) -> dict[str, Any]:
         snapshot_id = self._uuid(snapshot_id, "snapshot ID")
-        if isinstance(item_count, bool) or not isinstance(item_count, int) or item_count < 0:
+        if isinstance(item_count, bool) or not isinstance(item_count, int) or not 0 <= item_count <= 100_000:
             raise ValueError("Snapshot item count must be non-negative.")
         if (
             not isinstance(manifest_sha256, str) or len(manifest_sha256) != 64
@@ -336,7 +337,7 @@ class GMReplicaHTTPTransport:
         )
 
     def pull_changes(self, *, after_revision: int, limit: int = 100) -> dict[str, Any]:
-        if isinstance(after_revision, bool) or not isinstance(after_revision, int) or after_revision < 0:
+        if isinstance(after_revision, bool) or not isinstance(after_revision, int) or not 0 <= after_revision <= MAX_PROTOCOL_INTEGER:
             raise ValueError("Change cursor must be a non-negative integer.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("Change limit must be between 1 and 500.")
@@ -344,7 +345,7 @@ class GMReplicaHTTPTransport:
         return self._request("GET", self._device_path("changes") + "?" + query)
 
     def acknowledge_changes(self, *, through_revision: int) -> dict[str, Any]:
-        if isinstance(through_revision, bool) or not isinstance(through_revision, int) or through_revision < 0:
+        if isinstance(through_revision, bool) or not isinstance(through_revision, int) or not 0 <= through_revision <= MAX_PROTOCOL_INTEGER:
             raise ValueError("Acknowledged revision must be non-negative.")
         return self._request(
             "POST", self._device_path("acknowledge"),
@@ -369,7 +370,7 @@ class GMReplicaHTTPTransport:
         if (
             isinstance(expected_version, bool)
             or not isinstance(expected_version, int)
-            or expected_version < 0
+            or not 0 <= expected_version < MAX_PROTOCOL_INTEGER
         ):
             raise ValueError("Expected credential version must be non-negative.")
         if (
@@ -413,6 +414,7 @@ class GMReplicaHTTPTransport:
             or result.get("company_id") != company_id
             or isinstance(returned_version, bool)
             or not isinstance(returned_version, int)
+            or not 0 <= returned_version <= MAX_PROTOCOL_INTEGER
             or returned_version != expected_version + 1
         ):
             raise SyncTransportError(

@@ -1315,3 +1315,9 @@ def test_ready_replica_preserves_abandoned_stage_with_wrong_identity():
     assert len(store.receiving_snapshots) == 1
     assert not store.operations
     assert not transport.operations
+
+
+def test_sync_response_integer_rejects_values_outside_sqlite_range():
+    assert sync_client._require_int(2**63 - 1, "revision") == 2**63 - 1
+    with pytest.raises(ReplicaSyncError, match="invalid revision"):
+        sync_client._require_int(2**63, "revision")

@@ -1053,3 +1053,40 @@ def test_ambiguous_or_excessively_nested_json_is_rejected_and_closed(body):
         transport(opener).create_snapshot()
 
     assert opener.response.closed
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda client: client.get_snapshot_page(SNAPSHOT_ID, offset=2**63),
+        lambda client: client.acknowledge_snapshot(
+            SNAPSHOT_ID, item_count=100_001, manifest_sha256="a" * 64
+        ),
+        lambda client: client.pull_changes(after_revision=2**63),
+        lambda client: client.acknowledge_changes(through_revision=2**63),
+    ],
+)
+def test_transport_rejects_protocol_integers_outside_supported_ranges(call):
+    opener = FakeOpener({})
+    client = transport(opener)
+    with pytest.raises(ValueError):
+        call(client)
+    assert opener.request is None
+
+
+def test_credential_rotation_rejects_version_that_cannot_be_incremented_safely():
+    class CredentialStore:
+        def load_credential(self, device_id):
+            return "c" * 64
+
+        def rotate_credential(self, device_id, credential):
+            raise AssertionError("Credential storage must not be changed.")
+
+    client = transport(FakeOpener({}))
+    with pytest.raises(ValueError, match="Expected credential version"):
+        client.rotate_device_credential(
+            company_id="33333333-3333-4333-8333-333333333333",
+            credential_store=CredentialStore(),
+            new_credential="n" * 64,
+            expected_version=2**63 - 1,
+        )
