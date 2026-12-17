@@ -3979,3 +3979,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added boundary and end-to-end regressions proving the maximum supported value remains valid and oversized snapshot/delta revisions fail before changing staged data or the durable cursor.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Validate snapshot manifest digest types
+
+- Snapshot creation now verifies that the manifest digest is a string before applying the hexadecimal SHA-256 format check.
+- Added regressions for null, integer, bytes and list inputs, verifying malformed values fail with ReplicaIntegrityError before staging a snapshot.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
