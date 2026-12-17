@@ -208,5 +208,6 @@ def create_encrypted_backup(
         if temporary_path is not None:
             try:
                 temporary_path.unlink()
-            except FileNotFoundError:
+            except OSError:
+                # Preserve the primary backup result if temporary cleanup fails.
                 pass
