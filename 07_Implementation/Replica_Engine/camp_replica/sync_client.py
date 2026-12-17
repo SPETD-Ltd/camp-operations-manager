@@ -50,8 +50,12 @@ class GMReplicaSyncClient:
         self, *, store: ReplicaStore, transport: GMReplicaHTTPTransport,
         company_id: str, delta_batch_size: int = 100,
     ) -> None:
-        if not 1 <= delta_batch_size <= 500:
-            raise ValueError("Delta batch size must be between 1 and 500.")
+        if (
+            isinstance(delta_batch_size, bool)
+            or not isinstance(delta_batch_size, int)
+            or not 1 <= delta_batch_size <= 500
+        ):
+            raise ValueError("Delta batch size must be an integer between 1 and 500.")
         try:
             self.company_id = str(uuid.UUID(company_id))
         except (ValueError, TypeError, AttributeError) as exc:
@@ -122,8 +126,12 @@ class GMReplicaSyncClient:
             return self._sync_once(max_delta_batches=max_delta_batches)
 
     def _sync_once(self, *, max_delta_batches: int = 10) -> dict[str, Any]:
-        if not 1 <= max_delta_batches <= 100:
-            raise ValueError("Maximum delta batches must be between 1 and 100.")
+        if (
+            isinstance(max_delta_batches, bool)
+            or not isinstance(max_delta_batches, int)
+            or not 1 <= max_delta_batches <= 100
+        ):
+            raise ValueError("Maximum delta batches must be an integer between 1 and 100.")
 
         snapshot_installed = False
         metadata = self.store.metadata()
