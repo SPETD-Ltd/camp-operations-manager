@@ -303,7 +303,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Task schedule date-order validation
 
-**Status:** In progress — Backend constraint gap identified; implementation and local validation pending.
+**Status:** Completed — Backend constraint parity implemented and locally validated.
 
 **Work performed:**
 
@@ -313,9 +313,18 @@ A completed design does not automatically mean the software has been implemented
   - A workforce requirement end date cannot precede its required start date when both are present.
 - Confirmed both field pairs are included in the approved GM delivery contracts.
 
-**Implementation plan:**
+**Implementation:**
 
-Add entity-specific payload validation and regression tests for reversed, equal and nullable date endpoints. No backend schema or production sync changes are required.
+- Added entity-specific payload validation for both schedule-date pairs.
+- Reversed endpoints are rejected; equal dates and nullable endpoints remain valid.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema or production sync changes were required.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 155 passed.
+- Full Replica Engine suite: 959 passed.
+- Cumulative `git diff --check` against `fix/replica-task-decimal-domain-minimums`: clean.
 
 **Related reference:** Draft PR #121, `fix/replica-task-date-order-constraints`.
 
