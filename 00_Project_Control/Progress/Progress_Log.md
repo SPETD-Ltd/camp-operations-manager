@@ -3596,3 +3596,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Server-cursor reconciliation remains mandatory before a staged restore can be activated. This slice does not implement live-file replacement, backup catalog/version metadata, or recovery-key policy. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused restore integration tests: **6 passed in 0.12s**. Full Replica Engine suite: **749 passed in 2.71s**. The requested `git diff --check origin/feat/replica-encrypted-backup-create...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Encrypted replica backup catalog metadata
+
+- Added a versioned `replica_backup_catalog` table inside each encrypted backup rather than a detached plaintext sidecar.
+- Catalog records include a canonical backup UUID, UTC creation timestamp, backup format version, local replica schema version, and the captured company/device/snapshot identity and revision-cursor metadata.
+- Backup creation refreshes the catalog in the copied database, including when the source is itself a previously restored/catalogued backup. The live source replica is not modified.
+- Restore now requires exactly one catalog record and validates its format version, canonical UUID, timezone-aware timestamp, local schema version, and exact agreement with the embedded replica metadata before staging.
+- Added integration assertions for catalog identity, timestamp, schema version and encrypted-at-rest placement. Existing restore tests exercise catalog validation against a populated replica metadata record.
+- This is metadata only. It does not implement retention/pruning, live activation, key recovery, or a complete recovery workflow. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
