@@ -298,3 +298,36 @@ def test_backup_rejects_foreign_key_violations_without_publishing_artifact(tmp_p
         ).fetchone() == (1,)
     finally:
         store.close()
+
+
+def test_backup_preserves_publication_error_when_rollback_unlink_fails(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "unlink-failed-backup.db"
+    store = _encrypted_store(database)
+    original_fsync = os.fsync
+    original_unlink = Path.unlink
+
+    def fail_publication_fsync(descriptor):
+        if os.fstat(descriptor).st_mode and not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise OSError("simulated directory fsync failure")
+        # The temporary backup is a regular file; the publication directory is not.
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("simulated directory fsync failure")
+        return original_fsync(descriptor)
+
+    def fail_published_unlink(path, *args, **kwargs):
+        if path == destination:
+            raise OSError("simulated rollback unlink failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr("camp_replica.backup.os.fsync", fail_publication_fsync)
+    monkeypatch.setattr(Path, "unlink", fail_published_unlink)
+    try:
+        with pytest.raises(ReplicaBackupError, match="Could not create and verify"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert destination.is_file()
+        assert list(tmp_path.glob(".*.backup-tmp")) == []
+    finally:
+        store.close()
