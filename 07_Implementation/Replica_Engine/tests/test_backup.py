@@ -86,6 +86,16 @@ def test_encrypted_backup_is_consistent_private_and_reopenable(tmp_path):
         assert catalog[4:7] == (None, None, None)
         assert list(backup.parent.iterdir()) == [backup]
 
+        # Backup metadata belongs only to the copied image. The live replica
+        # remains open, unchanged, and free of backup-catalog state.
+        assert store._db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'replica_backup_catalog'"
+        ).fetchone() is None
+        assert store._db.execute(
+            "SELECT payload_json FROM replica_entities WHERE entity_type = ? AND entity_id = ?",
+            ("employee", entity_id),
+        ).fetchone() == (payload,)
+
         with pytest.raises(
             EncryptionUnavailable,
             match="Could not unlock the encrypted replica database",
@@ -141,6 +151,23 @@ def test_backup_refuses_existing_destination_without_modifying_it(tmp_path):
         with pytest.raises(ReplicaBackupError, match="already exists"):
             create_encrypted_backup(store, destination, key=BACKUP_KEY)
         assert destination.read_bytes() == b"preserve this file"
+    finally:
+        store.close()
+
+
+def test_backup_refuses_symlink_destination_without_touching_target(tmp_path):
+    database = tmp_path / "replica.db"
+    target = tmp_path / "important-existing-file.db"
+    destination = tmp_path / "backup-link.db"
+    target.write_bytes(b"preserve the symlink target")
+    destination.symlink_to(target)
+    store = _encrypted_store(database)
+    try:
+        with pytest.raises(ReplicaBackupError, match="already exists"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert destination.is_symlink()
+        assert target.read_bytes() == b"preserve the symlink target"
+        assert list(tmp_path.glob(".*.backup-tmp")) == []
     finally:
         store.close()
 
