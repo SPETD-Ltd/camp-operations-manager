@@ -1420,3 +1420,52 @@ def test_secure_database_file_close_failure_does_not_replace_success(
 
     assert database_path.is_file()
     assert stat.S_IMODE(database_path.stat().st_mode) == 0o600
+
+
+def test_positive_integer_enforces_sqlite_signed_integer_boundaries():
+    assert store_module._positive_int(
+        store_module.SQLITE_INTEGER_MAX, "test integer"
+    ) == store_module.SQLITE_INTEGER_MAX
+
+    with pytest.raises(ReplicaIntegrityError, match="integer"):
+        store_module._positive_int(
+            store_module.SQLITE_INTEGER_MAX + 1, "test integer"
+        )
+
+
+def test_snapshot_revision_rejects_integer_outside_sqlite_range_before_write():
+    store = make_store()
+
+    with pytest.raises(ReplicaIntegrityError, match="snapshot revision integer"):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=SNAPSHOT,
+            snapshot_revision=store_module.SQLITE_INTEGER_MAX + 1,
+            item_count=0,
+            manifest_digest=manifest_sha256([]),
+            page_size=1,
+        )
+
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging"
+    ).fetchone()[0] == 0
+    store.close()
+
+
+def test_delta_revision_rejects_integer_outside_sqlite_range_without_advancing_cursor():
+    store = make_store()
+    install(store)
+
+    oversized = event(
+        store_module.SQLITE_INTEGER_MAX + 1,
+        entity_revision=1,
+    )
+    with pytest.raises(ReplicaIntegrityError, match="company revision integer"):
+        store.apply_delta_batch([oversized])
+
+    assert store.metadata()["last_applied_company_revision"] == 10
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM replica_event_journal"
+    ).fetchone()[0] == 0
+    store.close()
