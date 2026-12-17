@@ -64,8 +64,10 @@ def create_encrypted_backup(
             dir=parent,
         )
         temporary_path = Path(temporary_name)
-        os.fchmod(descriptor, 0o600)
-        os.close(descriptor)
+        try:
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
 
         try:
             from sqlcipher3 import dbapi2 as sqlcipher  # type: ignore[import-not-found]
