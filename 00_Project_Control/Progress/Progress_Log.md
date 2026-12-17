@@ -3894,3 +3894,30 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 - **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **128 passed in 2.52s**. Full Replica Engine suite: **817 passed in 4.80s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
 - Confirms the stacked credential lifecycle, transport cleanup, revocation validation, and HTTP response-framing changes through PR #97. All stacked pull requests remain draft and unmerged.
+
+
+## 17 December 2026 — Reject ambiguous and pathological JSON responses
+
+- JSON response parsing now rejects duplicate object keys at every nesting level instead of silently accepting the final duplicate value.
+- JSON structural nesting is checked before parsing with a string- and escape-aware scan; documents deeper than the explicit 64-level limit are rejected, including deeply nested arrays that Python's decoder may otherwise parse successfully.
+- Duplicate-key, excessive-nesting, and parser-recursion failures are translated into the same sanitised invalid-JSON transport error as other malformed response documents.
+- Added regressions for duplicate top-level keys, duplicate nested keys, and pathological nesting, including response-closure assertions.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **131 passed in 2.31s**. Full Replica Engine suite: **820 passed in 4.84s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+
+
+
+## 17 December 2026 — Harden replica transport base URL validation
+
+- Tightened base URL validation before constructing any HTTP request: rejects non-string/blank values, whitespace and control characters, backslashes, query/fragment delimiters (including empty ones), malformed authorities, user-info, empty/invalid/out-of-range ports, and non-HTTP(S) schemes.
+- Retains HTTP only for explicit loopback development hosts, including IPv6 loopback; HTTPS remains mandatory for all other hosts.
+- Added constructor regressions for malformed and ambiguous URL forms, port boundaries, user-info, missing hosts, and IPv4/IPv6 loopback handling.
+- Added JSON parser boundary regressions proving 64 total structural levels are accepted, the 65th is rejected, and bracket/brace characters plus escaped quotes inside JSON strings do not affect nesting accounting.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending the next consolidated local test batch.
+
+## 17 December 2026 — Verify strict replica transport validation
+
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **148 passed in 2.51s**. Full Replica Engine suite: **837 passed in 4.88s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+- Confirms strict JSON duplicate-key rejection, the 64-level structural nesting boundary and string-escape handling, plus malformed URL authority/port rejection and explicit IPv4/IPv6 loopback HTTP support.
+- All stacked changes remain draft and unmerged. Production sync remains disabled.

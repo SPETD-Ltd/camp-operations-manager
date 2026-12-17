@@ -80,6 +80,11 @@ def test_transport_requires_https_except_loopback():
         bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     )
     assert local
+    ipv6_local = GMReplicaHTTPTransport(
+        base_url="http://[::1]:8000", device_id=DEVICE_ID,
+        bearer_token="a", device_token="dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    )
+    assert ipv6_local
 
 
 def test_snapshot_create_sends_both_credentials_and_closes_response():
@@ -567,8 +572,23 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
     "kwargs",
     [
         {"base_url": "https://user:pass@example.test"},
+        {"base_url": "https://@example.test"},
+        {"base_url": "https:///missing-host"},
+        {"base_url": "https://:443"},
+        {"base_url": "ftp://sync.example.test"},
         {"base_url": "https://example.test?token=x"},
         {"base_url": "https://example.test#fragment"},
+        {"base_url": "https://example.test?"},
+        {"base_url": "https://example.test#"},
+        {"base_url": "https://example.test:"},
+        {"base_url": "https://example.test:invalid"},
+        {"base_url": "https://example.test:65536"},
+        {"base_url": "https://example.test:0"},
+        {"base_url": "https://[::1"},
+        {"base_url": "https://example.test\\@attacker.test"},
+        {"base_url": "https://example.test/path with spaces"},
+        {"base_url": None},
+        {"base_url": 123},
         {"device_id": "not-a-uuid"},
         {"bearer_token": ""},
         {"device_token": ""},
@@ -616,6 +636,42 @@ def test_request_rejects_oversized_non_object_and_non_standard_json_responses():
     with pytest.raises(SyncTransportError, match="invalid JSON"):
         transport(opener).create_snapshot()
     assert opener.response.closed
+
+
+def test_json_nesting_limit_accepts_exact_boundary_and_ignores_string_delimiters():
+    boundary_body = b'{"nested":' + b"[" * 63 + b"0" + b"]" * 63 + b"}"
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(boundary_body)
+    result = transport(opener).create_snapshot()
+    nested = result["nested"]
+    for _ in range(63):
+        nested = nested[0]
+    assert nested == 0
+    assert opener.response.closed
+
+    string_body = json.dumps({
+        "text": 'brackets: [{]} and an escaped quote: "',
+    }).encode("utf-8")
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(string_body)
+    assert transport(opener).create_snapshot() == {"text": 'brackets: [{]} and an escaped quote: "'}
+    assert opener.response.closed
+
+
+def test_json_nesting_limit_rejects_first_level_over_boundary():
+    body = b"[" * 65 + b"0" + b"]" * 65
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(body)
+    with pytest.raises(SyncTransportError, match="invalid JSON"):
+        transport(opener).create_snapshot()
+    assert opener.response.closed
+
+
+class RawBodyResponseForTest(FakeResponse):
+    def __init__(self, body: bytes):
+        self.status = 200
+        self.body = body
+        self.closed = False
 
 
 def test_http_error_is_sanitized_and_reports_status():
@@ -953,6 +1009,28 @@ def test_non_bytes_http_response_body_is_rejected(body):
     opener.response = NonBytesResponse({})
 
     with pytest.raises(SyncTransportError, match="invalid response body"):
+        transport(opener).create_snapshot()
+
+    assert opener.response.closed
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"ok":true,"ok":false}',
+        b'{"outer":{"revision":1,"revision":2}}',
+        b'[' * 2000 + b'0' + b']' * 2000,
+    ],
+)
+def test_ambiguous_or_excessively_nested_json_is_rejected_and_closed(body):
+    class RawBodyResponse(FakeResponse):
+        def read(self, size=-1):
+            return body if size < 0 else body[:size]
+
+    opener = FakeOpener({})
+    opener.response = RawBodyResponse({})
+
+    with pytest.raises(SyncTransportError, match="invalid JSON"):
         transport(opener).create_snapshot()
 
     assert opener.response.closed
