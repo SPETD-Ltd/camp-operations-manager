@@ -435,7 +435,7 @@ def test_restore_preserves_primary_error_when_temporary_and_sidecar_cleanup_fail
     assert sidecars[0].read_bytes() == b"simulated leftover WAL sidecar"
 
 
-@pytest.mark.parametrize("snapshot_revision", [-1, 11.5])
+@pytest.mark.parametrize("snapshot_revision", [0, 11.5])
 def test_restore_rejects_invalid_active_snapshot_revision_type_or_range(
     tmp_path, snapshot_revision
 ):
