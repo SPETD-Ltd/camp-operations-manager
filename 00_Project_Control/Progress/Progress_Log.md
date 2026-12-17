@@ -3584,4 +3584,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Rejects plaintext/in-memory test stores, invalid key lengths, the live database path, and pre-existing destinations. Failed publication cleans up its temporary/incomplete artifact.
 - The caller supplies the backup key; production integration must retrieve it from the approved OS credential store. This slice does not yet implement backup catalog/version metadata, restore tooling, or end-to-end recovery.
 - Runtime API addition only within the Replica Engine. No backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
-- Local verification is pending user-run SQLCipher backup integration and full Replica Engine tests.
+**Local verification (2026-12-17):** Focused encrypted-backup integration tests: **4 passed in 0.16s**. Full Replica Engine suite: **743 passed in 3.13s**. `git diff --check origin/test/replica-plaintext-downgrade-fail-closed...HEAD` completed with no output/errors.
