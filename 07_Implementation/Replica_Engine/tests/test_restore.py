@@ -471,6 +471,7 @@ def test_restore_rejects_non_integer_backup_catalog_format_version(tmp_path):
 
     connection = sqlcipher.connect(str(backup), isolation_level=None)
     connection.execute(f"PRAGMA key = \"x'{BACKUP_KEY.hex()}'\"")
+    connection.execute("PRAGMA ignore_check_constraints = ON")
     connection.execute(
         "UPDATE replica_backup_catalog SET format_version = 1.5 WHERE singleton = 1"
     )
