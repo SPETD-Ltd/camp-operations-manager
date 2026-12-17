@@ -3987,3 +3987,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for null, integer, bytes and list inputs, verifying malformed values fail with ReplicaIntegrityError before staging a snapshot.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Bound HTTP replica protocol integers
+
+- Applied the SQLite/PostgreSQL-compatible signed 64-bit bound to snapshot offsets, delta cursors, acknowledgements, credential versions and integer values received by the sync orchestrator.
+- Snapshot acknowledgement counts are additionally limited to the replica's 100,000-item snapshot ceiling.
+- Added transport and sync-response boundary regressions, including proof that invalid client arguments are rejected before network activity or credential-store mutation.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changes. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
