@@ -3756,3 +3756,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and comment changes only. No runtime behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused key-store/device tests: **33 passed in 0.16s**. Full Replica Engine suite and `git diff --check` remain pending.
+
+
+## 17 December 2026 — Sanitize replica key lock directory preparation failures
+
+- Hardened OS-key lock setup so an operating-system error while creating the lock file's parent directory is translated into a stable, sanitized `OSKeyStoreError`, rather than leaking a raw filesystem diagnostic.
+- Added a regression that injects a parent-directory creation failure, verifies the public error remains sanitized, and confirms no lock directory was created.
+- Updated the Replica Engine README to document the lock-directory preparation boundary.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused key-store tests, full Replica Engine suite, and `git diff --check`.
+
+
+**Consolidated stacked-branch verification (2026-12-17, PR #84 head; includes PR #83):** Focused key-store/device tests: **34 passed in 0.17s**. Full Replica Engine suite: **776 passed in 3.55s**. Both `git diff --check` checks completed with no output/errors: cumulative PR #83 range `origin/fix/replica-lock-release-error-preservation...HEAD`, and incremental PR #84 range `origin/test/replica-lock-close-failure-preservation...HEAD`. These results validate both stacked changes together.
