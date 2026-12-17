@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fcntl
 import hmac
+import math
 from importlib import import_module
 import os
 import secrets
@@ -60,7 +61,12 @@ def validate_system_backend(backend: Any, *, platform_name: str | None = None) -
         raise OSKeyStoreError(
             "The operating-system credential store is unavailable."
         ) from None
-    if isinstance(priority, bool) or not isinstance(priority, (int, float)) or priority < 1:
+    if (
+        isinstance(priority, bool)
+        or not isinstance(priority, (int, float))
+        or (isinstance(priority, float) and not math.isfinite(priority))
+        or priority < 1
+    ):
         raise OSKeyStoreError(
             "The operating-system credential store is not secure or available."
         )
