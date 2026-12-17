@@ -84,7 +84,12 @@ def load_system_backend() -> Any:
 @contextmanager
 def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
     path = Path(lock_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise OSKeyStoreError(
+            "Could not securely prepare the replica key coordination lock directory."
+        ) from None
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
