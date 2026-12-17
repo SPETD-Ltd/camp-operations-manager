@@ -5,6 +5,7 @@ stdlib-only HTTP boundary that can be tested with an injected opener.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import secrets
@@ -424,7 +425,7 @@ class GMReplicaHTTPTransport:
             # body is deliberately not read or exposed to the caller.
             _close_response(exc)
             raise SyncHTTPError(exc.code, "request rejected") from None
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
             # Never expose exception text: URL handlers may include request details.
             raise SyncTransportError("Could not reach the sync server.") from None
 
