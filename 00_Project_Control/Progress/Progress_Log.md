@@ -4050,4 +4050,5 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 - Replica payload validation now rejects integer fields outside the signed 32-bit range supported by PostgreSQL INTEGER columns.
 - Added upper-bound acceptance and overflow regressions across nested inventory line numbers, workforce requirement fields and task dependency lag values.
-- Updated the Replica Engine README. Validation pending the next consolidated local test batch.
+- Updated the Replica Engine README.
+- Local validation (2026-12-18): focused payload-validation tests **114 passed**; full Replica Engine suite **918 passed**. Cumulative `git diff --check` against PR #114 completed with no output/errors.
