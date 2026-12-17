@@ -309,6 +309,7 @@ def restore_encrypted_backup_to_staging(
         if temporary_path is not None:
             try:
                 temporary_path.unlink()
-            except FileNotFoundError:
+            except OSError:
+                # Preserve the primary restore result if temporary cleanup fails.
                 pass
             _remove_sqlite_sidecars(temporary_path)
