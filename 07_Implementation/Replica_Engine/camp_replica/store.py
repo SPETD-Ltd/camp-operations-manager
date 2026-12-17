@@ -227,7 +227,12 @@ class ReplicaStore:
             connection.execute("PRAGMA journal_mode = WAL").fetchone()
             return cls(connection, supported_schemas=supported_schemas, encrypted=True)
         except Exception:
-            connection.close()
+            # Connection cleanup must not replace the original open, unlock,
+            # schema, or integrity failure.
+            try:
+                connection.close()
+            except Exception:
+                pass
             raise
 
     @classmethod
