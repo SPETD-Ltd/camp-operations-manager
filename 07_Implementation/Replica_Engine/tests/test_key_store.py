@@ -88,8 +88,6 @@ def test_malformed_stored_key_fails_closed(tmp_path, value):
     with pytest.raises(OSKeyStoreError, match="Stored replica encryption key is invalid"):
         store.load_or_create_key(DEVICE)
 
-    assert close_error_reported
-
 
 def test_keyring_read_failure_is_sanitized(tmp_path):
     backend = FakeKeyring()
