@@ -329,3 +329,32 @@ def test_backup_preserves_publication_error_when_rollback_unlink_fails(
         assert list(tmp_path.glob(".*.backup-tmp")) == []
     finally:
         store.close()
+
+
+def test_backup_preserves_publication_error_when_temporary_unlink_fails(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "temp-cleanup-failed-backup.db"
+    store = _encrypted_store(database)
+    original_unlink = Path.unlink
+
+    def fail_publication(source, target, *, follow_symlinks=True):
+        raise OSError("simulated backup publication failure")
+
+    def fail_temporary_unlink(path, *args, **kwargs):
+        if path.name.endswith(".backup-tmp"):
+            raise OSError("simulated temporary backup unlink failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr("camp_replica.backup.os.link", fail_publication)
+    monkeypatch.setattr(Path, "unlink", fail_temporary_unlink)
+    try:
+        with pytest.raises(ReplicaBackupError, match="Could not create and verify"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        leftovers = list(tmp_path.glob(".*.backup-tmp"))
+        assert len(leftovers) == 1
+        assert stat.S_IMODE(leftovers[0].stat().st_mode) == 0o600
+        assert not destination.exists()
+    finally:
+        store.close()
