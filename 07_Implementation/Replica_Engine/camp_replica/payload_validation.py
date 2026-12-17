@@ -48,6 +48,16 @@ _DECIMAL_MINIMUMS = {
     "container_capacity_litres": (Decimal("0"), False),
     "minimum_stock_threshold": (Decimal("0"), True),
 }
+# Entity-specific CHECK constraints for fixed-three-place inventory quantities.
+_FIXED_3_MINIMUMS: dict[str, dict[str, tuple[Decimal, bool]]] = {
+    "inventory_reorder_alert_acknowledgement": {
+        "quantity_available": (Decimal("0"), True),
+        "minimum_quantity": (Decimal("0"), True),
+    },
+    "inventory_stock_transfer_discrepancy": {
+        "quantity_lost": (Decimal("0"), False),
+    },
+}
 
 
 class PayloadValidationError(ValueError):
@@ -538,6 +548,16 @@ def _validate_object(
             continue
 
         _validate_value(name, value, f"{path}.{name}")
+        fixed_minimum = _FIXED_3_MINIMUMS.get(entity_type, {}).get(name)
+        if fixed_minimum is not None:
+            minimum, inclusive = fixed_minimum
+            number = Decimal(value)
+            if number < minimum or (not inclusive and number == minimum):
+                message = (
+                    "must be greater than zero"
+                    if not inclusive else "must be non-negative"
+                )
+                _fail(f"{path}.{name}", message)
 
     _validate_visibility(entity_type, payload, path, complete=complete)
 
