@@ -92,7 +92,9 @@ def test_restore_stages_verified_encrypted_copy_without_touching_source(tmp_path
     restored = _store(destination)
     try:
         assert restored.metadata() == metadata
-        assert restored.get_entity("employee", entity_id)["payload"] == {\n            "id": entity_id, "marker": PAYLOAD_MARKER\n        }
+        assert restored.get_entity("employee", entity_id)["payload"] == {
+            "id": entity_id, "marker": PAYLOAD_MARKER
+        }
     finally:
         restored.close()
 
