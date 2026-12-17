@@ -310,8 +310,6 @@ def test_backup_preserves_publication_error_when_rollback_unlink_fails(
     original_unlink = Path.unlink
 
     def fail_publication_fsync(descriptor):
-        if os.fstat(descriptor).st_mode and not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise OSError("simulated directory fsync failure")
         # The temporary backup is a regular file; the publication directory is not.
         if stat.S_ISDIR(os.fstat(descriptor).st_mode):
             raise OSError("simulated directory fsync failure")
