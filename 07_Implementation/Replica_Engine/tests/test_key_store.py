@@ -240,3 +240,14 @@ def test_lock_release_failure_does_not_mask_credential_store_error(tmp_path, mon
     monkeypatch.setattr(key_store.fcntl, "flock", fail_unlock)
     with pytest.raises(OSKeyStoreError, match="Could not read the replica encryption key"):
         store.load_or_create_key(DEVICE)
+
+
+def test_lock_context_preserves_oserror_from_credential_operation(tmp_path, monkeypatch):
+    store = OSKeyStore(FakeKeyring(), lock_path=tmp_path / "replica.key.lock")
+
+    def fail_read(account):
+        raise OSError("simulated credential operation failure")
+
+    monkeypatch.setattr(store, "_read", fail_read)
+    with pytest.raises(OSError, match="simulated credential operation failure"):
+        store.load_key(DEVICE)
