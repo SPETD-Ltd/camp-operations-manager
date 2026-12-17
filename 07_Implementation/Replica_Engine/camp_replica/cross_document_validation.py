@@ -1345,24 +1345,37 @@ def validate_transfer_discrepancy_documents(
             raise CrossDocumentValidationError(
                 f"Draft transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
             )
-        if status == "reviewed" and (
-            not reviewed_at or posted_at is not None or cancelled_at is not None
-        ):
-            raise CrossDocumentValidationError(
-                f"Reviewed transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
-            )
-        if status == "posted" and (
-            not reviewed_at or not posted_at or cancelled_at is not None
-        ):
-            raise CrossDocumentValidationError(
-                f"Posted transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
-            )
-        if status == "cancelled" and (
-            not cancelled_at or posted_at is not None
-        ):
-            raise CrossDocumentValidationError(
-                f"Cancelled transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
-            )
+        if status == "reviewed":
+            if not reviewed_at:
+                raise CrossDocumentValidationError(
+                    f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
+                )
+            if posted_at is not None or cancelled_at is not None:
+                raise CrossDocumentValidationError(
+                    f"Reviewed transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+                )
+        if status == "posted":
+            if not reviewed_at:
+                raise CrossDocumentValidationError(
+                    f"Reviewed transfer discrepancy {discrepancy_id} has no review timestamp."
+                )
+            if not posted_at:
+                raise CrossDocumentValidationError(
+                    f"Posted transfer discrepancy {discrepancy_id} has no posting timestamp."
+                )
+            if cancelled_at is not None:
+                raise CrossDocumentValidationError(
+                    f"Posted transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+                )
+        if status == "cancelled":
+            if not cancelled_at:
+                raise CrossDocumentValidationError(
+                    f"Cancelled transfer discrepancy {discrepancy_id} has no cancellation timestamp."
+                )
+            if posted_at is not None:
+                raise CrossDocumentValidationError(
+                    f"Cancelled transfer discrepancy {discrepancy_id} has inconsistent lifecycle timestamps."
+                )
         if status in {"reviewed", "posted"} and not discrepancy.get("lines"):
             raise CrossDocumentValidationError(
                 f"Reviewed or posted transfer discrepancy {discrepancy_id} has no loss lines."
