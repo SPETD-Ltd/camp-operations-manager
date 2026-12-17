@@ -662,3 +662,37 @@ def test_http_error_response_stream_is_closed_without_exposing_body():
     assert error.value.status_code == 302
     assert str(error.value) == "Sync server returned HTTP 302: request rejected"
     assert error_body.closed
+
+
+def test_success_response_close_failure_does_not_mask_valid_response():
+    class CloseFailureResponse(FakeResponse):
+        def close(self):
+            raise OSError("private response cleanup diagnostic")
+
+    opener = FakeOpener({"snapshot_id": SNAPSHOT_ID})
+    opener.response = CloseFailureResponse({"snapshot_id": SNAPSHOT_ID})
+
+    assert transport(opener).create_snapshot() == {"snapshot_id": SNAPSHOT_ID}
+
+
+def test_http_error_close_failure_does_not_mask_sanitized_status():
+    class CloseFailureHTTPError(urllib.error.HTTPError):
+        def close(self):
+            raise OSError("private HTTP error cleanup diagnostic")
+
+    opener = FakeOpener({})
+
+    def reject(request, timeout):
+        raise CloseFailureHTTPError(
+            request.full_url, 403, "Forbidden", {},
+            io.BytesIO(b'{"detail":"sensitive server response"}'),
+        )
+
+    opener.open = reject
+    with pytest.raises(SyncHTTPError) as error:
+        transport(opener).create_snapshot()
+
+    assert error.value.status_code == 403
+    assert str(error.value) == "Sync server returned HTTP 403: request rejected"
+    assert "private" not in str(error.value)
+    assert "sensitive" not in str(error.value)
