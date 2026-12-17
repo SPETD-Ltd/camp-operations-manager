@@ -182,6 +182,19 @@ def test_backup_refuses_live_database_path(tmp_path):
         store.close()
 
 
+def test_backup_of_closed_store_fails_without_publishing_artifact(tmp_path):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "backup.db"
+    store = _encrypted_store(database)
+    store.close()
+
+    with pytest.raises(ReplicaBackupError, match="Could not create and verify"):
+        create_encrypted_backup(store, destination, key=BACKUP_KEY)
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.backup-tmp")) == []
+
+
 def test_backup_rejects_foreign_key_violations_without_publishing_artifact(tmp_path):
     database = tmp_path / "replica.db"
     destination = tmp_path / "backup.db"

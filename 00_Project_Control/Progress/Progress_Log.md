@@ -3646,3 +3646,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
+
+## 17 December 2026 — Verify backup and restore failure cleanup
+
+- Added a closed-source-store backup regression to confirm an unusable source connection fails closed without publishing a destination or leaving a temporary backup file.
+- Added a ciphertext-corruption restore regression that alters encrypted backup bytes and verifies SQLCipher rejects the damaged source before any staging artifact is published.
+- Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
