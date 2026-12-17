@@ -1,4 +1,5 @@
 import multiprocessing
+import os
 import stat
 import threading
 from pathlib import Path
@@ -212,6 +213,32 @@ def test_key_lock_refuses_a_hard_link_without_changing_target(tmp_path):
     assert not store._backend.values
 
 
+def test_key_lock_descriptor_inspection_failure_is_sanitized(tmp_path, monkeypatch):
+    lock_path = tmp_path / "replica.key.lock"
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+
+    def fail_fstat(descriptor):
+        raise OSError("private descriptor diagnostic")
+
+    monkeypatch.setattr(key_store, "_fstat", fail_fstat)
+    with pytest.raises(OSKeyStoreError, match="Could not acquire") as error:
+        store.load_or_create_key(DEVICE)
+
+    assert "private descriptor diagnostic" not in str(error.value)
+    assert not store._backend.values
+
+
+def test_key_lock_refuses_a_fifo_without_blocking(tmp_path):
+    lock_path = tmp_path / "replica.key.lock"
+    os.mkfifo(lock_path)
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+
+    with pytest.raises(OSKeyStoreError, match="not a regular file"):
+        store.load_or_create_key(DEVICE)
+
+    assert not store._backend.values
+
+
 def test_key_lock_refuses_a_symlink(tmp_path):
     target = tmp_path / "target"
     target.write_text("do not modify")
@@ -388,26 +415,10 @@ def test_key_lock_acquisition_os_errors_are_sanitized_before_backend_access(
     store = OSKeyStore(store_backend, lock_path=tmp_path / "replica.key.lock")
 
     if failure_point == "fstat":
-        lock_path = tmp_path / "replica.key.lock"
-        original_open = key_store.os.open
-        original_fstat = key_store.os.fstat
-        lock_descriptor = None
+        def fail_fstat(descriptor):
+            raise OSError("private descriptor diagnostic")
 
-        def record_lock_open(path, flags, mode=0o777):
-            nonlocal lock_descriptor
-            descriptor = original_open(path, flags, mode)
-            if os.fspath(path) == os.fspath(lock_path):
-                lock_descriptor = descriptor
-            return descriptor
-
-        def fail_lock_fstat(descriptor):
-            if descriptor == lock_descriptor:
-                raise OSError("private descriptor diagnostic")
-            return original_fstat(descriptor)
-
-        import os
-        monkeypatch.setattr(key_store.os, "open", record_lock_open)
-        monkeypatch.setattr(key_store.os, "fstat", fail_lock_fstat)
+        monkeypatch.setattr(key_store, "_fstat", fail_fstat)
     elif failure_point == "fchmod":
         def fail_fchmod(descriptor, mode):
             raise OSError("private permission diagnostic")

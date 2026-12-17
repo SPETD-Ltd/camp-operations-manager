@@ -21,6 +21,7 @@ from typing import Any, Iterator
 
 SERVICE_NAME = "com.spetd.camp-operations-manager.replica-key.v1"
 KEY_BYTES = 32
+_fstat = os.fstat
 
 class OSKeyStoreError(RuntimeError):
     """A secure operating-system credential store is unavailable or unusable."""
@@ -99,6 +100,8 @@ def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
     flags = os.O_CREAT | os.O_RDWR
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
     try:
         descriptor = os.open(path, flags, 0o600)
     except OSError:
@@ -109,7 +112,7 @@ def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
     locked = False
     try:
         try:
-            metadata = os.fstat(descriptor)
+            metadata = _fstat(descriptor)
             if not stat.S_ISREG(metadata.st_mode):
                 raise OSKeyStoreError("Replica key coordination lock is not a regular file.")
             if metadata.st_nlink != 1:

@@ -3949,3 +3949,16 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Bounded configurable HTTP response sizes to the platform-safe read-size range, preventing an oversized integer from overflowing the `read(max_bytes + 1)` call. Added regressions for the rejected `sys.maxsize`/huge-integer values and the accepted upper boundary.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 17 December 2026 — Harden OS-key coordination lock special-file handling
+
+- Added non-blocking lock-file open flags where supported so a pre-planted FIFO cannot stall key-store startup while the lock is opened.
+- Added a FIFO rejection regression and a descriptor-inspection failure regression that verifies filesystem diagnostics remain sanitised.
+- Scoped the descriptor-inspection fault injection to the key-store helper rather than replacing the shared `os.fstat` function used by pytest and other filesystem code.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
+
+- Extended the same non-blocking special-file protection to the device-opening lock, with a FIFO rejection regression and isolated descriptor-inspection fault injection.
+
+- Follow-up regression correction: the OS-key descriptor-inspection test now injects failure through the module-local `_fstat` reference, matching the device-opening and sync-lock tests. This avoids patching the shared `os.fstat` after production code intentionally captured its safe reference.
