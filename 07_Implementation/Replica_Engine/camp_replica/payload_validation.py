@@ -223,6 +223,14 @@ _INT_FIELDS = {
 }
 _POSTGRES_INTEGER_MIN = -(2**31)
 _POSTGRES_INTEGER_MAX = (2**31) - 1
+# Mirror the backend CHECK constraints for delivered integer fields.
+_INT_MINIMUMS = {
+    "line_number": 1,
+    "version_number": 1,
+    "required_headcount": 1,
+    "minimum_experience_months": 0,
+    "lag_days": 0,
+}
 
 _DATE_FIELDS = {
     "start_date", "end_date", "effective_date", "planned_start_date",
@@ -343,6 +351,9 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             _fail(path, "expected an integer")
         if not _POSTGRES_INTEGER_MIN <= value <= _POSTGRES_INTEGER_MAX:
             _fail(path, "outside the database INTEGER range")
+        minimum = _INT_MINIMUMS.get(name)
+        if minimum is not None and value < minimum:
+            _fail(path, f"must be at least {minimum}")
         return
 
     if name in _DATE_FIELDS:
