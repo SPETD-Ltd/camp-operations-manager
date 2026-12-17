@@ -1360,7 +1360,7 @@ def test_secure_database_file_sanitizes_descriptor_failures_and_close_errors(
     def record_open(path, flags, mode=0o777):
         nonlocal opened_descriptor
         descriptor = original_open(path, flags, mode)
-        if Path(path) == database_path:
+        if str(path) == str(database_path):
             opened_descriptor = descriptor
         return descriptor
 
@@ -1402,7 +1402,7 @@ def test_secure_database_file_close_failure_does_not_replace_success(
     def record_open(path, flags, mode=0o777):
         nonlocal opened_descriptor
         descriptor = original_open(path, flags, mode)
-        if Path(path) == database_path:
+        if str(path) == str(database_path):
             opened_descriptor = descriptor
         return descriptor
 
