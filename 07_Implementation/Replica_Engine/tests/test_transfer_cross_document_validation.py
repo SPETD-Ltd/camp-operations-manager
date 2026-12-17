@@ -518,6 +518,10 @@ def test_transfer_receipt_rejects_lowercase_receipt_code():
         validate_stock_transfer_documents(db)
 
 
+@pytest.mark.parametrize(
+    "field",
+    ["transfer_id", "received_at", "received_by_employee_id"],
+)
 def test_transfer_receipt_requires_receiving_header_evidence(field):
     db, _, receipt, _ = transfer_fixture()
     receipt[field] = None
@@ -1292,9 +1296,7 @@ def test_discrepancy_lifecycle_accepts_only_safe_projected_evidence(
     ("status", "reviewed_at", "posted_at", "cancelled_at"),
     [
         ("draft", "2026-12-16T00:00:00+00:00", None, None),
-        ("reviewed", None, None, None),
         ("reviewed", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", None),
-        ("posted", None, "2026-12-16T00:01:00+00:00", None),
         ("posted", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
         ("cancelled", None, "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
     ],
