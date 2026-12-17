@@ -1,0 +1,156 @@
+"""SQLCipher encrypted backup staging-restore integration tests."""
+
+import sqlite3
+import stat
+import uuid
+
+import pytest
+
+from camp_replica import (
+    EncryptionUnavailable,
+    ReplicaBackupError,
+    ReplicaStore,
+    create_encrypted_backup,
+    restore_encrypted_backup_to_staging,
+)
+
+
+SCHEMAS = {"employee": {1}}
+BACKUP_KEY = bytes(range(32))
+PAYLOAD_MARKER = "RESTORE-STAGING-PAYLOAD-4f8c2a"
+
+
+def _store(path):
+    return ReplicaStore.open_encrypted(
+        path, key=BACKUP_KEY, supported_schemas=SCHEMAS
+    )
+
+
+def _source_backup(tmp_path):
+    database = tmp_path / "source.db"
+    backup = tmp_path / "source-backup.db"
+    entity_id = str(uuid.uuid4())
+    store = _store(database)
+    try:
+        payload = '{"id":"' + entity_id + '","marker":"' + PAYLOAD_MARKER + '"}'
+        store._db.execute(
+            """
+            INSERT INTO replica_entities (
+                entity_type, entity_id, schema_version, entity_revision,
+                payload_json, is_tombstone
+            ) VALUES (?, ?, ?, ?, ?, 0)
+            """,
+            ("employee", entity_id, 1, 7, payload),
+        )
+        company_id = str(uuid.uuid4())
+        device_id = str(uuid.uuid4())
+        snapshot_id = str(uuid.uuid4())
+        digest = "a" * 64
+        store._db.execute(
+            """
+            INSERT INTO replica_metadata (
+                singleton, company_id, device_id, active_snapshot_id,
+                manifest_sha256, last_applied_company_revision,
+                last_acknowledged_company_revision, state
+            ) VALUES (1, ?, ?, ?, ?, 12, 12, 'ready')
+            """,
+            (company_id, device_id, snapshot_id, digest),
+        )
+        metadata = store.metadata()
+        create_encrypted_backup(store, backup, key=BACKUP_KEY)
+        return backup, entity_id, payload, metadata
+    finally:
+        store.close()
+
+
+def test_restore_stages_verified_encrypted_copy_without_touching_source(tmp_path):
+    backup, entity_id, payload, metadata = _source_backup(tmp_path)
+    destination = tmp_path / "staging" / "recovered.db"
+    destination.parent.mkdir()
+    original_backup = backup.read_bytes()
+
+    result = restore_encrypted_backup_to_staging(
+        backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+    )
+
+    assert result == destination
+    assert backup.read_bytes() == original_backup
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+    assert not destination.read_bytes().startswith(b"SQLite format 3\x00")
+    assert PAYLOAD_MARKER.encode("ascii") not in destination.read_bytes()
+    assert list(destination.parent.iterdir()) == [destination]
+
+    restored = _store(destination)
+    try:
+        assert restored.metadata() == metadata
+        assert restored.get_entity("employee", entity_id)["payload"] == payload
+    finally:
+        restored.close()
+
+
+def test_restore_rejects_wrong_key_without_publishing_output(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "wrong-key-restore.db"
+
+    with pytest.raises(EncryptionUnavailable, match="Could not unlock the encrypted backup"):
+        restore_encrypted_backup_to_staging(
+            backup,
+            destination,
+            key=bytes(reversed(range(32))),
+            supported_schemas=SCHEMAS,
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_refuses_existing_destination_without_modifying_it(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "existing.db"
+    destination.write_bytes(b"keep this existing file")
+
+    with pytest.raises(ReplicaBackupError, match="already exists"):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert destination.read_bytes() == b"keep this existing file"
+
+
+def test_restore_refuses_plaintext_database(tmp_path):
+    plaintext = tmp_path / "plaintext.db"
+    connection = sqlite3.connect(plaintext)
+    connection.execute("CREATE TABLE not_encrypted (value TEXT)")
+    connection.commit()
+    connection.close()
+    destination = tmp_path / "restored.db"
+
+    with pytest.raises(EncryptionUnavailable, match="Could not unlock the encrypted backup"):
+        restore_encrypted_backup_to_staging(
+            plaintext, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+
+
+def test_restore_rejects_inconsistent_backup_cursors(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered.db"
+    # Open with the correct key and deliberately create an invalid cursor state.
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        "UPDATE replica_metadata SET last_acknowledged_company_revision = 13"
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-cursor-restore.db"
+
+    with pytest.raises(ReplicaBackupError, match="inconsistent replica cursors"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
