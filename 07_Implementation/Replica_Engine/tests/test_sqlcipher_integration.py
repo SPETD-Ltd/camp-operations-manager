@@ -103,7 +103,7 @@ def test_sqlcipher_open_fails_closed_on_ciphertext_corruption(tmp_path):
 
     original = database_path.read_bytes()
     assert len(original) > 128
-    assert not original.startswith(b"SQLite format 3\\x00")
+    assert not original.startswith(b"SQLite format 3\x00")
 
     # SQLCipher reserves the first 16 bytes for the database salt. Damage a
     # ciphertext byte in page one so authentication must fail on the next open.
