@@ -6,7 +6,7 @@ import os
 import stat
 import tempfile
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +71,8 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         catalog[0] != 1
         or str(backup_id) != catalog[1]
         or created_at.tzinfo is None
-        or created_at.utcoffset() is None
+        or created_at.utcoffset() != timedelta(0)
+        or created_at.isoformat(timespec="seconds") != catalog[2]
         or catalog[3] != connection.execute("PRAGMA user_version").fetchone()[0]
         or catalog[3] <= 0
     ):
