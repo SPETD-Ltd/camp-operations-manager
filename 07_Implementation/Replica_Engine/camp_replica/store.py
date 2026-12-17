@@ -45,6 +45,7 @@ from .reference_index import (
 SNAPSHOT_MAX_ITEMS = 100_000
 SNAPSHOT_MAX_PAGE_SIZE = 500
 SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
+_fstat = os.fstat
 
 
 def _secure_database_file(path: Path) -> None:
@@ -58,20 +59,27 @@ def _secure_database_file(path: Path) -> None:
         raise EncryptionUnavailable(
             "Could not securely prepare the encrypted replica database file."
         ) from None
+
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        try:
+            if not stat.S_ISREG(_fstat(descriptor).st_mode):
+                raise EncryptionUnavailable(
+                    "The encrypted replica database path must be a regular file."
+                )
+            os.fchmod(descriptor, 0o600)
+        except EncryptionUnavailable:
+            raise
+        except OSError:
             raise EncryptionUnavailable(
-                "The encrypted replica database path must be a regular file."
-            )
-        os.fchmod(descriptor, 0o600)
-    except EncryptionUnavailable:
-        raise
-    except OSError:
-        raise EncryptionUnavailable(
-            "Could not secure the encrypted replica database file permissions."
-        ) from None
+                "Could not secure the encrypted replica database file permissions."
+            ) from None
     finally:
-        os.close(descriptor)
+        # Descriptor closure is cleanup. It must not replace the sanitised
+        # inspection/permission error or a successful secure-open result.
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 class ReplicaError(RuntimeError):
