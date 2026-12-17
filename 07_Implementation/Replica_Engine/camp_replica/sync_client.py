@@ -13,7 +13,7 @@ import threading
 import uuid
 
 from .store import ReplicaIntegrityError, ReplicaStore
-from .transport import GMReplicaHTTPTransport, SyncHTTPError
+from .transport import GMReplicaHTTPTransport, MAX_PROTOCOL_INTEGER, SyncHTTPError
 
 
 class ReplicaSyncError(RuntimeError):
@@ -29,7 +29,7 @@ class _SnapshotRestartRequired(RuntimeError):
 
 
 def _require_int(value: Any, label: str, *, minimum: int = 0) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= MAX_PROTOCOL_INTEGER:
         raise ReplicaSyncError(f"Sync response contains an invalid {label}.")
     return value
 
