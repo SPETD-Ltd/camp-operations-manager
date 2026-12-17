@@ -3708,7 +3708,7 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to distinguish best-effort cleanup from a guaranteed rollback when the filesystem refuses the unlink operation.
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **30 passed in 0.51s**. Full Replica Engine suite: **769 passed in 3.47s**. The requested `git diff --check origin/fix/replica-backup-temp-cleanup-failure...HEAD` completed with no output/errors.
 
 
 **Consolidated stacked-branch verification (2026-12-17):** Focused backup/restore integration tests: **27 passed in 0.46s**. Full Replica Engine suite: **766 passed in 3.31s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified. These results were run on the PR #78 test worktree, containing the durable rollback implementation, the double-failure fsync regressions, and the rollback-unlink failure regressions.
@@ -3721,5 +3721,17 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added encrypted-backup and staged-restore fault-injection regressions. They verify the original operation error remains visible, no final destination is published, and any undeletable temporary artifact retains restrictive mode 0600.
 - Updated the Replica Engine README to document that temporary cleanup is best-effort and a mode-0600 temporary artifact may require operator cleanup if the filesystem refuses unlink.
 - Runtime and test changes are limited to backup/restore failure cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Focused backup/restore tests: **29 passed in 0.49s**. Full Replica Engine suite: **768 passed in 3.37s**. `git diff --check` was included in the command sequence, but its completion/result was not visible and is not claimed as verified.
+
+**Consolidated stacked-branch verification (2026-12-17):** These results were run on the PR #80 test worktree, containing the preceding rollback durability, rollback fsync/unlink failure, and temporary cleanup failure coverage.
+
+
+## 17 December 2026 — Preserve restore failures when SQLite sidecar cleanup fails
+
+- Made SQLite WAL/SHM/journal sidecar removal best-effort on operating-system unlink errors, so cleanup cannot replace the primary restore or publication failure.
+- Added an integration fault-injection regression combining publication failure, temporary database unlink failure, and WAL sidecar unlink failure. It verifies the original restore error remains visible, the final destination is not published, and undeletable temporary database/sidecar artifacts remain observable with restrictive database-file permissions.
+- Updated the Replica Engine README to document the sidecar cleanup boundary and possible operator cleanup.
+- Restore cleanup/test/documentation only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.

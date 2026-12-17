@@ -393,3 +393,43 @@ def test_restore_preserves_publication_error_when_temporary_unlink_fails(
     assert stat.S_IMODE(leftovers[0].stat().st_mode) == 0o600
     assert not destination.exists()
     assert list(tmp_path.glob(".*.restore-tmp-wal")) == []
+
+
+def test_restore_preserves_primary_error_when_temporary_and_sidecar_cleanup_fail(
+    tmp_path, monkeypatch
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "sidecar-cleanup-failed-restore.db"
+    original_unlink = Path.unlink
+    publication_attempted = False
+
+    def fail_publication(source, target, *, follow_symlinks=True):
+        nonlocal publication_attempted
+        publication_attempted = True
+        raise OSError("simulated restore publication failure")
+
+    def fail_temporary_and_sidecar_unlink(path, *args, **kwargs):
+        if path.name.endswith(".restore-tmp"):
+            raise OSError("simulated temporary restore unlink failure")
+        if publication_attempted and path.name.endswith(".restore-tmp-wal"):
+            path.write_bytes(b"simulated leftover WAL sidecar")
+            raise OSError("simulated WAL sidecar unlink failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr("camp_replica.restore.os.link", fail_publication)
+    monkeypatch.setattr(Path, "unlink", fail_temporary_and_sidecar_unlink)
+    with pytest.raises(
+        ReplicaBackupError,
+        match="Could not verify and stage the encrypted replica backup",
+    ):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    leftovers = list(tmp_path.glob(".*.restore-tmp"))
+    assert len(leftovers) == 1
+    assert stat.S_IMODE(leftovers[0].stat().st_mode) == 0o600
+    assert not destination.exists()
+    sidecars = list(tmp_path.glob(".*.restore-tmp-wal"))
+    assert len(sidecars) == 1
+    assert sidecars[0].read_bytes() == b"simulated leftover WAL sidecar"
