@@ -841,13 +841,17 @@ def build_sync_entity_scope_statement(
         )
 
         def employee_read_grant(*, target_assignment=None, company_only=False):
+            grant_membership = aliased(CompanyMembership)
             grant_query = (
                 select(MembershipRole.id)
                 .join(Role, Role.id == MembershipRole.role_id)
                 .join(RolePermission, RolePermission.role_id == Role.id)
                 .join(Permission, Permission.id == RolePermission.permission_id)
                 .where(
-                    MembershipRole.membership_id == membership.id,
+                    MembershipRole.membership_id == grant_membership.id,
+                    grant_membership.user_id == auth.user.id,
+                    grant_membership.company_id == Employee.company_id,
+                    grant_membership.is_active.is_(True),
                     MembershipRole.company_id == Employee.company_id,
                     MembershipRole.is_active.is_(True),
                     Role.company_id == Employee.company_id,
