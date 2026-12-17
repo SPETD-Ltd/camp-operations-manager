@@ -3522,4 +3522,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Documented the lock contract and retained the existing CI installation gate (`uv sync --locked`), runtime cipher-version check and encrypted-file integration test for ciphertext-at-rest, wrong-key and reopen/persistence verification.
 - No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
+**Local verification (2026-12-17):** Focused dependency-lock contract tests: **3 passed in 0.06s**. Full Replica Engine suite: **734 passed in 2.63s**. `git diff --check origin/fix/replica-container-reclassification-lifecycle-evidence...HEAD` completed with no output/errors. Tests were run on the isolated PR branch at commit `6d487e6`. The six-target CI matrix remains the cross-platform installation/runtime verification gate.
