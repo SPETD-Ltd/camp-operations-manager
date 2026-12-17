@@ -146,3 +146,30 @@ def test_backup_refuses_live_database_path(tmp_path):
             create_encrypted_backup(store, database, key=BACKUP_KEY)
     finally:
         store.close()
+
+
+def test_backup_rejects_foreign_key_violations_without_publishing_artifact(tmp_path):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "backup.db"
+    store = _encrypted_store(database)
+    try:
+        store._db.execute("PRAGMA foreign_keys = OFF")
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_pages (
+                snapshot_id, page_offset, item_count, page_sha256
+            ) VALUES (?, 0, 1, ?)
+            """,
+            ("00000000-0000-4000-8000-000000000001", "a" * 64),
+        )
+
+        with pytest.raises(ReplicaBackupError, match="foreign-key violations"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+
+        assert not destination.exists()
+        assert list(tmp_path.glob(".*.backup-tmp")) == []
+        assert store._db.execute(
+            "SELECT count(*) FROM snapshot_staging_pages"
+        ).fetchone() == (1,)
+    finally:
+        store.close()
