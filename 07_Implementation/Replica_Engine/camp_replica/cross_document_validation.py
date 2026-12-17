@@ -1120,13 +1120,34 @@ def validate_container_reclassification_documents(
             raise CrossDocumentValidationError(
                 f"Container reclassification {record_id} has an invalid lifecycle status."
             )
-        if status in {"reviewed", "posted"} and not record.get("reviewed_at"):
+        reviewed_at = record.get("reviewed_at")
+        posted_at = record.get("posted_at")
+        cancelled_at = record.get("cancelled_at")
+        transaction_id = record.get("posted_transaction_id")
+        if (
+            (status == "draft" and any(
+                value is not None for value in (reviewed_at, posted_at, cancelled_at, transaction_id)
+            ))
+            or (status == "reviewed" and (
+                not reviewed_at
+                or posted_at is not None
+                or cancelled_at is not None
+                or transaction_id is not None
+            ))
+            or (status == "posted" and (
+                not reviewed_at
+                or not posted_at
+                or cancelled_at is not None
+                or transaction_id is None
+            ))
+            or (status == "cancelled" and (
+                not cancelled_at
+                or posted_at is not None
+                or transaction_id is not None
+            ))
+        ):
             raise CrossDocumentValidationError(
-                f"Reviewed container reclassification {record_id} has no review timestamp."
-            )
-        if status == "posted" and not record.get("posted_at"):
-            raise CrossDocumentValidationError(
-                f"Posted container reclassification {record_id} has no posting timestamp."
+                f"Container reclassification {record_id} has inconsistent lifecycle evidence."
             )
 
         # The backend permits only one line per item in a reclassification.
