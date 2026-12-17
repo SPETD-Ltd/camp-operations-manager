@@ -97,3 +97,6 @@ Restore also requires installed snapshot item and payload JSON to retain the exa
 
 
 Snapshot installation now verifies the stored item-envelope columns and payload JSON projections against the canonical item records before replacing the active replica. The same shared validator is used during encrypted backup restore.
+
+
+Replica delivery validation rejects integer values below or above the signed 32-bit PostgreSQL INTEGER range, including nested aggregate line numbers and workforce/task fields.
