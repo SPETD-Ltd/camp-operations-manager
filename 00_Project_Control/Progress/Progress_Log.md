@@ -3879,3 +3879,18 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Fixed one test collection issue in the HTTP protocol-failure cases: the test module now imports the standard-library `http` package used by its parametrized exceptions.
 - **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **120 passed in 2.47s**. Full Replica Engine suite: **809 passed in 4.77s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
 - This validation covers the stacked read-validation, response-cleanup, protocol-error, revocation-response, credential-vault lifecycle, and test-import changes through PR #96. All PRs remain draft and unmerged.
+
+
+## 17 December 2026 — Validate HTTP response framing before JSON parsing
+
+- Added defensive validation for HTTP status metadata, rejecting booleans, non-integers, and values outside the standard 100–599 range before reading the response body.
+- Added response-body type validation so malformed injected/custom response streams fail with a stable sanitised transport error instead of leaking incidental Python exceptions.
+- Added regressions for five invalid status values and three invalid body types, including verification that malformed-status responses are closed without being read.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **128 passed in 2.52s**. Full Replica Engine suite: **817 passed in 4.80s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Consolidated response-framing verification
+
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **128 passed in 2.52s**. Full Replica Engine suite: **817 passed in 4.80s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+- Confirms the stacked credential lifecycle, transport cleanup, revocation validation, and HTTP response-framing changes through PR #97. All stacked pull requests remain draft and unmerged.

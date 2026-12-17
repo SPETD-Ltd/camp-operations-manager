@@ -429,6 +429,14 @@ class GMReplicaHTTPTransport:
             response = self._opener.open(request, timeout=self._timeout)
             try:
                 status_code = getattr(response, "status", 200)
+                if (
+                    isinstance(status_code, bool)
+                    or not isinstance(status_code, int)
+                    or not 100 <= status_code <= 599
+                ):
+                    raise SyncTransportError(
+                        "Sync server returned an unexpected response status."
+                    )
                 raw = response.read(self._max_response_bytes + 1)
             finally:
                 _close_response(response)
@@ -443,6 +451,8 @@ class GMReplicaHTTPTransport:
 
         if status_code < 200 or status_code >= 300:
             raise SyncHTTPError(status_code, "unexpected response status")
+        if not isinstance(raw, bytes):
+            raise SyncTransportError("Sync server returned an invalid response body.")
         if len(raw) > self._max_response_bytes:
             raise SyncTransportError("Sync response exceeded the configured size limit.")
         try:
