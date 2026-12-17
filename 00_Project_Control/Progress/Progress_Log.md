@@ -3887,4 +3887,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added response-body type validation so malformed injected/custom response streams fail with a stable sanitised transport error instead of leaking incidental Python exceptions.
 - Added regressions for five invalid status values and three invalid body types, including verification that malformed-status responses are closed without being read.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
-- **Local verification:** Pending the next consolidated local test batch.
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **128 passed in 2.52s**. Full Replica Engine suite: **817 passed in 4.80s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Consolidated response-framing verification
+
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **128 passed in 2.52s**. Full Replica Engine suite: **817 passed in 4.80s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+- Confirms the stacked credential lifecycle, transport cleanup, revocation validation, and HTTP response-framing changes through PR #97. All stacked pull requests remain draft and unmerged.
