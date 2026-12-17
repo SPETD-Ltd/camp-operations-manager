@@ -3960,3 +3960,5 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Validation pending the next consolidated Replica Engine test batch.
 
 - Extended the same non-blocking special-file protection to the device-opening lock, with a FIFO rejection regression and isolated descriptor-inspection fault injection.
+
+- Follow-up regression correction: the OS-key descriptor-inspection test now injects failure through the module-local `_fstat` reference, matching the device-opening and sync-lock tests. This avoids patching the shared `os.fstat` after production code intentionally captured its safe reference.
