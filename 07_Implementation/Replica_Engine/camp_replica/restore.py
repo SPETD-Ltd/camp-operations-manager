@@ -105,14 +105,29 @@ def _validate_installed_snapshot(
     try:
         for row in rows:
             item = json.loads(row[6])
+            payload = json.loads(row[5])
+            if not isinstance(item, dict) or not isinstance(payload, dict):
+                raise ValueError("Stored snapshot item or payload is not an object.")
+            canonical_item = json.dumps(
+                item, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+            canonical_payload = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
             if (
-                not isinstance(item, dict)
+                canonical_item != row[6]
+                or canonical_payload != row[5]
+                or type(item.get("ordinal")) is not int
                 or item.get("ordinal") != row[0]
                 or item.get("entity_type") != row[1]
                 or item.get("entity_id") != row[2]
+                or type(item.get("schema_version")) is not int
                 or item.get("schema_version") != row[3]
+                or type(item.get("entity_revision")) is not int
                 or item.get("entity_revision") != row[4]
-                or item.get("payload") != json.loads(row[5])
+                or item.get("payload") != payload
             ):
                 raise ValueError("Stored snapshot item fields disagree.")
             items.append(item)
