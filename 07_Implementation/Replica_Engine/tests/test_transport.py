@@ -570,9 +570,12 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"base_url": "https://@example.test"},
         {"base_url": "https://example.test?token=x"},
         {"base_url": "https://example.test#fragment"},
+        {"base_url": "https://example.test?"},
+        {"base_url": "https://example.test#"},
         {"base_url": "https://example.test:"},
         {"base_url": "https://example.test:invalid"},
         {"base_url": "https://example.test:65536"},
+        {"base_url": "https://example.test:0"},
         {"base_url": "https://[::1"},
         {"base_url": "https://example.test\\@attacker.test"},
         {"base_url": "https://example.test/path with spaces"},
@@ -625,6 +628,38 @@ def test_request_rejects_oversized_non_object_and_non_standard_json_responses():
     with pytest.raises(SyncTransportError, match="invalid JSON"):
         transport(opener).create_snapshot()
     assert opener.response.closed
+
+
+def test_json_nesting_limit_accepts_exact_boundary_and_ignores_string_delimiters():
+    boundary_body = b"[" * 64 + b"0" + b"]" * 64
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(boundary_body)
+    assert transport(opener).create_snapshot() == []
+    assert opener.response.closed
+
+    string_body = json.dumps({
+        "text": 'brackets: [{]} and an escaped quote: "',
+    }).encode("utf-8")
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(string_body)
+    assert transport(opener).create_snapshot() == {"text": 'brackets: [{]} and an escaped quote: "'}
+    assert opener.response.closed
+
+
+def test_json_nesting_limit_rejects_first_level_over_boundary():
+    body = b"[" * 65 + b"0" + b"]" * 65
+    opener = FakeOpener({})
+    opener.response = RawBodyResponseForTest(body)
+    with pytest.raises(SyncTransportError, match="invalid JSON"):
+        transport(opener).create_snapshot()
+    assert opener.response.closed
+
+
+class RawBodyResponseForTest(FakeResponse):
+    def __init__(self, body: bytes):
+        self.status = 200
+        self.body = body
+        self.closed = False
 
 
 def test_http_error_is_sanitized_and_reports_status():
