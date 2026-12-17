@@ -3618,3 +3618,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - No live replica activation, key handling, server cursor, backend API, PostgreSQL schema, migration, or production sync behaviour changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused catalog/restore tests, full Replica Engine suite, and `git diff --check`.
+
+**Local verification (2026-12-17):** Focused catalog/restore tests: **10 passed in 0.19s**. Full Replica Engine suite: **753 passed in 2.78s**. The requested `git diff --check origin/feat/replica-encrypted-backup-catalog...HEAD` completed without reported errors.
+
