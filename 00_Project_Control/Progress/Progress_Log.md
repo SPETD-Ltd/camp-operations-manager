@@ -3785,4 +3785,5 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added fault-injection regressions for both OS-key coordination and device-opening locks when descriptor inspection (fstat), permission hardening (fchmod), or advisory-lock acquisition (flock) raises an operating-system error.
 - Added a device database-parent preparation failure regression. The tests verify stable sanitized errors and prove that credential access, key provisioning, and database creation do not begin.
 - Test-only changes. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
-- Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff check.
+- Initial validation exposed test-harness interference: monkeypatching the shared `os.fstat` function affected unrelated descriptors used by pytest and filesystem helpers. The fault injection is now scoped to the exact lock descriptor by recording the descriptor returned for the lock path; production lock handling was already translating the intended `fstat` error correctly.
+- Validation pending rerun of focused key-store/device tests, full Replica Engine suite, and incremental `git diff --check`.
