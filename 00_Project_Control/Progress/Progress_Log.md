@@ -3915,3 +3915,9 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added JSON parser boundary regressions proving 64 total structural levels are accepted, the 65th is rejected, and bracket/brace characters plus escaped quotes inside JSON strings do not affect nesting accounting.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
 - **Local verification:** Pending the next consolidated local test batch.
+
+## 17 December 2026 — Verify strict replica transport validation
+
+- **Local verification (2026-12-17):** Focused transport and credential/key-store/device tests: **148 passed in 2.51s**. Full Replica Engine suite: **837 passed in 4.88s**. Cumulative `git diff --check origin/test/device-credential-lock-process-recovery...HEAD` completed with no output/errors.
+- Confirms strict JSON duplicate-key rejection, the 64-level structural nesting boundary and string-escape handling, plus malformed URL authority/port rejection and explicit IPv4/IPv6 loopback HTTP support.
+- All stacked changes remain draft and unmerged. Production sync remains disabled.
