@@ -155,3 +155,25 @@ def test_open_lock_symlink_is_rejected(tmp_path):
 
     assert keys.create_calls == 0
     assert target.read_text() == "do not modify"
+
+
+def test_open_lock_release_failure_does_not_mask_key_store_error(tmp_path, monkeypatch):
+    database = tmp_path / "replica.db"
+    keys = FakeKeyStore()
+    original_flock = __import__("camp_replica.device", fromlist=["fcntl"]).fcntl.flock
+    import camp_replica.device as device_module
+
+    def fail_unlock(descriptor, operation):
+        if operation == device_module.fcntl.LOCK_UN:
+            raise OSError("simulated opening-lock release failure")
+        return original_flock(descriptor, operation)
+
+    monkeypatch.setattr(device_module.fcntl, "flock", fail_unlock)
+    with pytest.raises(OSKeyStoreError, match="No replica encryption key exists"):
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert keys.load_calls == 0
+    assert keys.create_calls == 1
+    assert not database.exists()
