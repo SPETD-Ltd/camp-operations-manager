@@ -3723,3 +3723,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Runtime and test changes are limited to backup/restore failure cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+
+
+## 17 December 2026 — Preserve restore failures when SQLite sidecar cleanup fails
+
+- Made SQLite WAL/SHM/journal sidecar removal best-effort on operating-system unlink errors, so cleanup cannot replace the primary restore or publication failure.
+- Added an integration fault-injection regression combining publication failure, temporary database unlink failure, and WAL sidecar unlink failure. It verifies the original restore error remains visible, the final destination is not published, and undeletable temporary database/sidecar artifacts remain observable with restrictive database-file permissions.
+- Updated the Replica Engine README to document the sidecar cleanup boundary and possible operator cleanup.
+- Restore cleanup/test/documentation only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
