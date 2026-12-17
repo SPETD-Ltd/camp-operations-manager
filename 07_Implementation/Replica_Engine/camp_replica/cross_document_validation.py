@@ -1,7 +1,8 @@
 """Conservative cross-document checks for controlled stock returns.
 
 Only deterministic relationships visible in the delivered GM projection are
-enforced. History-wide returned-quantity totals and withheld targets remain
+enforced. Cumulative posted return quantities are checked against their source
+issue lines; unrelated history-wide quantities and withheld targets remain
 outside this validator.
 """
 from __future__ import annotations
@@ -69,6 +70,8 @@ def validate_stock_return_documents(
     items = {value["id"]: value for value in _entities(db, "inventory_item")}
     transactions = _entities(db, "inventory_stock_transaction")
     transaction_by_id = {value["id"]: value for value in transactions}
+    returned_quantity_by_issue_line: dict[str, Decimal] = {}
+    original_quantity_by_issue_line: dict[str, Decimal] = {}
     for return_doc in returns:
         return_id = return_doc["id"]
         if not return_doc.get("original_issue_id") or not return_doc.get("location_id"):
@@ -238,6 +241,34 @@ def validate_stock_return_documents(
                 f"Draft stock return {return_id} is linked to a posted transaction."
             )
 
+        # The backend prevents posting a return whose cumulative quantity,
+        # across all posted/acknowledged returns, exceeds the original issue
+        # movement. Recheck that invariant against the complete GM projection.
+        if return_status in {"posted", "acknowledged"}:
+            issue_doc = _entity(
+                db, "inventory_stock_issue", return_doc["original_issue_id"]
+            )
+            if issue_doc is not None:
+                issue_tx = transaction_by_id.get(issue_doc.get("stock_transaction_id"))
+                if issue_tx is not None:
+                    for return_line in return_lines:
+                        original_line_id = return_line["original_issue_transaction_line_id"]
+                        original_line = _line(issue_tx, original_line_id)
+                        if original_line is None:
+                            continue
+                        try:
+                            original_quantity = Decimal(str(original_line.get("quantity")))
+                            returned_quantity = Decimal(str(return_line.get("quantity_returned")))
+                        except (InvalidOperation, TypeError, ValueError) as exc:
+                            raise CrossDocumentValidationError(
+                                f"Stock return {return_id} or its original issue movement has an invalid quantity."
+                            ) from exc
+                        returned_quantity_by_issue_line[original_line_id] = (
+                            returned_quantity_by_issue_line.get(original_line_id, Decimal("0"))
+                            + returned_quantity
+                        )
+                        original_quantity_by_issue_line[original_line_id] = original_quantity
+
         movement_lines = return_tx.get("lines", [])
         if len(return_lines) != len(movement_lines) or not return_lines:
             raise CrossDocumentValidationError(
@@ -296,6 +327,13 @@ def validate_stock_return_documents(
         if not delivery_incomplete and len(matched) != len(return_lines):
             raise CrossDocumentValidationError(
                 f"Posted return transaction for {return_id} does not match every return line exactly once."
+            )
+
+    for issue_line_id, returned_quantity in returned_quantity_by_issue_line.items():
+        original_quantity = original_quantity_by_issue_line[issue_line_id]
+        if returned_quantity > original_quantity:
+            raise CrossDocumentValidationError(
+                f"Cumulative posted returns exceed original issue movement {issue_line_id}."
             )
 
 
