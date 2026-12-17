@@ -3682,4 +3682,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document the rollback durability behaviour and its best-effort boundary.
 - Runtime and test changes are limited to backup/restore publication cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **23 passed in 0.42s**. Full Replica Engine suite: **762 passed in 3.29s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified.
