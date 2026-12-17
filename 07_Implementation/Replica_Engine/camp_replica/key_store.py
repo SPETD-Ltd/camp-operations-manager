@@ -97,22 +97,31 @@ def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
 
     locked = False
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise OSKeyStoreError("Replica key coordination lock is not a regular file.")
-        os.fchmod(descriptor, 0o600)
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        locked = True
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise OSKeyStoreError("Replica key coordination lock is not a regular file.")
+            os.fchmod(descriptor, 0o600)
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            locked = True
+        except OSKeyStoreError:
+            raise
+        except OSError:
+            raise OSKeyStoreError(
+                "Could not acquire the replica key coordination lock."
+            ) from None
         yield
-    except OSKeyStoreError:
-        raise
-    except OSError:
-        raise OSKeyStoreError(
-            "Could not acquire the replica key coordination lock."
-        ) from None
     finally:
+        # Releasing a coordination lock is cleanup. Never let an unlock or
+        # close error replace the credential-store operation's real result.
         if locked:
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
-        os.close(descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
 
 
 class OSKeyStore:
