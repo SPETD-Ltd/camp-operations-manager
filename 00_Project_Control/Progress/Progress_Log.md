@@ -3653,4 +3653,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a ciphertext-corruption restore regression that alters encrypted backup bytes and verifies SQLCipher rejects the damaged source before any staging artifact is published.
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Consolidated stacked-branch verification (2026-12-17):** `tests/test_backup.py tests/test_restore.py`: **19 passed in 0.35s**. Full Replica Engine suite: **758 passed in 3.34s**. `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors. These results were run on the descendant branch containing this PR and the subsequent failure-cleanup PR.
