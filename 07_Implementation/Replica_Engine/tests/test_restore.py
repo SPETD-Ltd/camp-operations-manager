@@ -48,6 +48,15 @@ def _source_backup(tmp_path):
         digest = "a" * 64
         store._db.execute(
             """
+            INSERT INTO snapshot_staging (
+                snapshot_id, company_id, device_id, snapshot_revision,
+                item_count, manifest_sha256, page_size, status
+            ) VALUES (?, ?, ?, 12, 1, ?, 100, 'installed')
+            """,
+            (snapshot_id, company_id, device_id, digest),
+        )
+        store._db.execute(
+            """
             INSERT INTO replica_metadata (
                 singleton, company_id, device_id, active_snapshot_id,
                 manifest_sha256, last_applied_company_revision,
