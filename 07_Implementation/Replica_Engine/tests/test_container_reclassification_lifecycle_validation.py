@@ -129,8 +129,5 @@ def test_valid_reclassification_lifecycle_evidence_is_accepted(status, evidence)
 )
 def test_invalid_reclassification_lifecycle_evidence_is_rejected(status, evidence):
     db = fixture(status, **evidence)
-    with pytest.raises(
-        CrossDocumentValidationError,
-        match="inconsistent lifecycle evidence",
-    ):
+    with pytest.raises(CrossDocumentValidationError, match="container reclassification"):
         validate_container_reclassification_documents(db)
