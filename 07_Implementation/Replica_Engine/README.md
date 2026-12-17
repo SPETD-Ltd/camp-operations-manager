@@ -88,3 +88,6 @@ Encrypted backup restore validates catalog version fields as integers and requir
 
 
 The encrypted database opener rejects hard-linked database paths before changing file permissions or opening SQLCipher. This prevents a replica path from aliasing and changing the permissions of an unrelated file.
+
+
+Encrypted backup restore revalidates the installed active snapshot's stored item envelopes, payload projections, page offsets and page digests, manifest digest, item count, and byte counters before publishing a staging copy. This catches internally inconsistent snapshot staging data even when the SQLite file-level integrity check succeeds.

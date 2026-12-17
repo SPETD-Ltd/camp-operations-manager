@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import stat
 import tempfile
@@ -11,7 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from .backup import ReplicaBackupError, _remove_published_file
-from .store import EncryptionUnavailable, ReplicaStore
+from .store import (
+    EncryptionUnavailable,
+    ReplicaStore,
+    SNAPSHOT_MAX_BYTES,
+    SNAPSHOT_MAX_ITEMS,
+    SNAPSHOT_MAX_PAGE_SIZE,
+)
 
 
 _SUPPORTED_LOCAL_SCHEMA_VERSION = 2
@@ -35,6 +43,99 @@ def _remove_sqlite_sidecars(path: Path) -> None:
         except OSError:
             # Sidecar removal is best-effort and must not mask restore failures.
             pass
+
+
+
+def _validate_installed_snapshot(
+    connection: Any, snapshot_id: str, expected_manifest_digest: str
+) -> None:
+    """Recheck the installed snapshot manifest before trusting a restored backup."""
+    stage = connection.execute(
+        """
+        SELECT item_count, page_size, total_bytes
+        FROM snapshot_staging WHERE snapshot_id = ?
+        """,
+        (snapshot_id,),
+    ).fetchone()
+    if stage is None:
+        raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
+    item_count, page_size, total_bytes = stage
+    if (
+        isinstance(item_count, bool)
+        or not isinstance(item_count, int)
+        or not 0 <= item_count <= SNAPSHOT_MAX_ITEMS
+        or isinstance(page_size, bool)
+        or not isinstance(page_size, int)
+        or not 1 <= page_size <= SNAPSHOT_MAX_PAGE_SIZE
+        or isinstance(total_bytes, bool)
+        or not isinstance(total_bytes, int)
+        or not 0 <= total_bytes <= SNAPSHOT_MAX_BYTES
+    ):
+        raise ReplicaBackupError("The installed snapshot contains invalid size metadata.")
+
+    pages = connection.execute(
+        """
+        SELECT page_offset, item_count, page_sha256
+        FROM snapshot_staging_pages WHERE snapshot_id = ?
+        ORDER BY page_offset
+        """,
+        (snapshot_id,),
+    ).fetchall()
+    expected_offsets = list(range(0, item_count, page_size))
+    if [row[0] for row in pages] != expected_offsets:
+        raise ReplicaBackupError("The installed snapshot page set is incomplete or invalid.")
+
+    rows = connection.execute(
+        """
+        SELECT ordinal, entity_type, entity_id, schema_version, entity_revision,
+               payload_json, item_json
+        FROM snapshot_staging_items WHERE snapshot_id = ? ORDER BY ordinal
+        """,
+        (snapshot_id,),
+    ).fetchall()
+    if len(rows) != item_count or [row[0] for row in rows] != list(range(item_count)):
+        raise ReplicaBackupError("The installed snapshot item set is incomplete or invalid.")
+
+    stored_bytes = sum(len(row[6].encode("utf-8")) for row in rows)
+    manifest_bytes = stored_bytes + 2 + max(item_count - 1, 0)
+    if stored_bytes != total_bytes or manifest_bytes > SNAPSHOT_MAX_BYTES:
+        raise ReplicaBackupError("The installed snapshot byte metadata is inconsistent.")
+
+    items: list[dict[str, Any]] = []
+    try:
+        for row in rows:
+            item = json.loads(row[6])
+            if (
+                not isinstance(item, dict)
+                or item.get("ordinal") != row[0]
+                or item.get("entity_type") != row[1]
+                or item.get("entity_id") != row[2]
+                or item.get("schema_version") != row[3]
+                or item.get("entity_revision") != row[4]
+                or item.get("payload") != json.loads(row[5])
+            ):
+                raise ValueError("Stored snapshot item fields disagree.")
+            items.append(item)
+        for offset, recorded_count, recorded_digest in pages:
+            page_items = items[offset:offset + page_size]
+            page_json = json.dumps(
+                page_items, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+            page_digest = hashlib.sha256(page_json.encode("utf-8")).hexdigest()
+            expected_count = min(page_size, item_count - offset)
+            if recorded_count != expected_count or recorded_digest != page_digest:
+                raise ValueError("Stored snapshot page digest is invalid.")
+        manifest_json = json.dumps(
+            items, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        manifest_digest = hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
+    except (TypeError, ValueError, UnicodeError):
+        raise ReplicaBackupError("The installed snapshot contents failed integrity verification.") from None
+    if manifest_digest != expected_manifest_digest:
+        raise ReplicaBackupError("The installed snapshot manifest digest is inconsistent.")
+
 
 
 def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
@@ -153,6 +254,9 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         or snapshot[2] > metadata["last_applied_company_revision"]
     ):
         raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
+    _validate_installed_snapshot(
+        connection, metadata["active_snapshot_id"], metadata["manifest_sha256"]
+    )
     return metadata
 
 
