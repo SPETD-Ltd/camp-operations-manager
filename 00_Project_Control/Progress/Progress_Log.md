@@ -3574,3 +3574,5 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused SQLCipher integration and full Replica Engine tests.
+
+**Local verification (2026-12-17):** Focused SQLCipher integration tests: **3 passed in 0.15s**. Full Replica Engine suite: **739 passed in 3.26s**. `git diff --check origin/test/replica-sqlcipher-corruption-fail-closed...HEAD` completed with no output/errors.
