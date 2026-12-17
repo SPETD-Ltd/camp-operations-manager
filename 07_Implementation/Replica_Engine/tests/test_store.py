@@ -1345,3 +1345,76 @@ def test_delta_event_allows_nullable_actor_user_id():
     assert store.apply_delta_batch([event_data]) == 11
     assert store.metadata()["last_applied_company_revision"] == 11
     store.close()
+
+
+
+@pytest.mark.parametrize("failure_point", ["fstat", "fchmod"])
+def test_secure_database_file_sanitizes_descriptor_failures_and_close_errors(
+    tmp_path, monkeypatch, failure_point
+):
+    database_path = tmp_path / "replica.db"
+    original_open = store_module.os.open
+    original_close = store_module.os.close
+    opened_descriptor = None
+
+    def record_open(path, flags, mode=0o777):
+        nonlocal opened_descriptor
+        descriptor = original_open(path, flags, mode)
+        if Path(path) == database_path:
+            opened_descriptor = descriptor
+        return descriptor
+
+    def close_then_fail(descriptor):
+        original_close(descriptor)
+        if descriptor == opened_descriptor:
+            raise OSError("private descriptor close diagnostic")
+
+    monkeypatch.setattr(store_module.os, "open", record_open)
+    monkeypatch.setattr(store_module.os, "close", close_then_fail)
+
+    if failure_point == "fstat":
+        def fail_fstat(descriptor):
+            raise OSError("private descriptor inspection diagnostic")
+        monkeypatch.setattr(store_module, "_fstat", fail_fstat)
+    else:
+        def fail_fchmod(descriptor, mode):
+            raise OSError("private permission diagnostic")
+        monkeypatch.setattr(store_module.os, "fchmod", fail_fchmod)
+
+    with pytest.raises(
+        EncryptionUnavailable,
+        match="Could not secure the encrypted replica database file permissions",
+    ) as error:
+        store_module._secure_database_file(database_path)
+
+    assert "private" not in str(error.value)
+    assert database_path.is_file()
+
+
+def test_secure_database_file_close_failure_does_not_replace_success(
+    tmp_path, monkeypatch
+):
+    database_path = tmp_path / "replica.db"
+    original_open = store_module.os.open
+    original_close = store_module.os.close
+    opened_descriptor = None
+
+    def record_open(path, flags, mode=0o777):
+        nonlocal opened_descriptor
+        descriptor = original_open(path, flags, mode)
+        if Path(path) == database_path:
+            opened_descriptor = descriptor
+        return descriptor
+
+    def close_then_fail(descriptor):
+        original_close(descriptor)
+        if descriptor == opened_descriptor:
+            raise OSError("private descriptor close diagnostic")
+
+    monkeypatch.setattr(store_module.os, "open", record_open)
+    monkeypatch.setattr(store_module.os, "close", close_then_fail)
+
+    store_module._secure_database_file(database_path)
+
+    assert database_path.is_file()
+    assert stat.S_IMODE(database_path.stat().st_mode) == 0o600
