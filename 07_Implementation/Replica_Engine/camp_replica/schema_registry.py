@@ -1,7 +1,7 @@
 """Versioned GM replica projection schemas mirrored from backend sync policies.
 
-Generated/verified against Backend ``SYNC_ENTITY_POLICIES`` on 2026-12-07.
-Any backend delivery schema version change requires an explicit client update.
+Mirrors Backend ``SYNC_ENTITY_POLICIES`` at 40 entities as of 2026-12-17.
+Any backend delivery entity or schema version change requires an explicit client update.
 """
 from __future__ import annotations
 
