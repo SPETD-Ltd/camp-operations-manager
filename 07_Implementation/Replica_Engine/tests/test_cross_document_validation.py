@@ -94,9 +94,79 @@ def fixture():
     return db, issue_tx, return_doc, return_tx, return_line
 
 
+def add_second_posted_return(db, issue_tx, first_return, quantity):
+    company = first_return["company_id"]
+    item_id = issue_tx["lines"][0]["item_id"]
+    issue_line_id = issue_tx["lines"][0]["id"]
+    return_id, return_tx_id, return_line_id, movement_id = [uid() for _ in range(4)]
+    location_id = uid()
+    return_line = {
+        "id": return_line_id,
+        "item_id": item_id,
+        "original_issue_transaction_line_id": issue_line_id,
+        "quantity_returned": quantity,
+        "unit": "pcs",
+        "return_condition": "usable",
+        "stock_condition": "available",
+        "container_state": None,
+    }
+    return_doc = {
+        "id": return_id,
+        "company_id": company,
+        "original_issue_id": first_return["original_issue_id"],
+        "stock_transaction_id": return_tx_id,
+        "location_id": location_id,
+        "status": "acknowledged",
+        "posted_at": "2026-12-16T00:00:00+00:00",
+        "acknowledged_at": "2026-12-16T01:00:00+00:00",
+        "lines": [return_line],
+    }
+    return_tx = {
+        "id": return_tx_id,
+        "company_id": company,
+        "transaction_type": "return",
+        "status": "posted",
+        "lines": [{
+            "id": movement_id,
+            "movement_type": "return",
+            "item_id": item_id,
+            "quantity": quantity,
+            "unit": "pcs",
+            "stock_condition": "available",
+            "to_container_state": None,
+            "from_location_id": None,
+            "to_location_id": location_id,
+            "return_line_id": return_line_id,
+        }],
+    }
+    put_entity(db, "inventory_stock_return", return_doc)
+    put_entity(db, "inventory_stock_transaction", return_tx)
+    put_line_target(
+        db, "inventory_stock_return", return_line_id, return_id, company, item_id
+    )
+
+
 def test_valid_posted_return_matches_original_issue_and_return_movement():
     db, *_ = fixture()
     validate_stock_return_documents(db)
+
+
+def test_cumulative_posted_returns_may_equal_original_issue_quantity():
+    db, issue_tx, return_doc, _, _ = fixture()
+    add_second_posted_return(db, issue_tx, return_doc, "1.000")
+
+    validate_stock_return_documents(db)
+
+
+def test_cumulative_posted_returns_cannot_exceed_original_issue_quantity():
+    db, issue_tx, return_doc, _, _ = fixture()
+    add_second_posted_return(db, issue_tx, return_doc, "1.001")
+
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="Cumulative posted returns exceed original issue movement",
+    ):
+        validate_stock_return_documents(db)
 
 
 def test_posted_stock_return_requires_ledger_transaction_link():
