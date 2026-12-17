@@ -1,7 +1,7 @@
 """Conservative cross-document checks for controlled stock returns.
 
 Only deterministic relationships visible in the delivered GM projection are
-enforced. Cumulative posted return quantities are checked against their source
+enforced. Cumulative posted/acknowledged return quantities are checked against their source
 issue lines; unrelated history-wide quantities and withheld targets remain
 outside this validator.
 """
