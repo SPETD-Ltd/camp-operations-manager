@@ -217,7 +217,13 @@ def test_backend_inline_inventory_projection_fields_match_replica_contract(entit
 # Cross-document validators must consume only fields present in the approved
 # GM projections. This guards the producer/consumer boundary against a
 # validator accidentally depending on private or otherwise withheld fields.
-TRANSFER_VALIDATOR_ENTITIES = {
+CROSS_DOCUMENT_VALIDATOR_ENTITIES = {
+    "validate_stock_return_documents": (
+        "inventory_item",
+        "inventory_stock_return",
+        "inventory_stock_issue",
+        "inventory_stock_transaction",
+    ),
     "validate_stock_transfer_documents": (
         "inventory_item",
         "inventory_stock_transfer",
@@ -230,6 +236,43 @@ TRANSFER_VALIDATOR_ENTITIES = {
         "inventory_stock_transfer",
         "inventory_stock_transfer_discrepancy",
         "inventory_stock_transaction",
+    ),
+    "validate_tool_custody_events": (
+        "inventory_tool_event",
+        "inventory_tool_asset",
+        "inventory_stock_transaction",
+        "inventory_stock_issue",
+        "inventory_stock_request",
+        "inventory_stock_return",
+        "inventory_tool_custody_handover",
+        "inventory_tool_missing_investigation",
+    ),
+    "validate_stock_request_issue_documents": (
+        "inventory_item",
+        "inventory_stock_request",
+        "inventory_stock_reservation",
+        "inventory_stock_issue",
+        "inventory_stock_transaction",
+    ),
+    "validate_receipt_count_adjustment_documents": (
+        "inventory_item",
+        "inventory_goods_receipt",
+        "inventory_stock_count",
+        "inventory_stock_adjustment",
+        "inventory_stock_transaction",
+    ),
+    "validate_container_reclassification_documents": (
+        "inventory_item",
+        "inventory_container_reclassification",
+        "inventory_stock_transaction",
+    ),
+    "validate_task_relationship_documents": (
+        "task",
+        "task_status_history",
+        "task_assignment_history",
+        "task_contributor",
+        "task_dependency",
+        "task_workforce_requirement",
     ),
 }
 
@@ -247,8 +290,8 @@ def _dict_get_keys(function: ast.FunctionDef) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("validator_name", sorted(TRANSFER_VALIDATOR_ENTITIES))
-def test_transfer_validators_consume_only_approved_projection_fields(
+@pytest.mark.parametrize("validator_name", sorted(CROSS_DOCUMENT_VALIDATOR_ENTITIES))
+def test_cross_document_validators_consume_only_approved_projection_fields(
     validator_name: str,
 ):
     source = (
@@ -258,7 +301,7 @@ def test_transfer_validators_consume_only_approved_projection_fields(
     validator = _function(tree, validator_name)
 
     allowed_fields = set()
-    for entity in TRANSFER_VALIDATOR_ENTITIES[validator_name]:
+    for entity in CROSS_DOCUMENT_VALIDATOR_ENTITIES[validator_name]:
         contract = CONTRACTS[entity]
         allowed_fields.update(contract["delivery_fields"])
         for nested_fields in contract["nested_fields"].values():
