@@ -1,5 +1,7 @@
+import multiprocessing
 import stat
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +15,17 @@ from camp_replica.device_credentials import (
 
 
 DEVICE = str(uuid.uuid4())
+
+
+def _hold_device_credential_lock(lock_path, acquired, release):
+    with key_store._exclusive_key_lock(Path(lock_path)):
+        acquired.set()
+        release.wait(timeout=30)
+
+
+def _acquire_device_credential_lock(lock_path, acquired):
+    with key_store._exclusive_key_lock(Path(lock_path)):
+        acquired.set()
 
 
 class FakeKeyring:
@@ -315,3 +328,55 @@ def test_delete_readback_failure_is_reported_and_retry_is_safe(tmp_path, monkeyp
 
     store.delete_credential(DEVICE)
     assert (SERVICE_NAME, DEVICE) not in backend.values
+
+
+def test_device_credential_lock_is_released_when_process_terminates(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    lock_path = str(tmp_path / "device-credential.lock")
+    owner_acquired = context.Event()
+    owner_release = context.Event()
+    owner = context.Process(
+        target=_hold_device_credential_lock,
+        args=(lock_path, owner_acquired, owner_release),
+    )
+
+    try:
+        owner.start()
+        assert owner_acquired.wait(timeout=10), (
+            "lock owner did not acquire credential lock"
+        )
+        owner.terminate()
+        owner.join(timeout=5)
+        assert not owner.is_alive(), "terminated lock owner did not exit"
+
+        waiter_acquired = context.Event()
+        waiter = context.Process(
+            target=_acquire_device_credential_lock,
+            args=(lock_path, waiter_acquired),
+        )
+        try:
+            waiter.start()
+            waiter.join(timeout=10)
+            if waiter.is_alive():
+                waiter.terminate()
+                waiter.join(timeout=5)
+            assert waiter.exitcode == 0, (
+                "waiting process could not acquire released credential lock"
+            )
+            assert waiter_acquired.is_set()
+
+            # Exercise the vault itself after lock recovery, not merely the
+            # low-level lock helper.
+            backend = FakeKeyring()
+            store = DeviceCredentialStore(backend, lock_path=lock_path)
+            credential = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            store.store_credential(DEVICE, credential)
+            assert store.load_credential(DEVICE) == credential
+        finally:
+            if waiter.is_alive():
+                waiter.terminate()
+                waiter.join(timeout=5)
+    finally:
+        if owner.is_alive():
+            owner.terminate()
+            owner.join(timeout=5)
