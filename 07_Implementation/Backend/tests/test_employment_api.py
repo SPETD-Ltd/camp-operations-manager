@@ -128,6 +128,14 @@ def employment_api_stubs(monkeypatch):
         employment_api, "record_employment_assignment_sync_event",
         lambda *a, **k: None,
     )
+    monkeypatch.setattr(
+        employment_api, "record_employment_period_sync_event",
+        lambda *a, **k: None,
+    )
+    monkeypatch.setattr(
+        employment_api, "record_employment_status_event_sync_event",
+        lambda *a, **k: None,
+    )
     return calls
 
 
