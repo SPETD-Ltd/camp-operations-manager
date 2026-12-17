@@ -493,9 +493,28 @@ def test_delta_feed_rejects_cursor_or_final_revision_mismatch():
         GMReplicaSyncClient(store=store, transport=BadTransport(), company_id=COMPANY).sync_once()
 
 
-def test_delta_batch_size_is_bounded():
-    with pytest.raises(ValueError):
-        GMReplicaSyncClient(store=FakeStore(), transport=FakeTransport(), company_id=COMPANY, delta_batch_size=501)
+@pytest.mark.parametrize("delta_batch_size", [0, 501, True, 1.5, "2", None])
+def test_delta_batch_size_requires_bounded_non_boolean_integer(delta_batch_size):
+    with pytest.raises(ValueError, match="integer between 1 and 500"):
+        GMReplicaSyncClient(
+            store=FakeStore(), transport=FakeTransport(),
+            company_id=COMPANY, delta_batch_size=delta_batch_size,
+        )
+
+
+@pytest.mark.parametrize("max_delta_batches", [0, 101, True, 1.5, "2", None])
+def test_max_delta_batches_requires_bounded_non_boolean_integer(max_delta_batches):
+    store = FakeStore(ready=True)
+    transport = FakeTransport()
+    client = GMReplicaSyncClient(
+        store=store, transport=transport, company_id=COMPANY
+    )
+
+    with pytest.raises(ValueError, match="integer between 1 and 100"):
+        client.sync_once(max_delta_batches=max_delta_batches)
+
+    assert transport.operations == []
+    assert store.operations == []
 
 
 
