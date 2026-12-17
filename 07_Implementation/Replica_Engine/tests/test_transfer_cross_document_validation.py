@@ -652,14 +652,11 @@ def discrepancy_fixture():
         "transfer_id": transfer["id"], "status": "posted",
         "discrepancy_code": "TR-LOSS-001",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Items missing on arrival.",
+        "reported_by_employee_id": uid(),
+        "reason_code": "missing",
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
-        "cancelled_at": None, "cancelled_by_user_id": None,
-        "cancellation_reason": None,
+        "cancelled_at": None,
         "lines": [line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", discrepancy)
@@ -1265,51 +1262,9 @@ def test_transfer_discrepancy_rejects_invalid_codes(code):
         validate_transfer_discrepancy_documents(db)
 
 
-@pytest.mark.parametrize("details", ["", "   ", "Too short", None, 12])
-def test_transfer_discrepancy_rejects_insufficient_reason_details(details):
-    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
-    db, _, discrepancy, _ = discrepancy_fixture()
-    discrepancy["reason_details"] = details
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
-        (json.dumps(discrepancy), discrepancy["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="insufficient reason details"):
-        validate_transfer_discrepancy_documents(db)
-
-
-@pytest.mark.parametrize(
-    ("field", "status", "message"),
-    [
-        ("reviewed_by_user_id", "reviewed", "incomplete review evidence"),
-        ("reviewed_by_user_id", "posted", "incomplete review evidence"),
-        ("posted_by_user_id", "posted", "incomplete posting evidence"),
-        ("cancelled_by_user_id", "cancelled", "incomplete cancellation evidence"),
-        ("cancellation_reason", "cancelled", "incomplete cancellation evidence"),
-    ],
-)
-def test_transfer_discrepancy_requires_lifecycle_actor_evidence(field, status, message):
-    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
-    db, _, discrepancy, _ = discrepancy_fixture()
-    discrepancy["status"] = status
-    discrepancy[field] = None
-    if status == "cancelled":
-        discrepancy["cancelled_at"] = "2026-12-16T00:02:00+00:00"
-        discrepancy["cancelled_by_user_id"] = uid()
-        discrepancy["cancellation_reason"] = "Cancelled for correction."
-        discrepancy[field] = None
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
-        (json.dumps(discrepancy), discrepancy["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match=message):
-        validate_transfer_discrepancy_documents(db)
-
 @pytest.mark.parametrize(
     "field",
-    ["reported_at", "reported_by_employee_id", "created_by_user_id"],
+    ["reported_at", "reported_by_employee_id"],
 )
 def test_transfer_discrepancy_requires_reporting_evidence(field):
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
@@ -1339,6 +1294,68 @@ def test_transfer_discrepancy_rejects_duplicate_company_codes():
     add_entity(db, "inventory_stock_transfer_discrepancy", duplicate)
     with pytest.raises(CrossDocumentValidationError, match="duplicates discrepancy code"):
         validate_transfer_discrepancy_documents(db)
+
+
+
+@pytest.mark.parametrize(
+    ("status", "reviewed_at", "posted_at", "cancelled_at"),
+    [
+        ("draft", None, None, None),
+        ("reviewed", "2026-12-16T00:00:00+00:00", None, None),
+        ("posted", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", None),
+        ("cancelled", None, None, "2026-12-16T00:02:00+00:00"),
+        ("cancelled", "2026-12-16T00:00:00+00:00", None, "2026-12-16T00:02:00+00:00"),
+    ],
+)
+def test_discrepancy_lifecycle_accepts_only_safe_projected_evidence(
+    status, reviewed_at, posted_at, cancelled_at
+):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy.update({
+        "status": status,
+        "reviewed_at": reviewed_at,
+        "posted_at": posted_at,
+        "cancelled_at": cancelled_at,
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    validate_transfer_discrepancy_documents(db)
+
+
+@pytest.mark.parametrize(
+    ("status", "reviewed_at", "posted_at", "cancelled_at"),
+    [
+        ("draft", "2026-12-16T00:00:00+00:00", None, None),
+        ("reviewed", None, None, None),
+        ("reviewed", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", None),
+        ("posted", None, "2026-12-16T00:01:00+00:00", None),
+        ("posted", "2026-12-16T00:00:00+00:00", "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
+        ("cancelled", None, "2026-12-16T00:01:00+00:00", "2026-12-16T00:02:00+00:00"),
+    ],
+)
+def test_discrepancy_lifecycle_rejects_inconsistent_projected_timestamps(
+    status, reviewed_at, posted_at, cancelled_at
+):
+    from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
+    db, _, discrepancy, _ = discrepancy_fixture()
+    discrepancy.update({
+        "status": status,
+        "reviewed_at": reviewed_at,
+        "posted_at": posted_at,
+        "cancelled_at": cancelled_at,
+    })
+    db.execute(
+        "UPDATE replica_entities SET payload_json=? "
+        "WHERE entity_type='inventory_stock_transfer_discrepancy' AND entity_id=?",
+        (json.dumps(discrepancy), discrepancy["id"]),
+    )
+    with pytest.raises(CrossDocumentValidationError, match="inconsistent lifecycle timestamps"):
+        validate_transfer_discrepancy_documents(db)
+
 
 def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
     from camp_replica.cross_document_validation import validate_transfer_discrepancy_documents
