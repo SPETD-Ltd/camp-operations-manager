@@ -163,6 +163,7 @@ def _validate_backup_connection(connection: Any) -> dict[str, Any] | None:
         or snapshot[2] > metadata["last_applied_company_revision"]
     ):
         raise ReplicaBackupError("The backup contains inconsistent active snapshot metadata.")
+    _validate_installed_snapshot_contents(connection, metadata["active_snapshot_id"])
     return metadata
 
 
