@@ -98,6 +98,18 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(t
                 raise RuntimeError("temporary keyring read failure")
             return super().get_password(service, account)
 
+    # The production validator accepts only exact approved backend classes.
+    # Make this test double the exact class returned by the patched backend import.
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(
+        key_store,
+        "import_module",
+        lambda module_name: (
+            SimpleNamespace(Keyring=ReadbackFailureKeyring)
+            if module_name == "keyring.backends.SecretService"
+            else (_ for _ in ()).throw(ImportError(module_name))
+        ),
+    )
     backend = ReadbackFailureKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
     credential = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
@@ -109,6 +121,7 @@ def test_initial_store_recovers_when_keyring_write_succeeds_but_readback_fails(t
     # accepted without overwriting or weakening the explicit-rotation rule.
     store.store_credential(DEVICE, credential)
     assert store.load_credential(DEVICE) == credential
+    monkeypatch.undo()
 
 
 def test_initial_store_rejects_different_credential_after_partial_success(tmp_path):
