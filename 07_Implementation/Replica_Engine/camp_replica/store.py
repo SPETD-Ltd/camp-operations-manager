@@ -481,7 +481,9 @@ class ReplicaStore:
             raise ReplicaIntegrityError("Snapshot exceeds the supported item-count limit.")
         if page_size > SNAPSHOT_MAX_PAGE_SIZE:
             raise ReplicaIntegrityError("Snapshot page size exceeds the supported maximum.")
-        if not re.fullmatch(r"[a-f0-9]{64}", manifest_digest):
+        if not isinstance(manifest_digest, str) or not re.fullmatch(
+            r"[a-f0-9]{64}", manifest_digest
+        ):
             raise ReplicaIntegrityError("Invalid snapshot manifest digest.")
         with self._transaction() as db:
             existing = db.execute(

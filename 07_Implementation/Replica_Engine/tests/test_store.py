@@ -1469,3 +1469,24 @@ def test_delta_revision_rejects_integer_outside_sqlite_range_without_advancing_c
         "SELECT COUNT(*) FROM replica_event_journal"
     ).fetchone()[0] == 0
     store.close()
+
+
+@pytest.mark.parametrize("invalid_digest", [None, 123, b"0" * 64, ["0" * 64]])
+def test_begin_snapshot_rejects_non_string_manifest_digest(invalid_digest):
+    store = make_store()
+
+    with pytest.raises(ReplicaIntegrityError, match="manifest digest"):
+        store.begin_snapshot(
+            company_id=COMPANY,
+            device_id=DEVICE,
+            snapshot_id=SNAPSHOT,
+            snapshot_revision=1,
+            item_count=0,
+            manifest_digest=invalid_digest,
+            page_size=1,
+        )
+
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM snapshot_staging"
+    ).fetchone()[0] == 0
+    store.close()
