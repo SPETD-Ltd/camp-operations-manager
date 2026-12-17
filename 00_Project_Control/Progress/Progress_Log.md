@@ -3709,3 +3709,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 
 **Consolidated stacked-branch verification (2026-12-17):** Focused backup/restore integration tests: **27 passed in 0.46s**. Full Replica Engine suite: **766 passed in 3.31s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified. These results were run on the PR #78 test worktree, containing the durable rollback implementation, the double-failure fsync regressions, and the rollback-unlink failure regressions.
+
+
+## 17 December 2026 — Exercise rollback directory open and close failures
+
+- Added direct regressions for the best-effort rollback helper when opening the containing directory fails after the published destination has been removed, and when closing the directory descriptor reports an error after the close operation.
+- Both cases verify cleanup does not propagate a secondary directory-I/O failure or leave the unconfirmed destination behind.
+- Test-only coverage. No runtime code, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
