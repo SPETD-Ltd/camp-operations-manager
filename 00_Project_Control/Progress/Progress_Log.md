@@ -3996,3 +3996,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added transport and sync-response boundary regressions, including proof that invalid client arguments are rejected before network activity or credential-store mutation.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changes. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Tighten encrypted backup metadata validation
+
+- Require backup catalog format and local schema versions to be actual integer values before accepting a restore.
+- Require the active snapshot revision to be a positive integer and no newer than the applied company revision.
+- Added encrypted-backup tampering regressions for negative/fractional active snapshot revisions and fractional catalog format versions.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.

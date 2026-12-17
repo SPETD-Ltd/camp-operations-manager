@@ -82,3 +82,6 @@ Snapshot manifest digests are type-checked before format validation. Non-string 
 
 
 The HTTP transport and sync-response validator apply the same signed 64-bit bound to protocol revisions and cursors. Snapshot acknowledgement counts retain the 100,000-item protocol ceiling, and credential rotation rejects a version that cannot be incremented within the supported range.
+
+
+Encrypted backup restore validates catalog version fields as integers and requires the active snapshot revision to be a positive integer no newer than the applied replica cursor. Malformed metadata is rejected before a staging restore is published.
