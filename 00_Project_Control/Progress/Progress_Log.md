@@ -4028,3 +4028,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for altered payload projections, mismatched SQL columns and duplicate-key JSON.
 - Local validation: focused store/restore tests **97 passed**; full Replica Engine suite **902 passed**; diff check clean. This validates the stack through PR #112, including canonical restore JSON validation from PR #111.
 - PRs remain draft and unmerged. Production sync remains disabled.
+
+
+## 18 December 2026 — Validate cumulative stock returns against original issues
+
+- Extended the GM replica's stock-return checks to total every posted or acknowledged return against its exact original issue movement, matching the backend's posting-time quantity limit.
+- Added regressions proving multiple returns may exactly consume the issued quantity but cannot collectively exceed it, including an acknowledged return.
+- Updated the Replica Engine validation boundary documentation. No backend API, PostgreSQL schema, migration, production data or sync-policy changes.
+- Local validation: focused cross-document validation tests **157 passed**; full Replica Engine suite **904 passed**; diff check clean.
