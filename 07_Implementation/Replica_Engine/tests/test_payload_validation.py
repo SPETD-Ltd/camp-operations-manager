@@ -185,6 +185,43 @@ def test_integer_field_rejects_boolean():
         validate_delivery_payload("task_workforce_requirement", 1, payload)
 
 
+@pytest.mark.parametrize(
+    ("entity", "field", "nested"),
+    [
+        ("inventory_stock_transaction", "line_number", True),
+        ("task_workforce_requirement", "version_number", False),
+        ("task_workforce_requirement", "required_headcount", False),
+        ("task_workforce_requirement", "minimum_experience_months", False),
+        ("task_dependency", "lag_days", False),
+    ],
+)
+def test_integer_fields_accept_postgresql_integer_upper_boundary(entity, field, nested):
+    payload = make_payload(entity)
+    target = payload["lines"][0] if nested else payload
+    target[field] = (2**31) - 1
+
+    validate_delivery_payload(entity, 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "nested"),
+    [
+        ("inventory_stock_transaction", "line_number", True),
+        ("task_workforce_requirement", "version_number", False),
+        ("task_workforce_requirement", "required_headcount", False),
+        ("task_workforce_requirement", "minimum_experience_months", False),
+        ("task_dependency", "lag_days", False),
+    ],
+)
+def test_integer_fields_reject_postgresql_integer_overflow(entity, field, nested):
+    payload = make_payload(entity)
+    target = payload["lines"][0] if nested else payload
+    target[field] = 2**31
+
+    with pytest.raises(PayloadValidationError, match="database INTEGER range"):
+        validate_delivery_payload(entity, 1, payload)
+
+
 def test_date_field_rejects_invalid_date():
     payload = make_payload("employment_assignment")
     payload["start_date"] = "08/12/2026"
