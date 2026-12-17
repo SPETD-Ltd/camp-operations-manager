@@ -3970,3 +3970,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for descriptor-inspection and permission-setting failures combined with close failures, a successful secure-open whose descriptor close reports an error after closing, and a wrong-key SQLCipher open whose connection close also fails.
 - Runtime and test changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Bound replica integers to SQLite storage range
+
+- Incoming snapshot, entity, company and acknowledgement revisions are now rejected when they exceed SQLite's signed 64-bit integer range.
+- This prevents oversized server-provided integers from escaping validation as low-level SQLite binding overflow exceptions.
+- Added boundary and end-to-end regressions proving the maximum supported value remains valid and oversized snapshot/delta revisions fail before changing staged data or the durable cursor.
+- Runtime, tests and documentation only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
