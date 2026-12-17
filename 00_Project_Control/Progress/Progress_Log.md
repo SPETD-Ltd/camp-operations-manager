@@ -3621,3 +3621,12 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 **Local verification (2026-12-17):** Focused catalog/restore tests: **10 passed in 0.19s**. Full Replica Engine suite: **753 passed in 2.78s**. The requested `git diff --check origin/feat/replica-encrypted-backup-catalog...HEAD` completed without reported errors.
 
+## 17 December 2026 — Reject foreign-key-invalid encrypted backups
+
+- Added a `PRAGMA foreign_key_check` gate to encrypted backup creation after the copied database and encrypted catalog have been built and the integrity check has passed.
+- Backup publication now fails closed when the copied image contains dangling foreign-key references, matching the existing staged-restore validation boundary.
+- Added a SQLCipher integration regression that deliberately inserts an orphan snapshot-page row with connection-level foreign-key enforcement disabled, then verifies backup creation rejects it, publishes no destination, removes its temporary artifact, and leaves the source row untouched.
+- Updated the Replica Engine README to document foreign-key verification during backup creation.
+- No backend API, PostgreSQL schema, migration, production data, sync policy or live replica activation changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
