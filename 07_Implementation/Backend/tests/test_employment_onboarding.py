@@ -15,6 +15,7 @@ from app.models import (
     EmploymentStatusEvent,
     Position,
     Site,
+    SyncOutboxEvent,
     User,
 )
 from app.schemas.onboarding import EmployeeOnboardCreate
@@ -150,6 +151,9 @@ def test_onboarding_creates_initial_employment_period_and_event(monkeypatch):
             ))
             db.execute(delete(EmploymentAssignment).where(
                 EmploymentAssignment.company_id == company_id
+            ))
+            db.execute(delete(SyncOutboxEvent).where(
+                SyncOutboxEvent.company_id == company_id
             ))
             if employee_id is not None:
                 db.execute(delete(Employee).where(Employee.id == employee_id))
