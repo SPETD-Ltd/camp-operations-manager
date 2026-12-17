@@ -212,3 +212,61 @@ def test_backend_inline_inventory_projection_fields_match_replica_contract(entit
     assert _inline_projection_keys(tree, entity) == set(
         CONTRACTS[entity]["delivery_fields"]
     ), f"{entity} inline projection differs from delivery_fields"
+
+
+# Cross-document validators must consume only fields present in the approved
+# GM projections. This guards the producer/consumer boundary against a
+# validator accidentally depending on private or otherwise withheld fields.
+TRANSFER_VALIDATOR_ENTITIES = {
+    "validate_stock_transfer_documents": (
+        "inventory_item",
+        "inventory_stock_transfer",
+        "inventory_stock_transfer_receipt",
+        "inventory_stock_transfer_discrepancy",
+        "inventory_stock_transaction",
+    ),
+    "validate_transfer_discrepancy_documents": (
+        "inventory_item",
+        "inventory_stock_transfer",
+        "inventory_stock_transfer_discrepancy",
+        "inventory_stock_transaction",
+    ),
+}
+
+
+def _dict_get_keys(function: ast.FunctionDef) -> set[str]:
+    return {
+        node.args[0].value
+        for node in ast.walk(function)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "get"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    }
+
+
+@pytest.mark.parametrize("validator_name", sorted(TRANSFER_VALIDATOR_ENTITIES))
+def test_transfer_validators_consume_only_approved_projection_fields(
+    validator_name: str,
+):
+    source = (
+        REPLICA_ROOT / "camp_replica" / "cross_document_validation.py"
+    )
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    validator = _function(tree, validator_name)
+
+    allowed_fields = set()
+    for entity in TRANSFER_VALIDATOR_ENTITIES[validator_name]:
+        contract = CONTRACTS[entity]
+        allowed_fields.update(contract["delivery_fields"])
+        for nested_fields in contract["nested_fields"].values():
+            allowed_fields.update(nested_fields)
+
+    consumed_fields = _dict_get_keys(validator)
+    unavailable_fields = consumed_fields - allowed_fields
+    assert not unavailable_fields, (
+        f"{validator_name} reads fields absent from its approved GM "
+        f"projection family: {sorted(unavailable_fields)}"
+    )
