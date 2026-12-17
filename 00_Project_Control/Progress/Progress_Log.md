@@ -3782,7 +3782,7 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 ## 17 December 2026 — Verify replica lock acquisition failure boundaries
 
-- Added fault-injection regressions for both OS-key coordination and device-opening locks when descriptor inspection (fstat) or advisory-lock acquisition (flock) raises an operating-system error.
-- The tests verify each public boundary returns its stable sanitized error and that no credential backend access, key provisioning, or database creation begins.
+- Added fault-injection regressions for both OS-key coordination and device-opening locks when descriptor inspection (fstat), permission hardening (fchmod), or advisory-lock acquisition (flock) raises an operating-system error.
+- Added a device database-parent preparation failure regression. The tests verify stable sanitized errors and prove that credential access, key provisioning, and database creation do not begin.
 - Test-only changes. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - Validation pending user-run focused key-store/device tests, full Replica Engine suite, and incremental git diff check.
