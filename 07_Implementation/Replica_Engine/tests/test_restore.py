@@ -526,3 +526,46 @@ def test_restore_rejects_non_integer_backup_catalog_format_version(tmp_path):
 
     assert not destination.exists()
     assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+
+@pytest.mark.parametrize(
+    "tamper_sql",
+    [
+        "UPDATE snapshot_staging_pages SET page_sha256 = ?",
+        """
+        UPDATE snapshot_staging_items
+        SET item_json = replace(
+            item_json,
+            'RESTORE-STAGING-PAYLOAD-4f8c2a',
+            'RESTORE-STAGING-PAYLOAD-4f8c2b'
+        )
+        """,
+    ],
+)
+def test_restore_rejects_tampered_installed_snapshot_contents(
+    tmp_path, tamper_sql
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-installed-snapshot.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f"PRAGMA key = \"x'{BACKUP_KEY.hex()}'\"")
+    if "page_sha256" in tamper_sql:
+        connection.execute(tamper_sql, ("0" * 64,))
+    else:
+        connection.execute(tamper_sql)
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-installed-snapshot-restore.db"
+
+    with pytest.raises(
+        ReplicaBackupError, match="installed snapshot contents failed integrity verification"
+    ):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
