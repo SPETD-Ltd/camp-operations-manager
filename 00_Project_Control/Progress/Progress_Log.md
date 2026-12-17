@@ -3467,3 +3467,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Reworked regression fixtures to match the safe transfer, receipt and discrepancy projection shapes and added valid/invalid discrepancy lifecycle matrix coverage.
 
 **Safety boundary:** Replica Engine validators, tests and project documentation only. No backend API, PostgreSQL schema, migration, production data or production configuration changed. Production sync remains disabled. Local tests are pending.
+
+
+## 17 December 2026 — Transfer validator projection-conformance guard
+
+- Added static AST-based regression checks for the stock-transfer and transfer-discrepancy validators.
+- Each validator's literal dictionary fields read through `.get(...)` are checked against the union of approved delivery and nested-line fields for its source-document family.
+- This turns the safe-projection lesson from the previous slice into an automated producer/consumer boundary guard: future validator changes cannot silently add a dependency on fields absent from GM deliveries.
+- Existing serializer-to-delivery-contract equality checks remain unchanged.
+
+**Safety boundary:** Test and implementation documentation only. No production serializer, backend API, database schema, migration, sync policy or production data changed. Local tests are pending.
