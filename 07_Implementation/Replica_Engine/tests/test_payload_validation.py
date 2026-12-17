@@ -307,6 +307,42 @@ def test_inventory_item_nullable_decimal_domain_fields_remain_accepted():
     validate_delivery_payload("inventory_item", 1, payload)
 
 
+@pytest.mark.parametrize(
+    ("entity", "field"),
+    [
+        ("task", "expected_duration_hours"),
+        ("task_workforce_requirement", "estimated_hours_per_person"),
+    ],
+)
+@pytest.mark.parametrize("value", ["0.00", "-0.01"])
+def test_task_decimal_estimates_reject_values_below_database_minimum(
+    entity, field, value
+):
+    payload = make_payload(entity)
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError, match="greater than zero"):
+        validate_delivery_payload(entity, 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field"),
+    [
+        ("task", "expected_duration_hours"),
+        ("task_workforce_requirement", "estimated_hours_per_person"),
+    ],
+)
+def test_task_decimal_estimates_accept_positive_and_nullable_boundaries(
+    entity, field
+):
+    payload = make_payload(entity)
+    payload[field] = "0.01"
+    validate_delivery_payload(entity, 1, payload)
+
+    payload[field] = None
+    validate_delivery_payload(entity, 1, payload)
+
+
 @pytest.mark.parametrize("field", ["quantity_available", "minimum_quantity"])
 @pytest.mark.parametrize("value", ["-0.001", "-1.000"])
 def test_reorder_alert_acknowledgement_rejects_negative_quantities(field, value):
