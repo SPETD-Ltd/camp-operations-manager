@@ -85,3 +85,6 @@ The HTTP transport and sync-response validator apply the same signed 64-bit boun
 
 
 Encrypted backup restore validates catalog version fields as integers and requires the active snapshot revision to be a positive integer no newer than the applied replica cursor. Malformed metadata is rejected before a staging restore is published.
+
+
+The encrypted database opener rejects hard-linked database paths before changing file permissions or opening SQLCipher. This prevents a replica path from aliasing and changing the permissions of an unrelated file.
