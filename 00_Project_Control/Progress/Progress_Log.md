@@ -4075,3 +4075,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Local validation (2026-12-18): focused payload-validation tests **127 passed**; full Replica Engine suite **931 passed**; cumulative `git diff --check` against PR #115 completed with no output/errors.
 - Draft PR #117 remains open and unmerged.
 
+## 18 December 2026 — Enforce inventory decimal domain constraints in replica payloads
+
+- Extended delivered inventory decimal validation to mirror the backend CHECK constraints: `container_capacity_litres` must be positive and `minimum_stock_threshold` must be non-negative when supplied.
+- Preserved nullable values and added regressions for valid minimum boundaries, invalid zero/negative values and nulls.
+- Cross-checked the authoritative inventory model and migration constraints. Replica Engine validation, tests and documentation only; no backend schema, migration, API or production-data changes. Production sync remains disabled.
+- Local validation (2026-12-18): focused payload-validation tests **132 passed**; full Replica Engine suite **936 passed**; cumulative `git diff --check` against PR #117 completed with no output/errors.
+- Draft PR #118 remains open and unmerged.
