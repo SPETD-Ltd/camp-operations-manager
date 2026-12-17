@@ -114,6 +114,52 @@ def manifest_sha256(items: Sequence[dict[str, Any]]) -> str:
     return hashlib.sha256(canonical_json(list(items)).encode("utf-8")).hexdigest()
 
 
+def _validated_snapshot_items(rows: Sequence[Sequence[Any]], expected_count: int) -> list[dict[str, Any]]:
+    """Validate stored snapshot envelopes and their denormalized SQL projections."""
+    if (
+        len(rows) != expected_count
+        or [row[0] for row in rows] != list(range(expected_count))
+    ):
+        raise ReplicaIntegrityError(
+            "Snapshot item count or ordinal sequence failed integrity verification."
+        )
+    items: list[dict[str, Any]] = []
+    required_fields = {
+        "ordinal", "entity_type", "schema_version", "entity_revision",
+        "entity_id", "payload",
+    }
+    try:
+        for row in rows:
+            ordinal, entity_type, entity_id, schema_version, entity_revision, payload_json, item_json = row
+            if not isinstance(payload_json, str) or not isinstance(item_json, str):
+                raise ValueError("Stored snapshot JSON columns must be text.")
+            item = json.loads(item_json)
+            payload = json.loads(payload_json)
+            if (
+                not isinstance(item, dict)
+                or set(item) != required_fields
+                or not isinstance(payload, dict)
+                or canonical_json(item) != item_json
+                or canonical_json(payload) != payload_json
+                or type(item.get("ordinal")) is not int
+                or item["ordinal"] != ordinal
+                or item.get("entity_type") != entity_type
+                or item.get("entity_id") != entity_id
+                or type(item.get("schema_version")) is not int
+                or item["schema_version"] != schema_version
+                or type(item.get("entity_revision")) is not int
+                or item["entity_revision"] != entity_revision
+                or item.get("payload") != payload
+            ):
+                raise ValueError("Stored snapshot item fields disagree.")
+            items.append(item)
+    except (TypeError, ValueError, UnicodeError, ReplicaIntegrityError):
+        raise ReplicaIntegrityError(
+            "Snapshot item contents failed integrity verification."
+        ) from None
+    return items
+
+
 def _uuid(value: Any, field: str) -> str:
     if not isinstance(value, str):
         raise ReplicaIntegrityError(f"Invalid {field} UUID.")
@@ -668,20 +714,18 @@ class ReplicaStore:
             if actual_offsets != expected_offsets:
                 raise ReplicaIntegrityError("Snapshot is incomplete; one or more fixed pages are missing.")
             rows = db.execute(
-                "SELECT item_json FROM snapshot_staging_items WHERE snapshot_id = ? ORDER BY ordinal",
+                "SELECT ordinal, entity_type, entity_id, schema_version, entity_revision, "
+                "payload_json, item_json FROM snapshot_staging_items "
+                "WHERE snapshot_id = ? ORDER BY ordinal",
                 (snapshot_id,),
             ).fetchall()
-            if len(rows) != count:
-                raise ReplicaIntegrityError("Snapshot item count does not match its manifest.")
-            stored_item_bytes = sum(len(row[0].encode("utf-8")) for row in rows)
+            items = _validated_snapshot_items(rows, count)
+            stored_item_bytes = sum(len(row[6].encode("utf-8")) for row in rows)
             manifest_bytes = stored_item_bytes + 2 + max(count - 1, 0)
             if staged_item_bytes != stored_item_bytes:
                 raise ReplicaIntegrityError("Snapshot staged byte counter does not match its stored items.")
             if manifest_bytes > SNAPSHOT_MAX_BYTES:
                 raise ReplicaIntegrityError("Snapshot exceeds the supported total byte-size limit.")
-            items = [json.loads(row[0]) for row in rows]
-            if [item["ordinal"] for item in items] != list(range(count)):
-                raise ReplicaIntegrityError("Snapshot ordinals are missing, duplicated, or out of order.")
             page_rows = db.execute(
                 "SELECT page_offset, item_count, page_sha256 "
                 "FROM snapshot_staging_pages WHERE snapshot_id = ? ORDER BY page_offset",
