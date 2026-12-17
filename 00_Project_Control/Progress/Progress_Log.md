@@ -3491,3 +3491,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification (2026-12-17):** Focused projection-contract tests: **28 passed in 0.38s**. Full Replica Engine suite: **710 passed in 2.43s**. The requested git diff --check against the PR base completed with no output/errors.
 
 **Safety boundary:** Test and documentation changes only. Production sync remains disabled; no merge to main was made.
+
+
+## 17 December 2026 — Cross-document validator guard completeness
+
+- Added a static completeness assertion that discovers every top-level function named validate_* in the Replica Engine cross-document validation module.
+- The discovered validator set must exactly match the projection-conformance guard mapping. A newly added validator therefore fails the test suite until its approved entity family and allowed projection fields are declared.
+- This closes the coverage gap left by checking only the validators already listed in the guard: future validators cannot silently escape the producer/consumer boundary test.
+
+**Local verification (2026-12-17):** Focused projection-contract tests: **29 passed in 0.47s**. Full Replica Engine suite: **711 passed in 2.74s**. The requested git diff --check against the PR #57 base completed with no output/errors.
+
+**Safety boundary:** Test and progress documentation only. No runtime validation, backend serializers, APIs, delivery policies, database schema, migrations, production data or sync behaviour changed. Production sync remains disabled; no merge to main was made.

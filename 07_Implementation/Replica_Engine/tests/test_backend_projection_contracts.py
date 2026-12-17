@@ -313,3 +313,23 @@ def test_cross_document_validators_consume_only_approved_projection_fields(
         f"{validator_name} reads fields absent from its approved GM "
         f"projection family: {sorted(unavailable_fields)}"
     )
+
+
+def test_cross_document_projection_guard_covers_every_validator():
+    """New cross-document validators must join the projection allowlist."""
+    source = (
+        REPLICA_ROOT / "camp_replica" / "cross_document_validation.py"
+    )
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    validator_names = {
+        node.name
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith("validate_")
+    }
+    guarded_names = set(CROSS_DOCUMENT_VALIDATOR_ENTITIES)
+    assert validator_names == guarded_names, (
+        "Cross-document validator projection guard is incomplete: "
+        f"unguarded={sorted(validator_names - guarded_names)}, "
+        f"stale={sorted(guarded_names - validator_names)}"
+    )
