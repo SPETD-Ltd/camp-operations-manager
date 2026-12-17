@@ -3838,3 +3838,20 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added exact minimum- and maximum-length boundary regressions for 32- and 128-character credentials.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
 - **Local verification:** Pending consolidated user-run credential/key-store/device tests, full Replica Engine suite, and incremental `git diff --check`.
+
+
+## 17 December 2026 — Preserve transport results when HTTP response cleanup fails
+
+- Added one best-effort response-close helper and applied it to both successful HTTP responses and HTTP error streams.
+- A close failure can no longer replace a valid parsed response or mask the sanitised HTTP status with a raw cleanup exception.
+- Added regressions for close failures on both the success and HTTP-error paths, including checks that response bodies and private cleanup diagnostics are not exposed.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.
+
+
+## 17 December 2026 — Sanitize HTTP protocol-level transport failures
+
+- Extended the transport's connectivity-error boundary to include standard-library HTTP protocol exceptions such as remote disconnects and incomplete response reads.
+- Added regressions proving these failures are translated to the stable sanitised transport error without exposing connection diagnostics or partial response content.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.

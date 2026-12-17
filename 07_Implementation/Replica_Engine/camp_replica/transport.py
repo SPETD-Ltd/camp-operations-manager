@@ -5,6 +5,7 @@ stdlib-only HTTP boundary that can be tested with an injected opener.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import secrets
@@ -25,6 +26,17 @@ def generate_device_credential() -> str:
 
 def _reject_json_constant(value: str) -> Any:
     raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
+def _close_response(response: Any) -> None:
+    """Close an HTTP response best-effort without masking its primary result."""
+    close = getattr(response, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            # Response cleanup must not replace a parsed response or HTTP error.
+            pass
 
 
 class SyncTransportError(RuntimeError):
@@ -407,15 +419,13 @@ class GMReplicaHTTPTransport:
                 status_code = getattr(response, "status", 200)
                 raw = response.read(self._max_response_bytes + 1)
             finally:
-                close = getattr(response, "close", None)
-                if close:
-                    close()
+                _close_response(response)
         except urllib.error.HTTPError as exc:
             # HTTPError is also a response stream. Close it even though its
             # body is deliberately not read or exposed to the caller.
-            exc.close()
+            _close_response(exc)
             raise SyncHTTPError(exc.code, "request rejected") from None
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
             # Never expose exception text: URL handlers may include request details.
             raise SyncTransportError("Could not reach the sync server.") from None
 
