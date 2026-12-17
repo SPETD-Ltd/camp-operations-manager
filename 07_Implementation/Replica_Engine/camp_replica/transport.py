@@ -112,12 +112,31 @@ class GMReplicaHTTPTransport:
         max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
         opener: Any | None = None,
     ) -> None:
-        parsed = urllib.parse.urlsplit(base_url.strip())
-        if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+        if (
+            not isinstance(base_url, str)
+            or not base_url
+            or base_url != base_url.strip()
+            or any(ord(character) < 33 or ord(character) == 127 for character in base_url)
+            or "\\\\" in base_url
+        ):
+            raise ValueError("Sync base URL must be a valid absolute HTTP(S) URL.")
+        try:
+            parsed = urllib.parse.urlsplit(base_url)
+            host = (parsed.hostname or "").casefold()
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Sync base URL must be a valid absolute HTTP(S) URL.") from exc
+        if parsed.scheme not in {"https", "http"} or not parsed.netloc or not host:
             raise ValueError("Sync base URL must be an absolute HTTP(S) URL.")
-        if parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError("Sync base URL cannot contain credentials, query, or fragment.")
-        host = (parsed.hostname or "").casefold()
+        if (
+            parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.netloc.endswith(":")
+            or (port is not None and not 1 <= port <= 65535)
+        ):
+            raise ValueError("Sync base URL cannot contain credentials, query, fragment, or an invalid port.")
         if parsed.scheme != "https" and host not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("Sync requires HTTPS except for loopback development.")
         if (
