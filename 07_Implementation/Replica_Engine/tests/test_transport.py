@@ -629,6 +629,11 @@ def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
         GMReplicaHTTPTransport(**values)
 
 
+def test_max_response_size_accepts_platform_safe_read_boundary():
+    client = transport(FakeOpener({}), max_response_bytes=sys.maxsize - 1)
+    assert client._max_response_bytes == sys.maxsize - 1
+
+
 def test_request_rejects_oversized_non_object_and_non_standard_json_responses():
     opener = FakeOpener({"payload": "x" * 2000})
     client = transport(opener, max_response_bytes=1024)
