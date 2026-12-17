@@ -3634,7 +3634,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 ## 17 December 2026 — Verify encrypted backup capture of committed WAL content
 
 - Strengthened the encrypted-backup integration test to assert that committed replica data is still present in a non-empty SQLCipher WAL sidecar immediately before backup creation.
-- The existing post-backup reopen and payload assertions then verify that the SQLCipher online-backup API captures that committed WAL content in the standalone encrypted backup without requiring a prior source checkpoint.
+- The existing post-backup reopen and payload checks then verify that the SQLCipher online-backup API captures that committed WAL content in the standalone encrypted backup without requiring a prior source checkpoint.
 - Test and documentation changes only. No runtime backup, store, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused backup/restore integration tests: **15 passed in 0.31s**. Full Replica Engine suite: **754 passed in 3.31s**. The requested `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors.
+
+## 17 December 2026 — Verify backup source immutability and safe destination handling
+
+- Extended the WAL-backed backup integration test to verify catalog creation remains confined to the copied backup and that the open source replica retains its committed entity payload.
+- Added a symlink-destination regression: backup creation must reject an existing symlink without following it, modifying its target, or leaving a temporary artifact.
+- Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
