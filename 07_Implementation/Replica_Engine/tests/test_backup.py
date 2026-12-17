@@ -221,7 +221,8 @@ def test_backup_removes_published_file_when_directory_fsync_fails(tmp_path, monk
     try:
         with pytest.raises(ReplicaBackupError, match="Could not create and verify"):
             create_encrypted_backup(store, destination, key=BACKUP_KEY)
-        assert calls == 2
+        # The failed publication sync is followed by a rollback directory sync.
+        assert calls == 3
         assert not destination.exists()
         assert list(tmp_path.glob(".*.backup-tmp")) == []
     finally:
