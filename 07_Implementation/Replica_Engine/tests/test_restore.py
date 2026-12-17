@@ -584,7 +584,7 @@ def test_restore_rejects_noncanonical_installed_snapshot_json(
     tmp_path, column, replacement
 ):
     backup, _, _, _ = _source_backup(tmp_path)
-    tampered = tmp_path / f"noncanonical-snapshot-{column}-{abs(hash(replacement))}.db"
+    tampered = tmp_path / f"noncanonical-snapshot-{column}-{len(replacement)}.db"
     from sqlcipher3 import dbapi2 as sqlcipher
 
     connection = sqlcipher.connect(str(backup), isolation_level=None)
