@@ -13,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import datetime
 from typing import Any
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
@@ -37,6 +38,17 @@ def _close_response(response: Any) -> None:
         except Exception:
             # Response cleanup must not replace a parsed response or HTTP error.
             pass
+
+
+def _is_aware_iso_timestamp(value: Any) -> bool:
+    """Return whether a value is a non-empty, timezone-aware ISO timestamp."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None and parsed.utcoffset() is not None
 
 
 class SyncTransportError(RuntimeError):
@@ -376,7 +388,7 @@ class GMReplicaHTTPTransport:
         if (
             result.get("id") != self._device_id
             or result.get("company_id") != company_id
-            or result.get("revoked_at") is None
+            or not _is_aware_iso_timestamp(result.get("revoked_at"))
         ):
             raise SyncTransportError(
                 "Sync server returned an unexpected device revocation result."

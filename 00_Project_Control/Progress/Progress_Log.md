@@ -3855,3 +3855,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions proving these failures are translated to the stable sanitised transport error without exposing connection diagnostics or partial response content.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
 - **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.
+
+
+## 17 December 2026 — Validate the device revocation response timestamp
+
+- Tightened the revocation response contract: local credential deletion now requires a non-empty, parseable, timezone-aware ISO-8601 `revoked_at` value in addition to matching device and company identities.
+- Added regressions for missing, empty, malformed, timezone-naive, and non-string timestamps. Every invalid response must leave the local credential untouched.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- **Local verification:** Pending consolidated transport and credential tests, full Replica Engine suite, and incremental `git diff --check`.
