@@ -320,3 +320,26 @@ def test_key_lock_parent_directory_failure_is_sanitized(tmp_path, monkeypatch):
 
     assert "private filesystem diagnostic" not in str(error.value)
     assert not lock_path.parent.exists()
+
+
+@pytest.mark.parametrize("failure_point", ["fstat", "flock"])
+def test_key_lock_acquisition_os_errors_are_sanitized_before_backend_access(
+    tmp_path, monkeypatch, failure_point
+):
+    store_backend = FakeKeyring()
+    store = OSKeyStore(store_backend, lock_path=tmp_path / "replica.key.lock")
+
+    if failure_point == "fstat":
+        def fail_fstat(descriptor):
+            raise OSError("private descriptor diagnostic")
+        monkeypatch.setattr(key_store.os, "fstat", fail_fstat)
+    else:
+        def fail_flock(descriptor, operation):
+            raise OSError("private flock diagnostic")
+        monkeypatch.setattr(key_store.fcntl, "flock", fail_flock)
+
+    with pytest.raises(OSKeyStoreError, match="Could not acquire the replica key coordination lock") as error:
+        store.load_or_create_key(DEVICE)
+
+    assert "private" not in str(error.value)
+    assert store_backend.values == {}
