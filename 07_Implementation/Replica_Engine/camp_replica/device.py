@@ -46,7 +46,7 @@ def _exclusive_open_lock(path: Path) -> Iterator[None]:
             ) from None
         yield
     finally:
-        # Releasing a opening lock is cleanup. Never let an unlock or
+        # Releasing an opening lock is cleanup. Never let an unlock or
         # close error replace the replica-opening operation's real result.
         if locked:
             try:

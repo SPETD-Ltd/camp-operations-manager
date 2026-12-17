@@ -251,3 +251,33 @@ def test_lock_context_preserves_oserror_from_credential_operation(tmp_path, monk
     monkeypatch.setattr(store, "_read", fail_read)
     with pytest.raises(OSError, match="simulated credential operation failure"):
         store.load_key(DEVICE)
+
+
+def test_lock_close_failure_does_not_mask_credential_store_error(tmp_path, monkeypatch):
+    backend = FakeKeyring()
+    backend.fail_reads = True
+    store = OSKeyStore(backend, lock_path=tmp_path / "replica.key.lock")
+    original_flock = key_store.fcntl.flock
+    original_close = key_store.os.close
+    lock_descriptor = None
+    close_error_reported = False
+
+    def record_lock(descriptor, operation):
+        nonlocal lock_descriptor
+        result = original_flock(descriptor, operation)
+        if operation == key_store.fcntl.LOCK_EX:
+            lock_descriptor = descriptor
+        return result
+
+    def close_then_report_error(descriptor):
+        nonlocal close_error_reported
+        original_close(descriptor)
+        if descriptor == lock_descriptor:
+            close_error_reported = True
+            raise OSError("simulated lock descriptor close failure")
+
+    monkeypatch.setattr(key_store.fcntl, "flock", record_lock)
+    monkeypatch.setattr(key_store.os, "close", close_then_report_error)
+    with pytest.raises(OSKeyStoreError, match="Could not read the replica encryption key"):
+        store.load_or_create_key(DEVICE)
+    assert close_error_reported

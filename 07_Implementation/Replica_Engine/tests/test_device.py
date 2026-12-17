@@ -198,3 +198,41 @@ def test_open_lock_does_not_relabel_database_open_oserror(tmp_path, monkeypatch)
         open_device_replica(
             database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
         )
+
+
+def test_open_lock_close_failure_does_not_mask_key_store_error(tmp_path, monkeypatch):
+    import camp_replica.device as device_module
+
+    database = tmp_path / "replica.db"
+    database.write_bytes(b"existing encrypted database")
+    keys = FakeKeyStore()
+    original_flock = device_module.fcntl.flock
+    original_close = device_module.os.close
+    open_lock_descriptor = None
+    close_error_reported = False
+
+    def record_lock(descriptor, operation):
+        nonlocal open_lock_descriptor
+        result = original_flock(descriptor, operation)
+        if operation == device_module.fcntl.LOCK_EX and open_lock_descriptor is None:
+            open_lock_descriptor = descriptor
+        return result
+
+    def close_then_report_error(descriptor):
+        nonlocal close_error_reported
+        original_close(descriptor)
+        if descriptor == open_lock_descriptor:
+            close_error_reported = True
+            raise OSError("simulated opening-lock descriptor close failure")
+
+    monkeypatch.setattr(device_module.fcntl, "flock", record_lock)
+    monkeypatch.setattr(device_module.os, "close", close_then_report_error)
+    with pytest.raises(OSKeyStoreError, match="No replica encryption key exists"):
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert close_error_reported
+    assert keys.load_calls == 1
+    assert keys.create_calls == 0
+    assert database.read_bytes() == b"existing encrypted database"
