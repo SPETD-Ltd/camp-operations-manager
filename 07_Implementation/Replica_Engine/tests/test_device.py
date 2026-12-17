@@ -181,3 +181,20 @@ def test_open_lock_release_failure_does_not_mask_key_store_error(tmp_path, monke
     assert keys.load_calls == 1
     assert keys.create_calls == 0
     assert database.read_bytes() == before
+
+
+def test_open_lock_does_not_relabel_database_open_oserror(tmp_path, monkeypatch):
+    import camp_replica.device as device_module
+
+    database = tmp_path / "replica.db"
+    database.write_bytes(b"existing encrypted database")
+    keys = FakeKeyStore(bytes(range(32)))
+
+    def fail_database_open(*args, **kwargs):
+        raise OSError("simulated database open failure")
+
+    monkeypatch.setattr(device_module.ReplicaStore, "open_encrypted", fail_database_open)
+    with pytest.raises(OSError, match="simulated database open failure"):
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
