@@ -330,7 +330,6 @@ def test_delete_readback_failure_is_reported_and_retry_is_safe(tmp_path, monkeyp
     assert (SERVICE_NAME, DEVICE) not in backend.values
 
 
-
 def test_device_credential_lock_is_released_when_process_terminates(tmp_path):
     context = multiprocessing.get_context("spawn")
     lock_path = str(tmp_path / "device-credential.lock")
@@ -343,7 +342,9 @@ def test_device_credential_lock_is_released_when_process_terminates(tmp_path):
 
     try:
         owner.start()
-        assert owner_acquired.wait(timeout=10), "lock owner did not acquire credential lock"
+        assert owner_acquired.wait(timeout=10), (
+            "lock owner did not acquire credential lock"
+        )
         owner.terminate()
         owner.join(timeout=5)
         assert not owner.is_alive(), "terminated lock owner did not exit"
@@ -359,7 +360,9 @@ def test_device_credential_lock_is_released_when_process_terminates(tmp_path):
             if waiter.is_alive():
                 waiter.terminate()
                 waiter.join(timeout=5)
-            assert waiter.exitcode == 0, "waiting process could not acquire released credential lock"
+            assert waiter.exitcode == 0, (
+                "waiting process could not acquire released credential lock"
+            )
             assert waiter_acquired.is_set()
 
             # Exercise the vault itself after lock recovery, not merely the
