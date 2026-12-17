@@ -3512,3 +3512,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - No backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused container-reclassification lifecycle and existing cross-document validation tests: **175 passed in 0.42s**. Full Replica Engine suite: **731 passed in 2.00s**. `git diff --check origin/test/replica-validator-guard-completeness-v2...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Replica runtime dependency lock platform contract
+
+- Added automated checks that the exact runtime dependency pins in `pyproject.toml` agree with the committed `uv.lock` and its Python compatibility declaration.
+- Added explicit hashed-wheel coverage checks for SQLCipher 0.6.5 on CPython 3.11 and 3.14 across Linux x86_64, macOS x86_64 and macOS arm64, matching the six-job CI matrix.
+- Added a keyring 25.7.0 universal-wheel and hash check.
+- Documented the lock contract and retained the existing CI installation gate (`uv sync --locked`), runtime cipher-version check and encrypted-file integration test for ciphertext-at-rest, wrong-key and reopen/persistence verification.
+- No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification (2026-12-17):** Focused dependency-lock contract tests: **3 passed in 0.06s**. Full Replica Engine suite: **734 passed in 2.63s**. `git diff --check origin/fix/replica-container-reclassification-lifecycle-evidence...HEAD` completed with no output/errors. Tests were run on the isolated PR branch at commit `6d487e6`. The six-target CI matrix remains the cross-platform installation/runtime verification gate.
