@@ -3765,3 +3765,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document the lock-directory preparation boundary.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 - Validation pending user-run focused key-store tests, full Replica Engine suite, and `git diff --check`.
+
+
+**Consolidated stacked-branch verification (2026-12-17, PR #84 head; includes PR #83):** Focused key-store/device tests: **34 passed in 0.17s**. Full Replica Engine suite: **776 passed in 3.55s**. Both `git diff --check` checks completed with no output/errors: cumulative PR #83 range `origin/fix/replica-lock-release-error-preservation...HEAD`, and incremental PR #84 range `origin/test/replica-lock-close-failure-preservation...HEAD`. These results validate both stacked changes together.
