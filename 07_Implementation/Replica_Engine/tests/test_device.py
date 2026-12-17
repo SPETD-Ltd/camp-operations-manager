@@ -2,11 +2,12 @@
 
 import multiprocessing
 import stat
+from pathlib import Path
 
 import pytest
 
 from camp_replica import EncryptionUnavailable, OSKeyStoreError
-from camp_replica.device import open_device_replica
+from camp_replica.device import _exclusive_open_lock, open_device_replica
 
 
 DEVICE = "6d9e7e5b-9f72-4a3b-8b1a-7c0a8f0f4d21"
@@ -74,6 +75,12 @@ def _open_replica_in_process(database, values, calls, key_lock, start, results):
         results.put(("error", type(exc).__name__, str(exc)))
 
 
+def _hold_open_lock_in_process(lock_path, acquired, release):
+    with _exclusive_open_lock(Path(lock_path)):
+        acquired.set()
+        release.wait(timeout=30)
+
+
 def test_new_database_provisions_key_and_opens_encrypted_store(tmp_path):
     database = tmp_path / "replica.db"
     keys = FakeKeyStore()
@@ -135,6 +142,43 @@ def test_concurrent_first_open_across_processes_provisions_one_key(tmp_path):
         assert list(calls).count("load") == 1
         assert len(values) == 1
         assert DEVICE in values
+
+
+def test_open_lock_is_released_when_process_terminates(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    lock_path = str(tmp_path / "replica.db.open.lock")
+    acquired = context.Event()
+    release = context.Event()
+    process = context.Process(
+        target=_hold_open_lock_in_process,
+        args=(lock_path, acquired, release),
+    )
+
+    process.start()
+    try:
+        assert acquired.wait(timeout=10), "child process did not acquire opening lock"
+        process.terminate()
+        process.join(timeout=5)
+        assert not process.is_alive(), "terminated lock owner did not exit"
+
+        keys = FakeKeyStore()
+        store = open_device_replica(
+            tmp_path / "replica.db",
+            device_id=DEVICE,
+            supported_schemas=SCHEMAS,
+            key_store=keys,
+        )
+        try:
+            assert store.encrypted is True
+        finally:
+            store.close()
+
+        assert keys.create_calls == 1
+        assert keys.load_calls == 0
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
 
 
 def test_existing_database_uses_load_only_and_reopens(tmp_path):
