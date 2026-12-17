@@ -182,3 +182,38 @@ def test_restore_rejects_symlinked_backup_source(tmp_path):
         )
 
     assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "error_match"),
+    [
+        ("backup_id", "not-a-canonical-uuid", "catalog identity or timestamp"),
+        ("created_at_utc", "2026-12-17T10:00:00+11:00", "catalog format or schema metadata"),
+        ("local_schema_version", 3, "catalog format or schema metadata"),
+        ("company_id", "99999999-9999-4999-8999-999999999999", "does not match replica metadata"),
+    ],
+)
+def test_restore_rejects_invalid_or_inconsistent_backup_catalog(
+    tmp_path, column, value, error_match
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / f"tampered-catalog-{column}.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
+    connection.execute(
+        f"UPDATE replica_backup_catalog SET {column} = ? WHERE singleton = 1",
+        (value,),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / f"invalid-catalog-{column}.db"
+
+    with pytest.raises(ReplicaBackupError, match=error_match):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
