@@ -3672,3 +3672,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 
 **Consolidated stacked-branch verification (2026-12-17):** `tests/test_backup.py tests/test_restore.py`: **23 passed in 0.32s**. Full Replica Engine suite: **762 passed in 2.80s**. The requested `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors. These results were run on the descendant test worktree at the PR #75 head, containing the WAL-capture, failure-cleanup, publication-race and directory-fsync-failure test slices.
+
+
+## 17 December 2026 — Persist backup and restore publication rollback
+
+- Centralised cleanup of a destination that was atomically published but could not be confirmed durable.
+- After removing the unconfirmed backup or staged-restore destination, the cleanup path now opens and fsyncs the containing directory again, best-effort, so the rollback itself is persisted when the filesystem accepts the follow-up sync.
+- Extended both directory-fsync fault-injection tests to verify the rollback directory sync is attempted after the initial publication sync fails.
+- Updated the Replica Engine README to document the rollback durability behaviour and its best-effort boundary.
+- Runtime and test changes are limited to backup/restore publication cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
