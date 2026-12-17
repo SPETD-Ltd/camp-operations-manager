@@ -45,6 +45,15 @@ def _provide_test_secret_service_class(monkeypatch):
     monkeypatch.setattr(key_store, "import_module", import_test_backend)
 
 
+def _use_test_backend(monkeypatch, backend_type):
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=backend_type)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
+
+
 def test_initial_credential_is_stored_and_loaded_from_os_store(tmp_path):
     backend = FakeKeyring()
     store = DeviceCredentialStore(
@@ -205,13 +214,7 @@ def test_rotation_write_failure_preserves_existing_credential(tmp_path, monkeypa
         def set_password(self, service, account, password):
             raise RuntimeError("private keyring write diagnostic")
 
-    monkeypatch.setattr(
-        key_store,
-        "import_module",
-        lambda module_name: SimpleNamespace(Keyring=WriteFailureKeyring)
-        if module_name == "keyring.backends.SecretService"
-        else (_ for _ in ()).throw(ImportError(module_name)),
-    )
+    _use_test_backend(monkeypatch, WriteFailureKeyring)
     backend = WriteFailureKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
     original = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
@@ -265,13 +268,7 @@ def test_delete_backend_failure_is_sanitized_and_preserves_credential(tmp_path, 
         def delete_password(self, service, account):
             raise RuntimeError("private keyring deletion diagnostic")
 
-    monkeypatch.setattr(
-        key_store,
-        "import_module",
-        lambda module_name: SimpleNamespace(Keyring=DeleteFailureKeyring)
-        if module_name == "keyring.backends.SecretService"
-        else (_ for _ in ()).throw(ImportError(module_name)),
-    )
+    _use_test_backend(monkeypatch, DeleteFailureKeyring)
     backend = DeleteFailureKeyring()
     credential = "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
     backend.values[(SERVICE_NAME, DEVICE)] = credential
