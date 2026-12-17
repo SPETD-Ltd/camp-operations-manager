@@ -433,3 +433,57 @@ def test_restore_preserves_primary_error_when_temporary_and_sidecar_cleanup_fail
     sidecars = list(tmp_path.glob(".*.restore-tmp-wal"))
     assert len(sidecars) == 1
     assert sidecars[0].read_bytes() == b"simulated leftover WAL sidecar"
+
+
+@pytest.mark.parametrize("snapshot_revision", [-1, 12.5])
+def test_restore_rejects_invalid_active_snapshot_revision_type_or_range(
+    tmp_path, snapshot_revision
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / f"tampered-snapshot-revision-{snapshot_revision}.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f"PRAGMA key = \"x'{BACKUP_KEY.hex()}'\"")
+    connection.execute(
+        "UPDATE snapshot_staging SET snapshot_revision = ?",
+        (snapshot_revision,),
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-snapshot-revision-restore.db"
+
+    with pytest.raises(
+        ReplicaBackupError, match="inconsistent active snapshot metadata"
+    ):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_rejects_non_integer_backup_catalog_format_version(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "tampered-catalog-format-version.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f"PRAGMA key = \"x'{BACKUP_KEY.hex()}'\"")
+    connection.execute(
+        "UPDATE replica_backup_catalog SET format_version = 1.5 WHERE singleton = 1"
+    )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "invalid-catalog-format-restore.db"
+
+    with pytest.raises(
+        ReplicaBackupError, match="catalog format or schema metadata is invalid"
+    ):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
