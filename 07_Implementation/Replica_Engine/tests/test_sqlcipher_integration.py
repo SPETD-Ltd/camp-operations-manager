@@ -143,7 +143,7 @@ def test_sqlcipher_open_rejects_existing_plaintext_database_without_conversion(t
         connection.close()
 
     original = database_path.read_bytes()
-    assert original.startswith(b"SQLite format 3\\x00")
+    assert original.startswith(b"SQLite format 3\x00")
     assert plaintext_marker.encode("ascii") in original
 
     with pytest.raises(
