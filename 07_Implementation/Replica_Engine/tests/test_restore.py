@@ -4,6 +4,7 @@ import os
 import sqlite3
 import stat
 import uuid
+from pathlib import Path
 
 import pytest
 
