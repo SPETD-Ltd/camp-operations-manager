@@ -533,8 +533,9 @@ def test_snapshot_page_rejects_boolean_manifest_integers(field, value):
     ).fetchone()[0] == 0
     store.close()
 
-def test_client_registry_covers_all_38_backend_gm_delivery_entities():
-    assert len(SUPPORTED_ENTITY_SCHEMAS) == 38
+def test_client_registry_covers_all_40_backend_gm_delivery_entities():
+    assert len(SUPPORTED_ENTITY_SCHEMAS) == 40
+    assert {"employment_period", "employment_status_event"} <= set(SUPPORTED_ENTITY_SCHEMAS)
     assert all(versions == frozenset({1}) for versions in SUPPORTED_ENTITY_SCHEMAS.values())
     assert "employee" in SUPPORTED_ENTITY_SCHEMAS
     assert "inventory_stock_issue" in SUPPORTED_ENTITY_SCHEMAS
