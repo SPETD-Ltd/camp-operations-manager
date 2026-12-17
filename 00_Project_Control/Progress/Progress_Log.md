@@ -3828,4 +3828,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a spawned-process regression that terminates a process while it owns the device-credential vault's advisory lock.
 - Verifies a waiting process acquires the released lock and that the credential vault can subsequently store and load a credential using the same lock path.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
-- Validation pending user-run focused credential/key-store/device tests, full Replica Engine suite, and incremental diff check.
+**Local verification (2026-12-17):** Focused credential/key-store/device tests: **68 passed in 2.21s**. Full Replica Engine suite: **793 passed in 4.78s**. Incremental `git diff --check origin/test/device-credential-vault-failure-recovery...HEAD` completed with no output/errors.
