@@ -3476,4 +3476,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - This turns the safe-projection lesson from the previous slice into an automated producer/consumer boundary guard: future validator changes cannot silently add a dependency on fields absent from GM deliveries.
 - Existing serializer-to-delivery-contract equality checks remain unchanged.
 
-**Safety boundary:** Test and implementation documentation only. No production serializer, backend API, database schema, migration, sync policy or production data changed. Local tests are pending.
+**Local verification (2026-12-17):** Focused projection-contract tests: **22 passed in 0.18s**. Full Replica Engine suite: **704 passed in 2.31s**. `git diff --check origin/fix/replica-discrepancy-safe-projection...HEAD` passed with no output.
+
+**Safety boundary:** Test and implementation documentation only. No production serializer, backend API, database schema, migration, sync policy or production data changed. Production sync remains disabled.
