@@ -4013,3 +4013,18 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a regression proving a hard-linked target is rejected without changing its contents or permissions.
 - Runtime, tests and documentation only. No backend API, PostgreSQL schema, migrations, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+
+## 18 December 2026 — Revalidate installed snapshots during backup restore
+
+- Encrypted backup restore now verifies the installed snapshot's item envelopes, canonical JSON, byte accounting, page coverage, page digests and complete manifest digest before publishing the staged restore.
+- Added restore tampering regressions and strict validation for the stored snapshot metadata.
+- Local validation: focused backup/restore tests **35 passed**; full Replica Engine suite **895 passed**; diff check clean. This validates the stack through PR #109.
+
+## 18 December 2026 — Validate staged snapshot projections before installation
+
+- Snapshot installation now checks that every stored JSON envelope agrees with its denormalized SQLite columns before replacing the active replica.
+- The shared validator also protects encrypted backup restore, keeping both integrity boundaries consistent.
+- Added regressions for altered payload projections, mismatched SQL columns and duplicate-key JSON.
+- Local validation: focused store/restore tests **97 passed**; full Replica Engine suite **902 passed**; diff check clean. This validates the stack through PR #112, including canonical restore JSON validation from PR #111.
+- PRs remain draft and unmerged. Production sync remains disabled.
