@@ -39,24 +39,24 @@ The following labels are used in this inspection:
 - **Nested aggregate child:** a row carried inside a root payload's named array. It is not independently registered in the current replica schema.
 - **Reference candidate:** a field whose name or backend model indicates a relationship to another record.
 - **Visibility-sensitive:** a reference whose target may be withheld or represented using an explicit visibility marker.
-- **External-to-replica:** a reference that may point to a backend entity not currently included in the 38-entity GM projection.
+- **External-to-replica:** a reference that may point to a backend entity not currently included in the 40-entity GM projection.
 - **Unclassified:** relationship semantics require further inspection of backend models, constraints, serializers, event builders and lifecycle rules.
 
 These labels are provisional and do not define whether a reference is mandatory.
 
 ## 4. Registered entity inventory
 
-The current delivery contract contains 38 registered entity types:
+The current delivery contract contains 40 registered entity types:
 
 | Domain | Registered entities |
 |---|---|
-| Organisation and workforce | `department`, `employee`, `employment_assignment`, `position`, `site` |
+| Organisation and workforce | `department`, `employee`, `employment_assignment`, `employment_period`, `employment_status_event`, `position`, `site` |
 | Projects and relationships | `project`, `project_department_assignment`, `project_site_assignment`, `project_team_appointment` |
 | Reference catalogues | `reference_category`, `reference_item`, `reference_item_version` |
 | Inventory and warehouse | `inventory_item`, `inventory_location`, `inventory_reorder_threshold`, `inventory_reorder_alert_acknowledgement`, `inventory_goods_receipt`, `inventory_stock_count`, `inventory_stock_adjustment`, `inventory_container_reclassification`, `inventory_stock_request`, `inventory_stock_reservation`, `inventory_stock_issue`, `inventory_stock_return`, `inventory_stock_transfer`, `inventory_stock_transfer_receipt`, `inventory_stock_transfer_discrepancy`, `inventory_stock_transaction`, `inventory_tool_asset`, `inventory_tool_event`, `inventory_tool_custody_handover`, `inventory_tool_missing_investigation` |
 | Task operations | `task`, `task_status_history`, `task_assignment_history`, `task_contributor`, `task_dependency`, `task_workforce_requirement` |
 
-The count is 38. The schema registry and backend policy registry were previously compared and matched at 38/38 entity types. This inventory does not change that registry.
+The count is now 40. The schema registry and backend policy registry match at 40/40 entity types after adding `employment_period` and `employment_status_event`.
 
 ## 5. Root and nested aggregate structure
 
@@ -89,6 +89,8 @@ This section records reference fields visible in the delivery contracts. It is n
 | Entity | Reference fields visible in delivery contract | Initial observations |
 |---|---|---|
 | `employment_assignment` | `employee_id`, `department_id`, `position_id`, `project_id`, `site_id` | Multiple organisational/project dimensions. Need effective-date and assignment lifecycle rules. |
+| `employment_period` | `employee_id` | Permanent employee identity link; separated periods include dates/status facts only in the GM projection. |
+| `employment_status_event` | `employee_id`, `employment_period_id` | Immutable lifecycle event linked to its employee and employment period; actor and reason fields are excluded. |
 | `project_department_assignment` | `department_id`, `project_id` | Relationship aggregate between project and department. |
 | `project_site_assignment` | `project_id`, `site_id` | Relationship aggregate between project and site. |
 | `project_team_appointment` | `employee_id`, `project_id` | Project appointment with effective dates and responsibility fields. |
@@ -339,7 +341,7 @@ Before GM desktop client implementation, explicitly decide whether employee/proj
 
 The backend model inspection confirms that not every target of a delivered reference is itself one of the 38 registered replica entity types. This is expected in the current projection design and must be represented explicitly in the eventual reference registry.
 
-| Source reference | Backend target | In current 38-entity registry? | Handling observation |
+| Source reference | Backend target | In current 40-entity registry? | Handling observation |
 |---|---|---:|---|
 | Task `plan_revision_id` | `OperationalPlanRevision` | No | Task projection carries `plan_revision_visibility`; target requires operational-plan scope. |
 | Task `stage_id` | `OperationalWorkStage` | No | Carries `stage_visibility`; target is project/revision-bound. |
@@ -347,7 +349,7 @@ The backend model inspection confirms that not every target of a delivered refer
 | Task `project_location_id` | `ProjectLocation` | No | Carries `project_location_visibility`; visibility also checks the location's assignment to the Task's project. |
 | Workforce requirement `competency_definition_id` | `CompetencyDefinition` | No | Carries `competency_visibility`; separately permissioned catalogue target. |
 | Workforce requirement `authorisation_definition_id` | `AuthorisationDefinition` | No | Carries `authorisation_visibility`; separately permissioned catalogue target. |
-| Reorder alert acknowledgement `alert_id` | `InventoryReorderAlert` | No | Alert acknowledgement is registered, but the alert root itself is not in the 38-entity registry. Needs lifecycle/identity inspection. |
+| Reorder alert acknowledgement `alert_id` | `InventoryReorderAlert` | No | Alert acknowledgement is registered, but the alert root itself is not in the 40-entity registry. Needs lifecycle/identity inspection. |
 
 By contrast, `required_position_id` points to the registered `position` entity. Task `project_id` and employee references point to registered `project` and `employee` entities, subject to their visibility and delivery rules.
 
@@ -387,7 +389,7 @@ These composite constraints should be represented in the eventual declarative re
 
 ## 19. Consequences for the typed replica design
 
-The current 38-entity projection is not a complete mirror of every relational table in PostgreSQL. It is an intentionally approved operational projection.
+The current 40-entity projection is not a complete mirror of every relational table in PostgreSQL. It is an intentionally approved operational projection.
 
 Therefore the future local schema should distinguish at least three kinds of relationship:
 
@@ -533,7 +535,7 @@ The policy's `scope_kind` is not merely a label. The backend implements a concre
 - **Stock issues and returns:** filtered by their location; return lines are loaded with the parent.
 - **Stock requests:** project-scoped when a project is assigned; company-scope grant when no project is assigned.
 - **Reservations and reorder thresholds:** filtered by their location.
-- **Reorder alert acknowledgements:** resolved through the underlying alert and filtered by the alert's location. The alert itself remains outside the 38-entity replica registry.
+- **Reorder alert acknowledgements:** resolved through the underlying alert and filtered by the alert's location. The alert itself remains outside the 40-entity replica registry.
 - **Transfers:** both source and destination locations must be visible. The entire transfer aggregate is withheld if either endpoint is outside scope.
 - **Transfer receipts and discrepancies:** resolved through the parent transfer; both original transfer endpoints must be visible.
 - **Tool assets:** current physical location scope takes precedence; when no location exists, current project scope is used; when neither exists, company permission scope is required.
@@ -557,7 +559,7 @@ A GM full-replica entitlement is not a licence to bypass the entity's domain res
 
 The relationship validator must distinguish:
 - a genuinely missing required target inside a complete approved GM projection;
-- a target intentionally outside the 38-entity projection;
+- a target intentionally outside the 40-entity projection;
 - a reference redacted by explicit visibility state;
 - a parent aggregate withheld because one or more of its physical endpoints are outside the current resolver scope.
 
@@ -616,7 +618,7 @@ The acknowledgement projection contains:
 
 The scope resolver joins the acknowledgement event to the backend alert and checks the alert's current location visibility before delivery.
 
-This confirms that `alert_id` is intentionally an external-to-replica reference under the current 38-entity contract, not a missing entity that should automatically be added to the local database. The local design should treat the alert as a derived operational view from item/location balances and thresholds, while preserving the acknowledgement event and its opaque backend alert-cycle identity. Whether a local acknowledgement should suppress an alert until a new threshold cycle begins must be specified against the warehouse alert lifecycle before implementation.
+This confirms that `alert_id` is intentionally an external-to-replica reference under the current 40-entity contract, not a missing entity that should automatically be added to the local database. The local design should treat the alert as a derived operational view from item/location balances and thresholds, while preserving the acknowledgement event and its opaque backend alert-cycle identity. Whether a local acknowledgement should suppress an alert until a new threshold cycle begins must be specified against the warehouse alert lifecycle before implementation.
 
 
 ## 26. First domain-validator implementation slice
@@ -733,7 +735,7 @@ Coverage includes:
 - Missing-tool investigation asset/project/employee/stock movement relationships.
 - Stock-return child links to the exact original posted issue movement, with same-company/item and lifecycle/quantity checks supplied by a database trigger.
 
-Two targets are explicitly marked external to the current 38-entity replica registry:
+Two targets are explicitly marked external to the current 40-entity replica registry:
 - `project_location`, referenced by `inventory_stock_request.project_location_id`.
 - `inventory_reorder_alert`, referenced by append-only alert acknowledgement events. The alert root/event tables are locally derived/backend-owned and are not independently delivered; acknowledgement records retain the external alert-cycle identity.
 
@@ -765,7 +767,7 @@ Each of the 94 registry entries now has a target-availability classification:
 
 - `required` (51 entries): the GM snapshot contract should contain the target because the required company-wide entitlement or the same delivery scope guarantees it. A missing target is a candidate integrity fault, subject to event ordering.
 - `may_be_withheld` (41 entries): the target has an independent permission or scope resolver. A source record can be visible while its target projection is legitimately absent. Examples include location records under `inventory.locations.read` when a stock movement is visible under `inventory.stock.read`, and source documents governed by separate receipts/counts/returns/transfers permissions.
-- `external` (2 entries): the target is intentionally outside the 38-entity projection (`project_location` and `inventory_reorder_alert`).
+- `external` (2 entries): the target is intentionally outside the 40-entity projection (`project_location` and `inventory_reorder_alert`).
 
 This classification is intentionally separate from field nullability and company/item identity. A non-null reference may still be withheld by policy. The two external references must not be treated as missing replica rows. Required-target validation must also account for the known transfer-receipt forward event reference before it can run during delta application.
 
@@ -840,7 +842,7 @@ This replaces the previous unimplemented release gate. Production delta sync mus
 
 ## 15. Source-backed cross-field trigger invariant matrix
 
-**Status:** Deterministic stock-request/reservation/issue, stock-return, transfer dispatch/receipt/discrepancy/confirmed-loss, and tool-custody source-link enforcement implemented in the local Replica Engine. Aggregate history totals and backend-only actor/state checks remain out of scope. This section distinguishes invariants that can be reconstructed from the 38-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
+**Status:** Deterministic stock-request/reservation/issue, stock-return, transfer dispatch/receipt/discrepancy/confirmed-loss, and tool-custody source-link enforcement implemented in the local Replica Engine. Aggregate history totals and backend-only actor/state checks remain out of scope. This section distinguishes invariants that can be reconstructed from the 40-entity replica from checks that depend on backend-only identities, global ledger history or transaction-time state.
 
 ### 15.1 Stock issue and reservation workflows
 
@@ -848,7 +850,7 @@ Backend trigger inspection confirms:
 
 - A physical issue must reference a posted `issue` stock transaction and a stock request in an approved, partially approved or fulfilled state.
 - Every movement in that issue transaction must be an `issue`, draw from the issue header's location, and reference a line belonging to the header's stock request with matching company and item.
-- The issue header's employee recipient and the request approver/physical issuer separation are additional workflow facts. User membership/actor identities are not part of the current 38-entity projection, so the replica must not claim to validate those actor-separation rules unless the delivery contract is deliberately extended.
+- The issue header's employee recipient and the request approver/physical issuer separation are additional workflow facts. User membership/actor identities are not part of the current 40-entity projection, so the replica must not claim to validate those actor-separation rules unless the delivery contract is deliberately extended.
 - A reservation must refer to an approved request line; match its item, unit, container state and (when specified) project; and use the item's base unit. A reservation-backed movement must be an issue against the same request line, item, location, stock condition, container state and unit.
 - Reservation closure as fulfilled requires posted issue quantities to cover the reserved quantity. Request approval limits and aggregate reserved-stock availability are ledger-wide calculations, not simple foreign-key checks. They require a complete and correctly ordered transaction history and should not be approximated from partial or scope-filtered projections.
 

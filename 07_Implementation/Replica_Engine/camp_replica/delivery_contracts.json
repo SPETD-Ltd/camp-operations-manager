@@ -80,6 +80,56 @@
       "start_date"
     ]
   },
+  "employment_period": {
+    "create_fields": [
+      "employee_id",
+      "start_date",
+      "status"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "employee_id",
+      "end_date",
+      "id",
+      "start_date",
+      "status",
+      "status_changed_at",
+      "updated_at"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": [
+      "end_date",
+      "status",
+      "status_changed_at",
+      "updated_at"
+    ]
+  },
+  "employment_status_event": {
+    "create_fields": [
+      "effective_date",
+      "employee_id",
+      "employment_period_id",
+      "event_type",
+      "from_status",
+      "to_status"
+    ],
+    "delivery_fields": [
+      "company_id",
+      "created_at",
+      "effective_date",
+      "employee_id",
+      "employment_period_id",
+      "event_type",
+      "from_status",
+      "id",
+      "to_status"
+    ],
+    "nested_fields": {},
+    "schema_version": 1,
+    "update_fields": []
+  },
   "inventory_container_reclassification": {
     "create_fields": [
       "lines",

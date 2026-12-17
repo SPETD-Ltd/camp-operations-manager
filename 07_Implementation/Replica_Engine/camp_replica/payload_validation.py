@@ -48,6 +48,8 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
     "department": {"description"},
     "employee": {"preferred_name"},
     "employment_assignment": {"department_id", "project_id", "end_date"},
+    "employment_period": {"end_date", "status_changed_at"},
+    "employment_status_event": {"from_status"},
     "position": {"description"},
     "site": {"description"},
     "project": {"description", "start_date", "end_date"},
@@ -211,7 +213,7 @@ _INT_FIELDS = {
 }
 
 _DATE_FIELDS = {
-    "start_date", "end_date", "planned_start_date",
+    "start_date", "end_date", "effective_date", "planned_start_date",
     "target_completion_date", "effective_from",
     "required_start_date", "required_end_date", "needed_by",
 }
@@ -615,6 +617,30 @@ def _contract(entity_type: str, schema_version: int) -> dict[str, Any]:
     return contract
 
 
+def _validate_employment_projection(entity_type: str, payload: dict[str, Any]) -> None:
+    """Enforce the employment lifecycle shapes guaranteed by the backend models."""
+    if entity_type == "employment_period":
+        status = payload["status"]
+        if status not in {"active", "resigned", "dismissed", "deceased"}:
+            _fail("employment_period.status", "unsupported employment status")
+        if status == "active":
+            if payload["end_date"] is not None or payload["status_changed_at"] is not None:
+                _fail("employment_period", "active periods cannot contain a separation date or status-change timestamp")
+        elif payload["end_date"] is None or payload["status_changed_at"] is None:
+            _fail("employment_period", "separated periods require an end date and status-change timestamp")
+        return
+
+    if entity_type == "employment_status_event":
+        event_type = payload["event_type"]
+        if event_type not in {"commenced", "rehired", "resigned", "dismissed", "deceased"}:
+            _fail("employment_status_event.event_type", "unsupported employment event type")
+        if event_type in {"commenced", "rehired"}:
+            if payload["from_status"] is not None or payload["to_status"] != "active":
+                _fail("employment_status_event", "commencement and rehire events must transition from null to active")
+        elif payload["from_status"] != "active" or payload["to_status"] != event_type:
+            _fail("employment_status_event", "separation events must transition from active to their event status")
+
+
 def validate_delivery_payload(
     entity_type: str,
     schema_version: int,
@@ -636,6 +662,8 @@ def validate_delivery_payload(
     )
     if entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
+    elif entity_type in {"employment_period", "employment_status_event"}:
+        _validate_employment_projection(entity_type, payload)
 
 
 def validate_update_payload(

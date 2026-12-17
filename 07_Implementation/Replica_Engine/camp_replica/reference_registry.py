@@ -30,6 +30,28 @@ class ReferenceSpec:
 #
 # Missing-target handling is determined by target_visibility and the store's
 # snapshot/delta lifecycle. A non-null field alone never implies target visibility.
+EMPLOYMENT_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
+    ReferenceSpec(
+        "employment_period", "employee_id",
+        "employee", "id", "company", nullable=False,
+        target_visibility="may_be_withheld",
+        notes="Employee delivery may be independently restricted by employee-read scope.",
+    ),
+    ReferenceSpec(
+        "employment_status_event", "employee_id",
+        "employee", "id", "company", nullable=False,
+        target_visibility="may_be_withheld",
+        notes="Employee delivery may be independently restricted by employee-read scope.",
+    ),
+    ReferenceSpec(
+        "employment_status_event", "employment_period_id",
+        "employment_period", "id", "company", nullable=False,
+        target_visibility="may_be_withheld",
+        notes="The employment-period entity has its own independent delivery permission.",
+    ),
+)
+
+
 INVENTORY_STOCK_TRANSACTION_REFERENCES: tuple[ReferenceSpec, ...] = (
     ReferenceSpec(
         "inventory_stock_transaction", "lines[].item_id",
@@ -382,7 +404,7 @@ ALL_INVENTORY_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
 
 
 ALL_REPLICA_REFERENCE_SPECS: tuple[ReferenceSpec, ...] = (
-    ALL_INVENTORY_REFERENCE_SPECS + TASK_REFERENCE_SPECS
+    EMPLOYMENT_REFERENCE_SPECS + ALL_INVENTORY_REFERENCE_SPECS + TASK_REFERENCE_SPECS
 )
 
 def validate_reference_registry(

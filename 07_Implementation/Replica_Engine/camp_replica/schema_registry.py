@@ -1,7 +1,7 @@
 """Versioned GM replica projection schemas mirrored from backend sync policies.
 
-Generated/verified against Backend ``SYNC_ENTITY_POLICIES`` on 2026-12-07.
-Any backend delivery schema version change requires an explicit client update.
+Mirrors Backend ``SYNC_ENTITY_POLICIES`` at 40 entities as of 2026-12-17.
+Any backend delivery entity or schema version change requires an explicit client update.
 """
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ SUPPORTED_ENTITY_SCHEMAS: dict[str, frozenset[int]] = {
     "department": frozenset({1}),
     "employee": frozenset({1}),
     "employment_assignment": frozenset({1}),
+    "employment_period": frozenset({1}),
+    "employment_status_event": frozenset({1}),
     "inventory_container_reclassification": frozenset({1}),
     "inventory_goods_receipt": frozenset({1}),
     "inventory_item": frozenset({1}),
