@@ -32,7 +32,8 @@ def _remove_sqlite_sidecars(path: Path) -> None:
     for suffix in ("-wal", "-shm", "-journal"):
         try:
             Path(f"{path}{suffix}").unlink()
-        except FileNotFoundError:
+        except OSError:
+            # Sidecar removal is best-effort and must not mask restore failures.
             pass
 
 
