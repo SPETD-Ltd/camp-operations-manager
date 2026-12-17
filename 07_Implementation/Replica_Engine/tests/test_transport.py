@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import io
 import json
+from types import SimpleNamespace
 import urllib.error
 import urllib.parse
 import uuid
 
 import pytest
 
+import camp_replica.key_store as key_store
+from camp_replica.device_credentials import DeviceCredentialStore, SERVICE_NAME
 from camp_replica.transport import (
     GMReplicaHTTPTransport,
     SyncHTTPError,
@@ -747,3 +750,171 @@ def test_device_revocation_rejects_missing_or_invalid_timestamp_before_local_del
         )
 
     assert not store.deleted
+
+
+class IntegrationKeyring:
+    __module__ = "keyring.backends.SecretService"
+    __qualname__ = "Keyring"
+    priority = 5
+
+    def __init__(self):
+        self.values = {}
+        self.writes = 0
+
+    def get_password(self, service, account):
+        return self.values.get((service, account))
+
+    def set_password(self, service, account, password):
+        self.writes += 1
+        self.values[(service, account)] = password
+
+    def delete_password(self, service, account):
+        self.values.pop((service, account), None)
+
+
+def _integration_credential_store(monkeypatch, backend, backend_type, lock_path):
+    def import_test_backend(module_name):
+        if module_name == "keyring.backends.SecretService":
+            return SimpleNamespace(Keyring=backend_type)
+        raise ImportError(module_name)
+
+    monkeypatch.setattr(key_store, "import_module", import_test_backend)
+    return DeviceCredentialStore(backend, lock_path=lock_path)
+
+
+class SequenceResponseOpener:
+    def __init__(self, payloads):
+        self.payloads = list(payloads)
+        self.requests = []
+
+    def open(self, request, timeout):
+        self.requests.append(request)
+        return FakeResponse(self.payloads[len(self.requests) - 1])
+
+
+def test_real_credential_vault_and_transport_complete_device_lifecycle(
+    tmp_path, monkeypatch
+):
+    company_id = "33333333-3333-4333-8333-333333333333"
+    installation_id = "44444444-4444-4444-8444-444444444444"
+    registered_id = "55555555-5555-4555-8555-555555555555"
+    initial = "a" * 64
+    replacement = "b" * 64
+    backend = IntegrationKeyring()
+    store = _integration_credential_store(
+        monkeypatch, backend, IntegrationKeyring, tmp_path / "credential.lock"
+    )
+    opener = SequenceResponseOpener([
+        {
+            "id": registered_id,
+            "company_id": company_id,
+            "installation_id": installation_id,
+            "device_type": "gm_desktop",
+            "credential_version": 0,
+            "revoked_at": None,
+        },
+        {
+            "id": registered_id,
+            "company_id": company_id,
+            "credential_version": 1,
+        },
+        {
+            "id": registered_id,
+            "company_id": company_id,
+            "revoked_at": "2026-12-17T00:00:00Z",
+        },
+    ])
+
+    client, registration = GMReplicaHTTPTransport.register_device(
+        base_url="https://sync.example.test",
+        company_id=company_id,
+        installation_id=installation_id,
+        device_name="GM desktop",
+        bearer_token="fresh-user-bearer",
+        device_credential=initial,
+        credential_store=store,
+        opener=opener,
+    )
+    assert registration["id"] == registered_id
+    assert store.load_credential(registered_id) == initial
+
+    client.rotate_device_credential(
+        company_id=company_id,
+        credential_store=store,
+        new_credential=replacement,
+        expected_version=0,
+    )
+    assert store.load_credential(registered_id) == replacement
+    assert client._device_token == replacement
+
+    client.revoke_device(company_id=company_id, credential_store=store)
+    assert (SERVICE_NAME, registered_id) not in backend.values
+
+    assert len(opener.requests) == 3
+    assert opener.requests[0].get_header("X-sync-device-token") is None
+    assert opener.requests[1].get_header("X-sync-device-token") == initial
+    assert opener.requests[2].get_header("X-sync-device-token") == replacement
+
+
+def test_real_vault_registration_retry_recovers_after_uncertain_readback(
+    tmp_path, monkeypatch
+):
+    class ReadbackOnceKeyring(IntegrationKeyring):
+        def __init__(self):
+            super().__init__()
+            self.fail_next_read = False
+            self.failed_once = False
+
+        def set_password(self, service, account, password):
+            super().set_password(service, account, password)
+            if not self.failed_once:
+                self.failed_once = True
+                self.fail_next_read = True
+
+        def get_password(self, service, account):
+            if self.fail_next_read:
+                self.fail_next_read = False
+                raise RuntimeError("private keyring read-back diagnostic")
+            return super().get_password(service, account)
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    installation_id = "44444444-4444-4444-8444-444444444444"
+    registered_id = "55555555-5555-4555-8555-555555555555"
+    credential = "z" * 64
+    backend = ReadbackOnceKeyring()
+    store = _integration_credential_store(
+        monkeypatch, backend, ReadbackOnceKeyring, tmp_path / "credential.lock"
+    )
+    registration_result = {
+        "id": registered_id,
+        "company_id": company_id,
+        "installation_id": installation_id,
+        "device_type": "gm_desktop",
+        "credential_version": 0,
+        "revoked_at": None,
+    }
+    opener = SequenceResponseOpener([registration_result, registration_result])
+    kwargs = {
+        "base_url": "https://sync.example.test",
+        "company_id": company_id,
+        "installation_id": installation_id,
+        "device_name": "GM desktop",
+        "bearer_token": "fresh-user-bearer",
+        "device_credential": credential,
+        "credential_store": store,
+        "opener": opener,
+    }
+
+    from camp_replica.device_credentials import DeviceCredentialError
+
+    with pytest.raises(DeviceCredentialError, match="Could not read"):
+        GMReplicaHTTPTransport.register_device(**kwargs)
+
+    client, _ = GMReplicaHTTPTransport.register_device(**kwargs)
+
+    assert client.device_id == registered_id
+    assert store.load_credential(registered_id) == credential
+    assert backend.writes == 1
+    assert opener.requests[0].data == opener.requests[1].data
+    assert opener.requests[0].get_header("X-sync-device-token") is None
+    assert opener.requests[1].get_header("X-sync-device-token") is None
