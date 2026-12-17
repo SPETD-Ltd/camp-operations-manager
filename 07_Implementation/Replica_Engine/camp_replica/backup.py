@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +85,51 @@ def create_encrypted_backup(
             raise ReplicaBackupError("The backup connection does not provide SQLCipher.")
 
         store._db.backup(target, pages=256, sleep=0.05)
+
+        # Keep catalog identity and format metadata inside the encrypted image.
+        local_schema_version = target.execute("PRAGMA user_version").fetchone()[0]
+        source_metadata = target.execute(
+            """
+            SELECT company_id, device_id, active_snapshot_id, manifest_sha256,
+                   last_applied_company_revision, last_acknowledged_company_revision, state
+            FROM replica_metadata WHERE singleton = 1
+            """
+        ).fetchone()
+        target.execute(
+            """
+            CREATE TABLE IF NOT EXISTS replica_backup_catalog (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                format_version INTEGER NOT NULL CHECK (format_version = 1),
+                backup_id TEXT NOT NULL UNIQUE,
+                created_at_utc TEXT NOT NULL,
+                local_schema_version INTEGER NOT NULL CHECK (local_schema_version > 0),
+                company_id TEXT,
+                device_id TEXT,
+                active_snapshot_id TEXT,
+                manifest_sha256 TEXT,
+                last_applied_company_revision INTEGER,
+                last_acknowledged_company_revision INTEGER,
+                replica_state TEXT
+            )
+            """
+        )
+        target.execute("DELETE FROM replica_backup_catalog")
+        target.execute(
+            """
+            INSERT INTO replica_backup_catalog (
+                singleton, format_version, backup_id, created_at_utc,
+                local_schema_version, company_id, device_id, active_snapshot_id,
+                manifest_sha256, last_applied_company_revision,
+                last_acknowledged_company_revision, replica_state
+            ) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                local_schema_version,
+                *(source_metadata or (None,) * 7),
+            ),
+        )
         integrity = target.execute("PRAGMA integrity_check").fetchall()
         if integrity != [("ok",)]:
             raise ReplicaBackupError("The encrypted backup failed its integrity check.")
