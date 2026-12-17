@@ -574,7 +574,7 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"base_url": "https://example.test:invalid"},
         {"base_url": "https://example.test:65536"},
         {"base_url": "https://[::1"},
-        {"base_url": "https://example.test\\\\@attacker.test"},
+        {"base_url": "https://example.test\\@attacker.test"},
         {"base_url": "https://example.test/path with spaces"},
         {"base_url": None},
         {"base_url": 123},
