@@ -5,6 +5,7 @@ from .transport import GMReplicaHTTPTransport, SyncHTTPError, SyncTransportError
 from .key_store import OSKeyStore, OSKeyStoreError, load_system_backend
 from .device import open_device_replica
 from .device_credentials import DeviceCredentialError, DeviceCredentialStore
+from .backup import ReplicaBackupError, create_encrypted_backup
 from .store import (
     EncryptionUnavailable,
     ReplicaError,
@@ -22,6 +23,8 @@ __all__ = [
     "OSKeyStore",
     "OSKeyStoreError",
     "ReplicaError",
+    "ReplicaBackupError",
+    "create_encrypted_backup",
     "ReplicaIntegrityError",
     "ReplicaStore",
     "UnsupportedSchemaError",
