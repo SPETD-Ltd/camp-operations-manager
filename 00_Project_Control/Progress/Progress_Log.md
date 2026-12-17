@@ -3755,4 +3755,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Corrected the device-opening lock cleanup comment.
 - Test and comment changes only. No runtime behaviour, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused key-store/device tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused key-store/device tests: **33 passed in 0.16s**. Full Replica Engine suite and `git diff --check` remain pending.
