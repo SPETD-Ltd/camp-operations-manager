@@ -3530,7 +3530,7 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - The test starts one process holding the database sync lock, confirms a second process cannot enter the critical section, terminates the lock owner, and verifies the waiting process acquires the lock and exits cleanly.
 - This checks the process-crash boundary that thread-only lock tests cannot establish. No runtime code or sync semantics changed.
 
-**Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
+**Local verification (2026-12-17):** Focused process-crash recovery test: **1 passed in 0.26s**. Full Replica Engine suite: **736 passed in 3.23s**. The requested `git diff --check` identified only an extra blank line at the end of this progress log; that whitespace issue is corrected in this commit.
 
 **Safety boundary:** Test and documentation changes only. Production sync remains disabled; no merge to main was made.
 
@@ -3543,4 +3543,3 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
-
