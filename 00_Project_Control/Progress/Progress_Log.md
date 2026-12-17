@@ -3958,3 +3958,5 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Scoped the descriptor-inspection fault injection to the key-store helper rather than replacing the shared `os.fstat` function used by pytest and other filesystem code.
 - Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
 - Validation pending the next consolidated Replica Engine test batch.
+
+- Extended the same non-blocking special-file protection to the device-opening lock, with a FIFO rejection regression and isolated descriptor-inspection fault injection.
