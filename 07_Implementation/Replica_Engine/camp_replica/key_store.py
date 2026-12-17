@@ -103,8 +103,13 @@ def _exclusive_key_lock(lock_path: str | os.PathLike[str]) -> Iterator[None]:
     locked = False
     try:
         try:
-            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
                 raise OSKeyStoreError("Replica key coordination lock is not a regular file.")
+            if metadata.st_nlink != 1:
+                raise OSKeyStoreError(
+                    "Replica key coordination lock must not have hard-linked aliases."
+                )
             os.fchmod(descriptor, 0o600)
             fcntl.flock(descriptor, fcntl.LOCK_EX)
             locked = True
