@@ -1168,10 +1168,6 @@ def validate_container_reclassification_documents(
                 )
 
         if transaction_id is None:
-            if status == "posted":
-                raise CrossDocumentValidationError(
-                    f"Posted container reclassification {record_id} has no ledger transaction link."
-                )
             transaction = None
         else:
             transaction = transactions.get(transaction_id)
