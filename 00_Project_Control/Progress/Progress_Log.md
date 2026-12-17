@@ -3821,3 +3821,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added deletion regressions for backend errors and uncertain read-back after deletion. They verify sanitized errors, preservation when deletion fails, and safe idempotent retry when deletion already reached the keyring.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
 **Local verification (2026-12-17):** Focused credential/key-store/device tests: **67 passed in 1.64s**. Full Replica Engine suite: **792 passed in 4.31s**. Incremental `git diff --check origin/test/replica-key-lock-process-crash-recovery...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Verify device-credential lock recovery after process termination
+
+- Added a spawned-process regression that terminates a process while it owns the device-credential vault's advisory lock.
+- Verifies a waiting process acquires the released lock and that the credential vault can subsequently store and load a credential using the same lock path.
+- Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending user-run focused credential/key-store/device tests, full Replica Engine suite, and incremental diff check.
