@@ -1,5 +1,6 @@
 """SQLCipher encrypted replica backup integration tests."""
 
+import os
 import sqlite3
 import stat
 import uuid
@@ -167,6 +168,26 @@ def test_backup_refuses_symlink_destination_without_touching_target(tmp_path):
             create_encrypted_backup(store, destination, key=BACKUP_KEY)
         assert destination.is_symlink()
         assert target.read_bytes() == b"preserve the symlink target"
+        assert list(tmp_path.glob(".*.backup-tmp")) == []
+    finally:
+        store.close()
+
+
+def test_backup_publication_does_not_overwrite_concurrent_destination(tmp_path, monkeypatch):
+    database = tmp_path / "replica.db"
+    destination = tmp_path / "backup.db"
+    store = _encrypted_store(database)
+    original_link = os.link
+
+    def create_competing_destination(source, target, *, follow_symlinks=True):
+        Path(target).write_bytes(b"created by competing publisher")
+        return original_link(source, target, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr("camp_replica.backup.os.link", create_competing_destination)
+    try:
+        with pytest.raises(ReplicaBackupError, match="already exists"):
+            create_encrypted_backup(store, destination, key=BACKUP_KEY)
+        assert destination.read_bytes() == b"created by competing publisher"
         assert list(tmp_path.glob(".*.backup-tmp")) == []
     finally:
         store.close()
