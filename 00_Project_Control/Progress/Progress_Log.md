@@ -3564,3 +3564,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused SQLCipher integration tests: **2 passed in 0.15s**. Full Replica Engine suite: **738 passed in 3.08s**. `git diff --check origin/test/replica-store-corruption-fail-closed...HEAD` completed with no output/errors.
+
+
+## 17 December 2026 — Reject plaintext database downgrade at encrypted open boundary
+
+- Added a SQLCipher integration regression that creates a real ordinary-SQLite database containing a private marker, then attempts to open it through the production encrypted-store entry point with a valid 32-byte key.
+- Verifies SQLCipher refuses the plaintext database and the file remains byte-for-byte unchanged.
+- This guards against silent plaintext acceptance or automatic in-place conversion. Any legacy migration must be a separate explicit, reviewed recovery workflow.
+- Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused SQLCipher integration and full Replica Engine tests.
+
+**Local verification (2026-12-17):** Focused SQLCipher integration tests: **3 passed in 0.15s**. Full Replica Engine suite: **739 passed in 3.26s**. `git diff --check origin/test/replica-sqlcipher-corruption-fail-closed...HEAD` completed with no output/errors.

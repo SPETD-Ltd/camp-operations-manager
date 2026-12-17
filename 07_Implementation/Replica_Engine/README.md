@@ -25,6 +25,7 @@ The HTTP transport can now be constructed directly from the credential vault, wh
 - Subprocess regression tests verify that the OS releases the cross-process sync lock when its owning process terminates, allowing a waiting sync process to continue, and that terminating a process with an uncommitted local-store transaction causes SQLite recovery to roll back the incomplete transaction before the store can be used again.
 - A corruption regression test damages the SQLite schema page and verifies that store initialisation fails closed without silently rewriting the damaged database file.
 - A real SQLCipher integration regression damages an authenticated ciphertext page and verifies that opening with the correct key fails closed without rewriting the damaged encrypted file.
+- A SQLCipher downgrade regression verifies that an existing plaintext SQLite database is rejected and left byte-for-byte unchanged; production opening never silently converts plaintext data.
 - Contiguous company and entity revision checks; exact duplicate event replay is idempotent; unknown or changed replays stop sync.
 - Partial update payloads are merged; deletes are retained as tombstones.
 - Explicit entity/schema allowlist and per-entity payload validation; unknown schema fails closed.
