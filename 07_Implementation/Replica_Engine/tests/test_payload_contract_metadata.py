@@ -35,6 +35,15 @@ def test_client_schema_registry_matches_delivery_contract_versions():
         assert SUPPORTED_ENTITY_SCHEMAS[entity] == frozenset({contract["schema_version"]})
 
 
+def test_employment_history_contracts_exclude_private_hr_fields():
+    forbidden = {
+        "reason", "status_reason", "actor_user_id",
+        "status_changed_by_user_id",
+    }
+    for entity in ("employment_period", "employment_status_event"):
+        assert forbidden.isdisjoint(CONTRACTS[entity]["delivery_fields"])
+
+
 def test_nullability_registry_covers_exactly_the_delivery_entities():
     assert set(_NULLABLE_FIELDS) == set(CONTRACTS)
 
