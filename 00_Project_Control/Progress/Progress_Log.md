@@ -4035,4 +4035,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Extended the GM replica's stock-return checks to total every posted or acknowledged return against its exact original issue movement, matching the backend's posting-time quantity limit.
 - Added regressions proving multiple returns may exactly consume the issued quantity but cannot collectively exceed it, including an acknowledged return.
 - Updated the Replica Engine validation boundary documentation. No backend API, PostgreSQL schema, migration, production data or sync-policy changes.
-- Validation pending the next consolidated local Replica Engine test batch.
+- Local validation: focused cross-document validation tests **157 passed**; full Replica Engine suite **904 passed**; diff check clean.
