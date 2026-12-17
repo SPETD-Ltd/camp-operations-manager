@@ -380,3 +380,46 @@ def test_device_credential_lock_is_released_when_process_terminates(tmp_path):
         if owner.is_alive():
             owner.terminate()
             owner.join(timeout=5)
+
+
+
+def test_load_sanitizes_keyring_read_failure(tmp_path, monkeypatch):
+    class ReadFailureKeyring(FakeKeyring):
+        def get_password(self, service, account):
+            raise RuntimeError("private keyring read diagnostic")
+
+    _use_test_backend(monkeypatch, ReadFailureKeyring)
+    store = DeviceCredentialStore(
+        ReadFailureKeyring(), lock_path=tmp_path / "credential.lock"
+    )
+
+    with pytest.raises(DeviceCredentialError, match="Could not read") as error:
+        store.load_credential(DEVICE)
+
+    assert "private" not in str(error.value)
+    assert "diagnostic" not in str(error.value)
+
+
+def test_load_rejects_malformed_credential_already_in_keyring(tmp_path):
+    backend = FakeKeyring()
+    malformed = "bad stored token"
+    backend.values[(SERVICE_NAME, DEVICE)] = malformed
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+
+    with pytest.raises(DeviceCredentialError, match="Stored device credential is invalid") as error:
+        store.load_credential(DEVICE)
+
+    assert malformed not in str(error.value)
+    assert backend.values[(SERVICE_NAME, DEVICE)] == malformed
+
+
+@pytest.mark.parametrize("length", [32, 128])
+def test_credential_length_boundaries_are_accepted(tmp_path, length):
+    backend = FakeKeyring()
+    store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
+    credential = "x" * length
+
+    store.store_credential(DEVICE, credential)
+
+    assert store.load_credential(DEVICE) == credential
+    assert backend.values[(SERVICE_NAME, DEVICE)] == credential
