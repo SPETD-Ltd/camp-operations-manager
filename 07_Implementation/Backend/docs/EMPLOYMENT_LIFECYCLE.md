@@ -34,7 +34,7 @@ The older employee deactivate/reactivate endpoints remain available only for ide
 
 ## Replica boundary
 
-The existing employee and employment-assignment outbox contracts publish the safe active-state and assignment-date changes. Employment reasons and status-event narratives are not added to replica payloads. Android delivery and inbound writes remain disabled. A dedicated employment-period/status-event replica contract is a separate future slice; this API does not enable it.
+The employee and employment-assignment outbox contracts publish safe active-state and assignment-date changes. The dedicated `employment_period` and `employment_status_event` contracts also publish reason-free, actor-free status facts to authorised GM desktop replicas. The employment-history read permission and separate per-entity delivery gates are both required. Android delivery and inbound writes remain disabled.
 
 ## Verification
 
