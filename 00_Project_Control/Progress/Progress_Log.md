@@ -3669,4 +3669,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Both operations must remove the newly published destination and leave no temporary artifact when durable publication cannot be confirmed.
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
+
+
+**Consolidated stacked-branch verification (2026-12-17):** `tests/test_backup.py tests/test_restore.py`: **23 passed in 0.32s**. Full Replica Engine suite: **762 passed in 2.80s**. The requested `git diff --check origin/fix/replica-backup-foreign-key-validation...HEAD` completed without reported errors. These results were run on the descendant test worktree at the PR #75 head, containing the WAL-capture, failure-cleanup, publication-race and directory-fsync-failure test slices.
