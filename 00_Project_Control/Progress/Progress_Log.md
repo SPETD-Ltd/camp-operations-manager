@@ -4115,3 +4115,23 @@ Added regression tests for negative values and zero boundaries, and updated the 
 **Outstanding matters:** Continue the evidence-backed audit of delivered replica payload validators against backend model CHECK constraints, avoiding duplication of constraints already enforced by cross-document validation.
 
 **Related references:** PR #119, `fix/replica-fixed-quantity-domain-bounds`, backend inventory model constraints, Replica Engine payload validation and cross-document validation.
+
+## 18 December 2026 — Task decimal domain validation gap identified and addressed
+
+**Status:** In progress — Backend constraints and delivered projections reviewed; local validation pending.
+
+**Work performed:**
+
+The continued comparison of backend model CHECK constraints against replica validation identified two optional task-related decimal fields whose PostgreSQL precision and scale were already enforced, but whose positive-value domain constraints were not mirrored by payload validation:
+- `task.expected_duration_hours` must be greater than zero when supplied.
+- `task_workforce_requirement.estimated_hours_per_person` must be greater than zero when supplied.
+
+The corresponding backend constraints are explicit in the operational task and workforce requirement models. Neither field is covered by the existing cross-document validators, so this is a payload-level validation gap rather than a duplicate aggregate check.
+
+Added entity-specific regression coverage for zero and negative values, positive minimum values, and continued acceptance of nullable values. Updated the Replica Engine validation documentation.
+
+**Implementation impact:** Replica Engine payload validation, tests and documentation only. No backend schema, migration, API, sync policy or production data changes.
+
+**Validation:** Pending local focused and full Replica Engine test runs.
+
+**Related references:** PR #120, `fix/replica-task-decimal-domain-minimums`, backend `operational_tasks.py` and `competency.py`, Replica Engine `payload_validation.py`.
