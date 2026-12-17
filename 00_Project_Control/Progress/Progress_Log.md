@@ -3962,3 +3962,11 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Extended the same non-blocking special-file protection to the device-opening lock, with a FIFO rejection regression and isolated descriptor-inspection fault injection.
 
 - Follow-up regression correction: the OS-key descriptor-inspection test now injects failure through the module-local `_fstat` reference, matching the device-opening and sync-lock tests. This avoids patching the shared `os.fstat` after production code intentionally captured its safe reference.
+
+
+## 17 December 2026 — Preserve encrypted database preparation errors during descriptor cleanup
+
+- Hardened encrypted database-file preparation so descriptor inspection uses an isolated fstat reference and descriptor close failures cannot mask the primary sanitised result. Failed SQLCipher opens also preserve the original unlock/schema/integrity error if connection cleanup fails.
+- Added regressions for descriptor-inspection and permission-setting failures combined with close failures, a successful secure-open whose descriptor close reports an error after closing, and a wrong-key SQLCipher open whose connection close also fails.
+- Runtime and test changes only. No backend API, PostgreSQL schema, migration, production data, credential policy or sync policy changed. Production sync remains disabled.
+- Validation pending the next consolidated Replica Engine test batch.
