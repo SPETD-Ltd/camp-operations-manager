@@ -4065,3 +4065,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/115. It remains open and unmerged.
 
 **Next:** continue evidence-based review of Replica Engine delivery and update contract boundaries, checking each accepted value against the authoritative backend schema and lifecycle rules.
+
+
+## 18 December 2026 — Replica integer underflow regression coverage
+
+**Status:** Implemented on draft PR #116; local validation pending.
+
+- Added lower-bound overflow regressions for all five delivered integer fields, complementing PR #115's upper-bound coverage.
+- Each case supplies one below PostgreSQL INTEGER minimum and asserts rejection by the database-range validator.
+- No production code or backend schema changes are required; this is regression-test and documentation coverage only.
+- Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/116.
