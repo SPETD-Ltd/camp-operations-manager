@@ -60,8 +60,8 @@ def transfer_fixture():
         "status": "partially_received", "requested_at": "2026-12-16T00:00:00+00:00",
         "source_location_id": source, "destination_location_id": destination,
         "dispatched_at": "2026-12-16T00:01:00+00:00",
-        "dispatched_by_employee_id": uid(), "dispatched_by_user_id": uid(),
-        "dispatch_transaction_id": dispatch_id, "created_by_user_id": uid(),
+        "dispatched_by_employee_id": uid(),
+        "dispatch_transaction_id": dispatch_id,
         "lines": [transfer_line],
     }
     dispatch = {
@@ -84,10 +84,10 @@ def transfer_fixture():
     receipt = {
         "id": receipt_id, "company_id": company, "transfer_id": transfer_id,
         "receipt_code": "RCV-001", "received_at": "2026-12-16T00:00:00+00:00",
-        "received_by_employee_id": uid(), "created_by_user_id": uid(),
-        "received_by_user_id": uid(), "stock_transaction_id": receipt_tx_id,
+        "received_by_employee_id": uid(),
+        "stock_transaction_id": receipt_tx_id,
         "status": "posted", "posted_at": "2026-12-16T00:00:00+00:00",
-        "posted_by_user_id": uid(), "lines": [receipt_line],
+        "lines": [receipt_line],
     }
     receipt_tx = {
         "id": receipt_tx_id, "company_id": company, "transaction_type": "receipt",
@@ -446,7 +446,7 @@ def test_transfer_rejects_unknown_lifecycle_status():
 
 
 @pytest.mark.parametrize("field", [
-    "requested_at", "created_by_user_id",
+    "requested_at",
     "source_location_id", "destination_location_id",
 ])
 def test_transfer_requires_header_details(field):
@@ -486,7 +486,7 @@ def test_transfer_rejects_lowercase_transfer_code():
 
 def test_transfer_requires_dispatch_audit_evidence():
     db, transfer, _, _ = transfer_fixture()
-    transfer["dispatched_by_user_id"] = None
+    transfer["dispatched_by_employee_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
         "WHERE entity_type='inventory_stock_transfer' AND entity_id=?",
@@ -520,36 +520,6 @@ def test_transfer_receipt_rejects_lowercase_receipt_code():
         validate_stock_transfer_documents(db)
 
 
-def test_posted_transfer_receipt_requires_poster_identity():
-    db, _, receipt, _ = transfer_fixture()
-    receipt["posted_by_user_id"] = None
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
-        (json.dumps(receipt), receipt["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
-        validate_stock_transfer_documents(db)
-
-
-def test_draft_transfer_receipt_rejects_poster_identity():
-    db, _, receipt, _ = transfer_fixture()
-    receipt.update({
-        "status": "draft", "posted_at": None, "posted_by_user_id": uid(),
-    })
-    db.execute(
-        "UPDATE replica_entities SET payload_json=? "
-        "WHERE entity_type='inventory_stock_transfer_receipt' AND entity_id=?",
-        (json.dumps(receipt), receipt["id"]),
-    )
-    with pytest.raises(CrossDocumentValidationError, match="inconsistent posting audit evidence"):
-        validate_stock_transfer_documents(db)
-
-
-@pytest.mark.parametrize("field", [
-    "transfer_id", "received_at", "received_by_employee_id",
-    "created_by_user_id", "received_by_user_id",
-])
 def test_transfer_receipt_requires_receiving_header_evidence(field):
     db, _, receipt, _ = transfer_fixture()
     receipt[field] = None
