@@ -34,6 +34,16 @@ _UUID_RE = re.compile(
 _FIXED_3_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]{3}$")
 _DECIMAL_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
 
+# Mirror the PostgreSQL NUMERIC precision/scale of delivered decimal fields.
+# Fixed-three-place inventory quantities all use NUMERIC(16, 3).
+_FIXED_3_PRECISION = (16, 3)
+_DECIMAL_PRECISION: dict[str, tuple[int, int]] = {
+    "container_capacity_litres": (12, 3),
+    "minimum_stock_threshold": (16, 3),
+    "expected_duration_hours": (10, 2),
+    "estimated_hours_per_person": (10, 2),
+}
+
 
 class PayloadValidationError(ValueError):
     """A delivered payload does not match its registered delivery contract."""
@@ -309,6 +319,17 @@ def _validate_date(value: Any, path: str) -> None:
         _fail(path, "invalid ISO date")
 
 
+def _validate_numeric_precision(
+    value: str, path: str, *, precision: int, scale: int
+) -> None:
+    unsigned = value[1:] if value.startswith("-") else value
+    integer, separator, fractional = unsigned.partition(".")
+    if len(integer) > precision - scale or (
+        separator and len(fractional) > scale
+    ):
+        _fail(path, "exceeds the database numeric precision or scale")
+
+
 def _validate_value(name: str, value: Any, path: str) -> None:
     if name in _BOOL_FIELDS:
         if type(value) is not bool:
@@ -335,6 +356,11 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             Decimal(value)
         except InvalidOperation:
             _fail(path, "invalid decimal quantity")
+        _validate_numeric_precision(
+            value, path,
+            precision=_FIXED_3_PRECISION[0],
+            scale=_FIXED_3_PRECISION[1],
+        )
         return
 
     if name in _DECIMAL_FIELDS:
@@ -344,6 +370,8 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             Decimal(value)
         except InvalidOperation:
             _fail(path, "invalid decimal value")
+        precision, scale = _DECIMAL_PRECISION[name]
+        _validate_numeric_precision(value, path, precision=precision, scale=scale)
         return
 
     if _is_uuid_field(name):
