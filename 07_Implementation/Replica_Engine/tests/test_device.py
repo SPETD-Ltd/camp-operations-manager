@@ -259,3 +259,85 @@ def test_open_lock_close_failure_does_not_mask_key_store_error(tmp_path, monkeyp
     assert keys.load_calls == 1
     assert keys.create_calls == 0
     assert database.read_bytes() == b"existing encrypted database"
+
+
+@pytest.mark.parametrize("failure_point", ["fstat", "fchmod", "flock"])
+def test_open_lock_acquisition_os_errors_are_sanitized_before_key_access(
+    tmp_path, monkeypatch, failure_point
+):
+    import camp_replica.device as device_module
+
+    database = tmp_path / "replica.db"
+    keys = FakeKeyStore()
+
+    if failure_point == "fstat":
+        import os
+
+        lock_path = database.with_name(database.name + ".open.lock")
+        original_open = device_module.os.open
+        original_fstat = device_module.os.fstat
+        lock_descriptor = None
+
+        def record_lock_open(path, flags, mode=0o777):
+            nonlocal lock_descriptor
+            descriptor = original_open(path, flags, mode)
+            if os.fspath(path) == os.fspath(lock_path):
+                lock_descriptor = descriptor
+            return descriptor
+
+        def fail_lock_fstat(descriptor):
+            if descriptor == lock_descriptor:
+                raise OSError("private descriptor diagnostic")
+            return original_fstat(descriptor)
+
+        monkeypatch.setattr(device_module.os, "open", record_lock_open)
+        monkeypatch.setattr(device_module.os, "fstat", fail_lock_fstat)
+    elif failure_point == "fchmod":
+        def fail_fchmod(descriptor, mode):
+            raise OSError("private permission diagnostic")
+        monkeypatch.setattr(device_module.os, "fchmod", fail_fchmod)
+    else:
+        def fail_flock(descriptor, operation):
+            raise OSError("private flock diagnostic")
+        monkeypatch.setattr(device_module.fcntl, "flock", fail_flock)
+
+    with pytest.raises(
+        EncryptionUnavailable, match="Could not securely acquire the replica opening lock"
+    ) as error:
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert "private" not in str(error.value)
+    assert keys.load_calls == 0
+    assert keys.create_calls == 0
+    assert not database.exists()
+
+
+
+def test_database_parent_directory_preparation_failure_is_sanitized_before_key_access(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    database = tmp_path / "nested" / "replica.db"
+    keys = FakeKeyStore()
+    original_mkdir = Path.mkdir
+
+    def fail_database_directory(path, *args, **kwargs):
+        if path == database.parent:
+            raise OSError("private directory diagnostic")
+        return original_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", fail_database_directory)
+    with pytest.raises(
+        EncryptionUnavailable, match="Could not prepare the replica database directory"
+    ) as error:
+        open_device_replica(
+            database, device_id=DEVICE, supported_schemas=SCHEMAS, key_store=keys
+        )
+
+    assert "private" not in str(error.value)
+    assert keys.load_calls == 0
+    assert keys.create_calls == 0
+    assert not database.parent.exists()
