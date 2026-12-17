@@ -128,6 +128,23 @@ def test_restore_refuses_existing_destination_without_modifying_it(tmp_path):
     assert destination.read_bytes() == b"keep this existing file"
 
 
+def test_restore_refuses_symlink_destination_without_touching_target(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    target = tmp_path / "important-existing-file.db"
+    destination = tmp_path / "restore-link.db"
+    target.write_bytes(b"preserve the restore symlink target")
+    destination.symlink_to(target)
+
+    with pytest.raises(ReplicaBackupError, match="already exists"):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert destination.is_symlink()
+    assert target.read_bytes() == b"preserve the restore symlink target"
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
 def test_restore_refuses_plaintext_database(tmp_path):
     plaintext = tmp_path / "plaintext.db"
     connection = sqlite3.connect(plaintext)
