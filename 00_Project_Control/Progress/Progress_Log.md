@@ -3554,3 +3554,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 **Local verification (2026-12-17):** Focused corruption fail-closed regression: **1 passed in 0.06s**. Full Replica Engine suite: **737 passed in 2.55s**. `git diff --check origin/test/replica-store-process-crash-recovery...HEAD` completed with no output/errors. SQLite's `PRAGMA integrity_check` raised `DatabaseError` directly on this runtime; the regression now accepts either an exception or a corruption diagnostic, then independently verifies that store initialisation fails and the damaged file remains byte-for-byte unchanged.
 
+
+
+## 17 December 2026 — SQLCipher encrypted-page corruption fail-closed regression
+
+- Added a real SQLCipher integration regression using an encrypted on-disk replica and its correct 32-byte key.
+- Corrupts a byte in the first page's ciphertext, then verifies that opening the database fails with the stable encrypted-database unlock error rather than accepting or reinitialising it.
+- Confirms the failed open leaves the damaged encrypted file byte-for-byte unchanged.
+- Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification (2026-12-17):** Focused SQLCipher integration tests: **2 passed in 0.15s**. Full Replica Engine suite: **738 passed in 3.08s**. `git diff --check origin/test/replica-store-corruption-fail-closed...HEAD` completed with no output/errors.
