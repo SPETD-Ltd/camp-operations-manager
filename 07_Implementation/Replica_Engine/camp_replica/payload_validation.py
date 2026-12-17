@@ -221,6 +221,8 @@ _INT_FIELDS = {
     "line_number", "version_number", "required_headcount",
     "minimum_experience_months", "lag_days",
 }
+_POSTGRES_INTEGER_MIN = -(2**31)
+_POSTGRES_INTEGER_MAX = (2**31) - 1
 
 _DATE_FIELDS = {
     "start_date", "end_date", "effective_date", "planned_start_date",
@@ -339,6 +341,8 @@ def _validate_value(name: str, value: Any, path: str) -> None:
     if name in _INT_FIELDS:
         if type(value) is not int:
             _fail(path, "expected an integer")
+        if not _POSTGRES_INTEGER_MIN <= value <= _POSTGRES_INTEGER_MAX:
+            _fail(path, "outside the database INTEGER range")
         return
 
     if name in _DATE_FIELDS:
