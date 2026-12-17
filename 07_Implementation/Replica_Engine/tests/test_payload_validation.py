@@ -378,6 +378,14 @@ def test_employment_period_update_accepts_only_contract_fields():
     )
 
 
+def test_employment_status_event_effective_date_requires_iso_date():
+    payload = make_payload("employment_status_event")
+    payload["effective_date"] = "16/12/2026"
+
+    with pytest.raises(PayloadValidationError, match="YYYY-MM-DD"):
+        validate_delivery_payload("employment_status_event", 1, payload)
+
+
 def test_employment_status_event_accepts_commencement_with_null_from_status():
     payload = make_payload("employment_status_event")
     assert payload["from_status"] is None
