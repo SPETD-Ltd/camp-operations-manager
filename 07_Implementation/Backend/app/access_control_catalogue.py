@@ -79,6 +79,8 @@ PERMISSIONS = {
     "employees.deactivate": "Deactivate employee records",
     "employees.activate": "Reactivate employee records",
     "employment.history.read": "View non-narrative employment period and status history",
+    "sync.delivery.employment_period": "Receive reason-free employment period history on an approved GM replica",
+    "sync.delivery.employment_status_event": "Receive reason-free employment status events on an approved GM replica",
     "employment.manage": "Record formal employment separation and rehire decisions",
     "assignments.read": "View employee employment assignments",
     "assignments.manage": "Create, update and end employment assignments",

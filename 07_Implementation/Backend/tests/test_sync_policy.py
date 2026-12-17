@@ -14,6 +14,7 @@ from app.models import (
     Employee, Project, OperationalTask, OperationalTaskContributor,
     Position, CompetencyDefinition, AuthorisationDefinition,
     Permission, RolePermission, Site, Department, EmploymentAssignment,
+    EmploymentPeriod, EmploymentStatusEvent,
     ReferenceDataCategory, ReferenceDataItem, ReferenceDataItemVersion,
     ProjectSiteAssignment, ProjectDepartmentAssignment, ProjectTeamAppointment,
 )
@@ -1275,6 +1276,7 @@ def test_delivery_serializer_rejects_model_entity_mismatch():
     "entity_type", [
         "site", "department", "position", "reference_category", "inventory_item",
         "reference_item", "reference_item_version", "employment_assignment",
+        "employment_period", "employment_status_event",
         "project_site_assignment", "project_department_assignment",
         "project_team_appointment", "employee", "project", "task",
     ]
@@ -4088,11 +4090,12 @@ def test_remaining_ten_sync_entities_have_explicit_safe_serializers():
         assert "PRIVATE ASSIGNMENT NOTE" not in str(payload)
 
 
-def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
+def test_remaining_twelve_sync_entity_scope_resolvers_execute(api_context):
     auth = SimpleNamespace(user=SimpleNamespace(id=uuid.UUID(api_context["user_id"])))
     company_id = uuid.UUID(api_context["company"]["id"])
     entity_types = (
         "site", "department", "position", "employment_assignment",
+        "employment_period", "employment_status_event",
         "reference_category", "reference_item", "reference_item_version",
         "project_site_assignment", "project_department_assignment",
         "project_team_appointment",
@@ -4127,4 +4130,43 @@ def test_remaining_ten_sync_entity_scope_resolvers_execute(api_context):
 
 def test_every_registered_sync_entity_has_a_model_and_serializer():
     assert set(SYNC_ENTITY_MODELS) == set(SYNC_ENTITY_POLICIES)
-    assert len(SYNC_ENTITY_MODELS) == 38
+    assert len(SYNC_ENTITY_MODELS) == 40
+
+
+
+def test_employment_history_replica_projections_exclude_private_reason_and_actor():
+    now = datetime.now(timezone.utc)
+    company_id = uuid.uuid4()
+    employee_id = uuid.uuid4()
+    period_id = uuid.uuid4()
+    period = EmploymentPeriod(
+        id=period_id, company_id=company_id, employee_id=employee_id,
+        start_date=date(2020, 1, 1), end_date=date(2024, 6, 1),
+        status="resigned", status_changed_at=now,
+        status_changed_by_user_id=uuid.uuid4(),
+        status_reason="Private HR reason", created_at=now, updated_at=now,
+    )
+    event = EmploymentStatusEvent(
+        id=uuid.uuid4(), company_id=company_id, employee_id=employee_id,
+        employment_period_id=period_id, event_type="resigned",
+        from_status="active", to_status="resigned",
+        effective_date=date(2024, 6, 1), actor_user_id=uuid.uuid4(),
+        reason="Private HR reason", created_at=now, updated_at=now,
+    )
+
+    period_payload = serialize_sync_entity("employment_period", period)
+    event_payload = serialize_sync_entity("employment_status_event", event)
+
+    assert set(period_payload) == SYNC_ENTITY_POLICIES["employment_period"].delivery_fields
+    assert set(event_payload) == SYNC_ENTITY_POLICIES["employment_status_event"].delivery_fields
+    assert period_payload["status"] == "resigned"
+    assert event_payload["event_type"] == "resigned"
+    for payload in (period_payload, event_payload):
+        assert "reason" not in payload
+        assert "status_reason" not in payload
+        assert "actor_user_id" not in payload
+        assert "status_changed_by_user_id" not in payload
+    assert SYNC_ENTITY_POLICIES["employment_period"].android_enabled is False
+    assert SYNC_ENTITY_POLICIES["employment_period"].inbound_enabled is False
+    assert SYNC_ENTITY_POLICIES["employment_status_event"].android_enabled is False
+    assert SYNC_ENTITY_POLICIES["employment_status_event"].inbound_enabled is False

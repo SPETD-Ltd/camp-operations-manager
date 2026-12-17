@@ -10,6 +10,8 @@ from app.models import (
     Department,
     Employee,
     EmploymentAssignment,
+    EmploymentPeriod,
+    EmploymentStatusEvent,
     InventoryItem,
     InventoryLocation,
     InventoryStockTransaction,
@@ -1369,4 +1371,72 @@ def record_inventory_item_sync_event(
         operation_type="create",
         payload=payload,
         actor_user_id=actor_user_id,
+    )
+
+
+def record_employment_period_sync_event(
+    db: Session,
+    *,
+    period: EmploymentPeriod,
+    actor_user_id,
+    operation_type: str,
+    changed_fields: Iterable[str] | None = None,
+):
+    """Publish only non-narrative employment period state to GM replicas."""
+    if type(period) is not EmploymentPeriod:
+        raise ValueError("The record does not match the employment period entity.")
+    policy = get_sync_entity_policy("employment_period")
+    values = {
+        "employee_id": str(period.employee_id),
+        "start_date": period.start_date.isoformat(),
+        "end_date": period.end_date.isoformat() if period.end_date else None,
+        "status": period.status,
+        "status_changed_at": (
+            period.status_changed_at.isoformat() if period.status_changed_at else None
+        ),
+        "updated_at": period.updated_at.isoformat() if period.updated_at else None,
+    }
+    if operation_type == "create":
+        selected = set(policy.create_fields)
+    elif operation_type == "update":
+        selected = set(changed_fields or ())
+    else:
+        raise ValueError("Employment period sync supports create and update only.")
+    unsupported = selected - (policy.create_fields if operation_type == "create" else policy.update_fields)
+    if unsupported:
+        raise ValueError("Employment period sync contains fields outside the registry: " + ", ".join(sorted(unsupported)))
+    payload = {field: values[field] for field in sorted(selected)}
+    if not payload:
+        return None
+    return record_sync_outbox_event(
+        db, company_id=period.company_id, entity_type="employment_period",
+        entity_id=period.id, operation_type=operation_type,
+        payload=payload, actor_user_id=actor_user_id,
+    )
+
+
+def record_employment_status_event_sync_event(
+    db: Session,
+    *,
+    event: EmploymentStatusEvent,
+    actor_user_id,
+):
+    """Publish immutable status facts without actor identity or private reason."""
+    if type(event) is not EmploymentStatusEvent:
+        raise ValueError("The record does not match the employment status event entity.")
+    policy = get_sync_entity_policy("employment_status_event")
+    payload = {
+        "employee_id": str(event.employee_id),
+        "employment_period_id": str(event.employment_period_id),
+        "event_type": event.event_type,
+        "from_status": event.from_status,
+        "to_status": event.to_status,
+        "effective_date": event.effective_date.isoformat(),
+    }
+    if set(payload) != set(policy.create_fields):
+        raise ValueError("Employment status event projection does not match its allowlist.")
+    return record_sync_outbox_event(
+        db, company_id=event.company_id, entity_type="employment_status_event",
+        entity_id=event.id, operation_type="create",
+        payload=payload, actor_user_id=actor_user_id,
     )

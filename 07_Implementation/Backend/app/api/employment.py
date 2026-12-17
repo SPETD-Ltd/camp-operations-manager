@@ -33,6 +33,8 @@ from app.services.audit import record_audit_event
 from app.services.sync_events import (
     record_employee_sync_event,
     record_employment_assignment_sync_event,
+    record_employment_period_sync_event,
+    record_employment_status_event_sync_event,
 )
 
 router = APIRouter(prefix="/employees", tags=["Employment Lifecycle"])
@@ -256,6 +258,11 @@ def close_employment_period(
 
     try:
         db.flush()
+        record_employment_period_sync_event(
+            db, period=period, actor_user_id=auth.user.id,
+            operation_type="update",
+            changed_fields={"end_date", "status", "status_changed_at", "updated_at"},
+        )
 
         closed_assignment_ids = []
         for assignment in assignments:
@@ -299,6 +306,9 @@ def close_employment_period(
         )
         db.add(event)
         db.flush()
+        record_employment_status_event_sync_event(
+            db, event=event, actor_user_id=auth.user.id
+        )
 
         record_employee_sync_event(
             db,
@@ -481,6 +491,9 @@ def rehire_employee(
 
     try:
         db.flush()
+        record_employment_period_sync_event(
+            db, period=period, actor_user_id=auth.user.id, operation_type="create"
+        )
         event = EmploymentStatusEvent(
             company_id=employee.company_id,
             employee_id=employee.id,
@@ -494,6 +507,9 @@ def rehire_employee(
         )
         db.add(event)
         db.flush()
+        record_employment_status_event_sync_event(
+            db, event=event, actor_user_id=auth.user.id
+        )
 
         record_employee_sync_event(
             db,

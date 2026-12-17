@@ -65,6 +65,16 @@ def test_onboarding_creates_initial_employment_period_and_event(monkeypatch):
     )
     monkeypatch.setattr(
         employee_api,
+        "record_employment_period_sync_event",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        employee_api,
+        "record_employment_status_event_sync_event",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        employee_api,
         "record_audit_event",
         lambda *args, **kwargs: None,
     )

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.database import SessionLocal
@@ -899,6 +899,7 @@ def test_sync_employee_scope_uses_current_employee_read_scope(
 ):
     ids = company_boundary_context
     with SessionLocal() as db:
+        database_today = db.scalar(select(func.current_date()))
         _add_employee_read_scope(
             db, ids, "site", ids["site_a"]
         )
@@ -920,7 +921,7 @@ def test_sync_employee_scope_uses_current_employee_read_scope(
             department_id=ids["department_a"],
             project_id=ids["project_a"],
             position_id=ids["position_a"],
-            start_date=date.today(),
+            start_date=database_today,
         )
         uncovered_assignment = EmploymentAssignment(
             company_id=ids["company_a"],
@@ -929,7 +930,7 @@ def test_sync_employee_scope_uses_current_employee_read_scope(
             department_id=None,
             project_id=None,
             position_id=ids["position_a"],
-            start_date=date.today(),
+            start_date=database_today,
         )
         db.add_all([matching_assignment, uncovered_assignment])
         db.flush()

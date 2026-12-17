@@ -20,7 +20,11 @@ from app.schemas.employee import EmployeeCreate, EmployeeRead, EmployeeUpdate
 from app.schemas.onboarding import EmployeeOnboardCreate, EmployeeOnboardRead
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
-from app.services.sync_events import record_employee_sync_event
+from app.services.sync_events import (
+    record_employee_sync_event,
+    record_employment_period_sync_event,
+    record_employment_status_event_sync_event,
+)
 from app.request_context import get_client_ip
 
 router = APIRouter(prefix="/employees", tags=["Employees"])
@@ -178,6 +182,9 @@ def onboard_employee(
         )
         db.add(period)
         db.flush()
+        record_employment_period_sync_event(
+            db, period=period, actor_user_id=auth.user.id, operation_type="create"
+        )
 
         assignment = EmploymentAssignment(
             company_id=employee.company_id,
@@ -204,6 +211,9 @@ def onboard_employee(
         )
         db.add(event)
         db.flush()
+        record_employment_status_event_sync_event(
+            db, event=event, actor_user_id=auth.user.id
+        )
 
         record_employee_sync_event(
             db,
