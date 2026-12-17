@@ -330,9 +330,26 @@ def test_key_lock_acquisition_os_errors_are_sanitized_before_backend_access(
     store = OSKeyStore(store_backend, lock_path=tmp_path / "replica.key.lock")
 
     if failure_point == "fstat":
-        def fail_fstat(descriptor):
-            raise OSError("private descriptor diagnostic")
-        monkeypatch.setattr(key_store.os, "fstat", fail_fstat)
+        lock_path = tmp_path / "replica.key.lock"
+        original_open = key_store.os.open
+        original_fstat = key_store.os.fstat
+        lock_descriptor = None
+
+        def record_lock_open(path, flags, mode=0o777):
+            nonlocal lock_descriptor
+            descriptor = original_open(path, flags, mode)
+            if os.fspath(path) == os.fspath(lock_path):
+                lock_descriptor = descriptor
+            return descriptor
+
+        def fail_lock_fstat(descriptor):
+            if descriptor == lock_descriptor:
+                raise OSError("private descriptor diagnostic")
+            return original_fstat(descriptor)
+
+        import os
+        monkeypatch.setattr(key_store.os, "open", record_lock_open)
+        monkeypatch.setattr(key_store.os, "fstat", fail_lock_fstat)
     elif failure_point == "fchmod":
         def fail_fchmod(descriptor, mode):
             raise OSError("private permission diagnostic")
