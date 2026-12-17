@@ -201,7 +201,7 @@ def test_restore_rejects_invalid_or_inconsistent_backup_catalog(
     from sqlcipher3 import dbapi2 as sqlcipher
 
     connection = sqlcipher.connect(str(backup), isolation_level=None)
-    connection.execute(f'PRAGMA key = "x\\'{BACKUP_KEY.hex()}\\'"')
+    connection.execute(f'PRAGMA key = "x\'{BACKUP_KEY.hex()}\'"')
     connection.execute(
         f"UPDATE replica_backup_catalog SET {column} = ? WHERE singleton = 1",
         (value,),
