@@ -3629,4 +3629,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document foreign-key verification during backup creation.
 - No backend API, PostgreSQL schema, migration, production data, sync policy or live replica activation changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **15 passed in 0.31s**. Full Replica Engine suite: **754 passed in 3.18s**. The requested `git diff --check origin/fix/replica-backup-catalog-validation...HEAD` completed without reported errors.
