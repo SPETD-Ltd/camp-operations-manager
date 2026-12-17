@@ -3642,7 +3642,7 @@ The three new focused test modules currently contain 14 tests in total. They hav
 ## 17 December 2026 — Verify backup source immutability and safe destination handling
 
 - Extended the WAL-backed backup integration test to verify catalog creation remains confined to the copied backup and that the open source replica retains its committed entity payload.
-- Added a symlink-destination regression: backup creation must reject an existing symlink without following it, modifying its target, or leaving a temporary artifact.
+- Added backup- and restore-destination symlink regressions: both operations must reject an existing symlink without following it, modifying its target, or leaving a temporary artifact.
 - Test-only coverage. No runtime behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
 
 **Local verification:** Pending consolidated user-run backup/restore tests, full Replica Engine suite, and `git diff --check`.
