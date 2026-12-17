@@ -54,6 +54,9 @@ _FIXED_3_MINIMUMS: dict[str, dict[str, tuple[Decimal, bool]]] = {
         "quantity_available": (Decimal("0"), True),
         "minimum_quantity": (Decimal("0"), True),
     },
+    "inventory_reorder_threshold": {
+        "minimum_quantity": (Decimal("0"), True),
+    },
     "inventory_stock_transfer_discrepancy": {
         "quantity_lost": (Decimal("0"), False),
     },
