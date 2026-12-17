@@ -78,3 +78,4 @@ The package is still a development foundation. Production sync must remain disab
 
 
 Incoming snapshot, entity, company and acknowledgement revisions are bounded to SQLite's signed 64-bit integer range. Oversized values fail validation before they reach the database driver.
+Snapshot manifest digests are type-checked before format validation. Non-string values are rejected with a stable replica-integrity error rather than leaking a regular-expression type exception.
