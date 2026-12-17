@@ -4036,3 +4036,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions proving multiple returns may exactly consume the issued quantity but cannot collectively exceed it, including an acknowledged return.
 - Updated the Replica Engine validation boundary documentation. No backend API, PostgreSQL schema, migration, production data or sync-policy changes.
 - Local validation: focused cross-document validation tests **157 passed**; full Replica Engine suite **904 passed**; diff check clean.
+
+
+## 18 December 2026 — Enforce database decimal precision in replica payloads
+
+- Delivered fixed-three-place quantities and decimal-valued fields are now checked against the precision and scale of their PostgreSQL NUMERIC columns before acceptance by the local replica.
+- Added regressions for the largest valid inventory quantity, integer overflow, and excess fractional precision/overflow in task duration fields.
+- Updated the Replica Engine README. Validation pending the next consolidated local test batch.
