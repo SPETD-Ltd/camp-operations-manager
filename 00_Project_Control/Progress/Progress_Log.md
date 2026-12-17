@@ -3683,3 +3683,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Runtime and test changes are limited to backup/restore publication cleanup. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
 **Local verification (2026-12-17):** Focused backup/restore integration tests: **23 passed in 0.42s**. Full Replica Engine suite: **762 passed in 3.29s**. The pasted terminal output does not show the completion/result of `git diff --check`, so that check is not recorded as verified.
+
+
+## 17 December 2026 — Verify best-effort rollback when directory fsync remains unavailable
+
+- Added backup and staged-restore fault-injection tests where the publication directory fsync fails and the follow-up rollback directory fsync also fails.
+- Both tests verify the unconfirmed destination is still removed, temporary artifacts are cleaned, and the original publication failure remains the reported error rather than being masked by the best-effort rollback sync failure.
+- Updated the Replica Engine README to state this failure boundary explicitly.
+- Test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
