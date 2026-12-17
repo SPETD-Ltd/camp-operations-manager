@@ -327,7 +327,6 @@ def test_draft_transfer_receipt_requires_ledger_transaction_link():
     db, _, receipt, _ = transfer_fixture()
     receipt["status"] = "draft"
     receipt["posted_at"] = None
-    receipt["posted_by_user_id"] = None
     receipt["stock_transaction_id"] = None
     db.execute(
         "UPDATE replica_entities SET payload_json=? "
@@ -838,11 +837,9 @@ def test_transfer_discrepancy_rejects_cumulative_posted_losses_and_receipts_over
         "discrepancy_code": "TR-LOSS-002",
         "reason_code": "missing", "reason_details": "Additional items missing.",
         "reported_at": "2026-12-16T00:00:00+00:00",
-        "reported_by_employee_id": uid(), "created_by_user_id": uid(),
+        "reported_by_employee_id": uid(),
         "reviewed_at": "2026-12-16T00:00:00+00:00",
-        "reviewed_by_user_id": uid(),
         "posted_at": "2026-12-16T00:01:00+00:00",
-        "posted_by_user_id": uid(),
         "lines": [second_line],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", second)
@@ -1258,7 +1255,7 @@ def test_transfer_discrepancy_rejects_duplicate_company_codes():
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:02:00+00:00",
         "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Another missing item report.",
+        "reason_code": "missing",
         "lines": [],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", duplicate)
@@ -1336,7 +1333,7 @@ def test_transfer_discrepancy_checks_company_code_when_transfer_is_pending():
         "discrepancy_code": discrepancy["discrepancy_code"],
         "reported_at": "2026-12-16T00:03:00+00:00",
         "reported_by_employee_id": uid(), "created_by_user_id": uid(),
-        "reason_code": "missing", "reason_details": "Pending transfer report.",
+        "reason_code": "missing",
         "lines": [],
     }
     add_entity(db, "inventory_stock_transfer_discrepancy", pending)
