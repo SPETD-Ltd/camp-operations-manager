@@ -4044,3 +4044,10 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added regressions for the largest valid inventory quantity, integer overflow, and excess fractional precision/overflow in task duration fields.
 - Updated the Replica Engine README.
 - Local validation (2026-12-18): focused payload-validation tests **104 passed**; full Replica Engine suite **908 passed**; cumulative diff check against PR #113 completed with no output/errors. The numeric precision map was cross-checked against the backend ORM models and migration declarations, including the workforce estimate field.
+
+
+## 18 December 2026 — Bound delivered integers to PostgreSQL INTEGER columns
+
+- Replica payload validation now rejects integer fields outside the signed 32-bit range supported by PostgreSQL INTEGER columns.
+- Added upper-bound acceptance and overflow regressions across nested inventory line numbers, workforce requirement fields and task dependency lag values.
+- Updated the Replica Engine README. Validation pending the next consolidated local test batch.
