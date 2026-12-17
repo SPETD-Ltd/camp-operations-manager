@@ -717,3 +717,33 @@ def test_http_protocol_failures_are_sanitized(failure):
 
     assert "private" not in str(error.value)
     assert "partial response" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "revoked_at",
+    [None, "", "not-a-timestamp", "2026-12-17T00:00:00", 123, True],
+)
+def test_device_revocation_rejects_missing_or_invalid_timestamp_before_local_delete(
+    revoked_at,
+):
+    class CredentialStore:
+        deleted = False
+
+        def delete_credential(self, device_id):
+            self.deleted = True
+
+    company_id = "33333333-3333-4333-8333-333333333333"
+    store = CredentialStore()
+    opener = FakeOpener({
+        "id": DEVICE_ID,
+        "company_id": company_id,
+        "revoked_at": revoked_at,
+    })
+
+    with pytest.raises(SyncTransportError, match="unexpected device revocation"):
+        transport(opener).revoke_device(
+            company_id=company_id,
+            credential_store=store,
+        )
+
+    assert not store.deleted
