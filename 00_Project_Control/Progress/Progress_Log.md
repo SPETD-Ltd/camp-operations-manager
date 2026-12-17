@@ -3533,3 +3533,14 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
 
 **Safety boundary:** Test and documentation changes only. Production sync remains disabled; no merge to main was made.
+
+
+## 17 December 2026 — Replica store transaction process-crash recovery
+
+- Added a subprocess regression test that opens the local store, begins a real SQLite write transaction, writes an uncommitted row, and signals the parent process while the transaction remains open.
+- The parent terminates the child process, reopens the database through the test store adapter, checks SQLite integrity, verifies the uncommitted row was rolled back, and proves a fresh transaction can commit successfully.
+- This complements the existing disk-full commit-failure rollback/retry tests and the separate cross-process sync-lock release test. It exercises database transaction recovery rather than only lock ownership.
+- Test and documentation changes only. No runtime application behaviour, backend API, PostgreSQL schema, migration, production data or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused and full Replica Engine tests on this branch.
+
