@@ -355,7 +355,6 @@ def validate_stock_transfer_documents(
         seen_transfer_codes.add(transfer_code_key)
         if (
             not transfer.get("requested_at")
-            or not transfer.get("created_by_user_id")
             or not transfer.get("source_location_id")
             or not transfer.get("destination_location_id")
             or transfer.get("source_location_id") == transfer.get("destination_location_id")
@@ -375,7 +374,6 @@ def validate_stock_transfer_documents(
         dispatch_evidence = (
             transfer.get("dispatched_at"),
             transfer.get("dispatched_by_employee_id"),
-            transfer.get("dispatched_by_user_id"),
         )
         if (
             (transfer_status in {"draft", "cancelled"} and any(
@@ -583,19 +581,9 @@ def validate_stock_transfer_documents(
             not receipt.get("transfer_id")
             or not receipt.get("received_at")
             or not receipt.get("received_by_employee_id")
-            or not receipt.get("created_by_user_id")
-            or not receipt.get("received_by_user_id")
         ):
             raise CrossDocumentValidationError(
                 f"Transfer receipt {receipt_id} has invalid required header details."
-            )
-        posted_by_user_id = receipt.get("posted_by_user_id")
-        if (
-            (receipt_status == "draft" and posted_by_user_id is not None)
-            or (receipt_status == "posted" and not posted_by_user_id)
-        ):
-            raise CrossDocumentValidationError(
-                f"Transfer receipt {receipt_id} has inconsistent posting audit evidence."
             )
         transfer_id = receipt["transfer_id"]
         transfer = _entity(db, "inventory_stock_transfer", transfer_id)
