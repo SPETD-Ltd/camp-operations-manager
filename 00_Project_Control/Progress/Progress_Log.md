@@ -3734,4 +3734,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Updated the Replica Engine README to document the sidecar cleanup boundary and possible operator cleanup.
 - Restore cleanup/test/documentation only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused backup/restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused backup/restore integration tests: **30 passed in 0.51s**. Full Replica Engine suite: **769 passed in 3.47s**. The requested git diff check completed with no output/errors.
+
+
+## 17 December 2026 — Preserve credential and replica-open errors during lock cleanup
+
+- Hardened the OS-key coordination and device-opening lock context managers so an OSError raised by the protected credential/database operation is not misclassified as a lock-acquisition failure.
+- Made lock release and descriptor close best-effort during finalization, preventing cleanup failures from replacing the primary operation result. The descriptor close remains the operating-system fallback for releasing the advisory lock.
+- Added fault-injection regressions for lock-unlock failure during credential and device-open errors, plus direct propagation of protected-operation OSError values.
+- Updated the Replica Engine README to document the lock cleanup boundary.
+- Runtime, test and documentation changes only. No backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
+
+**Local verification:** Pending user-run focused key-store/device tests, full Replica Engine suite, and git diff check.
