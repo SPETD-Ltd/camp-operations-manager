@@ -569,3 +569,57 @@ def test_restore_rejects_tampered_installed_snapshot_contents(
 
     assert not destination.exists()
     assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+@pytest.mark.parametrize(
+    "column, replacement",
+    [
+        ("item_json", '"ordinal":true'),
+        ("item_json", '"ordinal":0,"ordinal":0'),
+        ("payload_json", '"id":"duplicate","id":'),
+        ("item_json", " "),
+    ],
+)
+def test_restore_rejects_noncanonical_installed_snapshot_json(
+    tmp_path, column, replacement
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / f"noncanonical-snapshot-{column}-{abs(hash(replacement))}.db"
+    from sqlcipher3 import dbapi2 as sqlcipher
+
+    connection = sqlcipher.connect(str(backup), isolation_level=None)
+    connection.execute(f"PRAGMA key = \"x'{BACKUP_KEY.hex()}'\"")
+    if replacement == '"ordinal":true':
+        connection.execute(
+            "UPDATE snapshot_staging_items SET item_json = replace(item_json, ?, ?)",
+            ('"ordinal":0', '"ordinal":true'),
+        )
+    elif replacement == '"ordinal":0,"ordinal":0':
+        connection.execute(
+            "UPDATE snapshot_staging_items SET item_json = replace(item_json, ?, ?)",
+            ('"ordinal":0', replacement),
+        )
+    elif column == "payload_json":
+        connection.execute(
+            "UPDATE snapshot_staging_items SET payload_json = replace(payload_json, ?, ?)",
+            ('"id":', replacement),
+        )
+    else:
+        connection.execute(
+            "UPDATE snapshot_staging_items SET item_json = replace(item_json, ?, ?)",
+            ('"ordinal":0', '"ordinal": 0'),
+        )
+    connection.close()
+    tampered.write_bytes(backup.read_bytes())
+    destination = tmp_path / "noncanonical-snapshot-restore.db"
+
+    with pytest.raises(
+        ReplicaBackupError,
+        match="installed snapshot contents failed integrity verification",
+    ):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
