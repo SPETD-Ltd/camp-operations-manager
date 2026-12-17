@@ -305,7 +305,7 @@ def test_sync_lock_acquisition_errors_are_sanitized(tmp_path, monkeypatch, failu
         raise OSError("private filesystem diagnostic")
 
     if failure_point == "fstat":
-        monkeypatch.setattr(sync_client.os, "fstat", fail)
+        monkeypatch.setattr(sync_client, "_fstat", fail)
     elif failure_point == "fchmod":
         monkeypatch.setattr(sync_client.os, "fchmod", fail)
     else:
