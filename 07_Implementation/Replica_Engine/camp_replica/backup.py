@@ -97,7 +97,7 @@ def create_encrypted_backup(
         ).fetchone()
         target.execute(
             """
-            CREATE TABLE replica_backup_catalog (
+            CREATE TABLE IF NOT EXISTS replica_backup_catalog (
                 singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
                 format_version INTEGER NOT NULL CHECK (format_version = 1),
                 backup_id TEXT NOT NULL UNIQUE,
@@ -113,6 +113,7 @@ def create_encrypted_backup(
             )
             """
         )
+        target.execute("DELETE FROM replica_backup_catalog")
         target.execute(
             """
             INSERT INTO replica_backup_catalog (
