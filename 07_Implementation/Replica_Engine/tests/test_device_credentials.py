@@ -200,11 +200,18 @@ def test_noncanonical_device_identity_is_rejected(tmp_path, device_id):
 
 
 
-def test_rotation_write_failure_preserves_existing_credential(tmp_path):
+def test_rotation_write_failure_preserves_existing_credential(tmp_path, monkeypatch):
     class WriteFailureKeyring(FakeKeyring):
         def set_password(self, service, account, password):
             raise RuntimeError("private keyring write diagnostic")
 
+    monkeypatch.setattr(
+        key_store,
+        "import_module",
+        lambda module_name: SimpleNamespace(Keyring=WriteFailureKeyring)
+        if module_name == "keyring.backends.SecretService"
+        else (_ for _ in ()).throw(ImportError(module_name)),
+    )
     backend = WriteFailureKeyring()
     store = DeviceCredentialStore(backend, lock_path=tmp_path / "credential.lock")
     original = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
@@ -253,11 +260,18 @@ def test_rotation_readback_failure_can_be_retried_with_exact_proposal(tmp_path, 
     assert store.load_credential(DEVICE) == replacement
 
 
-def test_delete_backend_failure_is_sanitized_and_preserves_credential(tmp_path):
+def test_delete_backend_failure_is_sanitized_and_preserves_credential(tmp_path, monkeypatch):
     class DeleteFailureKeyring(FakeKeyring):
         def delete_password(self, service, account):
             raise RuntimeError("private keyring deletion diagnostic")
 
+    monkeypatch.setattr(
+        key_store,
+        "import_module",
+        lambda module_name: SimpleNamespace(Keyring=DeleteFailureKeyring)
+        if module_name == "keyring.backends.SecretService"
+        else (_ for _ in ()).throw(ImportError(module_name)),
+    )
     backend = DeleteFailureKeyring()
     credential = "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
     backend.values[(SERVICE_NAME, DEVICE)] = credential
