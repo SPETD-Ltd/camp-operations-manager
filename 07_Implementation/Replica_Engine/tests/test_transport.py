@@ -631,10 +631,14 @@ def test_request_rejects_oversized_non_object_and_non_standard_json_responses():
 
 
 def test_json_nesting_limit_accepts_exact_boundary_and_ignores_string_delimiters():
-    boundary_body = b"[" * 64 + b"0" + b"]" * 64
+    boundary_body = b'{"nested":' + b"[" * 64 + b"0" + b"]" * 64 + b"}"
     opener = FakeOpener({})
     opener.response = RawBodyResponseForTest(boundary_body)
-    assert transport(opener).create_snapshot() == []
+    result = transport(opener).create_snapshot()
+    nested = result["nested"]
+    for _ in range(64):
+        nested = nested[0]
+    assert nested == 0
     assert opener.response.closed
 
     string_body = json.dumps({
