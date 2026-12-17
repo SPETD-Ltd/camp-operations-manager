@@ -50,6 +50,8 @@ The catalog is versioned metadata, not a retention manager or key-recovery syste
 
 `restore_encrypted_backup_to_staging()` adds a deliberately non-activating recovery step. It opens the source read-only with SQLCipher, verifies the local schema version, required replica tables, database integrity, foreign keys, and cursor ordering, then copies the database through SQLCipher's online-backup API into a new mode-0600 staging file. The staged copy is reopened through `ReplicaStore.open_encrypted()` so production unlock and local schema/reference-index checks run before atomic no-overwrite publication. Wrong keys, plaintext sources, inconsistent cursors, unsupported schemas, and existing destinations fail closed. It never replaces or opens the live device replica, changes OS key storage, or authorises the restored cursor for sync. The caller must complete the existing server-cursor reconciliation workflow before activation.
 
+Device-opening and OS-key coordination locks are local-process safeguards. Their release is best-effort during finalization so an unlock/close error cannot mask a credential, database-open, or other primary operation error. Errors raised by the protected operation are not reclassified as lock-acquisition failures. The lock descriptor is still closed best-effort, which releases the advisory lock when the operating system accepts the close.
+
 ## Remaining before production desktop integration
 
 1. Verify the committed SQLCipher/keyring dependency lock and cross-platform CI on every supported Linux/macOS target; retain release-build verification of encrypted file creation, ciphertext at rest, wrong-key rejection, and reopen/persistence as a release gate.
