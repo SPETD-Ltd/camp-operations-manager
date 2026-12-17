@@ -259,6 +259,12 @@ _DATE_FIELDS = {
     "required_start_date", "required_end_date", "needed_by",
 }
 
+# Mirror backend CHECK constraints that order optional schedule-date pairs.
+_DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "task": (("planned_start_date", "target_completion_date"),),
+    "task_workforce_requirement": (("required_start_date", "required_end_date"),),
+}
+
 _DECIMAL_FIELDS = {
     "container_capacity_litres", "minimum_stock_threshold",
     "expected_duration_hours", "estimated_hours_per_person",
@@ -563,6 +569,19 @@ def _validate_object(
                     if not inclusive else "must be non-negative"
                 )
                 _fail(f"{path}.{name}", message)
+
+    for start_field, end_field in _DATE_ORDER_CONSTRAINTS.get(entity_type, ()):
+        start_value = payload.get(start_field)
+        end_value = payload.get(end_field)
+        if (
+            start_value is not None
+            and end_value is not None
+            and end_value < start_value
+        ):
+            _fail(
+                f"{path}.{end_field}",
+                f"must be on or after {start_field}",
+            )
 
     _validate_visibility(entity_type, payload, path, complete=complete)
 
