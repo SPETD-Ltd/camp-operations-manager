@@ -1,5 +1,7 @@
 """SQLCipher encrypted backup staging-restore integration tests."""
 
+import hashlib
+import json
 import os
 import sqlite3
 import stat
@@ -47,15 +49,47 @@ def _source_backup(tmp_path):
         company_id = str(uuid.uuid4())
         device_id = str(uuid.uuid4())
         snapshot_id = str(uuid.uuid4())
-        digest = "a" * 64
+        item = {
+            "ordinal": 0,
+            "entity_type": "employee",
+            "schema_version": 1,
+            "entity_revision": 7,
+            "entity_id": entity_id,
+            "payload": json.loads(payload),
+        }
+        canonical = lambda value: json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        item_json = canonical(item)
+        payload_json = canonical(item["payload"])
+        digest = hashlib.sha256(canonical([item]).encode("utf-8")).hexdigest()
+        page_digest = digest
         store._db.execute(
             """
             INSERT INTO snapshot_staging (
                 snapshot_id, company_id, device_id, snapshot_revision,
-                item_count, manifest_sha256, page_size, status
-            ) VALUES (?, ?, ?, 12, 1, ?, 100, 'installed')
+                item_count, manifest_sha256, page_size, total_bytes, status
+            ) VALUES (?, ?, ?, 12, 1, ?, 100, ?, 'installed')
             """,
-            (snapshot_id, company_id, device_id, digest),
+            (snapshot_id, company_id, device_id, digest, len(item_json.encode("utf-8"))),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_items (
+                snapshot_id, ordinal, entity_type, entity_id, schema_version,
+                entity_revision, payload_json, item_json
+            ) VALUES (?, 0, 'employee', ?, 1, 7, ?, ?)
+            """,
+            (snapshot_id, entity_id, payload_json, item_json),
+        )
+        store._db.execute(
+            """
+            INSERT INTO snapshot_staging_pages (
+                snapshot_id, page_offset, item_count, page_sha256
+            ) VALUES (?, 0, 1, ?)
+            """,
+            (snapshot_id, page_digest),
         )
         store._db.execute(
             """
