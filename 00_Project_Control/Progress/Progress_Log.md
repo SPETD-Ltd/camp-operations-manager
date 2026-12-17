@@ -4065,3 +4065,13 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Draft PR: https://github.com/SPETD-Ltd/camp-operations-manager/pull/115. It remains open and unmerged.
 
 **Next:** continue evidence-based review of Replica Engine delivery and update contract boundaries, checking each accepted value against the authoritative backend schema and lifecycle rules.
+
+
+## 18 December 2026 — Enforce PostgreSQL integer domain constraints in replica payloads
+
+- Extended signed 32-bit integer validation to mirror backend minimum-value CHECK constraints: positive line numbers, version numbers and required headcount; non-negative minimum experience months and dependency lag days.
+- Added minimum-boundary acceptance and below-minimum rejection tests, including reference-data versions and nullable minimum experience.
+- Cross-checked the corresponding SQLAlchemy model and migration constraints. No backend schema, migration, API or production data changes. Production sync remains disabled.
+- Local validation (2026-12-18): focused payload-validation tests **127 passed**; full Replica Engine suite **931 passed**; cumulative `git diff --check` against PR #115 completed with no output/errors.
+- Draft PR #117 remains open and unmerged.
+

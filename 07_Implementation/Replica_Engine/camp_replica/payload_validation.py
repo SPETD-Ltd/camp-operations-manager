@@ -161,7 +161,8 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
         "required_position_id", "competency_definition_id",
         "required_competency_level", "authorisation_definition_id",
         "required_authorisation_level", "required_start_date",
-        "required_end_date", "estimated_hours_per_person", "superseded_at",
+        "required_end_date", "estimated_hours_per_person",
+        "minimum_experience_months", "superseded_at",
         "created_at", "updated_at",
     },
 }
@@ -223,6 +224,14 @@ _INT_FIELDS = {
 }
 _POSTGRES_INTEGER_MIN = -(2**31)
 _POSTGRES_INTEGER_MAX = (2**31) - 1
+# Mirror the backend CHECK constraints for delivered integer fields.
+_INT_MINIMUMS = {
+    "line_number": 1,
+    "version_number": 1,
+    "required_headcount": 1,
+    "minimum_experience_months": 0,
+    "lag_days": 0,
+}
 
 _DATE_FIELDS = {
     "start_date", "end_date", "effective_date", "planned_start_date",
@@ -343,6 +352,10 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             _fail(path, "expected an integer")
         if not _POSTGRES_INTEGER_MIN <= value <= _POSTGRES_INTEGER_MAX:
             _fail(path, "outside the database INTEGER range")
+        minimum = _INT_MINIMUMS.get(name)
+        if minimum is not None and value < minimum:
+            message = "must be greater than zero" if minimum == 1 else "must be non-negative"
+            _fail(path, message)
         return
 
     if name in _DATE_FIELDS:
