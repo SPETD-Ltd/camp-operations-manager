@@ -3595,4 +3595,4 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added integration coverage for successful encrypted restore and payload preservation, wrong-key rejection, plaintext-source rejection, existing-destination preservation, and inconsistent cursor rejection.
 - Server-cursor reconciliation remains mandatory before a staged restore can be activated. This slice does not implement live-file replacement, backup catalog/version metadata, or recovery-key policy. Production sync remains disabled.
 
-**Local verification:** Pending user-run focused restore tests, full Replica Engine suite, and `git diff --check`.
+**Local verification (2026-12-17):** Focused restore integration tests: **6 passed in 0.12s**. Full Replica Engine suite: **749 passed in 2.71s**. The requested `git diff --check origin/feat/replica-encrypted-backup-create...HEAD` completed with no output/errors.
