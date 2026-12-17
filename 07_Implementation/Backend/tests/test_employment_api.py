@@ -17,6 +17,7 @@ from app.models import (
     EmploymentAssignment,
     EmploymentPeriod,
     EmploymentStatusEvent,
+    SyncOutboxEvent,
     Position,
     Site,
     User,
@@ -98,6 +99,11 @@ def employment_case():
         ))
         db.execute(delete(EmploymentAssignment).where(
             EmploymentAssignment.company_id == ids["company_id"]
+        ))
+        # Lifecycle changes append durable outbox rows. Remove this test company's
+        # rows before deleting the membership referenced by their actor identity.
+        db.execute(delete(SyncOutboxEvent).where(
+            SyncOutboxEvent.company_id == ids["company_id"]
         ))
         db.execute(delete(Employee).where(Employee.id == ids["employee_id"]))
         db.execute(delete(Position).where(Position.company_id == ids["company_id"]))
