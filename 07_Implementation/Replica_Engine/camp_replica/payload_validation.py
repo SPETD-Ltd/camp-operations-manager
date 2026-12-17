@@ -161,7 +161,8 @@ _NULLABLE_FIELDS: dict[str, set[str]] = {
         "required_position_id", "competency_definition_id",
         "required_competency_level", "authorisation_definition_id",
         "required_authorisation_level", "required_start_date",
-        "required_end_date", "estimated_hours_per_person", "superseded_at",
+        "required_end_date", "estimated_hours_per_person",
+        "minimum_experience_months", "superseded_at",
         "created_at", "updated_at",
     },
 }
@@ -353,7 +354,8 @@ def _validate_value(name: str, value: Any, path: str) -> None:
             _fail(path, "outside the database INTEGER range")
         minimum = _INT_MINIMUMS.get(name)
         if minimum is not None and value < minimum:
-            _fail(path, f"must be at least {minimum}")
+            message = "must be greater than zero" if minimum == 1 else "must be non-negative"
+            _fail(path, message)
         return
 
     if name in _DATE_FIELDS:
