@@ -1245,6 +1245,7 @@ def test_encrypted_store_sanitizes_wrong_key_errors_and_closes_connection(
 
         def close(self):
             self.closed = True
+            raise RuntimeError("private connection close diagnostic")
 
     connection = RejectingConnection()
     fake_sqlcipher = SimpleNamespace(
@@ -1267,6 +1268,7 @@ def test_encrypted_store_sanitizes_wrong_key_errors_and_closes_connection(
         )
 
     assert str(tmp_path) not in str(exc_info.value)
+    assert "private" not in str(exc_info.value)
     assert connection.closed is True
     assert "PRAGMA journal_mode = WAL" not in connection.statements
 
