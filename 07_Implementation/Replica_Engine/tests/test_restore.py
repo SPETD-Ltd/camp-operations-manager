@@ -99,6 +99,23 @@ def test_restore_stages_verified_encrypted_copy_without_touching_source(tmp_path
         restored.close()
 
 
+def test_restore_rejects_ciphertext_corruption_without_publishing_output(tmp_path):
+    backup, _, _, _ = _source_backup(tmp_path)
+    tampered = tmp_path / "corrupted-backup.db"
+    damaged = bytearray(backup.read_bytes())
+    damaged[100] ^= 0x01
+    tampered.write_bytes(damaged)
+    destination = tmp_path / "corrupted-restore.db"
+
+    with pytest.raises(EncryptionUnavailable, match="Could not unlock the encrypted backup"):
+        restore_encrypted_backup_to_staging(
+            tampered, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
 def test_restore_rejects_wrong_key_without_publishing_output(tmp_path):
     backup, _, _, _ = _source_backup(tmp_path)
     destination = tmp_path / "wrong-key-restore.db"
