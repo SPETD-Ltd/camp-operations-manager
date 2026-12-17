@@ -330,3 +330,34 @@ def test_restore_rejects_invalid_or_inconsistent_backup_catalog(
 
     assert not destination.exists()
     assert list(tmp_path.glob(".*.restore-tmp")) == []
+
+
+def test_restore_preserves_publication_error_when_rollback_unlink_fails(
+    tmp_path, monkeypatch
+):
+    backup, _, _, _ = _source_backup(tmp_path)
+    destination = tmp_path / "unlink-failed-restore.db"
+    original_unlink = Path.unlink
+    original_fsync = os.fsync
+
+    def fail_publication_fsync(descriptor):
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("simulated directory fsync failure")
+        return original_fsync(descriptor)
+
+    def fail_published_unlink(path, *args, **kwargs):
+        if path == destination:
+            raise OSError("simulated rollback unlink failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr("camp_replica.restore.os.fsync", fail_publication_fsync)
+    monkeypatch.setattr(Path, "unlink", fail_published_unlink)
+    with pytest.raises(
+        ReplicaBackupError,
+        match="Could not verify and stage the encrypted replica backup",
+    ):
+        restore_encrypted_backup_to_staging(
+            backup, destination, key=BACKUP_KEY, supported_schemas=SCHEMAS
+        )
+    assert destination.is_file()
+    assert list(tmp_path.glob(".*.restore-tmp")) == []
