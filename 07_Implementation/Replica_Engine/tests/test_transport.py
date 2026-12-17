@@ -3,6 +3,7 @@ from __future__ import annotations
 import http
 import io
 import json
+import sys
 from types import SimpleNamespace
 import urllib.error
 import urllib.parse
@@ -612,6 +613,8 @@ def test_delta_pull_and_ack_use_legacy_gm_company_revision_contract():
         {"timeout": None},
         {"timeout": True},
         {"max_response_bytes": True},
+        {"max_response_bytes": sys.maxsize},
+        {"max_response_bytes": 10**10000},
     ],
 )
 def test_constructor_rejects_unsafe_or_incomplete_configuration(kwargs):
