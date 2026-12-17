@@ -3794,4 +3794,6 @@ The three new focused test modules currently contain 14 tests in total. They hav
 - Added a spawned-process regression that starts two independent first-run desktop opens together against the same new database.
 - Uses process-shared fake credential storage to verify the opening lock serializes first-run detection and key provisioning: exactly one process creates the key, the other loads it, and both successfully open the same encrypted database.
 - Test and documentation changes only. No production runtime, backend API, PostgreSQL schema, migration, production data, live-replica activation, key policy or sync policy changed. Production sync remains disabled.
-- Validation pending user-run focused device tests, full Replica Engine suite, and incremental `git diff --check`.
+- Validation completed; exact local results are recorded below.
+
+**Local verification (2026-12-17):** Focused key-store/device tests: **44 passed in 0.96s**. Full Replica Engine suite: **786 passed in 3.87s**. Incremental `git diff --check origin/test/replica-lock-acquisition-failure-boundaries...HEAD` completed with no output/errors. The results validate the cross-process first-open regression together with the stacked lock-acquisition coverage.
