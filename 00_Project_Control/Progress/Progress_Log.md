@@ -4085,9 +4085,9 @@ The three new focused test modules currently contain 14 tests in total. They hav
 
 ## 18 December 2026 — Enforce fixed-three-place inventory quantity domain constraints
 
-- Extended replica payload validation to mirror backend CHECK constraints for delivered reorder-alert acknowledgement quantities (both non-negative) and transfer-discrepancy loss quantities (strictly positive).
+- Extended replica payload validation to mirror backend CHECK constraints for delivered reorder thresholds and reorder-alert acknowledgement quantities (non-negative), plus transfer-discrepancy loss quantities (strictly positive).
 - Applied the rules by entity and field so valid zero availability/minimum thresholds remain accepted while zero or negative confirmed losses are rejected.
-- Added boundary and negative-value regression tests for both delivered entity types, including the nested discrepancy line.
+- Added boundary and negative-value regression tests for all three delivered entity types, including the nested discrepancy line.
 - Cross-checked the authoritative SQLAlchemy inventory models and migration constraints. Replica Engine validation, tests and documentation only; no backend schema, migration, API or production-data changes. Production sync remains disabled.
 - Local validation (2026-12-18): focused payload-validation tests **140 passed**; full Replica Engine suite **944 passed**; cumulative `git diff --check` against the base branch completed with no output/errors.
 - Draft PR #119 remains open and unmerged.
