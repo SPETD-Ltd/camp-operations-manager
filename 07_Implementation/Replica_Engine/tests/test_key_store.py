@@ -1,4 +1,5 @@
 import multiprocessing
+import os
 import stat
 import threading
 from pathlib import Path
@@ -209,6 +210,32 @@ def test_key_lock_refuses_a_hard_link_without_changing_target(tmp_path):
 
     assert target.read_text() == "do not modify"
     assert stat.S_IMODE(target.stat().st_mode) == original_mode
+    assert not store._backend.values
+
+
+def test_key_lock_descriptor_inspection_failure_is_sanitized(tmp_path, monkeypatch):
+    lock_path = tmp_path / "replica.key.lock"
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+
+    def fail_fstat(descriptor):
+        raise OSError("private descriptor diagnostic")
+
+    monkeypatch.setattr(key_store, "_fstat", fail_fstat)
+    with pytest.raises(OSKeyStoreError, match="Could not acquire") as error:
+        store.load_or_create_key(DEVICE)
+
+    assert "private descriptor diagnostic" not in str(error.value)
+    assert not store._backend.values
+
+
+def test_key_lock_refuses_a_fifo_without_blocking(tmp_path):
+    lock_path = tmp_path / "replica.key.lock"
+    os.mkfifo(lock_path)
+    store = OSKeyStore(FakeKeyring(), lock_path=lock_path)
+
+    with pytest.raises(OSKeyStoreError, match="not a regular file"):
+        store.load_or_create_key(DEVICE)
+
     assert not store._backend.values
 
 
