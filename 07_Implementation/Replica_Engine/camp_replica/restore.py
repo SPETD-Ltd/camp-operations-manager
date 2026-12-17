@@ -15,7 +15,9 @@ from typing import Any
 from .backup import ReplicaBackupError, _remove_published_file
 from .store import (
     EncryptionUnavailable,
+    ReplicaIntegrityError,
     ReplicaStore,
+    _validated_snapshot_items,
     SNAPSHOT_MAX_BYTES,
     SNAPSHOT_MAX_ITEMS,
     SNAPSHOT_MAX_PAGE_SIZE,
@@ -93,44 +95,19 @@ def _validate_installed_snapshot(
         """,
         (snapshot_id,),
     ).fetchall()
-    if len(rows) != item_count or [row[0] for row in rows] != list(range(item_count)):
-        raise ReplicaBackupError("The installed snapshot item set is incomplete or invalid.")
+    try:
+        items = _validated_snapshot_items(rows, item_count)
+    except ReplicaIntegrityError:
+        raise ReplicaBackupError(
+            "The installed snapshot contents failed integrity verification."
+        ) from None
 
     stored_bytes = sum(len(row[6].encode("utf-8")) for row in rows)
     manifest_bytes = stored_bytes + 2 + max(item_count - 1, 0)
     if stored_bytes != total_bytes or manifest_bytes > SNAPSHOT_MAX_BYTES:
         raise ReplicaBackupError("The installed snapshot byte metadata is inconsistent.")
 
-    items: list[dict[str, Any]] = []
     try:
-        for row in rows:
-            item = json.loads(row[6])
-            payload = json.loads(row[5])
-            if not isinstance(item, dict) or not isinstance(payload, dict):
-                raise ValueError("Stored snapshot item or payload is not an object.")
-            canonical_item = json.dumps(
-                item, sort_keys=True, separators=(",", ":"),
-                ensure_ascii=False, allow_nan=False,
-            )
-            canonical_payload = json.dumps(
-                payload, sort_keys=True, separators=(",", ":"),
-                ensure_ascii=False, allow_nan=False,
-            )
-            if (
-                canonical_item != row[6]
-                or canonical_payload != row[5]
-                or type(item.get("ordinal")) is not int
-                or item.get("ordinal") != row[0]
-                or item.get("entity_type") != row[1]
-                or item.get("entity_id") != row[2]
-                or type(item.get("schema_version")) is not int
-                or item.get("schema_version") != row[3]
-                or type(item.get("entity_revision")) is not int
-                or item.get("entity_revision") != row[4]
-                or item.get("payload") != payload
-            ):
-                raise ValueError("Stored snapshot item fields disagree.")
-            items.append(item)
         for offset, recorded_count, recorded_digest in pages:
             page_items = items[offset:offset + page_size]
             page_json = json.dumps(

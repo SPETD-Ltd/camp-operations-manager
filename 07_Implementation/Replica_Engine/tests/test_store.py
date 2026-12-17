@@ -1517,3 +1517,46 @@ def test_encrypted_store_rejects_hard_linked_database_without_changing_target(
     assert stat.S_IMODE(target_path.stat().st_mode) == 0o644
     assert target_path.stat().st_ino == database_path.stat().st_ino
     assert target_path.stat().st_nlink == 2
+
+
+@pytest.mark.parametrize(
+    "tamper_sql, parameters",
+    [
+        (
+            "UPDATE snapshot_staging_items SET payload_json = replace(payload_json, 'Solomon', 'Corrupted')",
+            (),
+        ),
+        (
+            "UPDATE snapshot_staging_items SET entity_revision = entity_revision + 1",
+            (),
+        ),
+        (
+            "UPDATE snapshot_staging_items SET item_json = replace(item_json, ?, ?)",
+            ('"ordinal":0', '"ordinal":0,"ordinal":0'),
+        ),
+    ],
+)
+def test_snapshot_install_rejects_inconsistent_stored_item_projections(
+    tamper_sql, parameters
+):
+    store = make_store()
+    values = [item()]
+    digest = manifest_sha256(values)
+    store.begin_snapshot(
+        company_id=COMPANY, device_id=DEVICE, snapshot_id=SNAPSHOT,
+        snapshot_revision=3, item_count=1, manifest_digest=digest, page_size=1,
+    )
+    add_page(store, snapshot_id=SNAPSHOT, offset=0, page_size=1, items=values)
+    store._db.execute(tamper_sql, parameters)
+
+    with pytest.raises(
+        ReplicaIntegrityError, match="item contents failed integrity verification"
+    ):
+        store.install_snapshot(SNAPSHOT)
+
+    assert store.metadata() is None
+    assert store.snapshot_metadata(SNAPSHOT)["status"] == "receiving"
+    assert store._db.execute(
+        "SELECT COUNT(*) FROM replica_entities"
+    ).fetchone()[0] == 0
+    store.close()
