@@ -3479,3 +3479,15 @@ The three new focused test modules currently contain 14 tests in total. They hav
 **Local verification (2026-12-17):** Focused projection-contract tests: **22 passed in 0.18s**. Full Replica Engine suite: **704 passed in 2.31s**. `git diff --check origin/fix/replica-discrepancy-safe-projection...HEAD` passed with no output.
 
 **Safety boundary:** Test and implementation documentation only. No production serializer, backend API, database schema, migration, sync policy or production data changed. Production sync remains disabled.
+
+
+## 17 December 2026 — Cross-document validator projection-conformance coverage
+
+- Expanded the AST-based producer/consumer guard from the two transfer validators to all eight cross-document validators.
+- The guard now covers stock returns, stock transfers and discrepancies, tool custody events, stock requests/reservations/issues, goods receipts, stock counts, stock adjustments, container reclassification, and Task project relationships.
+- For each validator, literal .get("field") reads are checked against the union of approved header and nested-line fields across the exact entity family it consumes.
+- This is a test-only boundary check. It does not alter runtime validation, serializers, delivery policies, backend APIs, schemas or sync behaviour.
+
+**Local verification (2026-12-17):** Focused projection-contract tests: **28 passed in 0.38s**. Full Replica Engine suite: **710 passed in 2.43s**. The requested git diff --check against the PR base completed with no output/errors.
+
+**Safety boundary:** Test and documentation changes only. Production sync remains disabled; no merge to main was made.
