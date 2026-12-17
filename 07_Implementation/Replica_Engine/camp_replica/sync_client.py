@@ -5,6 +5,8 @@ from typing import Any
 from contextlib import contextmanager
 import fcntl
 import os
+
+_fstat = os.fstat
 from pathlib import Path
 import stat
 import threading
@@ -89,7 +91,7 @@ class GMReplicaSyncClient:
             locked = False
             try:
                 try:
-                    metadata = os.fstat(descriptor)
+                    metadata = _fstat(descriptor)
                     if not stat.S_ISREG(metadata.st_mode):
                         raise ReplicaSyncError(
                             "Replica sync coordination lock is not a regular file."
