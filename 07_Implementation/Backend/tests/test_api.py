@@ -19267,3 +19267,52 @@ def test_machinery_repair_mechanic_assignments_and_progress_history(api_context)
     )
     assert progress.status_code == 200
     assert progress.json() == []
+
+
+def test_machinery_meter_reading_history_and_monotonicity(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "METER-001", "name": "Meter Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset_response.status_code == 201, asset_response.text
+    asset_id = asset_response.json()["id"]
+    now = datetime.now(timezone.utc)
+    base_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings"
+
+    first = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "1250.5", "unit": "hours",
+              "reading_at": now.isoformat(), "source": "manual", "notes": "Weekly check"},
+    )
+    assert first.status_code == 201, first.text
+    assert first.json()["reading_value"] == "1250.50"
+
+    backwards = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "1249", "unit": "hours",
+              "reading_at": (now + timedelta(hours=1)).isoformat()},
+    )
+    assert backwards.status_code == 422
+
+    duplicate_time = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "1251", "unit": "hours",
+              "reading_at": now.isoformat()},
+    )
+    assert duplicate_time.status_code == 409
+
+    later = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "1251.25", "unit": "hours",
+              "reading_at": (now + timedelta(hours=1)).isoformat(), "source": "service_report"},
+    )
+    assert later.status_code == 201, later.text
+
+    listed = client.get(base_url, headers=headers)
+    assert listed.status_code == 200
+    assert [row["reading_value"] for row in listed.json()] == ["1251.25", "1250.50"]
