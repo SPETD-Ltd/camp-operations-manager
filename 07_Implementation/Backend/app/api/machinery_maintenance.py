@@ -160,15 +160,53 @@ def list_maintenance_events(
     )
     if machinery_asset_id is not None:
         statement = statement.where(MachineryMaintenanceEvent.machinery_asset_id == machinery_asset_id)
-    if event_status is not None:
-        statement = statement.where(MachineryMaintenanceEvent.status == event_status)
-    return db.scalars(
+    events = db.scalars(
         statement.order_by(
             MachineryMaintenanceEvent.due_at.is_(None),
             MachineryMaintenanceEvent.due_at,
             MachineryMaintenanceEvent.id,
         ).offset(offset).limit(limit)
     ).all()
+    projected = []
+    now = datetime.now(timezone.utc)
+    for event in events:
+        if event.status in ("scheduled", "due", "overdue", "deferred"):
+            if event.status == "deferred" and event.deferred_until and event.deferred_until > now:
+                projected_status = "deferred"
+            else:
+                calendar_overdue = event.due_at is not None and event.due_at < now
+                calendar_due = event.due_at is not None and event.due_at <= now
+                meter_value = None
+                if event.due_meter_type is not None:
+                    latest_reading = db.scalar(
+                        select(MachineryMeterReading).where(
+                            MachineryMeterReading.company_id == company_id,
+                            MachineryMeterReading.machinery_asset_id == event.machinery_asset_id,
+                            MachineryMeterReading.meter_type == event.due_meter_type,
+                        ).order_by(
+                            MachineryMeterReading.reading_at.desc(),
+                            MachineryMeterReading.created_at.desc(),
+                        ).limit(1)
+                    )
+                    meter_value = latest_reading.reading_value if latest_reading else None
+                meter_overdue = (
+                    meter_value is not None and event.due_meter_value is not None
+                    and meter_value > event.due_meter_value
+                )
+                meter_due = (
+                    meter_value is not None and event.due_meter_value is not None
+                    and meter_value >= event.due_meter_value
+                )
+                if calendar_overdue or meter_overdue:
+                    projected_status = "overdue"
+                elif calendar_due or meter_due:
+                    projected_status = "due"
+                else:
+                    projected_status = "scheduled"
+            event.status = projected_status
+        if event_status is None or event.status == event_status:
+            projected.append(event)
+    return projected[offset:offset + limit] if event_status is not None else projected
 
 
 @router.post(
