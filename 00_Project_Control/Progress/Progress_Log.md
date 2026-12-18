@@ -995,6 +995,6 @@ A completed design does not automatically mean the software has been implemented
 - Added API regression coverage for active-list exclusion, historical visibility and duplicate retirement.
 - Reused the existing maintenance-plan table. No migration, new table or sync-policy change.
 
-**Validation:** Pending focused local API test.
+**Validation:** Focused local API test passed: **1 passed, 224 deselected in 8.28 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
-**Related reference:** Draft PR for `feat/machinery-maintenance-plan-retirement`.
+**Related reference:** Draft PR #152, `feat/machinery-maintenance-plan-retirement`.
