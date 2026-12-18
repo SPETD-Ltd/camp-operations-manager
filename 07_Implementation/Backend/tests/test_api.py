@@ -18735,6 +18735,64 @@ def test_machinery_maintenance_plan_creation_and_scope(api_context):
     assert [plan["id"] for plan in listed.json()] == [response.json()["id"]]
 
 
+def test_machinery_maintenance_plan_retirement_preserves_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    plan_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "RETIRE-001",
+            "name": "Retirement test service",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "calendar_days",
+            "interval_value": "30",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert plan_response.status_code == 201, plan_response.text
+    plan_id = plan_response.json()["id"]
+    retirement_date = datetime.now(timezone.utc).date().isoformat()
+    retired = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/retire",
+        headers=headers,
+        json={
+            "effective_end_date": retirement_date,
+            "reason": "Replaced by the revised service interval.",
+        },
+    )
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["is_active"] is False
+    assert retired.json()["effective_end_date"] == retirement_date
+
+    active = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+    )
+    assert active.status_code == 200
+    assert plan_id not in [row["id"] for row in active.json()]
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        params={"include_inactive": True},
+    )
+    assert history.status_code == 200
+    assert plan_id in [row["id"] for row in history.json()]
+
+    repeated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/retire",
+        headers=headers,
+        json={
+            "effective_end_date": retirement_date,
+            "reason": "Duplicate retirement attempt.",
+        },
+    )
+    assert repeated.status_code == 409
+
+
 def test_machinery_maintenance_plan_rejects_invalid_scope_and_interval(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
