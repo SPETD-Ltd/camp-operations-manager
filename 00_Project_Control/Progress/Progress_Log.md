@@ -793,7 +793,7 @@ A completed design does not automatically mean the software has been implemented
 - Added permission checks, row locking, audit events, focused API tests and documentation.
 - Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
 
-**Validation:** Pending focused local API tests.
+**Validation:** Focused local API validation passed: **3 passed, 222 deselected in 10.17 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
 
@@ -860,7 +860,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery repair workforce assignments and progress history
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 **Work performed:**
 
