@@ -523,3 +523,24 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-project-domain-validation`: completed with no errors reported.
 
 **Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
+
+
+## 18 December 2026 — Reference data casing and parent identity validation
+
+**Status:** Completed — local validation passed.
+
+**Work performed:**
+
+- Audited the backend reference category, reference item and reference item version CHECK constraints against their registered GM delivery projections.
+- Added uppercase-code validation for reference categories and items, lowercase owner-module validation for reference categories, and rejection of reference-item versions whose parent item is the item itself.
+- Added regression coverage and documented the projection boundary.
+- Corrected a misplaced pytest parametrization decorator discovered during the first local test collection; the corrected branch was retested successfully.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 282 passed in 0.47s.
+- Full Replica Engine suite: 1,090 passed in 5.55s.
+- Cumulative `git diff --check` against `fix/replica-project-assignment-invariants`: command completed; no diff-check errors were reported.
+
+**Related reference:** Draft PR #131, `fix/replica-reference-data-domain-invariants`.

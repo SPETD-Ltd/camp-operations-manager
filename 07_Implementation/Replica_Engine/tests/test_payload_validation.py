@@ -72,6 +72,13 @@ def make_payload(entity):
         payload["status"] = "planned"
         payload["priority"] = "normal"
 
+    if entity == "reference_category":
+        payload["code"] = "TEST_CATEGORY"
+        payload["owner_module"] = "inventory"
+
+    if entity == "reference_item":
+        payload["code"] = "TEST_ITEM"
+
     if entity == "project_site_assignment":
         payload["relationship_type"] = "primary"
 
@@ -1296,6 +1303,56 @@ def test_project_update_accepts_supported_domain_values(field, value):
 def test_project_update_rejects_unsupported_domain_values(field, value):
     with pytest.raises(PayloadValidationError, match=f"project.{field}"):
         validate_update_payload("project", 1, {field: value})
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "value"),
+    [
+        ("reference_category", "code", "lowercase"),
+        ("reference_category", "owner_module", "Inventory"),
+        ("reference_item", "code", "lowercase"),
+    ],
+)
+def test_reference_data_projection_rejects_invalid_casing(entity, field, value):
+    payload = make_payload(entity)
+    payload[field] = value
+    with pytest.raises(PayloadValidationError, match=field):
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "value"),
+    [
+        ("reference_category", "code", "CATEGORY_CODE"),
+        ("reference_category", "owner_module", "inventory"),
+        ("reference_item", "code", "ITEM_CODE"),
+    ],
+)
+def test_reference_data_projection_accepts_backend_casing(entity, field, value):
+    payload = make_payload(entity)
+    payload[field] = value
+    validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+def test_reference_item_version_projection_rejects_self_parent():
+    payload = make_payload("reference_item_version")
+    payload["parent_item_id"] = payload["item_id"]
+    with pytest.raises(PayloadValidationError, match="parent_item_id"):
+        validate_delivery_payload(
+            "reference_item_version",
+            CONTRACTS["reference_item_version"]["schema_version"],
+            payload,
+        )
+
+
+def test_reference_item_version_projection_accepts_distinct_parent():
+    payload = make_payload("reference_item_version")
+    payload["parent_item_id"] = uid()
+    validate_delivery_payload(
+        "reference_item_version",
+        CONTRACTS["reference_item_version"]["schema_version"],
+        payload,
+    )
 
 
 @pytest.mark.parametrize(
