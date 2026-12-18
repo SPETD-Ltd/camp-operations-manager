@@ -873,3 +873,20 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API validation passed: 1 passed, 219 deselected in 7.53 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-repair-labour-records`.
+
+
+## 18 December 2026 — Machinery meter-reading operations
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+
+- Added company-scoped API endpoints to record and retrieve append-only hour-meter, odometer and other meter observations.
+- Validates meter type against the registered machinery type and enforces the correct units for hours and kilometres.
+- Rejects duplicate timestamps and readings that break chronological monotonicity, including backdated entries inconsistent with later readings.
+- Captures timezone-aware observation time, source, recording user and notes; records audit events.
+- Reuses the existing meter-reading table. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Focused local API validation pending.
+
+**Related reference:** Draft PR for `feat/machinery-meter-reading-operations`.
