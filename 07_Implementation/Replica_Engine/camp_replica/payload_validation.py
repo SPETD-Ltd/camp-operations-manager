@@ -263,6 +263,9 @@ _DATE_FIELDS = {
 _DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "task": (("planned_start_date", "target_completion_date"),),
     "task_workforce_requirement": (("required_start_date", "required_end_date"),),
+    "project_site_assignment": (("start_date", "end_date"),),
+    "project_department_assignment": (("start_date", "end_date"),),
+    "project_team_appointment": (("start_date", "end_date"),),
 }
 
 # Mirror CHECK constraints requiring two delivered identity fields to differ.
@@ -283,6 +286,9 @@ _TASK_STATUSES = {
 _TASK_PRIORITIES = {"high", "normal", "low"}
 _PROJECT_STATUSES = {"planned", "in_progress", "suspended", "completed", "abandoned"}
 _PROJECT_PRIORITIES = {"high", "normal", "low"}
+_PROJECT_SITE_ASSIGNMENT_TYPES = {"primary", "supporting"}
+_PROJECT_DEPARTMENT_ASSIGNMENT_TYPES = {"responsible", "supporting"}
+_PROJECT_TEAM_RESPONSIBILITIES = {"team_leader", "team_clerk"}
 
 # The backend dependency end-state CHECK also includes private actor/reason
 # fields. The GM projection deliberately withholds those fields, so enforce
@@ -633,6 +639,25 @@ def _validate_project_projection(
             _fail("project.priority", "unsupported project priority")
 
 
+def _validate_project_assignment_projection(
+    entity_type: str, payload: dict[str, Any]
+) -> None:
+    """Validate delivered project-assignment relationship domains."""
+    field, allowed = {
+        "project_site_assignment": (
+            "relationship_type", _PROJECT_SITE_ASSIGNMENT_TYPES
+        ),
+        "project_department_assignment": (
+            "relationship_type", _PROJECT_DEPARTMENT_ASSIGNMENT_TYPES
+        ),
+        "project_team_appointment": (
+            "responsibility", _PROJECT_TEAM_RESPONSIBILITIES
+        ),
+    }[entity_type]
+    if payload[field] not in allowed:
+        _fail(f"{entity_type}.{field}", "unsupported project assignment value")
+
+
 def _validate_task_projection(payload: dict[str, Any]) -> None:
     """Validate Task CHECK constraints using only fields in the GM projection."""
     status = payload["status"]
@@ -903,6 +928,11 @@ def validate_delivery_payload(
     )
     if entity_type == "project":
         _validate_project_projection(payload)
+    elif entity_type in {
+        "project_site_assignment", "project_department_assignment",
+        "project_team_appointment",
+    }:
+        _validate_project_assignment_projection(entity_type, payload)
     elif entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
     elif entity_type == "task":

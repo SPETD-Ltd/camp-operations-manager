@@ -72,6 +72,15 @@ def make_payload(entity):
         payload["status"] = "planned"
         payload["priority"] = "normal"
 
+    if entity == "project_site_assignment":
+        payload["relationship_type"] = "primary"
+
+    if entity == "project_department_assignment":
+        payload["relationship_type"] = "responsible"
+
+    if entity == "project_team_appointment":
+        payload["responsibility"] = "team_leader"
+
     if entity == "task":
         payload["status"] = "proposed"
         payload["priority"] = "normal"
@@ -1287,3 +1296,68 @@ def test_project_update_accepts_supported_domain_values(field, value):
 def test_project_update_rejects_unsupported_domain_values(field, value):
     with pytest.raises(PayloadValidationError, match=f"project.{field}"):
         validate_update_payload("project", 1, {field: value})
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "accepted"),
+    [
+        ("project_site_assignment", "relationship_type", ["primary", "supporting"]),
+        ("project_department_assignment", "relationship_type", ["responsible", "supporting"]),
+        ("project_team_appointment", "responsibility", ["team_leader", "team_clerk"]),
+    ],
+)
+def test_project_assignment_projection_accepts_backend_domain_values(
+    entity, field, accepted
+):
+    for value in accepted:
+        payload = make_payload(entity)
+        payload[field] = value
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "invalid"),
+    [
+        ("project_site_assignment", "relationship_type", "responsible"),
+        ("project_department_assignment", "relationship_type", "primary"),
+        ("project_team_appointment", "responsibility", "supervisor"),
+    ],
+)
+def test_project_assignment_projection_rejects_unsupported_domain_values(
+    entity, field, invalid
+):
+    payload = make_payload(entity)
+    payload[field] = invalid
+    with pytest.raises(PayloadValidationError, match=field):
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    "entity",
+    [
+        "project_site_assignment",
+        "project_department_assignment",
+        "project_team_appointment",
+    ],
+)
+def test_project_assignment_projection_rejects_end_date_before_start_date(entity):
+    payload = make_payload(entity)
+    payload["start_date"] = "2026-12-10"
+    payload["end_date"] = "2026-12-09"
+    with pytest.raises(PayloadValidationError, match="end_date"):
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    "entity",
+    [
+        "project_site_assignment",
+        "project_department_assignment",
+        "project_team_appointment",
+    ],
+)
+def test_project_assignment_projection_accepts_equal_start_and_end_dates(entity):
+    payload = make_payload(entity)
+    payload["start_date"] = "2026-12-10"
+    payload["end_date"] = "2026-12-10"
+    validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
