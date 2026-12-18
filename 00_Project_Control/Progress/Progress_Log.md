@@ -957,6 +957,6 @@ A completed design does not automatically mean the software has been implemented
 - Reused the existing operator-assignment and employee records; no new tables, migrations, or sync-policy changes.
 - Extended the operator-assignment API test to verify the overview reflects a newly created current assignment, and updated the overview API documentation.
 
-**Validation:** Pending focused local API test.
+**Validation:** Focused local API test passed: **1 passed, 222 deselected in 8.34 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Corrected the test fixture to derive its effective authorisation date from the UTC assignment timestamp.
 
-**Related reference:** Draft PR to be opened for `feat/machinery-operator-aware-overview`.
+**Related reference:** Draft PR #150, `feat/machinery-operator-aware-overview`.
