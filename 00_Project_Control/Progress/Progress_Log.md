@@ -675,3 +675,17 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused and full Replica Engine test runs.
 
 **Related reference:** Draft PR #137, `fix/replica-tool-handover-line-employee-invariant`.
+
+## 18 December 2026 — Tool custody handover duplicate-asset invariant
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Continued the audit of the delivered `InventoryToolCustodyHandoverLine` aggregate against backend uniqueness constraints.
+- Added aggregate-local validation rejecting repeated `tool_asset_id` values within a single handover, matching the backend unique constraint on `(company_id, handover_id, tool_asset_id)`.
+- Added regression coverage and documented the constraint. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #138, `fix/replica-tool-handover-duplicate-assets`.
