@@ -12,6 +12,7 @@ from app.models import (
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryMaintenanceEvent,
     MachineryMeterReading, MachineryOperatorAssignment,
+    MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
@@ -20,6 +21,7 @@ from app.schemas.machinery_workshop import (
     MachineryDefectCreate, MachineryDefectRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
+    MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -807,3 +809,138 @@ def machinery_operational_overview(
             "active_operators": active_operator_truncated,
         },
     }
+
+
+
+@router.post(
+    "/assets/{asset_id}/operational-status",
+    response_model=MachineryOperationalStatusRead,
+    status_code=201,
+)
+def record_operational_status(
+    company_id: UUID, asset_id: UUID, payload: MachineryOperationalStatusCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+
+    if payload.safety_restriction_id is not None:
+        restriction = db.scalar(
+            select(SafetyOperationalRestriction)
+            .join(
+                SafetyRestrictionTarget,
+                (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+                & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+            )
+            .where(
+                SafetyOperationalRestriction.id == payload.safety_restriction_id,
+                SafetyOperationalRestriction.company_id == company_id,
+                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+                SafetyOperationalRestriction.imposed_at <= payload.effective_at,
+                (SafetyOperationalRestriction.expires_at.is_(None))
+                | (SafetyOperationalRestriction.expires_at > payload.effective_at),
+                SafetyRestrictionTarget.company_id == company_id,
+                SafetyRestrictionTarget.target_type == "machine",
+                SafetyRestrictionTarget.machinery_asset_id == asset_id,
+            )
+            .with_for_update(of=SafetyOperationalRestriction)
+        )
+        if restriction is None:
+            raise HTTPException(
+                422,
+                "The linked safety restriction must be current and explicitly target this machine.",
+            )
+
+    event = MachineryOperationalStatusEvent(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        status=payload.status,
+        safety_restriction_id=payload.safety_restriction_id,
+        effective_at=payload.effective_at,
+        reason=payload.reason,
+        notes=payload.notes,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(event)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_operational_status_event", event.id,
+            "machinery.operational_status.recorded",
+            {
+                "asset_id": str(asset_id),
+                "status": event.status,
+                "effective_at": event.effective_at.isoformat(),
+                "safety_restriction_id": (
+                    str(event.safety_restriction_id)
+                    if event.safety_restriction_id else None
+                ),
+            },
+        )
+        db.commit()
+        db.refresh(event)
+        return event
+    except IntegrityError:
+        _integrity_conflict(db, "Operational status references invalid company data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/operational-status",
+    response_model=MachineryOperationalStatusRead | None,
+)
+def get_operational_status(
+    company_id: UUID, asset_id: UUID, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    from datetime import datetime, timezone
+
+    return db.scalar(
+        select(MachineryOperationalStatusEvent)
+        .where(
+            MachineryOperationalStatusEvent.company_id == company_id,
+            MachineryOperationalStatusEvent.machinery_asset_id == asset_id,
+            MachineryOperationalStatusEvent.effective_at <= datetime.now(timezone.utc),
+        )
+        .order_by(
+            MachineryOperationalStatusEvent.effective_at.desc(),
+            MachineryOperationalStatusEvent.created_at.desc(),
+            MachineryOperationalStatusEvent.id.desc(),
+        )
+        .limit(1)
+    )
+
+
+@router.get(
+    "/assets/{asset_id}/operational-status/history",
+    response_model=list[MachineryOperationalStatusRead],
+)
+def list_operational_status_history(
+    company_id: UUID, asset_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    return db.scalars(
+        select(MachineryOperationalStatusEvent)
+        .where(
+            MachineryOperationalStatusEvent.company_id == company_id,
+            MachineryOperationalStatusEvent.machinery_asset_id == asset_id,
+        )
+        .order_by(
+            MachineryOperationalStatusEvent.effective_at.desc(),
+            MachineryOperationalStatusEvent.created_at.desc(),
+            MachineryOperationalStatusEvent.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    ).all()
