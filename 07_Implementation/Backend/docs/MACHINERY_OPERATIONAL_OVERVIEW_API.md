@@ -27,7 +27,7 @@ The response contains:
 
 - The endpoint is a read model over existing authoritative records. It creates no new operational state and requires no migration.
 - `assets_with_recorded_operational_restrictions` is based on unresolved defects marked operation-restricted and unresolved breakdowns marked machine-stopped. It is not a live telemetry or independently verified availability calculation.
-- Maintenance due by operating hours or distance remains visible when its event status is already `due` or `overdue`. Scheduled meter-based events cannot be predicted without a current matching meter reading.
+- Maintenance due by operating hours or distance is evaluated against the latest matching meter reading. If no matching reading exists, the meter trigger cannot yet be evaluated.
 - Each list is independently limited. A `truncated` value of true means more records exist than are shown.
 - Production sync remains disabled; the endpoint reads only the local company database.
 
@@ -43,3 +43,4 @@ The overview evaluates each open maintenance event against its latest recorded m
 - The overview returns the latest meter value used for the projection.
 
 The projection is read-only. It does not rewrite maintenance event status or generate new maintenance occurrences.
+
