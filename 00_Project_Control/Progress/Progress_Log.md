@@ -982,3 +982,19 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** `tests/test_api.py -k "machinery_operational_overview_summarises_workshop_backlog or machinery_operational_status_history_and_current_status"`: 2 passed, 222 deselected in 8.71s.
 
 **Related reference:** Draft PR for `feat/machinery-readiness-aware-overview`.
+
+
+## 2026-12-19 — Machinery maintenance plan retirement
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Added a company-scoped retirement operation for preventive maintenance plans.
+- Retirement records an effective end date and mandatory reason, deactivates the plan without deleting it, and preserves all existing maintenance events and history.
+- Added row locking, company permission checks, date-boundary validation and an audit event.
+- Added API regression coverage for active-list exclusion, historical visibility and duplicate retirement.
+- Reused the existing maintenance-plan table. No migration, new table or sync-policy change.
+
+**Validation:** Pending focused local API test.
+
+**Related reference:** Draft PR for `feat/machinery-maintenance-plan-retirement`.
