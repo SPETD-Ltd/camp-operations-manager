@@ -369,14 +369,14 @@ def test_nullable_minimum_experience_months_remains_accepted():
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("item_code", "lower-case", "item_code"),
-        ("name", "   ", "name"),
-        ("category", "   ", "category"),
-        ("base_unit", "   ", "base_unit"),
-        ("stock_method", "unsupported", "stock_method"),
+        ("item_code", "lower-case"),
+        ("name", "   "),
+        ("category", "   "),
+        ("base_unit", "   "),
+        ("stock_method", "unsupported"),
     ],
 )
-def test_inventory_item_rejects_invalid_identity_and_stock_method(field, value, _path):
+def test_inventory_item_rejects_invalid_identity_and_stock_method(field, value):
     payload = make_payload("inventory_item")
     payload[field] = value
 
