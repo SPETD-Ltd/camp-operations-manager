@@ -759,3 +759,20 @@ A completed design does not automatically mean the software has been implemented
 - Test runner database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #141, `feat/machinery-preventive-maintenance-planning`.
+
+
+## 18 December 2026 — Machinery maintenance execution workflows
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Added controlled start, defer, complete and cancel transitions for scheduled maintenance events.
+- Added timezone-aware transition evidence, required deferral reasons and company-scoped performer validation.
+- Completion records the performed meter value as an append-only service-report meter reading, checks it against the latest same-type reading, and records the next due date and/or meter threshold.
+- Added asset meter-reading history retrieval, permission checks, audit events, focused API tests and documentation.
+- Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:** Pending focused local API tests.
+
+**Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
