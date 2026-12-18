@@ -148,6 +148,22 @@ class MachineryDefectTransition(BaseModel):
     def clean_notes(cls, value): return _clean(value)
 
 
+class MachineryDefectAssignmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    employee_id: UUID | None
+    assigned_at: datetime
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("assigned_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return _clean(value) if value is not None else None
+
+
 class MachineryDefectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
