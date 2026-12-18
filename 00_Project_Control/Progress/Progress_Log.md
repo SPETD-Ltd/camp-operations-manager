@@ -425,6 +425,10 @@ A completed design does not automatically mean the software has been implemented
 - Partial updates validate current/superseded parity only when both fields are supplied together.
 - Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 227 passed.
+- Full Replica Engine suite: 1,031 passed.
+- Cumulative `git diff --check` against `fix/replica-task-status-delivery-invariants`: clean.
 
 **Related reference:** Draft PR #126, `fix/replica-task-workforce-requirement-invariants`.
