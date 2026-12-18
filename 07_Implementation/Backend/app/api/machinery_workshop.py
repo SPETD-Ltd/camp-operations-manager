@@ -713,6 +713,65 @@ def machinery_operational_overview(
     maintenance_truncated = len(maintenance_rows) > limit
     maintenance_rows = maintenance_rows[:limit]
 
+    current_status_ranked = (
+        select(
+            MachineryOperationalStatusEvent.id.label("event_id"),
+            MachineryOperationalStatusEvent.machinery_asset_id.label("asset_id"),
+            MachineryOperationalStatusEvent.status.label("status"),
+            MachineryOperationalStatusEvent.safety_restriction_id.label("safety_restriction_id"),
+            MachineryOperationalStatusEvent.effective_at.label("effective_at"),
+            MachineryOperationalStatusEvent.reason.label("reason"),
+            func.row_number().over(
+                partition_by=MachineryOperationalStatusEvent.machinery_asset_id,
+                order_by=(
+                    MachineryOperationalStatusEvent.effective_at.desc(),
+                    MachineryOperationalStatusEvent.created_at.desc(),
+                    MachineryOperationalStatusEvent.id.desc(),
+                ),
+            ).label("position"),
+        )
+        .where(
+            MachineryOperationalStatusEvent.company_id == company_id,
+            MachineryOperationalStatusEvent.effective_at <= now,
+        )
+        .subquery()
+    )
+    current_status_counts = dict(db.execute(
+        select(current_status_ranked.c.status, func.count())
+        .where(current_status_ranked.c.position == 1)
+        .group_by(current_status_ranked.c.status)
+    ).all())
+    readiness_rows = db.execute(
+        select(
+            current_status_ranked,
+            MachineryAsset.asset_code,
+            MachineryAsset.name,
+        )
+        .join(MachineryAsset, MachineryAsset.id == current_status_ranked.c.asset_id)
+        .where(
+            current_status_ranked.c.position == 1,
+            MachineryAsset.company_id == company_id,
+            MachineryAsset.lifecycle_status == "active",
+        )
+        .order_by(
+            case(
+                (current_status_ranked.c.status == "out_of_service", 0),
+                (current_status_ranked.c.status == "restricted", 1),
+                (current_status_ranked.c.status == "breakdown", 2),
+                (current_status_ranked.c.status == "awaiting_parts", 3),
+                (current_status_ranked.c.status == "under_maintenance", 4),
+                (current_status_ranked.c.status == "maintenance_due", 5),
+                (current_status_ranked.c.status == "assigned", 6),
+                else_=7,
+            ),
+            current_status_ranked.c.effective_at.desc(),
+            MachineryAsset.asset_code,
+        )
+        .limit(limit + 1)
+    ).all()
+    readiness_truncated = len(readiness_rows) > limit
+    readiness_rows = readiness_rows[:limit]
+
     restricted_asset_ids = set(db.scalars(
         select(MachineryDefect.machinery_asset_id).where(
             MachineryDefect.company_id == company_id,
@@ -735,6 +794,7 @@ def machinery_operational_overview(
         "summary": {
             "active_assets": active_assets,
             "current_operator_assignments": active_operator_count,
+            "current_operational_statuses": current_status_counts,
             "assets_with_recorded_operational_restrictions": len(restricted_asset_ids),
             "open_breakdowns": count(MachineryBreakdown, open_breakdown_condition),
             "open_defects": count(MachineryDefect, open_defect_condition),
@@ -782,6 +842,19 @@ def machinery_operational_overview(
             }
             for row, code, name in repair_rows
         ],
+        "readiness": [
+            {
+                "event_id": row.event_id,
+                "asset_id": row.asset_id,
+                "asset_code": asset_code,
+                "asset_name": asset_name,
+                "status": row.status,
+                "safety_restriction_id": row.safety_restriction_id,
+                "effective_at": row.effective_at,
+                "reason": row.reason,
+            }
+            for row, asset_code, asset_name in readiness_rows
+        ],
         "active_operators": [
             {
                 "assignment_id": assignment.id,
@@ -807,6 +880,7 @@ def machinery_operational_overview(
             "repairs": len(repair_rows) == limit,
             "maintenance": maintenance_truncated,
             "active_operators": active_operator_truncated,
+            "readiness": readiness_truncated,
         },
     }
 
