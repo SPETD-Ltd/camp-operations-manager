@@ -120,3 +120,5 @@ Project delivery validates the backend status domain (`planned`, `in_progress`, 
 
 
 Project site assignments, department assignments, and team appointments validate their delivered relationship domains against backend CHECK constraints. Their optional `end_date` must be on or after `start_date`; an open-ended assignment remains valid. The GM projection exposes all fields needed for these checks.
+
+Reference-data delivery also mirrors the backend casing and identity constraints: category and item codes must be uppercase, category owner-module identifiers must be lowercase, and a reference-item version cannot identify its own item as its parent. These checks use only fields present in the GM delivery projection.
