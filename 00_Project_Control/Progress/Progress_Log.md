@@ -596,7 +596,9 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Reusable tool asset domain validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — locally validated.
+
+**Validation:** Focused machinery API selection from `tests/test_api.py`: **8 passed, 201 deselected in 18.51s**. The test runner's database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Work performed:**
 
@@ -733,7 +735,5 @@ A completed design does not automatically mean the software has been implemented
 - Added dedicated `machinery.read` and `machinery.manage` permissions and audit events for register mutations.
 - Added focused API tests and implementation documentation.
 - No database migration was required because the machinery register tables already exist. No sync-policy changes; production sync remains disabled.
-
-**Validation:** Pending focused local API tests.
 
 **Related reference:** Draft PR #140, `feat/machinery-equipment-register-api`.
