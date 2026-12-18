@@ -435,7 +435,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Task accountable-owner delivery invariant
 
-**Status:** Implemented; local validation pending.
+**Status:** Completed — Backend constraint parity implemented and locally validated.
 
 **Work performed:**
 
