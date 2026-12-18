@@ -445,7 +445,11 @@ A completed design does not automatically mean the software has been implemented
 - Partial updates reject an explicitly null owner for an owner-required status, while an omitted owner remains unknown and is not inferred to be null.
 - Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 262 passed.
+- Full Replica Engine suite: 1,070 passed in 5.46s.
+- Cumulative `git diff --check` was run against `fix/replica-task-active-contributor-owner-separation`; no errors were reported in the pasted terminal output.
 
 **Related reference:** Draft PR #127, `fix/replica-task-owner-delivery-invariant`.
 
@@ -469,3 +473,19 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-owner-delivery-invariant`: clean.
 
 **Related reference:** Draft PR #128, `fix/replica-task-active-contributor-owner-separation`.
+
+
+## 18 December 2026 — Project status and priority domain validation
+
+**Status:** Complete — local validation passed.
+
+**Work performed:**
+
+- Compared the backend `Project` model CHECK constraints with the registered GM delivery and update fields.
+- Confirmed `status` and `priority` are both delivered and updateable.
+- Added complete-projection and partial-update validation for the backend status and priority domains.
+- Added regression coverage for accepted and rejected values. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #129, `fix/replica-project-domain-validation`.

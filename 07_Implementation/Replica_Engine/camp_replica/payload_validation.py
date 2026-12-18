@@ -281,6 +281,8 @@ _TASK_STATUSES = {
     "completed", "verified", "cancelled",
 }
 _TASK_PRIORITIES = {"high", "normal", "low"}
+_PROJECT_STATUSES = {"planned", "in_progress", "suspended", "completed", "abandoned"}
+_PROJECT_PRIORITIES = {"high", "normal", "low"}
 
 # The backend dependency end-state CHECK also includes private actor/reason
 # fields. The GM projection deliberately withholds those fields, so enforce
@@ -619,6 +621,18 @@ def _validate_object(
     _validate_visibility(entity_type, payload, path, complete=complete)
 
 
+def _validate_project_projection(
+    payload: dict[str, Any], *, complete: bool = True
+) -> None:
+    """Validate Project CHECK constraints using delivered fields only."""
+    if complete or "status" in payload:
+        if payload["status"] not in _PROJECT_STATUSES:
+            _fail("project.status", "unsupported project status")
+    if complete or "priority" in payload:
+        if payload["priority"] not in _PROJECT_PRIORITIES:
+            _fail("project.priority", "unsupported project priority")
+
+
 def _validate_task_projection(payload: dict[str, Any]) -> None:
     """Validate Task CHECK constraints using only fields in the GM projection."""
     status = payload["status"]
@@ -887,7 +901,9 @@ def validate_delivery_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
-    if entity_type == "inventory_stock_transaction":
+    if entity_type == "project":
+        _validate_project_projection(payload)
+    elif entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
     elif entity_type == "task":
         _validate_task_projection(payload)
@@ -940,7 +956,9 @@ def validate_update_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
-    if entity_type == "task_dependency":
+    if entity_type == "project":
+        _validate_project_projection(payload, complete=False)
+    elif entity_type == "task_dependency":
         _validate_task_dependency_state(payload)
     elif entity_type == "task" and "status" in payload:
         if payload["status"] not in _TASK_STATUSES:

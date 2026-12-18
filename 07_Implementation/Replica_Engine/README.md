@@ -114,3 +114,6 @@ Task status validation also enforces the backend requirement for an accountable 
 
 
 The Task relationship cross-document validator also checks the backend owner/contributor separation rule when both employee references are visible: an active contributor cannot be the accountable owner of the same Task. Permission-restricted employee references are not compared because their redacted IDs cannot establish identity. Ended contributor history does not prevent the employee from becoming the accountable owner.
+
+
+Project delivery validates the backend status domain (`planned`, `in_progress`, `suspended`, `completed`, `abandoned`) and priority domain (`high`, `normal`, `low`). Partial Project updates validate either domain only when its corresponding field is supplied; omitted fields are not inferred.

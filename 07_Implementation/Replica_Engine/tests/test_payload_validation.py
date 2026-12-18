@@ -68,6 +68,10 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "project":
+        payload["status"] = "planned"
+        payload["priority"] = "normal"
+
     if entity == "task":
         payload["status"] = "proposed"
         payload["priority"] = "normal"
@@ -1227,3 +1231,59 @@ def test_task_owner_update_rejects_explicit_null_for_assigned_status():
 
 def test_task_status_only_update_does_not_assume_omitted_owner_is_null():
     validate_update_payload("task", 1, {"status": "assigned"})
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["planned", "in_progress", "suspended", "completed", "abandoned"],
+)
+def test_project_projection_accepts_backend_status_values(status):
+    payload = make_payload("project")
+    payload["status"] = status
+    validate_delivery_payload("project", 1, payload)
+
+
+@pytest.mark.parametrize("status", ["draft", "active", "closed", ""])
+def test_project_projection_rejects_unsupported_status(status):
+    payload = make_payload("project")
+    payload["status"] = status
+    with pytest.raises(PayloadValidationError, match="project.status"):
+        validate_delivery_payload("project", 1, payload)
+
+
+@pytest.mark.parametrize("priority", ["high", "normal", "low"])
+def test_project_projection_accepts_backend_priority_values(priority):
+    payload = make_payload("project")
+    payload["priority"] = priority
+    validate_delivery_payload("project", 1, payload)
+
+
+@pytest.mark.parametrize("priority", ["urgent", "medium", ""])
+def test_project_projection_rejects_unsupported_priority(priority):
+    payload = make_payload("project")
+    payload["priority"] = priority
+    with pytest.raises(PayloadValidationError, match="project.priority"):
+        validate_delivery_payload("project", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("status", "in_progress"),
+        ("priority", "high"),
+    ],
+)
+def test_project_update_accepts_supported_domain_values(field, value):
+    validate_update_payload("project", 1, {field: value})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("status", "draft"),
+        ("priority", "urgent"),
+    ],
+)
+def test_project_update_rejects_unsupported_domain_values(field, value):
+    with pytest.raises(PayloadValidationError, match=f"project.{field}"):
+        validate_update_payload("project", 1, {field: value})
