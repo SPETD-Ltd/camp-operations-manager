@@ -19866,3 +19866,68 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     )
     assert defects.status_code == 200, defects.text
     assert any(item["id"] == defect_id for item in defects.json())
+
+    # A defect can be linked to multiple repair work orders. Returning one
+    # completed repair to service must not resolve the defect while another
+    # linked work order remains open.
+    shared_defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": reported_at,
+              "category": "mechanical", "severity": "high",
+              "description": "Shared defect requiring two separate repair activities"},
+    )
+    assert shared_defect.status_code == 201, shared_defect.text
+    shared_defect_id = shared_defect.json()["id"]
+    repair_ids = []
+    for suffix in ("A", "B"):
+        created = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+            headers=headers,
+            json={"repair_code": f"DEFECT-MULTI-{suffix}", "priority": "high",
+                  "defect_ids": [shared_defect_id]},
+        )
+        assert created.status_code == 201, created.text
+        repair_ids.append(created.json()["id"])
+
+    def repair_transition(repair_id, status, second, readiness=None):
+        payload = {
+            "status": status,
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": (now + timedelta(seconds=second)).isoformat(),
+            "notes": f"Repair {status}",
+        }
+        if readiness is not None:
+            payload["readiness_outcome"] = readiness
+        return client.post(
+            f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+            headers=headers, json=payload,
+        )
+
+    assert repair_transition(repair_ids[0], "in_progress", 10).status_code == 200
+    assert repair_transition(repair_ids[0], "completed", 11, "ready").status_code == 200
+    first_return = repair_transition(repair_ids[0], "returned_to_service", 12)
+    assert first_return.status_code == 200, first_return.text
+    still_open = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert still_open.status_code == 200, still_open.text
+    remaining = next(item for item in still_open.json() if item["id"] == shared_defect_id)
+    assert remaining["status"] == "repair_planned"
+    assert remaining["resolved_at"] is None
+
+    assert repair_transition(repair_ids[1], "in_progress", 13).status_code == 200
+    assert repair_transition(repair_ids[1], "completed", 14, "ready").status_code == 200
+    final_return = repair_transition(repair_ids[1], "returned_to_service", 15)
+    assert final_return.status_code == 200, final_return.text
+    resolved_shared = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert resolved_shared.status_code == 200, resolved_shared.text
+    completed_defect = next(
+        item for item in resolved_shared.json() if item["id"] == shared_defect_id
+    )
+    assert completed_defect["status"] == "resolved"
+    assert completed_defect["resolved_at"] is not None
