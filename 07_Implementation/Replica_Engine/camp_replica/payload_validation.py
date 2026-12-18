@@ -270,6 +270,11 @@ _IDENTITY_DIFFERENCE_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "task_assignment_history": (("previous_employee_id", "new_employee_id"),),
 }
 
+# The backend dependency end-state CHECK also includes private actor/reason
+# fields. The GM projection deliberately withholds those fields, so enforce
+# the lifecycle invariant available in the delivered contract: is_active and
+# ended_at must describe the same state.
+
 _DECIMAL_FIELDS = {
     "container_capacity_litres", "minimum_stock_threshold",
     "expected_duration_hours", "estimated_hours_per_person",
@@ -602,6 +607,19 @@ def _validate_object(
     _validate_visibility(entity_type, payload, path, complete=complete)
 
 
+def _validate_task_dependency_state(
+    payload: dict[str, Any], *, path: str = "task_dependency"
+) -> None:
+    """Validate the delivered active/ended timestamp portion of the backend CHECK."""
+    if "is_active" not in payload or "ended_at" not in payload:
+        return
+
+    if payload["is_active"] and payload["ended_at"] is not None:
+        _fail(f"{path}.ended_at", "must be null while the dependency is active")
+    if not payload["is_active"] and payload["ended_at"] is None:
+        _fail(f"{path}.ended_at", "is required when the dependency is inactive")
+
+
 def _validate_inventory_stock_transaction(payload: dict[str, Any]) -> None:
     """Mirror the backend's posted stock transaction and line CHECK constraints."""
     path = "inventory_stock_transaction"
@@ -777,10 +795,14 @@ def validate_delivery_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
+    if entity_type == "task_dependency":
+        _validate_task_dependency_state(payload)
     if entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
     elif entity_type in {"employment_period", "employment_status_event"}:
         _validate_employment_projection(entity_type, payload)
+    elif entity_type == "task_dependency":
+        _validate_task_dependency_state(payload)
 
 
 def validate_update_payload(
