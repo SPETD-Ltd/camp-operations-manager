@@ -432,3 +432,19 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-status-delivery-invariants`: clean.
 
 **Related reference:** Draft PR #126, `fix/replica-task-workforce-requirement-invariants`.
+
+## 18 December 2026 — Task accountable-owner delivery invariant
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Audited the backend `ck_operational_task_owner_required` constraint against the Task GM projection.
+- Enforced accountable-owner presence for `assigned`, `acknowledged`, `in_progress`, `blocked`, `suspended`, `completed` and `verified` statuses using `responsible_employee_visibility`.
+- Preserved permission-restricted employee references: a redacted UUID with `restricted` visibility is not treated as a missing owner.
+- Partial updates reject an explicitly null owner for an owner-required status, while an omitted owner remains unknown and is not inferred to be null.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #127, `fix/replica-task-owner-delivery-invariant`.
