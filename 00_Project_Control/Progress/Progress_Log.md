@@ -469,3 +469,19 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-owner-delivery-invariant`: clean.
 
 **Related reference:** Draft PR #128, `fix/replica-task-active-contributor-owner-separation`.
+
+
+## 18 December 2026 — Project status and priority domain validation
+
+**Status:** Implementation complete — local validation pending.
+
+**Work performed:**
+
+- Compared the backend `Project` model CHECK constraints with the registered GM delivery and update fields.
+- Confirmed `status` and `priority` are both delivered and updateable.
+- Added complete-projection and partial-update validation for the backend status and priority domains.
+- Added regression coverage for accepted and rejected values. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #129, `fix/replica-project-domain-validation`.
