@@ -544,3 +544,25 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-project-assignment-invariants`: command completed; no diff-check errors were reported.
 
 **Related reference:** Draft PR #131, `fix/replica-reference-data-domain-invariants`.
+
+
+## 18 December 2026 — Employment date-order validation
+
+**Status:** Completed — local validation passed.
+
+**Work performed:**
+
+- Audited the backend `EmploymentAssignment` and `EmploymentPeriod` date CHECK constraints against the registered GM delivery contracts.
+- Confirmed both entities deliver `start_date` and nullable `end_date`.
+- Added date-order validation requiring `end_date` to be on or after `start_date` for complete delivered employment assignments and periods.
+- Employment-assignment partial updates enforce the comparison when both dates are supplied. The employment-period update allowlist does not expose `start_date`, so its comparison is limited to complete projections.
+- Added regression coverage for reversed dates, equal dates and the employment-assignment partial-update path.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 287 passed in 0.47s.
+- Full Replica Engine suite: 1,095 passed in 5.52s.
+- Cumulative `git diff --check` against `fix/replica-reference-data-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #133, `fix/replica-employment-period-date-invariants`.

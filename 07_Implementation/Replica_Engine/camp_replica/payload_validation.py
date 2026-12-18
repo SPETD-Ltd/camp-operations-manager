@@ -266,6 +266,8 @@ _DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "project_site_assignment": (("start_date", "end_date"),),
     "project_department_assignment": (("start_date", "end_date"),),
     "project_team_appointment": (("start_date", "end_date"),),
+    "employment_assignment": (("start_date", "end_date"),),
+    "employment_period": (("start_date", "end_date"),),
 }
 
 # Mirror CHECK constraints requiring two delivered identity fields to differ.
