@@ -69,6 +69,7 @@ def make_payload(entity):
             payload[field] = value_for(field, nullable)
 
     if entity == "task_dependency":
+        payload["relationship_type"] = "finish_to_start"
         payload["is_active"] = True
         payload["ended_at"] = None
 
