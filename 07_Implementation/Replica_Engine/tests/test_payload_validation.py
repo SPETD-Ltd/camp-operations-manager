@@ -72,6 +72,13 @@ def make_payload(entity):
         payload["status"] = "planned"
         payload["priority"] = "normal"
 
+    if entity == "reference_category":
+        payload["code"] = "TEST_CATEGORY"
+        payload["owner_module"] = "inventory"
+
+    if entity == "reference_item":
+        payload["code"] = "TEST_ITEM"
+
     if entity == "project_site_assignment":
         payload["relationship_type"] = "primary"
 
