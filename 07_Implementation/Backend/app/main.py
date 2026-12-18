@@ -5,7 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import (
     audit, auth, companies, employees, employment, assignments, attendance, overtime, membership_roles,
-    organisation, reference_data, roles, users, sync, compensation, project_teams, project_lifecycle, project_locations, project_relationships, project_handovers, project_priority, project_decisions, operational_plans, operational_plan_structure, operational_tasks, operational_task_collaboration, operational_task_reporting, competency_catalogue, task_workforce_requirements, workforce_planning, employee_competency, employee_authorisations, employee_qualifications, employee_experience, training, inventory, documents, machinery,
+    organisation, reference_data, roles, users, sync, compensation, project_teams, project_lifecycle, project_locations, project_relationships, project_handovers, project_priority, project_decisions, operational_plans, operational_plan_structure, operational_tasks, operational_task_collaboration, operational_task_reporting, competency_catalogue, task_workforce_requirements, workforce_planning, employee_competency, employee_authorisations, employee_qualifications, employee_experience, training, inventory, documents, machinery, machinery_maintenance,
 )
 from app.database import test_database_connection
 
@@ -62,6 +62,7 @@ app.include_router(audit.router, prefix="/api/v1")
 app.include_router(compensation.router, prefix="/api/v1")
 app.include_router(inventory.router, prefix="/api/v1")
 app.include_router(machinery.router, prefix="/api/v1")
+app.include_router(machinery_maintenance.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
