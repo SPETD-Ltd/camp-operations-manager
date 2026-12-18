@@ -21,7 +21,8 @@ from app.schemas.machinery_workshop import (
     MachineryDefectCreate, MachineryDefectRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
-    MachineryOperationalStatusCreate, MachineryOperationalStatusRead,\n    MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
+    MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
+    MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
