@@ -452,7 +452,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Active Task contributor and accountable-owner separation
 
-**Status:** Implemented; local validation pending.
+**Status:** Completed — Backend rule parity implemented and locally validated.
 
 **Work performed:**
 
@@ -462,6 +462,10 @@ A completed design does not automatically mean the software has been implemented
 - Restricted references are not compared, and ended contributor history does not block later assignment as accountable owner.
 - Added regression tests and documented the visibility boundary. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_task_cross_document_validation.py`: 14 passed.
+- Full Replica Engine suite: 1,051 passed in 6.43s.
+- Cumulative `git diff --check` against `fix/replica-task-owner-delivery-invariant`: clean.
 
 **Related reference:** Draft PR #128, `fix/replica-task-active-contributor-owner-separation`.
