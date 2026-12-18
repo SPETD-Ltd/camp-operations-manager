@@ -795,8 +795,6 @@ def validate_delivery_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
-    if entity_type == "task_dependency":
-        _validate_task_dependency_state(payload)
     if entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
     elif entity_type in {"employment_period", "employment_status_event"}:
@@ -839,3 +837,5 @@ def validate_update_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
+    if entity_type == "task_dependency":
+        _validate_task_dependency_state(payload)
