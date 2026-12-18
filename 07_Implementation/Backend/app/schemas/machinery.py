@@ -197,3 +197,57 @@ class MachineryLifecycleEventRead(BaseModel):
     reason: str
     recorded_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryMeterReadingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meter_type: Literal["hour_meter", "odometer", "other"]
+    reading_value: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    unit: str = Field(min_length=1, max_length=20)
+    reading_at: datetime
+    source: Literal["manual", "telematics", "service_report", "import"] = "manual"
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("reading_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Meter reading timestamps must include a timezone")
+        return value
+
+    @field_validator("unit")
+    @classmethod
+    def clean_unit(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not value:
+            raise ValueError("A meter unit is required")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_unit_for_meter(self):
+        expected = {"hour_meter": "hours", "odometer": "km"}
+        if self.meter_type in expected and self.unit != expected[self.meter_type]:
+            raise ValueError(f"{self.meter_type} readings must use '{expected[self.meter_type]}'.")
+        return self
+
+
+class MachineryMeterReadingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    meter_type: str
+    reading_value: Decimal
+    unit: str
+    reading_at: datetime
+    source: str
+    recorded_by_user_id: UUID
+    notes: str | None
+    created_at: datetime
