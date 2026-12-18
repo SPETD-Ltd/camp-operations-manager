@@ -1904,6 +1904,15 @@ def test_tool_handover_projection_rejects_same_employee_on_handover_line():
         validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
 
 
+def test_tool_handover_projection_rejects_duplicate_tool_asset_lines():
+    payload = make_payload("inventory_tool_custody_handover")
+    duplicate = dict(payload["lines"][0])
+    duplicate["id"] = str(uuid.uuid4())
+    payload["lines"].append(duplicate)
+    with pytest.raises(PayloadValidationError, match="must be unique within the handover"):
+        validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
 @pytest.mark.parametrize(("status", "acknowledged_at", "cancelled_at"), [
     ("pending", "2026-12-18T12:00:00+11:00", None),
     ("pending", None, "2026-12-18T12:00:00+11:00"),
