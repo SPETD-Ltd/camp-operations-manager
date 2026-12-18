@@ -10526,8 +10526,8 @@ def test_machinery_project_and_operator_assignments_require_valid_links(api_cont
 def test_machinery_maintenance_plan_and_event_constraints(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
 
     with SessionLocal() as db:
         category = MachineryCategory(
