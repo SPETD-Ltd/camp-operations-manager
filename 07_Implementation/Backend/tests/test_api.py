@@ -19539,10 +19539,12 @@ def test_machinery_operational_status_history_and_current_status(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
     suffix = uuid.uuid4().hex[:10].upper()
+    _, machinery_type = _create_machinery_category_and_type(api_context)
     asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
         headers=headers,
-        json={"asset_code": f"STATUS-{suffix}", "name": "Status Test Excavator"},
+        json={"asset_code": f"STATUS-{suffix}", "name": "Status Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
     )
     assert asset.status_code == 201, asset.text
     base_url = (
