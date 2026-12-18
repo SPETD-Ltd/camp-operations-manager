@@ -1051,3 +1051,18 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test `tests/test_api.py -k machinery_inspection_defect_and_repair_return_to_service -q`: **1 passed, 225 deselected in 7.40s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #154, `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Multi-repair defect close-out protection
+
+**Status:** Implemented; focused local API validation passed.
+
+- Corrected repair return-to-service so a defect linked to multiple repair work orders is not resolved by the first completed repair.
+- Defect remains `in_repair` when another linked repair is in progress/testing, or `repair_planned` when other linked repairs remain planned/assessed/awaiting action.
+- Resolution evidence is written only when no other non-terminal linked repair remains. Terminal `returned_to_service`, `cancelled` and `superseded` repairs are excluded.
+- Added coverage for two separate repair work orders linked to one defect, verifying that the first close-out leaves the defect unresolved and the final close-out resolves it.
+- Reuses existing repair-defect relationships and records; no migration, inventory/payroll integration or sync-policy change.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.90s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related:** Draft PR #155, defect lifecycle foundation; this change is stacked on that branch.
