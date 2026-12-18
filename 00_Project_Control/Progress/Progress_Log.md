@@ -843,7 +843,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery operational overview dashboard API
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Completed — focused local API validation passed.
 
 **Work performed:**
 
@@ -979,6 +979,6 @@ A completed design does not automatically mean the software has been implemented
 - Preserved the distinction between recorded status events and inferred availability; assets without a status event remain unclassified rather than being assumed available.
 - Added bounded list handling and a truncation indicator. Reused the existing append-only status event and asset records; no migration or sync-policy changes.
 
-**Validation:** Pending focused local API test.
+**Validation:** `tests/test_api.py -k "machinery_operational_overview_summarises_workshop_backlog or machinery_operational_status_history_and_current_status"`: 2 passed, 222 deselected in 8.71s.
 
 **Related reference:** Draft PR for `feat/machinery-readiness-aware-overview`.
