@@ -1178,3 +1178,42 @@ def test_task_workforce_requirement_update_accepts_consistent_current_state(upda
 def test_task_workforce_requirement_update_rejects_inconsistent_current_state(update):
     with pytest.raises(PayloadValidationError, match="task_workforce_requirement.superseded_at"):
         validate_update_payload("task_workforce_requirement", 1, update)
+
+@pytest.mark.parametrize("status", ["assigned", "acknowledged", "in_progress", "blocked", "suspended", "completed", "verified"])
+def test_task_status_requiring_owner_rejects_genuinely_absent_employee(status):
+    payload = make_payload("task")
+    payload["status"] = status
+    payload["responsible_employee_id"] = None
+    payload["responsible_employee_visibility"] = "none"
+    with pytest.raises(PayloadValidationError, match="task.responsible_employee_id"):
+        validate_delivery_payload("task", 1, payload)
+
+@pytest.mark.parametrize("status", ["assigned", "acknowledged", "in_progress", "blocked", "suspended", "completed", "verified"])
+def test_task_status_requiring_owner_accepts_permission_restricted_employee(status):
+    payload = make_payload("task")
+    payload["status"] = status
+    payload["responsible_employee_id"] = None
+    payload["responsible_employee_visibility"] = "restricted"
+    if status == "acknowledged":
+        payload["acknowledgement_required"] = True
+        payload["acknowledged_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "in_progress":
+        payload["actual_start_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "blocked":
+        payload["blocked_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "suspended":
+        payload["suspended_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "completed":
+        payload["completed_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "verified":
+        payload["completed_at"] = "2026-12-18T08:00:00+11:00"
+        payload["verified_at"] = "2026-12-18T08:00:00+11:00"
+        payload["verification_required"] = True
+    validate_delivery_payload("task", 1, payload)
+
+def test_task_owner_update_rejects_explicit_null_for_assigned_status():
+    with pytest.raises(PayloadValidationError, match="task.responsible_employee_id"):
+        validate_update_payload("task", 1, {"status": "assigned", "responsible_employee_id": None})
+
+def test_task_status_only_update_does_not_assume_omitted_owner_is_null():
+    validate_update_payload("task", 1, {"status": "assigned"})
