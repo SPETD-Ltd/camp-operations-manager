@@ -355,3 +355,71 @@ class MachineryMeterReadingRead(BaseModel):
     recorded_by_user_id: UUID
     notes: str | None
     created_at: datetime
+
+
+class MachineryOperatorAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_id: UUID
+    assignment_type: Literal["independent", "supervised", "trainee", "relief"]
+    authorisation_id: UUID | None = None
+    supervisor_employee_id: UUID | None = None
+    supervisor_authorisation_id: UUID | None = None
+    start_at: datetime
+    end_at: datetime | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("start_at", "end_at")
+    @classmethod
+    def require_timezone(cls, value):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Operator assignment timestamps must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_dates_and_supervision(self):
+        if self.end_at is not None and self.end_at <= self.start_at:
+            raise ValueError("Assignment end must be later than its start")
+        supervised = self.assignment_type in {"supervised", "trainee"}
+        if supervised and (self.supervisor_employee_id is None or self.supervisor_authorisation_id is None):
+            raise ValueError("Supervised and trainee assignments require a separately authorised supervisor")
+        if not supervised and (self.supervisor_employee_id is not None or self.supervisor_authorisation_id is not None):
+            raise ValueError("Independent and relief assignments cannot specify a supervisor")
+        if self.supervisor_employee_id == self.employee_id:
+            raise ValueError("An operator cannot supervise their own assignment")
+        return self
+
+
+class MachineryOperatorAssignmentEnd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    end_at: datetime
+
+    @field_validator("end_at")
+    @classmethod
+    def require_timezone(cls, value):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Operator assignment timestamps must include a timezone")
+        return value
+
+
+class MachineryOperatorAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    employee_id: UUID
+    assignment_type: str
+    supervisor_employee_id: UUID | None
+    authorisation_id: UUID | None
+    supervisor_authorisation_id: UUID | None
+    start_at: datetime
+    end_at: datetime | None
+    assigned_by_user_id: UUID
+    notes: str | None
+    created_at: datetime
