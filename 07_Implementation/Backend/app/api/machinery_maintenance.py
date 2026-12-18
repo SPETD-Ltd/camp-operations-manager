@@ -20,6 +20,11 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceEventRead,
     MachineryMaintenancePlanCreate,
     MachineryMaintenancePlanRead,
+    MachineryMeterReadingCreate,
+    MachineryMeterReadingRead,
+    MachineryMaintenanceDefer,
+    MachineryMaintenanceComplete,
+    MachineryMaintenanceCancel,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
