@@ -369,3 +369,20 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-assignment-employee-change`: clean.
 
 **Related reference:** Draft PR #123, `fix/replica-task-dependency-end-state`.
+
+
+## 18 December 2026 — Task dependency identity and relationship-type validation
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Continued the backend CHECK-constraint audit for `OperationalTaskDependency`.
+- Confirmed the GM delivery projection includes both task references and `relationship_type`.
+- Added rejection of self-referential dependencies and unsupported relationship types, matching the backend CHECK constraints.
+- Added regression coverage for all four supported relationship types, invalid relationship types, self-reference and distinct task references.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #124, `fix/replica-task-dependency-identity-type`.
