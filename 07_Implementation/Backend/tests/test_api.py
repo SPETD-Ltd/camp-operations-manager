@@ -18857,3 +18857,113 @@ def test_machinery_maintenance_event_requires_due_trigger(api_context):
         json={"notes": "No due trigger"},
     )
     assert response.status_code == 422
+
+
+
+def test_machinery_maintenance_execution_start_defer_cancel(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "EXEC-001", "name": "Execution Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/maintenance-events",
+        headers=headers,
+        json={"due_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()},
+    )
+    assert event.status_code == 201, event.text
+    event_id = event.json()["id"]
+
+    deferred = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/defer",
+        headers=headers,
+        json={"deferred_until": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
+              "defer_reason": "Waiting for service parts"},
+    )
+    assert deferred.status_code == 200, deferred.text
+    assert deferred.json()["status"] == "deferred"
+
+    started_at = datetime.now(timezone.utc) + timedelta(minutes=1)
+    started = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/start",
+        headers=headers,
+        json={"started_at": started_at.isoformat()},
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "in_progress"
+
+    cancelled = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/cancel",
+        headers=headers,
+    )
+    assert cancelled.status_code == 409
+
+
+def test_machinery_maintenance_completion_records_meter_and_next_due(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "EXEC-002", "name": "Completion Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={"due_meter_type": "hour_meter", "due_meter_value": "1250"},
+    )
+    assert event.status_code == 201, event.text
+
+    started_at = datetime.now(timezone.utc)
+    started = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event.json()['id']}/start",
+        headers=headers,
+        json={"started_at": started_at.isoformat()},
+    )
+    assert started.status_code == 200, started.text
+
+    from app.database import SessionLocal
+    from app.models import Employee
+    with SessionLocal() as db:
+        employee = Employee(company_id=api_context["company"]["id"],
+                             employee_number="MAINT-EXEC-01",
+                             first_name="Workshop", last_name="Mechanic")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    completed_at = started_at + timedelta(minutes=90)
+    completed = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event.json()['id']}/complete",
+        headers=headers,
+        json={"performed_at": completed_at.isoformat(),
+              "performed_by_employee_id": employee_id,
+              "performed_meter_value": "1254.5",
+              "next_due_meter_value": "1504.5",
+              "maintenance_reference": "WO-2026-001"},
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["performed_meter_value"] == "1254.50"
+    assert completed.json()["next_due_meter_value"] == "1504.50"
+
+    readings = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+    )
+    assert readings.status_code == 200
+    assert len(readings.json()) == 1
+    assert readings.json()[0]["source"] == "service_report"
