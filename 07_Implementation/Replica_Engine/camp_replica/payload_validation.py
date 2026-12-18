@@ -963,8 +963,13 @@ def _validate_inventory_tool_missing_investigation(
         or ("found_by_employee_id" in payload and found_by is None)
     ):
         _fail("inventory_tool_missing_investigation", "recovered investigation requires delivered resolution and finder details")
-    if status == "confirmed_lost" and found_by is not None:
-        _fail("inventory_tool_missing_investigation", "confirmed-lost investigation cannot contain a finder")
+    if status == "confirmed_lost" and (
+        ("resolved_at" in payload and resolved_at is None) or found_by is not None
+    ):
+        _fail(
+            "inventory_tool_missing_investigation",
+            "confirmed-lost investigation requires resolution and cannot contain a finder",
+        )
 
 
 _INVENTORY_STOCK_RESERVATION_STATUSES = {
