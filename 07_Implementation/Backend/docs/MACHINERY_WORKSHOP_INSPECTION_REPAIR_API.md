@@ -1,0 +1,44 @@
+# Machinery inspections, defects, breakdowns and repair API
+
+All routes are under `/api/v1/companies/{company_id}/machinery`. Read operations require `machinery.read`; writes require `machinery.manage`. Every operation is company-scoped and write operations are audited.
+
+## Inspections
+
+- `POST /assets/{asset_id}/inspections`
+- `GET /assets/{asset_id}/inspections`
+
+Inspection records capture inspector, inspection type, timezone-aware inspection time, machine condition, readiness outcome, optional project/location context, findings and restrictions. A `ready_with_restrictions` outcome requires explicit restrictions.
+
+## Breakdowns
+
+- `POST /assets/{asset_id}/breakdowns`
+- `GET /assets/{asset_id}/breakdowns`
+
+Breakdown reports preserve the original field report, reporter, time, location, symptoms, whether the machine stopped, safety concern, operational impact and initial response. A repair work order may reference the breakdown; creating that work order moves the breakdown to `repair_created`.
+
+## Defects
+
+- `POST /assets/{asset_id}/defects`
+- `GET /assets/{asset_id}/defects`
+
+Defects may originate from an inspection, breakdown or direct observation. Each record captures category, severity, safety relevance, operation restriction, description, immediate action and optional assigned employee. Critical safety-related defects must restrict operation. Defect records remain as history after repair.
+
+## Repair work orders
+
+- `POST /assets/{asset_id}/repairs`
+- `GET /assets/{asset_id}/repairs`
+- `POST /repairs/{repair_id}/transition`
+
+A repair work order can link one breakdown and multiple defects from the same asset. Creating a repair marks linked defects `repair_planned`. Repair transitions are checked against the permitted lifecycle and append a progress event with employee, timestamp and notes. Time spent is accumulated when supplied. Diagnosis, work performed, external assistance, test results and readiness evidence are retained.
+
+Supported transitions:
+- `reported` → `assessed` or `cancelled`
+- `assessed` → `awaiting_parts`, `awaiting_external_assistance`, `in_progress` or `cancelled`
+- `awaiting_parts` / `awaiting_external_assistance` → `in_progress`, the other waiting state, or `cancelled`
+- `in_progress` → waiting state, `testing`, `completed` or `cancelled`
+- `testing` → `in_progress`, `completed` or `cancelled`
+- `completed` → `returned_to_service`
+
+Completion requires a readiness outcome. Returning to service requires a ready or ready-with-restrictions outcome and records the responsible employee and timestamp. Linked defects move to `in_repair` when work starts and to `resolved` when the asset is returned to service.
+
+All employee references are validated against active employees in the same company. Cross-asset, cross-company and invalid lifecycle references are rejected. Existing database tables are reused; this slice adds no migration and makes no sync-policy changes. Production sync remains disabled.
