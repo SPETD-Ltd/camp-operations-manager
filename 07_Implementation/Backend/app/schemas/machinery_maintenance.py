@@ -1,0 +1,128 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class MachineryMaintenancePlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=160)
+    machinery_type_id: UUID | None = None
+    machinery_asset_id: UUID | None = None
+    maintenance_type: Literal["preventive", "lubrication", "inspection", "overhaul", "service", "other"]
+    interval_type: Literal["calendar_days", "operating_hours", "distance_km"]
+    interval_value: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    warning_threshold: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    effective_start_date: date
+    effective_end_date: date | None = None
+    notes: str | None = None
+
+    @field_validator("plan_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Plan code cannot be blank")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Plan name cannot be blank")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_scope_and_dates(self):
+        if (self.machinery_type_id is None) == (self.machinery_asset_id is None):
+            raise ValueError("A plan must target exactly one machinery type or one asset")
+        if self.effective_end_date is not None and self.effective_end_date < self.effective_start_date:
+            raise ValueError("Maintenance plan end date cannot precede its start date")
+        if self.interval_type == "calendar_days" and self.interval_value != self.interval_value.to_integral_value():
+            raise ValueError("Calendar-day intervals must be whole numbers")
+        return self
+
+
+class MachineryMaintenancePlanRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    plan_code: str
+    name: str
+    machinery_type_id: UUID | None
+    machinery_asset_id: UUID | None
+    maintenance_type: str
+    interval_type: str
+    interval_value: Decimal
+    warning_threshold: Decimal | None
+    effective_start_date: date
+    effective_end_date: date | None
+    is_active: bool
+    notes: str | None
+
+
+class MachineryMaintenanceEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    maintenance_plan_id: UUID | None = None
+    due_at: datetime | None = None
+    due_meter_type: Literal["hour_meter", "odometer"] | None = None
+    due_meter_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    notes: str | None = None
+
+    @field_validator("due_at")
+    @classmethod
+    def require_due_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Maintenance due timestamps must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_due_trigger(self):
+        if self.due_at is None and self.due_meter_value is None:
+            raise ValueError("A maintenance event needs a calendar due date or meter due value")
+        if self.due_meter_value is not None and self.due_meter_type is None:
+            raise ValueError("A meter due value requires its meter type")
+        if self.due_meter_value is None and self.due_meter_type is not None:
+            raise ValueError("A meter type requires a meter due value")
+        return self
+
+
+class MachineryMaintenanceEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    maintenance_plan_id: UUID | None
+    status: str
+    due_at: datetime | None
+    due_meter_type: str | None
+    due_meter_value: Decimal | None
+    started_at: datetime | None
+    performed_at: datetime | None
+    performed_meter_value: Decimal | None
+    performed_by_employee_id: UUID | None
+    next_due_at: datetime | None
+    next_due_meter_value: Decimal | None
+    deferred_until: datetime | None
+    defer_reason: str | None
+    maintenance_reference: str | None
+    notes: str | None
+    created_by_user_id: UUID
