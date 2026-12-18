@@ -736,4 +736,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Validation:** Pending focused local API tests.
 
-**Related reference:** Draft PR for `feat/machinery-equipment-register-api`.
+**Related reference:** Draft PR #140, `feat/machinery-equipment-register-api`.
