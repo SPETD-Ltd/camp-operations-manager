@@ -1586,3 +1586,18 @@ A single machinery defect may be linked to more than one repair work order. Retu
 This preserves one defect record across multiple work orders without treating the first completed activity as proof that the whole defect has been rectified. It reuses existing repair/defect links and status records; no migration, inventory integration or sync-policy change is introduced.
 
 **Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
+
+
+## Repair cancellation and defect reassessment — 19 December 2026
+
+**Status:** Implemented; machinery API suite passed locally.
+
+Cancelling a linked repair work order is not evidence that the defect has been rectified. The defect therefore returns to assessment when its final outstanding repair is cancelled, rather than remaining incorrectly marked as repair-planned or in-repair.
+
+- When a repair is cancelled, other linked non-terminal repairs are considered before updating the defect.
+- If another linked repair remains in progress or testing, the defect remains `in_repair`.
+- If other linked repairs remain but none is in progress/testing, the defect remains `repair_planned`.
+- If no other non-terminal linked repair remains, the defect returns to `assessed`; resolution timestamp and notes are cleared.
+- Existing terminal states remain `returned_to_service`, `cancelled` and `superseded`. Cancellation never creates resolution evidence.
+
+**Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
