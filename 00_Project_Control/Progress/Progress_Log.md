@@ -1051,3 +1051,18 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test `tests/test_api.py -k machinery_inspection_defect_and_repair_return_to_service -q`: **1 passed, 225 deselected in 7.40s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #154, `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Machinery defect lifecycle workflow enforcement
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Added an authorised defect transition endpoint with explicit lifecycle rules and company-scoped employee attribution.
+- Prevented skipped workflow stages, backdated lifecycle evidence, premature closure and repair-linked defects being resolved outside repair close-out.
+- Required linked repair work orders before repair planning and an in-progress/testing repair before a defect can move into the in-repair state.
+- Required safety-related accepted-risk defects to remain operationally restricted under a current formal machine safety restriction.
+- Captured resolution timestamp/notes and audit evidence; reopening into repair clears stale resolution evidence.
+- Reused existing defect, repair and safety restriction records. No migration, new table or sync-policy change.
+
+**Validation:** Focused local API test `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
