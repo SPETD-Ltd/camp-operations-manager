@@ -200,6 +200,109 @@ class MachineryLifecycleEventRead(BaseModel):
     created_at: datetime
 
 
+class MachineryProjectAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: UUID
+    start_at: datetime
+    purpose: str | None = Field(default=None, max_length=160)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("start_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Project assignment timestamps must include a timezone")
+        return value
+
+    @field_validator("purpose", "notes")
+    @classmethod
+    def clean_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class MachineryProjectAssignmentEnd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    end_at: datetime
+
+    @field_validator("end_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Project assignment timestamps must include a timezone")
+        return value
+
+
+class MachineryProjectAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    project_id: UUID
+    start_at: datetime
+    end_at: datetime | None
+    assigned_by_user_id: UUID
+    purpose: str | None
+    notes: str | None
+    created_at: datetime
+
+
+class MachineryLocationEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_type: Literal["arrival", "transfer", "departure", "external_service", "other"]
+    to_location_id: UUID | None = None
+    external_location_name: str | None = Field(default=None, max_length=200)
+    effective_at: datetime
+    reason: str = Field(min_length=1, max_length=2000)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("effective_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Location event timestamps must include a timezone")
+        return value
+
+    @field_validator("external_location_name", "reason", "notes")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_destination(self):
+        if self.to_location_id is None and not self.external_location_name:
+            raise ValueError("A registered or external destination is required")
+        if self.to_location_id is not None and self.external_location_name:
+            raise ValueError("Choose either a registered destination or an external location")
+        if self.event_type in {"arrival", "transfer"} and self.to_location_id is None:
+            raise ValueError("Arrival and transfer events require a registered destination")
+        if self.event_type in {"departure", "external_service"} and not self.external_location_name:
+            raise ValueError("Departure and external service events require an external location")
+        if not self.reason:
+            raise ValueError("A reason is required")
+        return self
+
+
+class MachineryLocationEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    event_type: str
+    from_location_id: UUID | None
+    to_location_id: UUID | None
+    external_location_name: str | None
+    effective_at: datetime
+    reason: str
+    notes: str | None
+    recorded_by_user_id: UUID
+    created_at: datetime
+
+
 class MachineryMeterReadingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
