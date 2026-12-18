@@ -484,13 +484,15 @@ def complete_maintenance_event(
 
 @router.post("/maintenance-events/{event_id}/cancel", response_model=MachineryMaintenanceEventRead)
 def cancel_maintenance_event(
-    company_id: UUID, event_id: UUID, payload: MachineryMaintenanceCancel, request: Request,
+    company_id: UUID, event_id: UUID, request: Request, payload: MachineryMaintenanceCancel | None = None,
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     event = _get_event(db, company_id, event_id)
     if event.status in ("in_progress", "completed", "cancelled"):
         raise HTTPException(status_code=409, detail="Completed or cancelled maintenance cannot be cancelled.")
+    if payload is None:
+        raise HTTPException(status_code=422, detail="A cancellation reason is required.")
     previous_status = event.status
     event.status = "cancelled"
     _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.cancelled",
