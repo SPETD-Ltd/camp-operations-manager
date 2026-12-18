@@ -793,7 +793,7 @@ A completed design does not automatically mean the software has been implemented
 - Added permission checks, row locking, audit events, focused API tests and documentation.
 - Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
 
-**Validation:** Pending focused local API tests.
+**Validation:** Focused local API validation passed: **3 passed, 222 deselected in 10.17 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
 
@@ -860,7 +860,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery repair workforce assignments and progress history
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 **Work performed:**
 
@@ -998,3 +998,22 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test passed: **1 passed, 224 deselected in 8.28 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #152, `feat/machinery-maintenance-plan-retirement`.
+
+
+## 2026-12-19 — Preventive maintenance plans remain inactive by default
+
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+- Aligned maintenance-plan creation with confirmed DEC-050: new preventive maintenance schedules are retained as inactive designs until activation is explicitly approved in a future workflow.
+- Inactive plans are excluded from the default active-plan listing and remain visible through historical/inactive listing.
+- Prevented inactive plans from being used to generate scheduled maintenance events.
+- Kept the existing manual maintenance-event workflow available for actual operational records.
+- Updated retirement handling so an inactive, not-yet-retired plan can still be formally retired; a plan with an effective end date cannot be retired twice.
+- No migrations, new tables or sync-policy changes.
+
+**Validation:**
+- Focused `tests/test_api.py -k "machinery_maintenance_plan_creation_and_scope or machinery_maintenance_plan_retirement_preserves_history or machinery_maintenance_event_scheduling_and_meter_type"`: **3 passed, 222 deselected in 10.17s**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #153, `fix/machinery-maintenance-plans-inactive-by-default`.

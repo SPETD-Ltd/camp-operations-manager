@@ -18725,6 +18725,7 @@ def test_machinery_maintenance_plan_creation_and_scope(api_context):
     assert response.status_code == 201, response.text
     assert response.json()["plan_code"] == "EXC-250H"
     assert response.json()["machinery_type_id"] == machinery_type["id"]
+    assert response.json()["is_active"] is False
 
     listed = client.get(
         f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
@@ -18732,7 +18733,15 @@ def test_machinery_maintenance_plan_creation_and_scope(api_context):
         params={"machinery_type_id": machinery_type["id"]},
     )
     assert listed.status_code == 200
-    assert [plan["id"] for plan in listed.json()] == [response.json()["id"]]
+    assert listed.json() == []
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        params={"machinery_type_id": machinery_type["id"], "include_inactive": True},
+    )
+    assert history.status_code == 200
+    assert [plan["id"] for plan in history.json()] == [response.json()["id"]]
 
 
 def test_machinery_maintenance_plan_retirement_preserves_history(api_context):
@@ -18861,8 +18870,9 @@ def test_machinery_maintenance_event_scheduling_and_meter_type(api_context):
         },
     )
     assert plan.status_code == 201, plan.text
+    assert plan.json()["is_active"] is False
 
-    scheduled = client.post(
+    inactive_plan_schedule = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
         headers=headers,
         json={
@@ -18870,6 +18880,17 @@ def test_machinery_maintenance_event_scheduling_and_meter_type(api_context):
             "due_meter_type": "hour_meter",
             "due_meter_value": "1250.00",
             "notes": "Next scheduled service",
+        },
+    )
+    assert inactive_plan_schedule.status_code == 404
+
+    scheduled = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={
+            "due_meter_type": "hour_meter",
+            "due_meter_value": "1250.00",
+            "notes": "Actual service record trigger",
         },
     )
     assert scheduled.status_code == 201, scheduled.text
