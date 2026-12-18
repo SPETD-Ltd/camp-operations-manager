@@ -348,6 +348,16 @@ def transition_repair(
         status_after=payload.status, notes=payload.notes,
     )
     db.add(progress)
+    if payload.status == "returned_to_service" and repair.breakdown_id:
+        breakdown = db.scalar(select(MachineryBreakdown).where(
+            MachineryBreakdown.id == repair.breakdown_id,
+            MachineryBreakdown.company_id == company_id,
+            MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
+        ).with_for_update())
+        if breakdown and breakdown.status not in ("resolved", "cancelled"):
+            breakdown.status = "resolved"
+            breakdown.resolved_at = payload.recorded_at
+            breakdown.resolution_notes = payload.notes
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,
         MachineryRepairDefect.repair_id == repair.id,
