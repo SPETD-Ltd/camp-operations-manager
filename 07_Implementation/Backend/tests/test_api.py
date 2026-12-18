@@ -10241,8 +10241,8 @@ def test_android_device_cannot_pull_unscoped_company_outbox(api_context):
 def test_machinery_core_identity_and_history_constraints(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
 
     with SessionLocal() as db:
         category = MachineryCategory(
