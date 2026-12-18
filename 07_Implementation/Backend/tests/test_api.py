@@ -19083,7 +19083,7 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     reading = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
         headers=headers,
-        json={"meter_type": "hour_meter", "reading_value": "501",
+        json={"meter_type": "hour_meter", "reading_value": "501", "unit": "hours",
               "reading_at": datetime.now(timezone.utc).isoformat(), "source": "manual"},
     )
     assert reading.status_code == 201, reading.text
