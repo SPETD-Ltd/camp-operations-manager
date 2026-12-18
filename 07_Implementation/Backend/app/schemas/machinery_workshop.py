@@ -1,0 +1,221 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _aware(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Timestamp must include a timezone")
+    return value
+
+
+def _clean(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Value cannot be blank")
+    return value
+
+
+class MachineryInspectionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inspector_employee_id: UUID
+    inspection_type: Literal["pre_start", "transfer", "post_breakdown", "post_repair", "periodic", "condition", "other"]
+    inspected_at: datetime
+    machine_condition: Literal["good", "minor_defects", "major_defects", "unsafe", "unknown"]
+    outcome: Literal["ready", "ready_with_restrictions", "defect_found", "further_attention", "not_ready"]
+    project_id: UUID | None = None
+    project_location_id: UUID | None = None
+    summary: str | None = Field(default=None, max_length=5000)
+    recommended_action: str | None = Field(default=None, max_length=5000)
+    restrictions: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("inspected_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @model_validator(mode="after")
+    def restrictions_required(self):
+        if self.outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
+            raise ValueError("Restrictions are required for restricted readiness")
+        return self
+
+
+class MachineryInspectionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    inspector_employee_id: UUID
+    inspection_type: str
+    inspected_at: datetime
+    machine_condition: str
+    outcome: str
+    project_id: UUID | None
+    project_location_id: UUID | None
+    summary: str | None
+    recommended_action: str | None
+    restrictions: str | None
+
+
+class MachineryBreakdownCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reported_by_employee_id: UUID
+    reported_at: datetime
+    project_id: UUID | None = None
+    project_location_id: UUID | None = None
+    location_description: str | None = Field(default=None, max_length=1000)
+    description: str = Field(min_length=1, max_length=5000)
+    symptoms: str | None = Field(default=None, max_length=5000)
+    machine_stopped: bool = True
+    safety_concern: bool = False
+    operational_impact: str | None = Field(default=None, max_length=3000)
+    initial_response: str | None = Field(default=None, max_length=3000)
+
+    @field_validator("reported_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value): return _clean(value)
+
+
+class MachineryBreakdownRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    reported_by_employee_id: UUID
+    reported_at: datetime
+    project_id: UUID | None
+    project_location_id: UUID | None
+    location_description: str | None
+    description: str
+    symptoms: str | None
+    machine_stopped: bool
+    safety_concern: bool
+    operational_impact: str | None
+    initial_response: str | None
+    status: str
+    resolved_at: datetime | None
+    resolution_notes: str | None
+
+
+class MachineryDefectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reported_by_employee_id: UUID
+    inspection_id: UUID | None = None
+    breakdown_id: UUID | None = None
+    assigned_to_employee_id: UUID | None = None
+    reported_at: datetime
+    category: Literal["mechanical", "electrical", "hydraulic", "structural", "tyre_track", "safety", "other"] = "other"
+    severity: Literal["low", "medium", "high", "critical"] = "medium"
+    safety_related: bool = False
+    operation_restricted: bool = False
+    description: str = Field(min_length=1, max_length=5000)
+    immediate_action: str | None = Field(default=None, max_length=3000)
+
+    @field_validator("reported_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value): return _clean(value)
+
+    @model_validator(mode="after")
+    def critical_safety_restriction(self):
+        if self.safety_related and self.severity == "critical" and not self.operation_restricted:
+            raise ValueError("Critical safety defects must restrict operation")
+        return self
+
+
+class MachineryDefectRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    inspection_id: UUID | None
+    breakdown_id: UUID | None
+    reported_by_employee_id: UUID
+    assigned_to_employee_id: UUID | None
+    reported_at: datetime
+    category: str
+    severity: str
+    safety_related: bool
+    operation_restricted: bool
+    description: str
+    immediate_action: str | None
+    status: str
+    resolved_at: datetime | None
+    resolution_notes: str | None
+
+
+class MachineryRepairCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repair_code: str = Field(min_length=1, max_length=60)
+    breakdown_id: UUID | None = None
+    defect_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    priority: Literal["low", "normal", "high", "critical"] = "normal"
+    diagnosis: str | None = Field(default=None, max_length=5000)
+    external_assistance: bool = False
+    external_provider_name: str | None = Field(default=None, max_length=180)
+
+    @field_validator("repair_code")
+    @classmethod
+    def clean_code(cls, value): return _clean(value).upper()
+
+
+class MachineryRepairRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    breakdown_id: UUID | None
+    repair_code: str
+    status: str
+    priority: str
+    diagnosis: str | None
+    work_performed: str | None
+    external_assistance: bool
+    external_provider_name: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    time_spent_minutes: int | None
+    readiness_outcome: str | None
+    restrictions: str | None
+    test_results: str | None
+    returned_to_service_at: datetime | None
+    returned_to_service_by_employee_id: UUID | None
+
+
+class MachineryRepairTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["assessed", "awaiting_parts", "awaiting_external_assistance", "in_progress", "testing", "completed", "cancelled"]
+    recorded_by_employee_id: UUID
+    recorded_at: datetime
+    notes: str = Field(min_length=1, max_length=5000)
+    diagnosis: str | None = Field(default=None, max_length=5000)
+    work_performed: str | None = Field(default=None, max_length=5000)
+    time_spent_minutes: int | None = Field(default=None, ge=0)
+    test_results: str | None = Field(default=None, max_length=5000)
+    readiness_outcome: Literal["ready", "ready_with_restrictions", "further_work", "testing_required", "not_ready"] | None = None
+    restrictions: str | None = Field(default=None, max_length=3000)
+
+    @field_validator("recorded_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value): return _clean(value)
+
+    @model_validator(mode="after")
+    def readiness_rules(self):
+        if self.status == "completed" and self.readiness_outcome is None:
+            raise ValueError("A readiness outcome is required when completing repair work")
+        if self.readiness_outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
+            raise ValueError("Restrictions are required for restricted readiness")
+        return self
