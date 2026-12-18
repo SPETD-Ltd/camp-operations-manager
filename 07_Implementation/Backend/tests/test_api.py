@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry,
+    MachineryRepairLabourEntry, MachineryOperationalStatusEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -339,6 +339,7 @@ def api_context():
             db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
             db.commit()
 
+        db.execute(delete(MachineryOperationalStatusEvent).where(MachineryOperationalStatusEvent.company_id == company_id))
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
@@ -19168,6 +19169,14 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         )
         assert transition.status_code == 200, transition.text
         assert transition.json()["status"] == next_status
+
+    status_history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status/history",
+        headers=headers,
+    )
+    assert status_history.status_code == 200, status_history.text
+    assert status_history.json()[0]["status"] == "available"
+    assert "returned to service" in status_history.json()[0]["reason"].lower()
 
     defects = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
