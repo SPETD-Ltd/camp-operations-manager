@@ -908,3 +908,21 @@ A completed design does not automatically mean the software has been implemented
 
 **Related reference:** Draft PR #147, `feat/machinery-meter-aware-overview`.
 
+
+
+## 2026-12-18 - Machinery project allocation and physical location history
+
+**Branch:** `feat/machinery-project-location-operations`
+
+**Implementation:**
+- Added API operations for assigning active machinery assets to active projects, listing current or historical assignments, and ending assignments.
+- Prevented overlapping project assignments for an asset and preserved assignment actor, purpose, notes and audit history.
+- Added append-only physical location events using existing `ProjectLocation` records, including arrival, transfer, departure and external-service records.
+- Derived each event's previous location from the preceding event and rejected backdated location changes.
+- Added timezone, company-scope, lifecycle, destination, and project-state validation.
+- Reused existing machinery and project-location tables. No migration, new table, or sync-policy change.
+- Added focused API coverage for assignment lifecycle and location history.
+- Added API documentation at `07_Implementation/Backend/docs/MACHINERY_PROJECT_AND_LOCATION_OPERATIONS_API.md`.
+
+**Validation:** Pending focused local API test.
+
