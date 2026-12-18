@@ -859,6 +859,53 @@ def validate_tool_custody_events(
     }
     return_by_id = {value["id"]: value for value in returns}
 
+    # Mirror the partial unique indexes on the append-only event ledger. The
+    # event delivery scope follows visible assets, so all events for each
+    # delivered asset are available for these asset/source-key comparisons.
+    seen_registered_assets: set[tuple[str, str]] = set()
+    seen_stock_sources: set[tuple[str, str, str]] = set()
+    seen_handover_lines: set[tuple[str, str]] = set()
+    seen_investigation_events: set[tuple[str, str, str]] = set()
+    for event in events:
+        company_id = event.get("company_id")
+        event_type = event.get("event_type")
+        asset_id = event.get("tool_asset_id")
+        stock_line_id = event.get("stock_transaction_line_id")
+        handover_line_id = event.get("custody_handover_line_id")
+        investigation_id = event.get("missing_investigation_id")
+
+        if event_type == "registered":
+            key = (company_id, asset_id)
+            if key in seen_registered_assets:
+                raise CrossDocumentValidationError(
+                    f"Tool asset {asset_id} has more than one registration event."
+                )
+            seen_registered_assets.add(key)
+
+        if stock_line_id is not None:
+            key = (company_id, stock_line_id, event_type)
+            if key in seen_stock_sources:
+                raise CrossDocumentValidationError(
+                    f"Tool events repeat stock movement {stock_line_id} for event type {event_type}."
+                )
+            seen_stock_sources.add(key)
+
+        if handover_line_id is not None:
+            key = (company_id, handover_line_id)
+            if key in seen_handover_lines:
+                raise CrossDocumentValidationError(
+                    f"Tool events repeat custody handover line {handover_line_id}."
+                )
+            seen_handover_lines.add(key)
+
+        if investigation_id is not None:
+            key = (company_id, investigation_id, event_type)
+            if key in seen_investigation_events:
+                raise CrossDocumentValidationError(
+                    f"Tool events repeat investigation {investigation_id} for event type {event_type}."
+                )
+            seen_investigation_events.add(key)
+
     for event in events:
         event_id = event["id"]
         asset = assets.get(event["tool_asset_id"])
