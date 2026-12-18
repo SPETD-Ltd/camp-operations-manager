@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from app.schemas.machinery_workshop import (
     MachineryBreakdownCreate, MachineryBreakdownRead,
     MachineryDefectCreate, MachineryDefectRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
+    MachineryOperationalOverviewRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -388,7 +389,7 @@ def transition_repair(
         raise
 
 
-@router.get("/overview")
+@router.get("/overview", response_model=MachineryOperationalOverviewRead)
 def machinery_operational_overview(
     company_id: UUID,
     limit: int = Query(default=20, ge=1, le=100),
@@ -445,8 +446,12 @@ def machinery_operational_overview(
             open_defect_condition,
         )
         .order_by(
-            MachineryDefect.severity == "critical",
-            MachineryDefect.severity == "high",
+            case(
+                (MachineryDefect.severity == "critical", 0),
+                (MachineryDefect.severity == "high", 1),
+                (MachineryDefect.severity == "medium", 2),
+                else_=3,
+            ),
             MachineryDefect.reported_at.desc(),
         )
         .limit(limit)
@@ -459,8 +464,12 @@ def machinery_operational_overview(
             open_repair_condition,
         )
         .order_by(
-            MachineryRepair.priority == "critical",
-            MachineryRepair.priority == "high",
+            case(
+                (MachineryRepair.priority == "critical", 0),
+                (MachineryRepair.priority == "high", 1),
+                (MachineryRepair.priority == "normal", 2),
+                else_=3,
+            ),
             MachineryRepair.created_at.asc(),
         )
         .limit(limit)
