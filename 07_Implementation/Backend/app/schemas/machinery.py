@@ -170,6 +170,13 @@ class MachineryLifecycleChange(BaseModel):
     effective_at: datetime
     reason: str = Field(min_length=1, max_length=2000)
 
+    @field_validator("effective_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Lifecycle event timestamps must include a timezone")
+        return value
+
     @field_validator("reason")
     @classmethod
     def clean_reason(cls, value: str) -> str:
