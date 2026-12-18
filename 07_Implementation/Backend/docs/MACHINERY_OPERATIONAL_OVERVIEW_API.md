@@ -44,3 +44,12 @@ The overview evaluates each open maintenance event against its latest recorded m
 
 The projection is read-only. It does not rewrite maintenance event status or generate new maintenance occurrences.
 
+## Current operator assignments
+
+The overview also returns current operator appointments from the existing operator-assignment records:
+
+- `summary.current_operator_assignments`: total appointments active at the overview generation timestamp.
+- `active_operators`: limited current appointments with asset code/name, employee number/name, assignment type, optional supervisor employee ID and assignment start timestamp.
+- `truncated.active_operators`: indicates that additional current appointments exist beyond the configured `limit`.
+
+Only assignments whose start timestamp has been reached and whose end timestamp is absent or later than the overview generation timestamp are included. The list is read-only and does not infer availability from an operator appointment. It creates no new records, tables or migrations.

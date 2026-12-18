@@ -945,3 +945,18 @@ A completed design does not automatically mean the software has been implemented
 - Initial collection exposed missing imports for the operator-assignment models and schemas; corrected in commit `3fcfd6e`, then reran the test successfully.
 
 **Related reference:** Draft PR #149, `feat/machinery-operator-assignment-operations`.
+
+## 18 December 2026 — Machinery operator-aware operational overview
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Extended the existing workshop overview with a bounded list of operator assignments active at the overview generation timestamp.
+- Added current operator assignment count to the summary and a per-list truncation indicator.
+- Included asset identity, employee number/name, assignment type, supervisor employee ID and assignment start timestamp.
+- Reused the existing operator-assignment and employee records; no new tables, migrations, or sync-policy changes.
+- Extended the operator-assignment API test to verify the overview reflects a newly created current assignment, and updated the overview API documentation.
+
+**Validation:** Focused local API test passed: **1 passed, 222 deselected in 8.34 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Corrected the test fixture to derive its effective authorisation date from the UTC assignment timestamp.
+
+**Related reference:** Draft PR #150, `feat/machinery-operator-aware-overview`.

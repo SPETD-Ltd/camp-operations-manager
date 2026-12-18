@@ -10241,8 +10241,8 @@ def test_android_device_cannot_pull_unscoped_company_outbox(api_context):
 def test_machinery_core_identity_and_history_constraints(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
 
     with SessionLocal() as db:
         category = MachineryCategory(
@@ -10526,8 +10526,8 @@ def test_machinery_project_and_operator_assignments_require_valid_links(api_cont
 def test_machinery_maintenance_plan_and_event_constraints(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
 
     with SessionLocal() as db:
         category = MachineryCategory(
@@ -19452,8 +19452,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
     suffix = uuid.uuid4().hex[:10].upper()
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
     _, machinery_type = _create_machinery_category_and_type(api_context)
     asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
@@ -19507,6 +19507,16 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert assigned.status_code == 201, assigned.text
     assignment_id = assigned.json()["id"]
     assert assigned.json()["assigned_by_user_id"] == api_context["user_id"]
+    overview = client.get(
+        f"/api/v1/companies/{company_id}/machinery/overview",
+        headers=headers,
+    )
+    assert overview.status_code == 200, overview.text
+    overview_data = overview.json()
+    assert overview_data["summary"]["current_operator_assignments"] == 1
+    assert len(overview_data["active_operators"]) == 1
+    assert overview_data["active_operators"][0]["employee_id"] == employee_id
+    assert overview_data["active_operators"][0]["asset_code"] == asset.json()["asset_code"]
     duplicate = client.post(
         url, headers=headers,
         json={"employee_id": employee_id, "assignment_type": "independent",

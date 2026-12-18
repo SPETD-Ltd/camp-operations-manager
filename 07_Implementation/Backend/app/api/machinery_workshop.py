@@ -11,7 +11,7 @@ from app.models import (
     Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryMaintenanceEvent,
-    MachineryMeterReading,
+    MachineryMeterReading, MachineryOperatorAssignment,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
@@ -523,6 +523,37 @@ def machinery_operational_overview(
         ) or 0
 
     active_assets = count(MachineryAsset, MachineryAsset.lifecycle_status == "active")
+    active_operator_condition = (
+        MachineryOperatorAssignment.start_at <= now,
+        (MachineryOperatorAssignment.end_at.is_(None)
+         | (MachineryOperatorAssignment.end_at > now)),
+    )
+    active_operator_count = count(MachineryOperatorAssignment, *active_operator_condition)
+    operator_rows = db.execute(
+        select(
+            MachineryOperatorAssignment,
+            MachineryAsset.asset_code,
+            MachineryAsset.name,
+            Employee.employee_number,
+            Employee.first_name,
+            Employee.last_name,
+        )
+        .join(MachineryAsset, MachineryAsset.id == MachineryOperatorAssignment.machinery_asset_id)
+        .join(Employee, Employee.id == MachineryOperatorAssignment.employee_id)
+        .where(
+            MachineryOperatorAssignment.company_id == company_id,
+            *active_operator_condition,
+        )
+        .order_by(
+            MachineryAsset.asset_code,
+            Employee.last_name,
+            Employee.first_name,
+            MachineryOperatorAssignment.id,
+        )
+        .limit(limit + 1)
+    ).all()
+    active_operator_truncated = len(operator_rows) > limit
+    operator_rows = operator_rows[:limit]
     open_breakdown_condition = MachineryBreakdown.status.not_in(("resolved", "cancelled"))
     open_defect_condition = MachineryDefect.status.in_(
         ("open", "assessed", "repair_planned", "in_repair")
@@ -701,6 +732,7 @@ def machinery_operational_overview(
         "due_within_days": due_within_days,
         "summary": {
             "active_assets": active_assets,
+            "current_operator_assignments": active_operator_count,
             "assets_with_recorded_operational_restrictions": len(restricted_asset_ids),
             "open_breakdowns": count(MachineryBreakdown, open_breakdown_condition),
             "open_defects": count(MachineryDefect, open_defect_condition),
@@ -748,11 +780,30 @@ def machinery_operational_overview(
             }
             for row, code, name in repair_rows
         ],
+        "active_operators": [
+            {
+                "assignment_id": assignment.id,
+                "asset_id": assignment.machinery_asset_id,
+                "asset_code": asset_code,
+                "asset_name": asset_name,
+                "employee_id": assignment.employee_id,
+                "employee_number": employee_number,
+                "employee_name": " ".join(
+                    part for part in (first_name, last_name) if part
+                ),
+                "assignment_type": assignment.assignment_type,
+                "supervisor_employee_id": assignment.supervisor_employee_id,
+                "start_at": assignment.start_at,
+            }
+            for assignment, asset_code, asset_name, employee_number,
+                first_name, last_name in operator_rows
+        ],
         "maintenance": maintenance_rows,
         "truncated": {
             "breakdowns": len(breakdown_rows) == limit,
             "defects": len(defect_rows) == limit,
             "repairs": len(repair_rows) == limit,
             "maintenance": maintenance_truncated,
+            "active_operators": active_operator_truncated,
         },
     }
