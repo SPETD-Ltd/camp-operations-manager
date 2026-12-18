@@ -589,3 +589,20 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-employment-period-date-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #134, `fix/replica-stock-reservation-domain-invariants`.
+
+## 18 December 2026 — Reusable tool asset domain validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the InventoryToolAsset backend CHECK constraints against the registered GM delivery projection and update allowlist.
+- Confirmed the complete projection includes asset tag, status, stock condition and all three current custody references. The entity permits partial updates to status, condition and custody references.
+- Added complete-projection validation for uppercase/non-empty asset tags, supported status and condition domains, and the backend's status-dependent custody shape.
+- Partial updates validate supplied status and condition domains. The cross-field custody rule is enforced only when all five dependent fields are supplied together; omitted state is not inferred.
+- Added regression coverage for every supported status, valid and invalid custody combinations, domain failures and partial-update boundaries.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
