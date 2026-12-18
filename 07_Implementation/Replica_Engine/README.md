@@ -120,3 +120,5 @@ Project delivery validates the backend status domain (`planned`, `in_progress`, 
 
 
 Project site assignments, department assignments, and team appointments validate their delivered relationship domains against backend CHECK constraints. Their optional `end_date` must be on or after `start_date`; an open-ended assignment remains valid. The GM projection exposes all fields needed for these checks.
+
+Employment-period delivery also enforces the backend date-order CHECK: a non-null separation date cannot precede the employment period's start date. Same-day commencement and separation dates remain valid. Private status actor and reason fields remain outside the GM projection.
