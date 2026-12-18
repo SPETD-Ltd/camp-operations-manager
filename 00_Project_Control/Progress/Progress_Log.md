@@ -939,6 +939,9 @@ A completed design does not automatically mean the software has been implemented
 - Captured assigning user and audit events; added focused API test and documentation.
 - No new tables, migrations or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused local API test.
+**Validation:**
+- Focused local API test: **1 passed, 222 deselected in 5.51 seconds**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Initial collection exposed missing imports for the operator-assignment models and schemas; corrected in commit `3fcfd6e`, then reran the test successfully.
 
-**Related reference:** Draft PR for feat/machinery-operator-assignment-operations.
+**Related reference:** Draft PR #149, `feat/machinery-operator-assignment-operations`.
