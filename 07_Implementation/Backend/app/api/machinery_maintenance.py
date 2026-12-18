@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
-    Employee,\n    MachineryAsset,
+    Employee,
+    MachineryAsset,
     MachineryMaintenanceEvent,
     MachineryMaintenancePlan,
+    MachineryMeterReading,
     MachineryType,
 )
 from app.request_context import get_client_ip
