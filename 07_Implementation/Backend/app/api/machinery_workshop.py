@@ -544,9 +544,38 @@ def transition_repair(
         if defect and payload.status == "in_progress":
             defect.status = "in_repair"
         elif defect and payload.status == "returned_to_service":
-            defect.status = "resolved"
-            defect.resolved_at = payload.recorded_at
-            defect.resolution_notes = payload.notes
+            # A defect may be addressed by several repair work orders. Closing one
+            # work order must not resolve the defect while another linked repair
+            # remains open.
+            remaining_repairs = db.scalars(
+                select(MachineryRepair)
+                .join(
+                    MachineryRepairDefect,
+                    (MachineryRepairDefect.repair_id == MachineryRepair.id)
+                    & (MachineryRepairDefect.company_id == MachineryRepair.company_id),
+                )
+                .where(
+                    MachineryRepairDefect.company_id == company_id,
+                    MachineryRepairDefect.defect_id == defect.id,
+                    MachineryRepair.id != repair.id,
+                    MachineryRepair.status.notin_(
+                        ("returned_to_service", "cancelled", "superseded")
+                    ),
+                )
+                .with_for_update(of=MachineryRepair)
+            ).all()
+            if remaining_repairs:
+                defect.status = (
+                    "in_repair"
+                    if any(item.status in ("in_progress", "testing") for item in remaining_repairs)
+                    else "repair_planned"
+                )
+                defect.resolved_at = None
+                defect.resolution_notes = None
+            else:
+                defect.status = "resolved"
+                defect.resolved_at = payload.recorded_at
+                defect.resolution_notes = payload.notes
     _audit(db, auth, request, company_id, "machinery_repair", repair.id,
            "machinery_repair.status_changed", {
                "previous_status": previous, "new_status": payload.status,
