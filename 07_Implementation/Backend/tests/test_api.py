@@ -19199,6 +19199,14 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     )
     assert meter_reading.status_code == 201, meter_reading.text
 
+    readiness_event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/operational-status",
+        headers=headers,
+        json={"status": "out_of_service", "effective_at": now,
+              "reason": "Awaiting safe return-to-service verification"},
+    )
+    assert readiness_event.status_code == 201, readiness_event.text
+
     overview = client.get(
         f"/api/v1/companies/{company_id}/machinery/overview",
         headers=headers,
@@ -19206,6 +19214,9 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     assert overview.status_code == 200, overview.text
     data = overview.json()
     assert data["summary"]["active_assets"] == 1
+    assert data["summary"]["current_operational_statuses"] == {"out_of_service": 1}
+    assert data["readiness"][0]["event_id"] == readiness_event.json()["id"]
+    assert data["readiness"][0]["status"] == "out_of_service"
     assert data["summary"]["assets_with_recorded_operational_restrictions"] == 1
     assert data["summary"]["open_breakdowns"] == 1
     assert data["summary"]["open_repairs"] == 1

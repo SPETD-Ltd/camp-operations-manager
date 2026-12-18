@@ -843,7 +843,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery operational overview dashboard API
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Completed — focused local API validation passed.
 
 **Work performed:**
 
@@ -967,3 +967,18 @@ A completed design does not automatically mean the software has been implemented
 - Restricted status requires a linked, current safety restriction explicitly targeting the same machine; non-restricted statuses cannot carry a restriction link.
 - Added timezone-aware payload validation, tenant/asset scoping, audit events and API coverage for current status, history and invalid restriction payloads.
 - Reused existing machinery status-event and safety restriction tables. No migration or sync-policy changes.
+
+
+## 2026-12-19 — Machinery readiness-aware operational overview
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Extended the workshop overview to project each active asset's latest effective operational status event as at the overview generation time.
+- Added current status counts and a priority-ordered readiness list, including the linked safety restriction reference, effective timestamp and recorded reason.
+- Preserved the distinction between recorded status events and inferred availability; assets without a status event remain unclassified rather than being assumed available.
+- Added bounded list handling and a truncation indicator. Reused the existing append-only status event and asset records; no migration or sync-policy changes.
+
+**Validation:** `tests/test_api.py -k "machinery_operational_overview_summarises_workshop_backlog or machinery_operational_status_history_and_current_status"`: 2 passed, 222 deselected in 8.71s.
+
+**Related reference:** Draft PR for `feat/machinery-readiness-aware-overview`.
