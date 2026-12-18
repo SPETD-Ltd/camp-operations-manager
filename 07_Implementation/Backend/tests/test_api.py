@@ -18967,3 +18967,51 @@ def test_machinery_maintenance_completion_records_meter_and_next_due(api_context
     assert readings.status_code == 200
     assert len(readings.json()) == 1
     assert readings.json()[0]["source"] == "service_report"
+
+
+def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "DUE-001", "name": "Due Status Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    calendar_event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={"due_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()},
+    )
+    assert calendar_event.status_code == 201, calendar_event.text
+
+    meter_event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={"due_meter_type": "hour_meter", "due_meter_value": "500"},
+    )
+    assert meter_event.status_code == 201, meter_event.text
+
+    reading = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "501",
+              "reading_at": datetime.now(timezone.utc).isoformat(), "source": "manual"},
+    )
+    assert reading.status_code == 201, reading.text
+
+    overdue = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events",
+        headers=headers,
+        params={"machinery_asset_id": asset_id, "event_status": "overdue"},
+    )
+    assert overdue.status_code == 200, overdue.text
+    assert {item["id"] for item in overdue.json()} == {
+        calendar_event.json()["id"], meter_event.json()["id"]
+    }
