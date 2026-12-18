@@ -19948,7 +19948,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     cancelled_repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
         headers=headers,
-        json={"repair_code": "DEFECT-CANCEL-001", "priority": "medium",
+        json={"repair_code": "DEFECT-CANCEL-001", "priority": "normal",
               "defect_ids": [cancelled_defect.json()["id"]]},
     )
     assert cancelled_repair.status_code == 201, cancelled_repair.text
