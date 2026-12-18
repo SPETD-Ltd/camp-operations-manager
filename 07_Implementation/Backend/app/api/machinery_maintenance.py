@@ -206,7 +206,7 @@ def list_maintenance_events(
             event.status = projected_status
         if event_status is None or event.status == event_status:
             projected.append(event)
-    return projected[offset:offset + limit] if event_status is not None else projected
+    return projected
 
 
 @router.post(
