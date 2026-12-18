@@ -193,7 +193,7 @@ class MachineryRepairRead(BaseModel):
 
 class MachineryRepairTransition(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    status: Literal["assessed", "awaiting_parts", "awaiting_external_assistance", "in_progress", "testing", "completed", "cancelled"]
+    status: Literal["assessed", "awaiting_parts", "awaiting_external_assistance", "in_progress", "testing", "completed", "returned_to_service", "cancelled"]
     recorded_by_employee_id: UUID
     recorded_at: datetime
     notes: str = Field(min_length=1, max_length=5000)
