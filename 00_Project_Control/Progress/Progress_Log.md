@@ -1034,3 +1034,20 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test: **1 passed, 225 deselected in 7.10s**. Test database migration applied successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Repair return-to-service operational status synchronization
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Connected repair return-to-service to the machine's append-only operational-status history.
+- A completed repair with technical readiness `ready` now records the machine as `available`; `ready_with_restrictions` records it as `restricted`.
+- Restricted return requires a same-company, active/review-pending safety restriction whose target is the repaired machine and whose effective dates cover the return timestamp.
+- Validates the return timestamp against repair completion, locks the restriction during validation, and rejects invalid or mismatched restriction references.
+- Emits the machinery operational-status audit event with the repair and restriction references.
+- Reuses existing status and safety-restriction records. No additional migration, new table or sync-policy change.
+
+**Validation:** Focused local API test `tests/test_api.py -k machinery_inspection_defect_and_repair_return_to_service -q`: **1 passed, 225 deselected in 7.40s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #154, `feat/machinery-repair-labour-time-recording`.
