@@ -627,6 +627,10 @@ A completed design does not automatically mean the software has been implemented
 - Added regression tests and updated the Replica Engine README.
 - No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 382 passed in 0.70s.
+- Full Replica Engine suite: 1,190 passed in 6.49s.
+- Cumulative `git diff --check` against `fix/replica-tool-asset-domain-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #136, fix/replica-tool-custody-event-domain-invariants.
