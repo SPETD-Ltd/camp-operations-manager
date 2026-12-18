@@ -1407,6 +1407,39 @@ def test_project_assignment_projection_rejects_end_date_before_start_date(entity
 
 @pytest.mark.parametrize(
     "entity",
+    ["employment_assignment", "employment_period"],
+)
+def test_employment_projection_rejects_end_date_before_start_date(entity):
+    payload = make_payload(entity)
+    payload["start_date"] = "2026-12-10"
+    payload["end_date"] = "2026-12-09"
+    with pytest.raises(PayloadValidationError, match="end_date"):
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    "entity",
+    ["employment_assignment", "employment_period"],
+)
+def test_employment_projection_accepts_equal_start_and_end_dates(entity):
+    payload = make_payload(entity)
+    payload["start_date"] = "2026-12-10"
+    payload["end_date"] = "2026-12-10"
+    validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+def test_employment_assignment_update_rejects_reversed_dates():
+    payload = {"start_date": "2026-12-10", "end_date": "2026-12-09"}
+    with pytest.raises(PayloadValidationError, match="end_date"):
+        validate_update_payload(
+            "employment_assignment",
+            CONTRACTS["employment_assignment"]["schema_version"],
+            payload,
+        )
+
+
+@pytest.mark.parametrize(
+    "entity",
     [
         "project_site_assignment",
         "project_department_assignment",
