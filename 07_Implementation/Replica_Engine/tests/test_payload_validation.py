@@ -1848,6 +1848,7 @@ def test_tool_missing_investigation_projection_rejects_invalid_domains(field, va
     ("recovered", None, "employee"),
     ("recovered", "2026-12-18T12:00:00+11:00", None),
     ("confirmed_lost", "2026-12-18T12:00:00+11:00", "employee"),
+    ("confirmed_lost", None, None),
 ])
 def test_tool_missing_investigation_projection_rejects_invalid_lifecycle_shapes(status, resolved_at, found_by):
     payload = make_payload("inventory_tool_missing_investigation")
