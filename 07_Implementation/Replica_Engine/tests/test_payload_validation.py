@@ -1433,7 +1433,7 @@ def test_employment_period_projection_accepts_equal_dates_when_separated():
     payload["status"] = "resigned"
     payload["start_date"] = "2026-12-10"
     payload["end_date"] = "2026-12-10"
-    payload["status_changed_at"] = "2026-12-10T12:00:00Z"
+    payload["status_changed_at"] = "2026-12-10T12:00:00+00:00"
     validate_delivery_payload(
         "employment_period",
         CONTRACTS["employment_period"]["schema_version"],
