@@ -36,7 +36,7 @@ from app.models.machinery import (
     MachineryOperatorAssignment, MachineryMeterReading,
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
-    MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent, MachineryRepairLabourEntry,
 )
 from app.models.project_team import ProjectTeamAppointment
 from app.models.project_handover import ProjectTeamHandover
@@ -140,6 +140,7 @@ __all__ = [
     "MachineryRepairDefect",
     "MachineryRepairAssignment",
     "MachineryRepairProgressEvent",
+    "MachineryRepairLabourEntry",
     "SafetyHazard",
     "SafetyStopWorkAction",
     "SafetyStopWorkTarget",

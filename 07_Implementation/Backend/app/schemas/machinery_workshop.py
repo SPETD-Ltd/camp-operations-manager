@@ -203,6 +203,7 @@ class MachineryRepairTransition(BaseModel):
     test_results: str | None = Field(default=None, max_length=5000)
     readiness_outcome: Literal["ready", "ready_with_restrictions", "further_work", "testing_required", "not_ready"] | None = None
     restrictions: str | None = Field(default=None, max_length=3000)
+    safety_restriction_id: UUID | None = None
 
     @field_validator("recorded_at")
     @classmethod
@@ -216,8 +217,11 @@ class MachineryRepairTransition(BaseModel):
     def readiness_rules(self):
         if self.status == "completed" and self.readiness_outcome is None:
             raise ValueError("A readiness outcome is required when completing repair work")
-        if self.readiness_outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
-            raise ValueError("Restrictions are required for restricted readiness")
+        if self.readiness_outcome == "ready_with_restrictions":
+            if not (self.restrictions or "").strip():
+                raise ValueError("Restrictions are required for restricted readiness")
+        if self.safety_restriction_id is not None and self.status != "returned_to_service":
+            raise ValueError("A safety restriction may only be linked during the return-to-service transition")
         return self
 
 
@@ -231,6 +235,35 @@ class MachineryOperationalOverviewRead(BaseModel):
     repairs: list[dict]
     maintenance: list[dict]
     truncated: dict
+
+
+class MachineryRepairLabourEntryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    employee_id: UUID
+    worked_at: datetime
+    minutes_spent: int = Field(ge=1, le=1440)
+    work_description: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("worked_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("work_description")
+    @classmethod
+    def clean_description(cls, value): return _clean(value)
+
+
+class MachineryRepairLabourEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    repair_id: UUID
+    employee_id: UUID
+    recorded_by_user_id: UUID
+    worked_at: datetime
+    minutes_spent: int
+    work_description: str
+    created_at: datetime
 
 
 class MachineryRepairAssignmentCreate(BaseModel):

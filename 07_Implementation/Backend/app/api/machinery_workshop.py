@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import (
     Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryMaintenanceEvent,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -22,6 +22,7 @@ from app.schemas.machinery_workshop import (
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
+    MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -325,6 +326,8 @@ def transition_repair(
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
     if repair.started_at and payload.recorded_at < repair.started_at:
         raise HTTPException(422, "Repair event cannot precede its start time.")
+    if repair.completed_at and payload.status == "returned_to_service" and payload.recorded_at < repair.completed_at:
+        raise HTTPException(422, "Return-to-service time cannot precede repair completion.")
     previous = repair.status
     repair.status = payload.status
     if payload.status == "in_progress" and repair.started_at is None:
@@ -346,6 +349,60 @@ def transition_repair(
             raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
         repair.returned_to_service_at = payload.recorded_at
         repair.returned_to_service_by_employee_id = employee.id
+        status_value = "restricted" if repair.readiness_outcome == "ready_with_restrictions" else "available"
+        if status_value == "restricted":
+            restriction = db.scalar(
+                select(SafetyOperationalRestriction)
+                .join(
+                    SafetyRestrictionTarget,
+                    (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+                    & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+                )
+                .where(
+                    SafetyOperationalRestriction.id == payload.safety_restriction_id,
+                    SafetyOperationalRestriction.company_id == company_id,
+                    SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+                    SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
+                    SafetyOperationalRestriction.expires_at.is_(None)
+                    | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
+                    SafetyRestrictionTarget.company_id == company_id,
+                    SafetyRestrictionTarget.target_type == "machine",
+                    SafetyRestrictionTarget.machinery_asset_id == repair.machinery_asset_id,
+                ).with_for_update(of=SafetyOperationalRestriction)
+            )
+            if restriction is None:
+                raise HTTPException(422, "The linked safety restriction must be current and target this machine.")
+        else:
+            if payload.safety_restriction_id is not None:
+                raise HTTPException(422, "A safety restriction cannot be linked to an unrestricted return-to-service event.")
+            restriction = None
+        status_event = MachineryOperationalStatusEvent(
+            company_id=company_id,
+            machinery_asset_id=repair.machinery_asset_id,
+            status=status_value,
+            safety_restriction_id=restriction.id if restriction else None,
+            effective_at=payload.recorded_at,
+            reason=f"Repair {repair.repair_code} returned to service: {payload.notes}",
+            notes=repair.restrictions if status_value == "restricted" else payload.notes,
+            recorded_by_user_id=auth.user.id,
+        )
+        db.add(status_event)
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_operational_status_event", status_event.id,
+            "machinery.operational_status.recorded",
+            {
+                "asset_id": str(repair.machinery_asset_id),
+                "status": status_event.status,
+                "effective_at": status_event.effective_at.isoformat(),
+                "repair_id": str(repair.id),
+                "safety_restriction_id": (
+                    str(status_event.safety_restriction_id)
+                    if status_event.safety_restriction_id else None
+                ),
+            },
+        )
     progress = MachineryRepairProgressEvent(
         company_id=company_id, repair_id=repair.id, recorded_by_employee_id=employee.id,
         event_type="status_change", recorded_at=payload.recorded_at,
@@ -392,6 +449,94 @@ def transition_repair(
         raise
 
 
+
+
+@router.post(
+    "/repairs/{repair_id}/labour-entries",
+    response_model=MachineryRepairLabourEntryRead,
+    status_code=201,
+)
+def record_repair_labour(
+    company_id: UUID, repair_id: UUID, payload: MachineryRepairLabourEntryCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status in ("returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A closed repair cannot receive labour entries.")
+    employee = _employee(db, company_id, payload.employee_id)
+    assignment = db.scalar(select(MachineryRepairAssignment).where(
+        MachineryRepairAssignment.company_id == company_id,
+        MachineryRepairAssignment.repair_id == repair.id,
+        MachineryRepairAssignment.employee_id == employee.id,
+        MachineryRepairAssignment.assigned_at <= payload.worked_at,
+        (MachineryRepairAssignment.unassigned_at.is_(None)
+         | (MachineryRepairAssignment.unassigned_at >= payload.worked_at)),
+    ).order_by(MachineryRepairAssignment.assigned_at.desc()).limit(1))
+    if assignment is None:
+        raise HTTPException(
+            409, "The mechanic must have an assignment covering the recorded work time."
+        )
+    if repair.started_at and payload.worked_at < repair.started_at:
+        raise HTTPException(422, "Labour time cannot precede the repair start time.")
+    if repair.completed_at and payload.worked_at > repair.completed_at:
+        raise HTTPException(422, "Labour time cannot follow the repair completion time.")
+    entry = MachineryRepairLabourEntry(
+        company_id=company_id, repair_id=repair.id, employee_id=employee.id,
+        recorded_by_user_id=auth.user.id, worked_at=payload.worked_at,
+        minutes_spent=payload.minutes_spent,
+        work_description=payload.work_description,
+    )
+    db.add(entry)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_repair_labour_entry", entry.id,
+               "machinery_repair.labour_recorded", {
+                   "repair_id": str(repair.id), "employee_id": str(employee.id),
+                   "worked_at": payload.worked_at.isoformat(),
+                   "minutes_spent": payload.minutes_spent,
+               })
+        db.commit()
+        db.refresh(entry)
+        return entry
+    except IntegrityError:
+        _integrity_conflict(db, "Labour entry references invalid company data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/repairs/{repair_id}/labour-entries",
+    response_model=list[MachineryRepairLabourEntryRead],
+)
+def list_repair_labour(
+    company_id: UUID, repair_id: UUID, employee_id: UUID | None = None,
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    stmt = select(MachineryRepairLabourEntry).where(
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.repair_id == repair.id,
+    )
+    if employee_id is not None:
+        stmt = stmt.where(MachineryRepairLabourEntry.employee_id == employee_id)
+    return db.scalars(
+        stmt.order_by(MachineryRepairLabourEntry.worked_at.desc(),
+                      MachineryRepairLabourEntry.id)
+        .offset(offset).limit(limit)
+    ).all()
 
 
 @router.post("/repairs/{repair_id}/assignments", response_model=MachineryRepairAssignmentRead, status_code=201)
