@@ -10,7 +10,7 @@ Provides controlled execution workflows for scheduled machinery maintenance occu
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/defer` records a future deferral timestamp and mandatory reason for work that has not started.
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/complete` records completion time, performing employee, optional service meter reading, next due date and/or next meter threshold, reference and notes.
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/cancel` cancels an unstarted event.
-- `POST /companies/{company_id}/machinery/assets/{asset_id}/meter-readings` records an append-only manual, telematics or service-report meter observation.\n- `GET /companies/{company_id}/machinery/assets/{asset_id}/meter-readings` lists the asset's recorded meter history.
+- `POST /companies/{company_id}/machinery/assets/{asset_id}/meter-readings` records an append-only manual, telematics or service-report meter observation.\n- `GET /companies/{company_id}/machinery/assets/{asset_id}/meter-readings` lists the asset's recorded meter history.\n- `GET /companies/{company_id}/machinery/maintenance-events` projects due state from calendar and latest compatible meter readings.
 
 ## Integrity and permissions
 
@@ -20,4 +20,4 @@ No migration or sync-policy changes are introduced. Production sync remains disa
 
 ## Current boundaries
 
-Automatic due/overdue status evaluation, inspections, defects and repair workflows remain separate future slices. Meter readings are append-only and cannot move backwards in value or recorded time.
+Due status is projected at read time without mutating stored workflow state: an event is due when its calendar or meter threshold is reached, and overdue when the calendar deadline has passed or the meter reading exceeds its threshold. Deferred events remain deferred until their deferral time. Inspections, defects and repair workflows remain separate future slices. Meter readings are append-only and cannot move backwards in value or recorded time.
