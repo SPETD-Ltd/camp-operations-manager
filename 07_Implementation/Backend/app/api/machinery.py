@@ -615,6 +615,219 @@ def record_machinery_location_event(
         raise
 
 
+
+def _valid_operator_authorisations(db, company_id, employee_id, machinery_type, at_start, at_end):
+    requirements = db.scalars(select(MachineryTypeAuthorisationRequirement).where(
+        MachineryTypeAuthorisationRequirement.company_id == company_id,
+        MachineryTypeAuthorisationRequirement.machinery_type_id == machinery_type.id,
+        MachineryTypeAuthorisationRequirement.is_required.is_(True),
+    )).all()
+    grants = db.scalars(select(EmployeeOperationalAuthorisation).where(
+        EmployeeOperationalAuthorisation.company_id == company_id,
+        EmployeeOperationalAuthorisation.employee_id == employee_id,
+        EmployeeOperationalAuthorisation.status == "active",
+        EmployeeOperationalAuthorisation.scope_type == "equipment_type",
+        EmployeeOperationalAuthorisation.scope_code == machinery_type.code,
+        EmployeeOperationalAuthorisation.effective_start_date <= at_start.date(),
+        (EmployeeOperationalAuthorisation.expiry_date.is_(None))
+        | (EmployeeOperationalAuthorisation.expiry_date >= (at_end.date() if at_end else at_start.date())),
+    )).all()
+    valid = []
+    for grant in grants:
+        definition = db.scalar(select(AuthorisationDefinition).where(
+            AuthorisationDefinition.id == grant.authorisation_definition_id,
+            AuthorisationDefinition.company_id == company_id,
+            AuthorisationDefinition.is_active.is_(True),
+            AuthorisationDefinition.scope_type == "equipment_type",
+        ))
+        if definition is not None:
+            valid.append(grant)
+    for requirement in requirements:
+        if not any(
+            grant.authorisation_definition_id == requirement.authorisation_definition_id
+            and grant.authorisation_level.upper() == requirement.minimum_authorisation_level.upper()
+            for grant in valid
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="The employee does not hold every required, current authorisation for this machinery type.",
+            )
+    if not requirements and machinery_type.requires_operator_authorisation:
+        raise HTTPException(
+            status_code=409,
+            detail="Required operator authorisations have not yet been configured for this machinery type.",
+        )
+    return valid
+
+
+@router.get(
+    "/assets/{asset_id}/operator-assignments",
+    response_model=list[MachineryOperatorAssignmentRead],
+)
+def list_machinery_operator_assignments(
+    company_id: UUID,
+    asset_id: UUID,
+    include_history: bool = False,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    stmt = select(MachineryOperatorAssignment).where(
+        MachineryOperatorAssignment.company_id == company_id,
+        MachineryOperatorAssignment.machinery_asset_id == asset_id,
+    )
+    if not include_history:
+        now = datetime.now().astimezone()
+        stmt = stmt.where(
+            MachineryOperatorAssignment.start_at <= now,
+            (MachineryOperatorAssignment.end_at.is_(None))
+            | (MachineryOperatorAssignment.end_at > now),
+        )
+    return db.scalars(stmt.order_by(
+        MachineryOperatorAssignment.start_at.desc(), MachineryOperatorAssignment.id
+    ).offset(offset).limit(limit)).all()
+
+
+@router.post(
+    "/assets/{asset_id}/operator-assignments",
+    response_model=MachineryOperatorAssignmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def assign_machinery_operator(
+    company_id: UUID,
+    asset_id: UUID,
+    payload: MachineryOperatorAssignmentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(select(MachineryAsset).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ).with_for_update())
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if asset.lifecycle_status != "active":
+        raise HTTPException(status_code=409, detail="Only active machinery assets can receive operator assignments.")
+    machinery_type = db.scalar(select(MachineryType).where(
+        MachineryType.id == asset.machinery_type_id,
+        MachineryType.company_id == company_id,
+        MachineryType.is_active.is_(True),
+    ))
+    if machinery_type is None:
+        raise HTTPException(status_code=409, detail="The machinery type is inactive or unavailable.")
+    employee = db.scalar(select(Employee).where(
+        Employee.id == payload.employee_id, Employee.company_id == company_id
+    ).with_for_update())
+    if employee is None:
+        raise HTTPException(status_code=404, detail="Operator employee not found.")
+    if not employee.is_active:
+        raise HTTPException(status_code=409, detail="An inactive employee cannot be assigned as an operator.")
+    valid_operator_grants = _valid_operator_authorisations(
+        db, company_id, employee.id, machinery_type, payload.start_at, payload.end_at
+    )
+    if payload.authorisation_id is not None and not any(
+        grant.id == payload.authorisation_id for grant in valid_operator_grants
+    ):
+        raise HTTPException(status_code=422, detail="The selected operator authorisation is not valid for this employee, machinery type and assignment period.")
+    if payload.assignment_type in {"independent", "relief"} and machinery_type.requires_operator_authorisation:
+        if not valid_operator_grants or payload.authorisation_id is None:
+            raise HTTPException(status_code=409, detail="Independent and relief operators must have a selected current machinery-type authorisation.")
+    if payload.assignment_type in {"supervised", "trainee"}:
+        supervisor = db.scalar(select(Employee).where(
+            Employee.id == payload.supervisor_employee_id,
+            Employee.company_id == company_id,
+        ).with_for_update())
+        if supervisor is None or not supervisor.is_active:
+            raise HTTPException(status_code=409, detail="The nominated supervisor must be an active employee of this company.")
+        supervisor_grants = _valid_operator_authorisations(
+            db, company_id, supervisor.id, machinery_type, payload.start_at, payload.end_at
+        )
+        if not any(grant.id == payload.supervisor_authorisation_id for grant in supervisor_grants):
+            raise HTTPException(status_code=409, detail="The nominated supervisor lacks a valid authorisation for this machinery type and period.")
+    existing = db.scalars(select(MachineryOperatorAssignment).where(
+        MachineryOperatorAssignment.company_id == company_id,
+        MachineryOperatorAssignment.employee_id == employee.id,
+    ).with_for_update()).all()
+    for item in existing:
+        overlaps = (item.end_at is None or item.end_at > payload.start_at) and (
+            payload.end_at is None or item.start_at < payload.end_at
+        )
+        if overlaps:
+            raise HTTPException(status_code=409, detail="This employee already has an overlapping machinery operator assignment.")
+    assignment = MachineryOperatorAssignment(
+        company_id=company_id, machinery_asset_id=asset_id,
+        employee_id=employee.id, assignment_type=payload.assignment_type,
+        supervisor_employee_id=payload.supervisor_employee_id,
+        authorisation_id=payload.authorisation_id,
+        supervisor_authorisation_id=payload.supervisor_authorisation_id,
+        start_at=payload.start_at, end_at=payload.end_at,
+        assigned_by_user_id=auth.user.id, notes=payload.notes,
+    )
+    db.add(assignment)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_operator_assignment", assignment.id,
+               "machinery_operator_assignment.created",
+               {"asset_id": str(asset_id), "employee_id": str(employee.id),
+                "assignment_type": assignment.assignment_type,
+                "start_at": assignment.start_at.isoformat()})
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The operator assignment conflicts with an existing record.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/assets/{asset_id}/operator-assignments/{assignment_id}/end",
+    response_model=MachineryOperatorAssignmentRead,
+)
+def end_machinery_operator_assignment(
+    company_id: UUID,
+    asset_id: UUID,
+    assignment_id: UUID,
+    payload: MachineryOperatorAssignmentEnd,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    assignment = db.scalar(select(MachineryOperatorAssignment).where(
+        MachineryOperatorAssignment.id == assignment_id,
+        MachineryOperatorAssignment.company_id == company_id,
+        MachineryOperatorAssignment.machinery_asset_id == asset_id,
+    ).with_for_update())
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Machinery operator assignment not found.")
+    if assignment.end_at is not None:
+        raise HTTPException(status_code=409, detail="This operator assignment has already ended.")
+    if payload.end_at <= assignment.start_at:
+        raise HTTPException(status_code=422, detail="Assignment end must be later than its start.")
+    assignment.end_at = payload.end_at
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_operator_assignment", assignment.id,
+               "machinery_operator_assignment.ended", {"end_at": payload.end_at.isoformat()})
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+    except Exception:
+        db.rollback()
+        raise
+
+
 @router.post(
     "/assets/{asset_id}/meter-readings",
     response_model=MachineryMeterReadingRead,
