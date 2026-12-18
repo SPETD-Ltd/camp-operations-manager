@@ -326,6 +326,8 @@ def transition_repair(
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
     if repair.started_at and payload.recorded_at < repair.started_at:
         raise HTTPException(422, "Repair event cannot precede its start time.")
+    if repair.completed_at and payload.status == "returned_to_service" and payload.recorded_at < repair.completed_at:
+        raise HTTPException(422, "Return-to-service time cannot precede repair completion.")
     previous = repair.status
     repair.status = payload.status
     if payload.status == "in_progress" and repair.started_at is None:
@@ -347,6 +349,41 @@ def transition_repair(
             raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
         repair.returned_to_service_at = payload.recorded_at
         repair.returned_to_service_by_employee_id = employee.id
+        status_value = "restricted" if repair.readiness_outcome == "ready_with_restrictions" else "available"
+        if status_value == "restricted":
+            restriction = db.scalar(
+                select(SafetyOperationalRestriction)
+                .join(
+                    SafetyRestrictionTarget,
+                    (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+                    & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+                )
+                .where(
+                    SafetyOperationalRestriction.id == payload.safety_restriction_id,
+                    SafetyOperationalRestriction.company_id == company_id,
+                    SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+                    SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
+                    SafetyOperationalRestriction.expires_at.is_(None)
+                    | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
+                    SafetyRestrictionTarget.company_id == company_id,
+                    SafetyRestrictionTarget.target_type == "machine",
+                    SafetyRestrictionTarget.machinery_asset_id == repair.machinery_asset_id,
+                ).with_for_update(of=SafetyOperationalRestriction)
+            )
+            if restriction is None:
+                raise HTTPException(422, "The linked safety restriction must be current and target this machine.")
+        else:
+            restriction = None
+        db.add(MachineryOperationalStatusEvent(
+            company_id=company_id,
+            machinery_asset_id=repair.machinery_asset_id,
+            status=status_value,
+            safety_restriction_id=restriction.id if restriction else None,
+            effective_at=payload.recorded_at,
+            reason=f"Repair {repair.repair_code} returned to service: {payload.notes}",
+            notes=repair.restrictions if status_value == "restricted" else payload.notes,
+            recorded_by_user_id=auth.user.id,
+        ))
     progress = MachineryRepairProgressEvent(
         company_id=company_id, repair_id=repair.id, recorded_by_employee_id=employee.id,
         event_type="status_change", recorded_at=payload.recorded_at,
