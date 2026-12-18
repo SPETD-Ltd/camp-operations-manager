@@ -18,7 +18,7 @@ from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
-    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition,
+    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectAssignmentUpdate,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
@@ -212,6 +212,7 @@ def report_defect(
 @router.get("/assets/{asset_id}/defects", response_model=list[MachineryDefectRead])
 def list_defects(
     company_id: UUID, asset_id: UUID, defect_status: str | None = Query(None, alias="status"),
+    assigned_to_employee_id: UUID | None = Query(None),
     limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -222,8 +223,52 @@ def list_defects(
     )
     if defect_status:
         stmt = stmt.where(MachineryDefect.status == defect_status)
+    if assigned_to_employee_id is not None:
+        stmt = stmt.where(MachineryDefect.assigned_to_employee_id == assigned_to_employee_id)
     return db.scalars(stmt.order_by(MachineryDefect.reported_at.desc())
                       .offset(offset).limit(limit)).all()
+
+
+@router.put("/defects/{defect_id}/assignment", response_model=MachineryDefectRead)
+def update_defect_assignment(
+    company_id: UUID, defect_id: UUID, payload: MachineryDefectAssignmentUpdate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Assign, reassign or unassign an open machinery defect; changes are retained in audit history."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    defect = db.scalar(select(MachineryDefect).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ).with_for_update())
+    if defect is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    if defect.status not in ("open", "assessed", "repair_planned", "in_repair"):
+        raise HTTPException(409, "Only active defects can be assigned or reassigned.")
+    if payload.assigned_at < defect.reported_at:
+        raise HTTPException(422, "Assignment timestamp cannot precede the defect report.")
+    employee = _employee(db, company_id, payload.employee_id) if payload.employee_id else None
+    previous_employee_id = defect.assigned_to_employee_id
+    defect.assigned_to_employee_id = employee.id if employee else None
+    _audit(
+        db, auth, request, company_id, "machinery_defect", defect.id,
+        "machinery_defect.assignment_changed",
+        {
+            "asset_id": str(defect.machinery_asset_id),
+            "previous_employee_id": str(previous_employee_id) if previous_employee_id else None,
+            "employee_id": str(employee.id) if employee else None,
+            "assigned_at": payload.assigned_at.isoformat(),
+            "recorded_by_user_id": str(auth.user.id),
+            "notes": payload.notes,
+        },
+    )
+    try:
+        db.commit()
+        db.refresh(defect)
+        return defect
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/defects/{defect_id}/transition", response_model=MachineryDefectRead)
