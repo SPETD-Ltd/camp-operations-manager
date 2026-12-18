@@ -49,7 +49,7 @@ All routes are under `/api/v1/companies/{company_id}/machinery`.
 Run the focused machinery API tests from the Backend directory using the dedicated test database configuration:
 
 ```bash
-pytest tests/test_api.py -k machinery -q
+./scripts/run_tests.sh tests/test_api.py -k machinery -q
 ```
 
 The full backend API suite should be run at the next substantial machinery-module milestone.
