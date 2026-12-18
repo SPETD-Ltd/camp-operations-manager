@@ -1,0 +1,29 @@
+# Machinery Operator Assignment Operations API
+
+## Purpose
+
+Provides company-scoped operator assignment and history for machinery assets, reusing existing operator assignment and employee authorisation records.
+
+## Endpoints
+
+- GET /api/v1/companies/{company_id}/machinery/assets/{asset_id}/operator-assignments: current assignments by default; include_history=true returns history. Bounded limit and offset are supported.
+- POST /api/v1/companies/{company_id}/machinery/assets/{asset_id}/operator-assignments: assigns an independent, supervised, trainee or relief operator.
+- POST /api/v1/companies/{company_id}/machinery/assets/{asset_id}/operator-assignments/{assignment_id}/end: ends an open assignment.
+
+## Safety and validation
+
+- Only active assets, machinery types and employees can be assigned.
+- Independent and relief assignments require a selected current authorisation when the machinery type requires authorisation.
+- Every configured required machinery-type authorisation must be held at the exact required level. Level matching is case-insensitive; no hierarchy is inferred.
+- Supervised and trainee assignments require a different active supervisor with current authorisation covering the same machinery type and period.
+- Authorisations must be active, effective at assignment start, unexpired through a finite assignment end, and linked to an active equipment-type definition.
+- Employee assignment periods cannot overlap across machinery assets.
+- Writes require machinery.manage, capture the assigning user and create audit events. Reads require machinery.read.
+
+## Boundaries
+
+No new tables or migrations. No payroll time capture, utilisation calculation, automatic roster generation, inventory movements or sync-policy changes. Production sync remains disabled.
+
+## Focused validation
+
+./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q
