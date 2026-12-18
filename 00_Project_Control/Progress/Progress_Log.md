@@ -566,3 +566,22 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-reference-data-domain-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #133, `fix/replica-employment-period-date-invariants`.
+
+
+
+## 18 December 2026 — Inventory stock-reservation domain validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the `InventoryStockReservation` backend CHECK constraints against its registered GM delivery and update projections.
+- Added validation for uppercase reservation codes, strictly positive reserved quantity, non-empty unit, available stock condition, valid optional container states and supported reservation statuses.
+- Released and cancelled complete projections require the delivered `released_at` timestamp. The backend additionally requires release actor and reason evidence, but those private fields are excluded from the GM projection and are not inferred.
+- Partial updates validate supplied status values and reject an explicitly null release timestamp when setting a released/cancelled status. An omitted timestamp remains unknown.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #134, `fix/replica-stock-reservation-domain-invariants`.
