@@ -445,7 +445,11 @@ A completed design does not automatically mean the software has been implemented
 - Partial updates reject an explicitly null owner for an owner-required status, while an omitted owner remains unknown and is not inferred to be null.
 - Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 262 passed.
+- Full Replica Engine suite: 1,070 passed in 5.46s.
+- Cumulative `git diff --check` was run against `fix/replica-task-active-contributor-owner-separation`; no errors were reported in the pasted terminal output.
 
 **Related reference:** Draft PR #127, `fix/replica-task-owner-delivery-invariant`.
 
@@ -473,7 +477,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Project status and priority domain validation
 
-**Status:** Implementation complete — local validation pending.
+**Status:** Complete — local validation passed.
 
 **Work performed:**
 
