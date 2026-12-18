@@ -380,13 +380,11 @@ def start_maintenance_event(
     event = _get_event(db, company_id, event_id)
     if event.status not in ("scheduled", "due", "overdue", "deferred"):
         raise HTTPException(status_code=409, detail="Only scheduled, due, overdue or deferred work can be started.")
-    if event.status == "deferred" and event.deferred_until and event.deferred_until > datetime.now(timezone.utc):
-        raise HTTPException(status_code=409, detail="This maintenance event is deferred until a later date.")
     event.status = "in_progress"
     event.started_at = payload.started_at or datetime.now(timezone.utc)
     event.deferred_until = None
     event.defer_reason = None
-    _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.started", {})
+    _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.started", {"started_at": event.started_at.isoformat()})
     db.commit()
     db.refresh(event)
     return event
