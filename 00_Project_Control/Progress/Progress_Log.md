@@ -770,7 +770,9 @@ A completed design does not automatically mean the software has been implemented
 - Added controlled start, defer, complete and cancel transitions for scheduled maintenance events.
 - Added timezone-aware transition evidence, required deferral reasons and company-scoped performer validation.
 - Completion records the performed meter value as an append-only service-report meter reading, checks it against the latest same-type reading, and records the next due date and/or meter threshold.
-- Added asset meter-reading history retrieval, permission checks, audit events, focused API tests and documentation.
+- Added append-only asset meter-reading creation and history retrieval, with company/type validation and non-decreasing values and timestamps.
+- Added read-time due/overdue projection using calendar deadlines and latest compatible meter readings. Deferred events remain deferred until their deferral timestamp; projected status does not mutate persisted workflow state.
+- Added permission checks, row locking, audit events, focused API tests and documentation.
 - Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
 
 **Validation:** Pending focused local API tests.
