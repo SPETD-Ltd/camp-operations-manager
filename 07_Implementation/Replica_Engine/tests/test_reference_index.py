@@ -266,6 +266,14 @@ def _delivery_value(field, nullable_fields):
         return "1.25"
     if field == "id" or field.endswith("_id"):
         return uid()
+    if field == "item_code":
+        return "TEST-ITEM"
+    if field == "location_code":
+        return "TEST-LOCATION"
+    if field == "stock_method":
+        return "quantity"
+    if field == "location_type":
+        return "other"
     if field.endswith("_visibility"):
         return "none"
     return "test-value"
