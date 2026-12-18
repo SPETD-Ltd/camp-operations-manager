@@ -71,6 +71,8 @@ Device-opening and OS-key coordination locks are local-process safeguards. Their
 
 The backend PostgreSQL models, constraints, triggers, serializers and delivery policies remain authoritative. Local validation is a defensive replica-integrity layer, not a replacement for backend enforcement.
 
+Task dependency delivery also validates the lifecycle portion of the backend end-state constraint: active dependencies must have no end timestamp, while inactive dependencies must have one. The backend additionally requires end-actor and end-reason evidence, but those private fields are intentionally excluded from GM delivery and are therefore not duplicated in the replica payload validator.
+
 A reference marked pending is not automatically corrupt: the target may be withheld by its independent permission/scope policy or may arrive in a later delta. A pending reference must be retained and rechecked when relevant target data arrives. External references are tracked without requiring the target in the local replica.
 
 Cumulative posted/acknowledged stock returns are checked against their original issue movement. Other history-wide quantities, reservation availability, actor separation requiring user/membership data, and comparisons of historical events against today's mutable asset state remain outside the current validation boundary. Do not infer these guarantees from a reference being marked resolved.
