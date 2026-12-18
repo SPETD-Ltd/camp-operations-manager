@@ -693,3 +693,23 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-tool-handover-line-employee-invariant`: clean (exit 0).
 
 **Related reference:** Draft PR #138, `fix/replica-tool-handover-duplicate-assets`.
+
+## 18 December 2026 — Tool event partial-unique-index validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the four partial unique indexes on the append-only InventoryToolEvent ledger against the event GM projection and delivery scope.
+- Confirmed the event projection includes company, asset, event type and all three optional source references. Event delivery follows visible tool assets, providing the complete event history for each delivered asset.
+- Added cross-document duplicate-key validation for:
+  - One registration event per company/tool asset.
+  - One event per company/stock transaction line/event type.
+  - One event per company/custody handover line.
+  - One event per company/missing investigation/event type.
+- Added regression tests for each duplicate key and company-scoped isolation. Updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #139, fix/replica-tool-event-unique-source-invariants.
