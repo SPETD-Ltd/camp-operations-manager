@@ -19288,6 +19288,115 @@ def test_machinery_repair_mechanic_assignments_and_progress_history(api_context)
     assert progress.json() == []
 
 
+def test_machinery_project_assignment_and_location_history(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    now = datetime.now(timezone.utc)
+
+    project_response = client.post(
+        f"/api/v1/companies/{company_id}/projects",
+        headers=headers,
+        json={"code": f"MACH-{suffix}", "name": "Machinery Allocation Test"},
+    )
+    assert project_response.status_code == 201, project_response.text
+    project_id = project_response.json()["id"]
+
+    first_location = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={"code": f"ML1-{suffix}", "name": "Camp 1 Workshop"},
+    )
+    assert first_location.status_code == 201, first_location.text
+    second_location = client.post(
+        f"/api/v1/companies/{company_id}/project-locations",
+        headers=headers,
+        json={"code": f"ML2-{suffix}", "name": "Camp 2 Work Area"},
+    )
+    assert second_location.status_code == 201, second_location.text
+
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"MP-{suffix}", "name": "Project Assignment Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    assignment_url = (
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/project-assignments"
+    )
+    assignment = client.post(
+        assignment_url,
+        headers=headers,
+        json={"project_id": project_id, "start_at": (now - timedelta(hours=1)).isoformat(),
+              "purpose": "Excavation works", "notes": "Initial deployment"},
+    )
+    assert assignment.status_code == 201, assignment.text
+    assignment_id = assignment.json()["id"]
+    assert assignment.json()["assigned_by_user_id"] == api_context["user_id"]
+
+    duplicate = client.post(
+        assignment_url,
+        headers=headers,
+        json={"project_id": project_id, "start_at": now.isoformat()},
+    )
+    assert duplicate.status_code == 409
+
+    current = client.get(assignment_url, headers=headers)
+    assert current.status_code == 200
+    assert [item["id"] for item in current.json()] == [assignment_id]
+
+    ended = client.post(
+        f"{assignment_url}/{assignment_id}/end",
+        headers=headers,
+        json={"end_at": (now + timedelta(minutes=1)).isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["end_at"] is not None
+
+    history = client.get(assignment_url, headers=headers, params={"include_history": True})
+    assert history.status_code == 200
+    assert [item["id"] for item in history.json()] == [assignment_id]
+
+    location_url = (
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/location-events"
+    )
+    arrival = client.post(
+        location_url,
+        headers=headers,
+        json={"event_type": "arrival", "to_location_id": first_location.json()["id"],
+              "effective_at": now.isoformat(), "reason": "Delivered to Camp 1 workshop"},
+    )
+    assert arrival.status_code == 201, arrival.text
+    assert arrival.json()["from_location_id"] is None
+
+    transfer_at = now + timedelta(minutes=5)
+    transfer = client.post(
+        location_url,
+        headers=headers,
+        json={"event_type": "transfer", "to_location_id": second_location.json()["id"],
+              "effective_at": transfer_at.isoformat(), "reason": "Moved to Camp 2"},
+    )
+    assert transfer.status_code == 201, transfer.text
+    assert transfer.json()["from_location_id"] == first_location.json()["id"]
+
+    backdated = client.post(
+        location_url,
+        headers=headers,
+        json={"event_type": "transfer", "to_location_id": first_location.json()["id"],
+              "effective_at": (now + timedelta(minutes=2)).isoformat(),
+              "reason": "Backdated location correction"},
+    )
+    assert backdated.status_code == 409
+
+    location_history = client.get(location_url, headers=headers)
+    assert location_history.status_code == 200
+    assert [item["event_type"] for item in location_history.json()] == ["transfer", "arrival"]
+
+
 def test_machinery_meter_reading_history_and_monotonicity(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
