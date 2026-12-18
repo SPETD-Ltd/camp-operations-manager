@@ -19533,3 +19533,41 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert history.status_code == 200
     assert len(history.json()) == 1
     assert history.json()[0]["end_at"] is not None
+
+
+def test_machinery_operational_status_history_and_current_status(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"STATUS-{suffix}", "name": "Status Test Excavator"},
+    )
+    assert asset.status_code == 201, asset.text
+    base_url = (
+        f"/api/v1/companies/{company_id}/machinery/assets/"
+        f"{asset.json()['id']}/operational-status"
+    )
+    now = datetime.now(timezone.utc)
+    invalid_restriction = client.post(
+        base_url, headers=headers,
+        json={"status": "restricted", "effective_at": now.isoformat(),
+              "reason": "Safety restriction required"},
+    )
+    assert invalid_restriction.status_code == 422
+
+    recorded = client.post(
+        base_url, headers=headers,
+        json={"status": "available", "effective_at": now.isoformat(),
+              "reason": "Pre-start inspection completed", "notes": "Ready for work"},
+    )
+    assert recorded.status_code == 201, recorded.text
+    assert recorded.json()["recorded_by_user_id"] == api_context["user_id"]
+    current = client.get(base_url, headers=headers)
+    assert current.status_code == 200, current.text
+    assert current.json()["id"] == recorded.json()["id"]
+    assert current.json()["status"] == "available"
+    history = client.get(f"{base_url}/history", headers=headers)
+    assert history.status_code == 200, history.text
+    assert [row["id"] for row in history.json()] == [recorded.json()["id"]]
