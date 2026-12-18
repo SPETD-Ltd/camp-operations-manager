@@ -1568,3 +1568,29 @@ The implemented result establishes permanent machine identity, company ownership
 - API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
 - Models: existing `MachineryOperationalStatusEvent`, `SafetyOperationalRestriction` and `SafetyRestrictionTarget`.
 - Test: `test_machinery_inspection_defect_and_repair_return_to_service`.
+
+
+## Defect lifecycle enforcement implementation addendum — 19 December 2026
+
+**Status:** Implemented; focused local API validation passed.
+
+### Implemented workflow
+
+- Added a company-scoped defect transition endpoint with explicit, permitted lifecycle transitions and authenticated machinery-management permission.
+- Requires a valid active company employee as the person recording each transition. Lifecycle evidence cannot be backdated before the original defect report.
+- Enforces workflow prerequisites: repair planning requires a linked repair work order; moving to in-repair requires a linked work order in progress or testing; resolved defects with an active linked repair must be resolved through that repair's return-to-service workflow.
+- A defect can only be closed after resolution or formal accepted-risk disposition.
+- Safety-related accepted-risk defects must remain operationally restricted and require a current formal safety restriction targeting the same machine.
+- Records resolution timestamp and notes, preserves accepted-risk notes, and clears stale resolution evidence if a resolved defect is reopened into repair.
+- Emits an audit event with prior/new status, employee, event timestamp and notes.
+
+### Deliberate boundaries
+
+- This adds lifecycle enforcement over the existing defect records; it does not add a separate event table or migration.
+- Repair-linked defects remain governed by the repair work order close-out process, preventing standalone resolution from bypassing return-to-service controls.
+- Formal safety restrictions remain independently managed; accepting a risk does not remove or weaken the restriction.
+
+### Implementation references
+
+- API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
+- Test: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
