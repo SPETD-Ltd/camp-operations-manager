@@ -1601,3 +1601,20 @@ Cancelling a linked repair work order is not evidence that the defect has been r
 - Existing terminal states remain `returned_to_service`, `cancelled` and `superseded`. Cancellation never creates resolution evidence.
 
 **Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
+
+
+## Multi-repair breakdown resolution — 19 December 2026
+
+**Status:** Implemented; focused lifecycle API test passed.
+
+A machinery breakdown may have multiple repair work orders linked to it. Closing one repair must not resolve the breakdown while another linked repair remains non-terminal.
+
+- On repair return-to-service or cancellation, the workflow checks the other repairs linked to the same company-scoped breakdown.
+- Terminal repair states are `returned_to_service`, `cancelled` and `superseded`.
+- If another non-terminal repair remains, the breakdown stays `repair_created` and any resolution timestamp/notes are cleared.
+- If the final outstanding repair is cancelled, the breakdown returns to `assessed`; cancellation is not evidence that the breakdown was rectified.
+- If the final outstanding repair is returned to service, the breakdown becomes `resolved` with the return-to-service timestamp and resolution notes.
+
+This keeps breakdown-level resolution aligned with all linked work orders and avoids treating a partial repair close-out as full restoration. Existing relationships and status constraints are reused; no migration or sync-policy change is introduced.
+
+**Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal`.
