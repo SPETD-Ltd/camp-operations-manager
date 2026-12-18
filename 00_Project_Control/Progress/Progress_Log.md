@@ -856,3 +856,20 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Local focused API test passed: 1 passed, 218 deselected in 7.75 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-operational-overview-dashboard`.
+
+
+## 18 December 2026 — Machinery repair workforce assignments and progress history
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+
+- Added employee-attributed, date-ranged mechanic assignments to repair work orders using the existing assignment model.
+- Added active/all assignment history, controlled assignment end timestamps, duplicate-active assignment protection and audit events.
+- Added a paginated read endpoint for append-only repair progress history.
+- Enforces company scope, active employee validation, repair lifecycle restrictions and timezone-aware assignment timestamps.
+- Reuses existing tables and permissions. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Focused local API validation pending.
+
+**Related reference:** Draft PR for `feat/machinery-repair-labour-records`.
