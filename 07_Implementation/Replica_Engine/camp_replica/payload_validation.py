@@ -649,6 +649,38 @@ def _validate_task_projection(payload: dict[str, Any]) -> None:
             _fail("task.verified_at", "is required while task status is verified")
 
 
+def _validate_task_workforce_requirement(
+    payload: dict[str, Any], *, complete: bool = True
+) -> None:
+    """Validate delivered workforce-requirement CHECK invariants."""
+    if complete:
+        if payload["is_current"] and payload["superseded_at"] is not None:
+            _fail("task_workforce_requirement.superseded_at", "must be null while the requirement is current")
+        if not payload["is_current"] and payload["superseded_at"] is None:
+            _fail("task_workforce_requirement.superseded_at", "is required when the requirement is not current")
+
+        if (
+            payload["competency_visibility"] == "none"
+            and payload["required_competency_level"] is not None
+        ):
+            _fail(
+                "task_workforce_requirement.required_competency_level",
+                "requires a competency definition reference",
+            )
+        if (
+            payload["authorisation_visibility"] == "none"
+            and payload["required_authorisation_level"] is not None
+        ):
+            _fail(
+                "task_workforce_requirement.required_authorisation_level",
+                "requires an authorisation definition reference",
+            )
+    elif "is_current" in payload and "superseded_at" in payload:
+        if payload["is_current"] and payload["superseded_at"] is not None:
+            _fail("task_workforce_requirement.superseded_at", "must be null while the requirement is current")
+        if not payload["is_current"] and payload["superseded_at"] is None:
+            _fail("task_workforce_requirement.superseded_at", "is required when the requirement is not current")
+
 def _validate_task_status_history(payload: dict[str, Any]) -> None:
     if payload["new_status"] not in _TASK_STATUSES:
         _fail("task_status_history.new_status", "unsupported task status")
@@ -848,6 +880,8 @@ def validate_delivery_payload(
         _validate_task_projection(payload)
     elif entity_type == "task_status_history":
         _validate_task_status_history(payload)
+    elif entity_type == "task_workforce_requirement":
+        _validate_task_workforce_requirement(payload)
     elif entity_type in {"employment_period", "employment_status_event"}:
         _validate_employment_projection(entity_type, payload)
     elif entity_type == "task_dependency":
@@ -898,3 +932,5 @@ def validate_update_payload(
     elif entity_type == "task" and "status" in payload:
         if payload["status"] not in _TASK_STATUSES:
             _fail("task.status", "unsupported task status")
+    elif entity_type == "task_workforce_requirement":
+        _validate_task_workforce_requirement(payload, complete=False)
