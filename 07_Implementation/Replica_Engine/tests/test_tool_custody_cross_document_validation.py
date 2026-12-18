@@ -344,4 +344,3 @@ def test_tool_event_partial_unique_indexes_remain_company_scoped():
         })
 
     validate_tool_custody_events(db)
-
