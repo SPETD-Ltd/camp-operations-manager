@@ -140,3 +140,5 @@ Inventory catalogue and location delivery also mirror their visible PostgreSQL C
 Each delivered tool-custody handover line also validates the backend distinct-employee CHECK: the line's source and destination employee IDs must differ. This is separate from the header-level outgoing/incoming employee check and uses both employee references present in the nested GM projection.
 
 Tool-custody handover aggregate validation also rejects repeated `tool_asset_id` values within one handover, matching the backend unique constraint on `(company_id, handover_id, tool_asset_id)`. This aggregate-local duplicate check complements the per-line distinct-employee check.
+
+Tool-event cross-document validation also mirrors the backend's partial unique indexes: one registration event per company/tool asset, one event per company/stock-movement-line/event type, one event per company/handover line, and one event per company/missing-investigation/event type. These checks use the complete event history delivered for each visible tool asset and preserve the indexes' company-scoped keys.

@@ -295,3 +295,52 @@ def test_valid_tool_return_event_matches_posted_return_movement():
     add_target(db, "inventory_stock_transaction", movement_id, tx_id, company, item_id)
     add_target(db, "inventory_stock_return", return_line_id, return_id, company, item_id)
     validate_tool_custody_events(db)
+
+@pytest.mark.parametrize(
+    ("event_type", "source_field", "error_fragment"),
+    [
+        ("registered", "tool_asset_id", "more than one registration event"),
+        ("issued", "stock_transaction_line_id", "repeat stock movement"),
+        ("handed_over", "custody_handover_line_id", "repeat custody handover line"),
+        ("missing_reported", "missing_investigation_id", "repeat investigation"),
+    ],
+)
+def test_tool_event_partial_unique_indexes_reject_duplicate_keys(
+    event_type, source_field, error_fragment
+):
+    db = db_with_tables()
+    company_id = uid()
+    shared_value = uid()
+    for _ in range(2):
+        event = {
+            "id": uid(),
+            "company_id": company_id,
+            "tool_asset_id": shared_value if source_field == "tool_asset_id" else uid(),
+            "event_type": event_type,
+            "stock_transaction_line_id": None,
+            "custody_handover_line_id": None,
+            "missing_investigation_id": None,
+        }
+        if source_field != "tool_asset_id":
+            event[source_field] = shared_value
+        add_entity(db, "inventory_tool_event", event)
+
+    with pytest.raises(CrossDocumentValidationError, match=error_fragment):
+        validate_tool_custody_events(db)
+
+
+def test_tool_event_partial_unique_indexes_remain_company_scoped():
+    db = db_with_tables()
+    shared_asset_id = uid()
+    for company_id in (uid(), uid()):
+        add_entity(db, "inventory_tool_event", {
+            "id": uid(),
+            "company_id": company_id,
+            "tool_asset_id": shared_asset_id,
+            "event_type": "registered",
+            "stock_transaction_line_id": None,
+            "custody_handover_line_id": None,
+            "missing_investigation_id": None,
+        })
+
+    validate_tool_custody_events(db)
