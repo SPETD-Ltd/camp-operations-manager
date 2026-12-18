@@ -19452,8 +19452,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
     suffix = uuid.uuid4().hex[:10].upper()
-    today = date.today()
     now = datetime.now(timezone.utc)
+    today = now.date()
     _, machinery_type = _create_machinery_category_and_type(api_context)
     asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
