@@ -738,12 +738,22 @@ def machinery_operational_overview(
     )
     current_status_counts = dict(db.execute(
         select(current_status_ranked.c.status, func.count())
-        .where(current_status_ranked.c.position == 1)
+        .join(MachineryAsset, MachineryAsset.id == current_status_ranked.c.asset_id)
+        .where(
+            current_status_ranked.c.position == 1,
+            MachineryAsset.company_id == company_id,
+            MachineryAsset.lifecycle_status == "active",
+        )
         .group_by(current_status_ranked.c.status)
     ).all())
     readiness_rows = db.execute(
         select(
-            current_status_ranked,
+            current_status_ranked.c.event_id,
+            current_status_ranked.c.asset_id,
+            current_status_ranked.c.status,
+            current_status_ranked.c.safety_restriction_id,
+            current_status_ranked.c.effective_at,
+            current_status_ranked.c.reason,
             MachineryAsset.asset_code,
             MachineryAsset.name,
         )
@@ -844,16 +854,17 @@ def machinery_operational_overview(
         ],
         "readiness": [
             {
-                "event_id": row.event_id,
-                "asset_id": row.asset_id,
+                "event_id": event_id,
+                "asset_id": asset_id,
                 "asset_code": asset_code,
                 "asset_name": asset_name,
-                "status": row.status,
-                "safety_restriction_id": row.safety_restriction_id,
-                "effective_at": row.effective_at,
-                "reason": row.reason,
+                "status": status,
+                "safety_restriction_id": restriction_id,
+                "effective_at": effective_at,
+                "reason": reason,
             }
-            for row, asset_code, asset_name in readiness_rows
+            for event_id, asset_id, status, restriction_id, effective_at, reason,
+                asset_code, asset_name in readiness_rows
         ],
         "active_operators": [
             {
