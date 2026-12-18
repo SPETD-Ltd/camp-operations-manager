@@ -203,6 +203,7 @@ class MachineryRepairTransition(BaseModel):
     test_results: str | None = Field(default=None, max_length=5000)
     readiness_outcome: Literal["ready", "ready_with_restrictions", "further_work", "testing_required", "not_ready"] | None = None
     restrictions: str | None = Field(default=None, max_length=3000)
+    safety_restriction_id: UUID | None = None
 
     @field_validator("recorded_at")
     @classmethod
@@ -216,8 +217,13 @@ class MachineryRepairTransition(BaseModel):
     def readiness_rules(self):
         if self.status == "completed" and self.readiness_outcome is None:
             raise ValueError("A readiness outcome is required when completing repair work")
-        if self.readiness_outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
-            raise ValueError("Restrictions are required for restricted readiness")
+        if self.readiness_outcome == "ready_with_restrictions":
+            if not (self.restrictions or "").strip():
+                raise ValueError("Restrictions are required for restricted readiness")
+            if self.status == "completed" and self.safety_restriction_id is None:
+                raise ValueError("A current machine safety restriction must be linked before restricted return-to-service")
+        elif self.safety_restriction_id is not None:
+            raise ValueError("A safety restriction may only be linked to restricted readiness")
         return self
 
 
