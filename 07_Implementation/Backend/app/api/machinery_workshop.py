@@ -18,7 +18,7 @@ from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
-    MachineryDefectCreate, MachineryDefectRead,
+    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
@@ -224,6 +224,120 @@ def list_defects(
         stmt = stmt.where(MachineryDefect.status == defect_status)
     return db.scalars(stmt.order_by(MachineryDefect.reported_at.desc())
                       .offset(offset).limit(limit)).all()
+
+
+@router.post("/defects/{defect_id}/transition", response_model=MachineryDefectRead)
+def transition_defect(
+    company_id: UUID, defect_id: UUID, payload: MachineryDefectTransition,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    defect = db.scalar(select(MachineryDefect).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ).with_for_update())
+    if defect is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    if payload.recorded_at < defect.reported_at:
+        raise HTTPException(422, "Defect lifecycle event cannot precede the defect report.")
+
+    allowed = {
+        "open": {"assessed", "repair_planned", "accepted_risk"},
+        "assessed": {"repair_planned", "in_repair", "resolved", "accepted_risk"},
+        "repair_planned": {"assessed", "in_repair", "accepted_risk"},
+        "in_repair": {"assessed"},
+        "resolved": {"in_repair", "closed"},
+        "accepted_risk": {"assessed", "closed"},
+        "closed": set(),
+    }
+    if payload.status not in allowed.get(defect.status, set()):
+        raise HTTPException(
+            409, f"Defect cannot transition from {defect.status} to {payload.status}."
+        )
+
+    linked_repairs = db.scalars(select(MachineryRepair).join(
+        MachineryRepairDefect,
+        (MachineryRepairDefect.repair_id == MachineryRepair.id)
+        & (MachineryRepairDefect.company_id == MachineryRepair.company_id),
+    ).where(
+        MachineryRepairDefect.company_id == company_id,
+        MachineryRepairDefect.defect_id == defect.id,
+        MachineryRepair.status.notin_(("returned_to_service", "cancelled", "superseded")),
+    ).with_for_update()).all()
+
+    if payload.status == "repair_planned" and not linked_repairs:
+        raise HTTPException(409, "A repair work order must be linked before planning repair for this defect.")
+    if payload.status == "in_repair" and not any(
+        repair.status in ("in_progress", "testing") for repair in linked_repairs
+    ):
+        raise HTTPException(409, "An active repair work order must be in progress or testing.")
+    if payload.status == "resolved" and linked_repairs:
+        raise HTTPException(
+            409, "Resolve this defect through its linked repair's return-to-service transition."
+        )
+    if payload.status == "accepted_risk" and defect.safety_related:
+        if not defect.operation_restricted:
+            raise HTTPException(422, "A safety-related accepted risk must remain operationally restricted.")
+        restriction = db.scalar(
+            select(SafetyOperationalRestriction)
+            .join(
+                SafetyRestrictionTarget,
+                (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+                & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+            )
+            .where(
+                SafetyOperationalRestriction.company_id == company_id,
+                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+                SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
+                SafetyOperationalRestriction.expires_at.is_(None)
+                | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
+                SafetyRestrictionTarget.company_id == company_id,
+                SafetyRestrictionTarget.target_type == "machine",
+                SafetyRestrictionTarget.machinery_asset_id == defect.machinery_asset_id,
+            )
+            .with_for_update(of=SafetyOperationalRestriction)
+        )
+        if restriction is None:
+            raise HTTPException(
+                422, "Accepting a safety-related risk requires a current formal restriction on this machine."
+            )
+    if payload.status == "closed" and defect.status not in ("resolved", "accepted_risk"):
+        raise HTTPException(409, "Only resolved or formally accepted-risk defects can be closed.")
+
+    previous = defect.status
+    defect.status = payload.status
+    if payload.status == "resolved":
+        defect.resolved_at = payload.recorded_at
+        defect.resolution_notes = payload.notes
+    elif payload.status == "in_repair":
+        defect.resolved_at = None
+        defect.resolution_notes = None
+    elif payload.status == "accepted_risk":
+        defect.resolution_notes = payload.notes
+
+    _audit(
+        db, auth, request, company_id, "machinery_defect", defect.id,
+        "machinery_defect.status_changed",
+        {
+            "asset_id": str(defect.machinery_asset_id),
+            "previous_status": previous,
+            "new_status": defect.status,
+            "recorded_at": payload.recorded_at.isoformat(),
+            "employee_id": str(employee.id),
+            "notes": payload.notes,
+        },
+    )
+    try:
+        db.commit()
+        db.refresh(defect)
+        return defect
+    except IntegrityError:
+        _integrity_conflict(db, "Defect transition conflicts with a company or lifecycle constraint.")
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/assets/{asset_id}/repairs", response_model=MachineryRepairRead, status_code=201)
