@@ -963,3 +963,45 @@ def test_task_dependency_update_active_state_matches_end_timestamp(is_active, en
     else:
         with pytest.raises(PayloadValidationError, match="task_dependency.ended_at"):
             validate_update_payload("task_dependency", 1, payload)
+
+
+@pytest.mark.parametrize(
+    "relationship_type",
+    ["finish_to_start", "start_to_start", "finish_to_finish", "start_to_finish"],
+)
+def test_task_dependency_accepts_supported_relationship_types(relationship_type):
+    payload = make_payload("task_dependency")
+    payload["relationship_type"] = relationship_type
+
+    validate_delivery_payload("task_dependency", 1, payload)
+
+
+def test_task_dependency_rejects_unsupported_relationship_type():
+    payload = make_payload("task_dependency")
+    payload["relationship_type"] = "overlap"
+
+    with pytest.raises(
+        PayloadValidationError,
+        match="task_dependency.relationship_type",
+    ):
+        validate_delivery_payload("task_dependency", 1, payload)
+
+
+def test_task_dependency_rejects_self_reference():
+    payload = make_payload("task_dependency")
+    payload["prerequisite_task_id"] = uid()
+    payload["dependent_task_id"] = payload["prerequisite_task_id"]
+
+    with pytest.raises(
+        PayloadValidationError,
+        match="dependent_task_id.*must differ from prerequisite_task_id",
+    ):
+        validate_delivery_payload("task_dependency", 1, payload)
+
+
+def test_task_dependency_accepts_distinct_task_references():
+    payload = make_payload("task_dependency")
+    payload["prerequisite_task_id"] = uid()
+    payload["dependent_task_id"] = uid()
+
+    validate_delivery_payload("task_dependency", 1, payload)
