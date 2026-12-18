@@ -696,7 +696,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Tool event partial-unique-index validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — locally validated.
 
 **Work performed:**
 
@@ -710,6 +710,10 @@ A completed design does not automatically mean the software has been implemented
 - Added regression tests for each duplicate key and company-scoped isolation. Updated the Replica Engine README.
 - No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_tool_custody_cross_document_validation.py`: 12 passed in 0.08s.
+- Full Replica Engine suite: 1,212 passed in 5.94s.
+- Cumulative `git diff --check` against `fix/replica-tool-handover-duplicate-assets`: clean (exit 0).
 
 **Related reference:** Draft PR #139, fix/replica-tool-event-unique-source-invariants.
