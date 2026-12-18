@@ -796,3 +796,46 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused local API tests.
 
 **Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
+
+
+## 18 December 2026 — Machinery inspections, defects, breakdowns and repair work orders
+
+**Status:** Implemented — focused local validation pending.
+
+**Work performed:**
+
+- Added asset inspection recording and history retrieval, including inspector, inspection type, condition, readiness outcome, findings and operational restrictions.
+- Added operator/field breakdown reporting and history retrieval, capturing machine-stopped state, safety concern, symptoms, location and operational impact.
+- Added persistent defect reporting and history retrieval, with category, severity, safety relevance, operation restriction, immediate action and optional employee assignment.
+- Enforced operation restriction for critical safety-related defects and explicit restrictions for ready-with-restrictions inspection outcomes.
+- Added repair work-order creation and listing, with links to one same-asset breakdown and multiple same-asset defects.
+- Added guarded repair lifecycle transitions with employee, timezone-aware timestamp and progress notes. Each transition appends a repair progress event.
+- Captured diagnosis, work performed, accumulated time, test results and readiness evidence. Return to service requires a ready or ready-with-restrictions outcome.
+- Linked defects progress through repair planned, in repair and resolved. A linked breakdown is resolved when the repair is returned to service.
+- Added company-scoped employee validation, permission checks, audit events, focused API tests and implementation documentation.
+- Reused existing machinery inspection, breakdown, defect and repair tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:** Pending focused local API tests.
+
+**Related reference:** Draft PR #143, `feat/machinery-inspections-defects-repair-work-orders`.
+
+
+## 18 December 2026 — Machinery inspections, defects, breakdowns and repair work orders
+
+**Status:** Completed — Focused local API validation passed.
+
+**Work performed:**
+
+- Added asset inspection recording and history, including condition, outcome, findings, restrictions and recommended action.
+- Added breakdown reporting and history, including symptoms, safety concerns, operational impact and stopped-machine state.
+- Added defect recording with severity, safety relevance, operating restrictions and optional inspection/breakdown links.
+- Added repair work orders linked to same-asset breakdowns and defects, guarded lifecycle transitions, progress events, diagnosis, work performed, time spent, test results and return-to-service evidence.
+- Added company-scoped employee checks, permissions, audit events, API tests and workshop workflow documentation.
+
+**Validation:**
+
+- Local focused API tests: 2 passed, 216 deselected in 9.02 seconds.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- No database migration or sync-policy changes. Production sync remains disabled.
+
+**Related reference:** Draft PR #143, `feat/machinery-inspections-defects-repair-work-orders`.
