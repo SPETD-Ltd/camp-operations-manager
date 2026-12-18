@@ -373,7 +373,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Task dependency identity and relationship-type validation
 
-**Status:** Implemented; local validation pending.
+**Status:** Completed — Backend constraint parity implemented and locally validated.
 
 **Work performed:**
 
@@ -381,8 +381,13 @@ A completed design does not automatically mean the software has been implemented
 - Confirmed the GM delivery projection includes both task references and `relationship_type`.
 - Added rejection of self-referential dependencies and unsupported relationship types, matching the backend CHECK constraints.
 - Added regression coverage for all four supported relationship types, invalid relationship types, self-reference and distinct task references.
+- Corrected the synthetic dependency fixture to use a supported default relationship type.
 - No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 173 passed.
+- Full Replica Engine suite: 977 passed.
+- Cumulative `git diff --check` against `fix/replica-task-dependency-end-state`: clean.
 
 **Related reference:** Draft PR #124, `fix/replica-task-dependency-identity-type`.
