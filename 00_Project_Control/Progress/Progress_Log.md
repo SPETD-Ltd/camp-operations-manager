@@ -754,3 +754,17 @@ A completed design does not automatically mean the software has been implemented
 - Reused existing maintenance tables. No database migration or sync-policy changes; production sync remains disabled.
 
 **Validation:** Pending focused local API tests.
+
+
+## 18 December 2026 — Preventive machinery maintenance planning validation
+
+**Status:** Completed — locally validated.
+
+**Validation:**
+
+- Focused `tests/test_api.py -k machinery_maintenance`: 5 passed, 208 deselected in 11.06s.
+- Test runner database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Result:** Preventive maintenance planning API foundation passed its focused local test selection. No migration or sync-policy changes; production sync remains disabled.
+
+**Related reference:** Draft PR #141, `feat/machinery-preventive-maintenance-planning`.
