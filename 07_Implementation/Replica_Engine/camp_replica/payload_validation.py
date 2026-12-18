@@ -289,6 +289,7 @@ _PROJECT_PRIORITIES = {"high", "normal", "low"}
 _PROJECT_SITE_ASSIGNMENT_TYPES = {"primary", "supporting"}
 _PROJECT_DEPARTMENT_ASSIGNMENT_TYPES = {"responsible", "supporting"}
 _PROJECT_TEAM_RESPONSIBILITIES = {"team_leader", "team_clerk"}
+_REFERENCE_DATA_CODE_FIELDS = {"reference_category", "reference_item"}
 
 # The backend dependency end-state CHECK also includes private actor/reason
 # fields. The GM projection deliberately withholds those fields, so enforce
@@ -658,6 +659,23 @@ def _validate_project_assignment_projection(
         _fail(f"{entity_type}.{field}", "unsupported project assignment value")
 
 
+
+def _validate_reference_data_projection(
+    entity_type: str, payload: dict[str, Any]
+) -> None:
+    """Mirror delivered reference-data casing and identity CHECK constraints."""
+    if entity_type in _REFERENCE_DATA_CODE_FIELDS:
+        if payload["code"] != payload["code"].upper():
+            _fail(f"{entity_type}.code", "must contain uppercase characters only")
+    if entity_type == "reference_category":
+        if payload["owner_module"] != payload["owner_module"].lower():
+            _fail("reference_category.owner_module", "must contain lowercase characters only")
+    elif entity_type == "reference_item_version":
+        parent_item_id = payload["parent_item_id"]
+        if parent_item_id is not None and parent_item_id == payload["item_id"]:
+            _fail("reference_item_version.parent_item_id", "must differ from item_id")
+
+
 def _validate_task_projection(payload: dict[str, Any]) -> None:
     """Validate Task CHECK constraints using only fields in the GM projection."""
     status = payload["status"]
@@ -926,7 +944,9 @@ def validate_delivery_payload(
         nullable_fields=_NULLABLE_FIELDS[entity_type],
         nested_nullable_fields=_NULLABLE_NESTED_FIELDS.get(entity_type, {}),
     )
-    if entity_type == "project":
+    if entity_type in {"reference_category", "reference_item", "reference_item_version"}:
+        _validate_reference_data_projection(entity_type, payload)
+    elif entity_type == "project":
         _validate_project_projection(payload)
     elif entity_type in {
         "project_site_assignment", "project_department_assignment",
