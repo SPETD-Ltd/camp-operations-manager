@@ -974,12 +974,20 @@ def _validate_inventory_tool_handover(
         if payload["outgoing_employee_id"] == payload["incoming_employee_id"]:
             _fail("inventory_tool_custody_handover", "outgoing and incoming employees must be different")
     if "lines" in payload:
+        seen_tool_assets: set[str] = set()
         for index, line in enumerate(payload["lines"]):
             if line["from_employee_id"] == line["to_employee_id"]:
                 _fail(
                     f"inventory_tool_custody_handover.lines[{index}]",
                     "from and to employees must be different",
                 )
+            tool_asset_id = line["tool_asset_id"]
+            if tool_asset_id in seen_tool_assets:
+                _fail(
+                    f"inventory_tool_custody_handover.lines[{index}].tool_asset_id",
+                    "must be unique within the handover",
+                )
+            seen_tool_assets.add(tool_asset_id)
     if "status" not in payload:
         return
     status = payload["status"]
