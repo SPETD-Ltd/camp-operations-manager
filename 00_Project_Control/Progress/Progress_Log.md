@@ -351,29 +351,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Task dependency end-state validation
 
-**Status:** Implemented — awaiting local validation.
-
-**Work performed:**
-
-- Compared the backend `OperationalTaskDependency` end-state CHECK with the GM delivery contract.
-- Confirmed the projection includes `is_active` and `ended_at`, but deliberately withholds the end actor and end reason.
-- Added validation for the delivered lifecycle invariant: active dependencies require a null end timestamp; inactive dependencies require a non-null end timestamp.
-- Applied the same rule to complete deliveries and partial updates.
-- Added regression tests for both valid and invalid states. No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
-
-**Validation:** Awaiting focused and full Replica Engine test runs.
-
-**Related reference:** Draft PR #123, `fix/replica-task-dependency-end-state`.
-
-**End of Progress Log — Version 0.2 Working Draft**
-
-**Save location:**
-
-`00_Project_Control/Progress/Progress_Log.md`
-
-## 18 December 2026 — Task dependency end-state validation
-
-**Status:** Focused validation passed; full Replica Engine validation pending.
+**Status:** Completed — Backend constraint parity implemented and locally validated.
 
 **Work performed:**
 
@@ -387,6 +365,7 @@ A completed design does not automatically mean the software has been implemented
 **Validation:**
 
 - Focused `tests/test_payload_validation.py`: 166 passed.
-- Full Replica Engine suite and cumulative `git diff --check`: pending.
+- Full Replica Engine suite: 970 passed.
+- Cumulative `git diff --check` against `fix/replica-task-assignment-employee-change`: clean.
 
 **Related reference:** Draft PR #123, `fix/replica-task-dependency-end-state`.
