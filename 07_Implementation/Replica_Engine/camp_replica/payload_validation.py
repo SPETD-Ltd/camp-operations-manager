@@ -62,6 +62,9 @@ _FIXED_3_MINIMUMS: dict[str, dict[str, tuple[Decimal, bool]]] = {
     "inventory_stock_transfer_discrepancy": {
         "quantity_lost": (Decimal("0"), False),
     },
+    "inventory_stock_reservation": {
+        "quantity_reserved": (Decimal("0"), False),
+    },
 }
 
 
@@ -771,6 +774,59 @@ def _validate_task_dependency_state(
         _fail(f"{path}.ended_at", "is required when the dependency is inactive")
 
 
+_INVENTORY_STOCK_RESERVATION_STATUSES = {
+    "active", "fulfilled", "released", "cancelled",
+}
+
+
+def _validate_inventory_stock_reservation(payload: dict[str, Any]) -> None:
+    """Validate reservation domains and delivered release evidence."""
+    if payload["reservation_code"] != payload["reservation_code"].upper():
+        _fail(
+            "inventory_stock_reservation.reservation_code",
+            "must contain uppercase characters only",
+        )
+    if not payload["unit"].strip():
+        _fail("inventory_stock_reservation.unit", "must not be empty")
+    if payload["stock_condition"] != "available":
+        _fail(
+            "inventory_stock_reservation.stock_condition",
+            "must be available",
+        )
+    container_state = payload["container_state"]
+    if container_state is not None and container_state not in {"full", "empty"}:
+        _fail(
+            "inventory_stock_reservation.container_state",
+            "must be full, empty or null",
+        )
+    status = payload["status"]
+    if status not in _INVENTORY_STOCK_RESERVATION_STATUSES:
+        _fail("inventory_stock_reservation.status", "unsupported reservation status")
+    if status in {"released", "cancelled"} and payload["released_at"] is None:
+        _fail(
+            "inventory_stock_reservation.released_at",
+            "is required when the reservation is released or cancelled",
+        )
+
+
+def _validate_inventory_stock_reservation_update(
+    payload: dict[str, Any],
+) -> None:
+    """Validate only reservation update facts present in the partial payload."""
+    status = payload.get("status")
+    if status is not None and status not in _INVENTORY_STOCK_RESERVATION_STATUSES:
+        _fail("inventory_stock_reservation.status", "unsupported reservation status")
+    if (
+        status in {"released", "cancelled"}
+        and "released_at" in payload
+        and payload["released_at"] is None
+    ):
+        _fail(
+            "inventory_stock_reservation.released_at",
+            "cannot be null when the reservation is released or cancelled",
+        )
+
+
 def _validate_inventory_stock_transaction(payload: dict[str, Any]) -> None:
     """Mirror the backend's posted stock transaction and line CHECK constraints."""
     path = "inventory_stock_transaction"
@@ -955,6 +1011,8 @@ def validate_delivery_payload(
         "project_team_appointment",
     }:
         _validate_project_assignment_projection(entity_type, payload)
+    elif entity_type == "inventory_stock_reservation":
+        _validate_inventory_stock_reservation(payload)
     elif entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
     elif entity_type == "task":
@@ -1010,6 +1068,8 @@ def validate_update_payload(
     )
     if entity_type == "project":
         _validate_project_projection(payload, complete=False)
+    elif entity_type == "inventory_stock_reservation":
+        _validate_inventory_stock_reservation_update(payload)
     elif entity_type == "task_dependency":
         _validate_task_dependency_state(payload)
     elif entity_type == "task" and "status" in payload:

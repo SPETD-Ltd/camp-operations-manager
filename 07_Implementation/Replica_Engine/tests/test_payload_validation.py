@@ -114,6 +114,13 @@ def make_payload(entity):
         payload["from_status"] = None
         payload["to_status"] = "active"
 
+    if entity == "inventory_stock_reservation":
+        payload["reservation_code"] = "TEST-RESERVATION"
+        payload["unit"] = "pcs"
+        payload["stock_condition"] = "available"
+        payload["status"] = "active"
+        payload["released_at"] = None
+
     if entity == "inventory_stock_transaction":
         payload["status"] = "posted"
         payload["transaction_type"] = "receipt"
@@ -1464,3 +1471,97 @@ def test_project_assignment_projection_accepts_equal_start_and_end_dates(entity)
     payload["start_date"] = "2026-12-10"
     payload["end_date"] = "2026-12-10"
     validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["active", "fulfilled", "released", "cancelled"],
+)
+def test_stock_reservation_projection_accepts_supported_statuses(status):
+    payload = make_payload("inventory_stock_reservation")
+    payload["status"] = status
+    if status in {"released", "cancelled"}:
+        payload["released_at"] = "2026-12-18T12:00:00+11:00"
+    validate_delivery_payload(
+        "inventory_stock_reservation",
+        CONTRACTS["inventory_stock_reservation"]["schema_version"],
+        payload,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("reservation_code", "lowercase", "uppercase"),
+        ("unit", "   ", "must not be empty"),
+        ("stock_condition", "damaged", "must be available"),
+        ("container_state", "partial", "full, empty or null"),
+        ("status", "pending", "unsupported reservation status"),
+        ("quantity_reserved", "0.000", "greater than zero"),
+        ("quantity_reserved", "-1.000", "greater than zero"),
+    ],
+)
+def test_stock_reservation_projection_rejects_backend_check_violations(
+    field, value, message
+):
+    payload = make_payload("inventory_stock_reservation")
+    payload[field] = value
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_delivery_payload(
+            "inventory_stock_reservation",
+            CONTRACTS["inventory_stock_reservation"]["schema_version"],
+            payload,
+        )
+
+
+@pytest.mark.parametrize("status", ["released", "cancelled"])
+def test_stock_reservation_projection_requires_release_timestamp(status):
+    payload = make_payload("inventory_stock_reservation")
+    payload["status"] = status
+    payload["released_at"] = None
+    with pytest.raises(PayloadValidationError, match="released_at"):
+        validate_delivery_payload(
+            "inventory_stock_reservation",
+            CONTRACTS["inventory_stock_reservation"]["schema_version"],
+            payload,
+        )
+
+
+def test_stock_reservation_projection_accepts_release_timestamp_without_private_evidence():
+    payload = make_payload("inventory_stock_reservation")
+    payload["status"] = "released"
+    payload["released_at"] = "2026-12-18T12:00:00+11:00"
+    # Release actor and reason are deliberately absent from the GM projection.
+    validate_delivery_payload(
+        "inventory_stock_reservation",
+        CONTRACTS["inventory_stock_reservation"]["schema_version"],
+        payload,
+    )
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ({"status": "pending"}, "unsupported reservation status"),
+        ({"status": "released", "released_at": None}, "cannot be null"),
+        ({"status": "cancelled", "released_at": None}, "cannot be null"),
+    ],
+)
+def test_stock_reservation_update_rejects_invalid_status_or_release_timestamp(
+    payload, message
+):
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_update_payload(
+            "inventory_stock_reservation",
+            CONTRACTS["inventory_stock_reservation"]["schema_version"],
+            payload,
+        )
+
+
+def test_stock_reservation_update_does_not_infer_omitted_release_timestamp():
+    validate_update_payload(
+        "inventory_stock_reservation",
+        CONTRACTS["inventory_stock_reservation"]["schema_version"],
+        {"status": "released"},
+    )

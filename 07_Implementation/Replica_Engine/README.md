@@ -124,3 +124,7 @@ Project site assignments, department assignments, and team appointments validate
 Reference-data delivery also mirrors the backend casing and identity constraints: category and item codes must be uppercase, category owner-module identifiers must be lowercase, and a reference-item version cannot identify its own item as its parent. These checks use only fields present in the GM delivery projection.
 
 Employment assignment and employment-period delivery also enforce the backend date-order rule: an optional end date cannot precede its start date. Employment-assignment partial updates enforce the same rule when both dates are supplied together. The employment-period update contract does not expose its start date, so that comparison is performed on complete delivered projections only.
+
+
+
+Inventory stock-reservation delivery mirrors the backend CHECK constraints for uppercase reservation codes, positive reserved quantities, non-empty units, available stock condition, valid optional container states and the four supported reservation statuses. Released and cancelled projections must include the delivered release timestamp. The backend also requires release actor and reason evidence, but those private fields are deliberately omitted from the GM projection and are not inferred. Partial updates validate a supplied status and reject an explicitly null release timestamp for released/cancelled states; an omitted timestamp is treated as unknown.
