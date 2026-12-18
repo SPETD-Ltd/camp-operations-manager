@@ -510,3 +510,16 @@ A completed design does not automatically mean the software has been implemented
 
 
 **Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
+
+
+## 18 December 2026 — Project assignment invariant validation results
+
+**Status:** Completed — local validation passed.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 274 passed in 0.52s.
+- Full Replica Engine suite: 1,082 passed in 6.13s.
+- Cumulative `git diff --check` against `fix/replica-project-domain-validation`: completed with no errors reported.
+
+**Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
