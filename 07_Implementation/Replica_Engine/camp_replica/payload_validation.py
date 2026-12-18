@@ -950,8 +950,8 @@ def validate_update_payload(
                 "assigned", "acknowledged", "in_progress", "blocked",
                 "suspended", "completed", "verified",
             }
-            and "responsible_employee_visibility" in payload
-            and payload["responsible_employee_visibility"] == "none"
+            and "responsible_employee_id" in payload
+            and payload["responsible_employee_id"] is None
         ):
             _fail("task.responsible_employee_id", "is required for this task status")
     elif entity_type == "task_workforce_requirement":
