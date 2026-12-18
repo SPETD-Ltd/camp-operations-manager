@@ -925,3 +925,20 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test passed: **1 passed, 221 deselected in 8.01 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #148, `feat/machinery-project-location-operations`.
+
+
+## 18 December 2026 — Machinery operator assignment operations
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Added current and historical operator-assignment listing, assignment creation and assignment ending using the existing MachineryOperatorAssignment table.
+- Enforced active asset, machinery type and employee checks; prevented overlapping assignments for an employee across machinery assets.
+- Validated every configured required machinery-type authorisation at its exact required level, including effective dates, expiry, active status and active authorisation definition.
+- Added supervised and trainee assignment rules requiring a different active supervisor with current machinery-type authorisation.
+- Captured assigning user and audit events; added focused API test and documentation.
+- No new tables, migrations or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused local API test.
+
+**Related reference:** Draft PR for feat/machinery-operator-assignment-operations.
