@@ -376,7 +376,7 @@ def transition_repair(
             if payload.safety_restriction_id is not None:
                 raise HTTPException(422, "A safety restriction cannot be linked to an unrestricted return-to-service event.")
             restriction = None
-        db.add(MachineryOperationalStatusEvent(
+        status_event = MachineryOperationalStatusEvent(
             company_id=company_id,
             machinery_asset_id=repair.machinery_asset_id,
             status=status_value,
@@ -385,7 +385,24 @@ def transition_repair(
             reason=f"Repair {repair.repair_code} returned to service: {payload.notes}",
             notes=repair.restrictions if status_value == "restricted" else payload.notes,
             recorded_by_user_id=auth.user.id,
-        ))
+        )
+        db.add(status_event)
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_operational_status_event", status_event.id,
+            "machinery.operational_status.recorded",
+            {
+                "asset_id": str(repair.machinery_asset_id),
+                "status": status_event.status,
+                "effective_at": status_event.effective_at.isoformat(),
+                "repair_id": str(repair.id),
+                "safety_restriction_id": (
+                    str(status_event.safety_restriction_id)
+                    if status_event.safety_restriction_id else None
+                ),
+            },
+        )
     progress = MachineryRepairProgressEvent(
         company_id=company_id, repair_id=repair.id, recorded_by_employee_id=employee.id,
         event_type="status_change", recorded_at=payload.recorded_at,
