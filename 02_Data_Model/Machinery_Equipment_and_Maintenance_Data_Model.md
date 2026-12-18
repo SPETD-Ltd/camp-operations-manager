@@ -1568,3 +1568,21 @@ The implemented result establishes permanent machine identity, company ownership
 - API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
 - Models: existing `MachineryOperationalStatusEvent`, `SafetyOperationalRestriction` and `SafetyRestrictionTarget`.
 - Test: `test_machinery_inspection_defect_and_repair_return_to_service`.
+
+
+## Multi-repair defect resolution — 19 December 2026
+
+**Status:** Implemented; focused lifecycle API test passed.
+
+A single machinery defect may be linked to more than one repair work order. Returning one completed repair to service must not resolve that defect while another linked repair remains active or planned.
+
+- On return-to-service, the workflow checks the other repair work orders linked to the same company-scoped defect, excluding the repair being closed.
+- Repairs in terminal states `returned_to_service`, `cancelled` or `superseded` do not keep the defect open.
+- If any other linked repair remains in progress or testing, the defect remains `in_repair`.
+- If other linked repairs remain but none is in progress/testing, the defect remains `repair_planned`.
+- Resolution timestamp and notes are cleared while any linked repair remains open. The defect is marked `resolved` and receives the return-to-service evidence only when the final outstanding linked repair is returned to service.
+- The remaining repair rows are locked while the close-out decision is made, keeping the decision coordinated with concurrent repair transitions.
+
+This preserves one defect record across multiple work orders without treating the first completed activity as proof that the whole defect has been rectified. It reuses existing repair/defect links and status records; no migration, inventory integration or sync-policy change is introduced.
+
+**Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
