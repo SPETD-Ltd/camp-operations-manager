@@ -391,3 +391,24 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-dependency-end-state`: clean.
 
 **Related reference:** Draft PR #124, `fix/replica-task-dependency-identity-type`.
+
+## 18 December 2026 — Delivered Task status invariant validation
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Audited the backend `OperationalTask` status, priority and status-dependent CHECK constraints against the approved GM delivery projection.
+- Confirmed the projection includes status, priority, acknowledgement/verification requirement flags and relevant lifecycle timestamps, while withholding responsible-user visibility in some cases and all private actor/reason fields.
+- Added complete-projection validation for supported Task statuses and priorities, plus the delivered timestamp/flag requirements for acknowledged, in-progress, blocked, suspended, cancelled, completed and verified states.
+- Added validation of `task_status_history.new_status` against the backend Task status domain.
+- Partial Task updates validate a supplied status value only; state-dependent checks remain on complete projections.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 215 passed.
+- Full Replica Engine suite: 1,019 passed.
+- Cumulative `git diff --check` against `fix/replica-task-dependency-identity-type`: clean.
+
+**Related reference:** Draft PR #125, `fix/replica-task-status-delivery-invariants`.

@@ -68,6 +68,13 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "task":
+        payload["status"] = "proposed"
+        payload["priority"] = "normal"
+
+    if entity == "task_status_history":
+        payload["new_status"] = "proposed"
+
     if entity == "task_dependency":
         payload["relationship_type"] = "finish_to_start"
         payload["is_active"] = True
@@ -1006,3 +1013,102 @@ def test_task_dependency_accepts_distinct_task_references():
     payload["dependent_task_id"] = uid()
 
     validate_delivery_payload("task_dependency", 1, payload)
+
+@pytest.mark.parametrize("status", [
+    "proposed", "awaiting_approval", "approved", "assigned",
+    "acknowledged", "in_progress", "blocked", "suspended",
+    "completed", "verified", "cancelled",
+])
+def test_task_projection_accepts_backend_status_values(status):
+    payload = make_payload("task")
+    payload["status"] = status
+    if status == "acknowledged":
+        payload["acknowledgement_required"] = True
+        payload["acknowledged_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "in_progress":
+        payload["actual_start_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "blocked":
+        payload["blocked_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "suspended":
+        payload["suspended_at"] = "2026-12-18T08:00:00+11:00"
+    elif status == "cancelled":
+        payload["cancelled_at"] = "2026-12-18T08:00:00+11:00"
+    elif status in {"completed", "verified"}:
+        payload["completed_at"] = "2026-12-18T08:00:00+11:00"
+        if status == "verified":
+            payload["verification_required"] = True
+            payload["verified_at"] = "2026-12-18T08:00:00+11:00"
+    validate_delivery_payload("task", 1, payload)
+
+@pytest.mark.parametrize("status", ["unknown", "draft", "closed"])
+def test_task_projection_rejects_unsupported_status(status):
+    payload = make_payload("task")
+    payload["status"] = status
+    with pytest.raises(PayloadValidationError, match="task.status"):
+        validate_delivery_payload("task", 1, payload)
+
+@pytest.mark.parametrize("priority", ["urgent", "medium", ""])
+def test_task_projection_rejects_unsupported_priority(priority):
+    payload = make_payload("task")
+    payload["priority"] = priority
+    with pytest.raises(PayloadValidationError, match="task.priority"):
+        validate_delivery_payload("task", 1, payload)
+
+@pytest.mark.parametrize(
+    ("status", "field", "extra"),
+    [
+        ("acknowledged", "acknowledged_at", {"acknowledgement_required": True}),
+        ("in_progress", "actual_start_at", {}),
+        ("blocked", "blocked_at", {}),
+        ("suspended", "suspended_at", {}),
+        ("cancelled", "cancelled_at", {}),
+        ("completed", "completed_at", {}),
+        ("verified", "completed_at", {"verification_required": True, "verified_at": "2026-12-18T08:00:00+11:00"}),
+    ],
+)
+def test_task_projection_requires_status_timestamp(status, field, extra):
+    payload = make_payload("task")
+    payload["status"] = status
+    payload.update(extra)
+    with pytest.raises(PayloadValidationError, match=f"task.{field}"):
+        validate_delivery_payload("task", 1, payload)
+
+def test_acknowledged_task_requires_acknowledgement_flag():
+    payload = make_payload("task")
+    payload.update({"status": "acknowledged", "acknowledged_at": "2026-12-18T08:00:00+11:00"})
+    with pytest.raises(PayloadValidationError, match="task.acknowledgement_required"):
+        validate_delivery_payload("task", 1, payload)
+
+def test_verified_task_requires_verification_flag():
+    payload = make_payload("task")
+    payload.update({
+        "status": "verified",
+        "completed_at": "2026-12-18T08:00:00+11:00",
+        "verified_at": "2026-12-18T08:00:00+11:00",
+    })
+    with pytest.raises(PayloadValidationError, match="task.verification_required"):
+        validate_delivery_payload("task", 1, payload)
+
+@pytest.mark.parametrize("status", [
+    "proposed", "awaiting_approval", "approved", "assigned",
+    "acknowledged", "in_progress", "blocked", "suspended",
+    "completed", "verified", "cancelled",
+])
+def test_task_status_history_accepts_backend_new_status_values(status):
+    payload = make_payload("task_status_history")
+    payload["new_status"] = status
+    validate_delivery_payload("task_status_history", 1, payload)
+
+def test_task_status_history_rejects_unsupported_new_status():
+    payload = make_payload("task_status_history")
+    payload["new_status"] = "draft"
+    with pytest.raises(PayloadValidationError, match="task_status_history.new_status"):
+        validate_delivery_payload("task_status_history", 1, payload)
+
+@pytest.mark.parametrize("status", ["proposed", "verified", "cancelled"])
+def test_task_update_accepts_supported_status(status):
+    validate_update_payload("task", 1, {"status": status})
+
+def test_task_update_rejects_unsupported_status():
+    with pytest.raises(PayloadValidationError, match="task.status"):
+        validate_update_payload("task", 1, {"status": "draft"})
