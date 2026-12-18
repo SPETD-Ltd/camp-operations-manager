@@ -973,6 +973,13 @@ def _validate_inventory_tool_handover(
     if complete or {"outgoing_employee_id", "incoming_employee_id"}.issubset(payload):
         if payload["outgoing_employee_id"] == payload["incoming_employee_id"]:
             _fail("inventory_tool_custody_handover", "outgoing and incoming employees must be different")
+    if "lines" in payload:
+        for index, line in enumerate(payload["lines"]):
+            if line["from_employee_id"] == line["to_employee_id"]:
+                _fail(
+                    f"inventory_tool_custody_handover.lines[{index}]",
+                    "from and to employees must be different",
+                )
     if "status" not in payload:
         return
     status = payload["status"]
