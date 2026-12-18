@@ -1,0 +1,60 @@
+# Camp Operations Manager Development Workflow
+
+## Purpose
+
+This document is the standing operating procedure for developing the Camp Operations Manager. It is intended to carry the agreed workflow across conversations. When a new chat starts, use this document together with the repository's progress records and current GitHub branches and pull requests to recover the current position.
+
+## Current phase: Development first (through December 2026)
+
+The priority is to build new functionality and move the project forward. Auditing is deliberately deferred until January 2027.
+
+1. **Develop first.** Continue implementing planned functionality. Do not spend the current development phase auditing completed modules.
+2. **Work sequentially.** Develop one feature at a time on its own GitHub feature branch, using a detached local worktree.
+3. **Work independently and quietly.** Carry implementation, documentation, progress-log updates, and commits forward without unnecessary user interruptions or status messages.
+4. **Request meaningful local tests.** When an implementation reaches a meaningful test milestone, provide the user with the necessary local test command. Do not request tests after every tiny change or run broad checks without a concrete reason.
+5. **Green means move on.** When the requested local test passes:
+   - Update relevant project documentation and the progress log.
+   - Commit the completed work and push/update its feature branch.
+   - Create a draft pull request against the appropriate preceding feature branch.
+   - Leave the pull request open and unmerged.
+   - Proceed to the next planned feature.
+6. **Handle failures and continue.** If a requested test fails, investigate and fix the issue, then request another focused test when needed. Do not treat a failed test as permission to start a broad audit.
+7. **Do not revisit green work unnecessarily.** Do not reopen, audit, or retest a completed feature merely because a new conversation has started. Revisit it only when a genuine dependency, regression, integration issue, or specific failure requires it.
+8. **Minimise user input.** The user's time and attention are limited. Avoid unnecessary explanations, progress narration, manual inspection requests, and repeated confirmations. The main reason to interrupt development should be to request a meaningful local test or resolve a decision that genuinely requires the user's input.
+9. **Use local tests as the working verification.** GitHub Actions free allowance is exhausted; local test results are the practical verification standard during this phase.
+10. **Do not merge during this phase.** Keep feature pull requests as drafts, open and unmerged.
+
+## January 2027 phase: Independent audit and hardening
+
+When the user's Desktop Commander allowance is available again, change from development-first mode to the planned audit and hardening phase.
+
+1. Arrange independent audits using Grok and Claude, with Desktop Commander available for the necessary local inspection and testing.
+2. Review the findings and identify actionable defects, risks, inconsistencies, and missing safeguards.
+3. ChatGPT implements the agreed fixes and hardening work, rather than merely producing audit commentary.
+4. Run the relevant tests, resolve failures, and update documentation and progress records as changes are completed.
+5. Keep the user informed when decisions or meaningful test input are required, while still avoiding unnecessary interruptions.
+
+## Final integration phase: Reconcile and merge into main
+
+Only after the audit findings have been addressed and the hardening work is verified should the accumulated development be integrated into `main`.
+
+1. Review the accumulated feature branches and draft pull requests, including their dependency order and intended base branches.
+2. Reconcile the branch/PR structure into a coherent integration sequence. Do not assume that every feature branch can be merged independently or directly into `main`.
+3. Resolve conflicts and dependent changes carefully, preserving the intended feature history and avoiding accidental loss or duplication of work.
+4. Run appropriate tests as integration proceeds. A feature's earlier green focused test does not replace verification of the integrated result.
+5. Merge completed, audited, and verified work into `main` in a controlled sequence.
+6. Perform final verification of `main`, update project documentation and progress records, and confirm that the repository is in a coherent state before resuming ordinary feature development.
+
+## New-conversation continuity
+
+At the beginning of a new conversation about this project:
+
+1. Read this workflow and treat it as the standing procedure unless the user explicitly changes it.
+2. Check the project progress log and relevant project-control records.
+3. Inspect the current GitHub branches, commits, and open draft pull requests to establish the latest completed feature and the next unfinished task.
+4. Continue from the latest unfinished work. Do not restart from an earlier feature or repeat completed tests.
+5. If the current position cannot be established reliably, ask one concise question rather than guessing or starting an audit.
+
+## Change control
+
+This document is the durable repository reference for the agreed workflow. Update it when the user explicitly changes the process or when the project moves into a new phase. Do not silently change the workflow or treat the January audit/integration phase as active before the user is ready to begin it.
