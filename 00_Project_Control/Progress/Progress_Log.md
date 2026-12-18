@@ -1017,3 +1017,20 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #153, `fix/machinery-maintenance-plans-inactive-by-default`.
+
+
+## 2026-12-19 — Attributable machinery repair labour records
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Added append-only, company-scoped mechanic labour entries linked to repair work packages, recording mechanic, authenticated recorder, work timestamp, minutes and work description.
+- Added permission-checked API operations to record and list entries, with mechanic filtering and bounded pagination.
+- Enforced repair lifecycle and work-time boundaries, plus a date-ranged mechanic assignment covering the recorded work.
+- Added audit evidence and company-safe database relationships.
+- Kept payroll, wage calculations, overtime, contractor costing and inventory/parts integration outside this operational capture feature. Existing aggregate repair time is not modified, avoiding double counting.
+- Added migration `c2f7a9e31b64`.
+
+**Validation:** Focused local API test: **1 passed, 225 deselected in 7.10s**. Test database migration applied successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-repair-labour-time-recording`.
