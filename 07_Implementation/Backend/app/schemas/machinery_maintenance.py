@@ -179,7 +179,7 @@ class MachineryMaintenanceDefer(BaseModel):
             raise ValueError("Deferral timestamps must include a timezone")
         return value
 
-    @field_validator("reason")
+    @field_validator("defer_reason")
     @classmethod
     def clean_reason(cls, value: str) -> str:
         value = value.strip()
