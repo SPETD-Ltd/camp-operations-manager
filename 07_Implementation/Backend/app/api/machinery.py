@@ -10,11 +10,16 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
+    AuthorisationDefinition,
+    Employee,
+    EmployeeOperationalAuthorisation,
     MachineryAsset,
     MachineryCategory,
     MachineryLifecycleEvent,
     MachineryMeterReading,
+    MachineryOperatorAssignment,
     MachineryProjectAssignment,
+    MachineryTypeAuthorisationRequirement,
     MachineryLocationEvent,
     MachineryType,
     Project,
@@ -30,6 +35,9 @@ from app.schemas.machinery import (
     MachineryLifecycleEventRead,
     MachineryMeterReadingCreate,
     MachineryMeterReadingRead,
+    MachineryOperatorAssignmentCreate,
+    MachineryOperatorAssignmentEnd,
+    MachineryOperatorAssignmentRead,
     MachineryProjectAssignmentCreate,
     MachineryProjectAssignmentEnd,
     MachineryProjectAssignmentRead,
