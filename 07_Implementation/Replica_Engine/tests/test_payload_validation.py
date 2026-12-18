@@ -890,3 +890,31 @@ def test_task_schedule_date_constraints_accept_equal_or_nullable_endpoints(
     payload[end_field] = end_value
 
     validate_delivery_payload(entity, 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("previous_employee_id", "new_employee_id", "valid"),
+    [
+        ("11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", False),
+        ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", True),
+        (None, "22222222-2222-4222-8222-222222222222", True),
+    ],
+)
+def test_task_assignment_history_requires_employee_to_change(
+    previous_employee_id, new_employee_id, valid
+):
+    payload = make_payload("task_assignment_history")
+    payload["previous_employee_id"] = previous_employee_id
+    payload["new_employee_id"] = new_employee_id
+    payload["previous_employee_visibility"] = (
+        "visible" if previous_employee_id is not None else "none"
+    )
+    payload["new_employee_visibility"] = (
+        "visible" if new_employee_id is not None else "none"
+    )
+
+    if valid:
+        validate_delivery_payload("task_assignment_history", 1, payload)
+    else:
+        with pytest.raises(PayloadValidationError, match="must differ from previous_employee_id"):
+            validate_delivery_payload("task_assignment_history", 1, payload)

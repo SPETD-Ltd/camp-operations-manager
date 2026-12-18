@@ -265,6 +265,11 @@ _DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "task_workforce_requirement": (("required_start_date", "required_end_date"),),
 }
 
+# Mirror CHECK constraints requiring two delivered identity fields to differ.
+_IDENTITY_DIFFERENCE_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "task_assignment_history": (("previous_employee_id", "new_employee_id"),),
+}
+
 _DECIMAL_FIELDS = {
     "container_capacity_litres", "minimum_stock_threshold",
     "expected_duration_hours", "estimated_hours_per_person",
@@ -582,6 +587,17 @@ def _validate_object(
                 f"{path}.{end_field}",
                 f"must be on or after {start_field}",
             )
+
+    identity_constraints = _IDENTITY_DIFFERENCE_CONSTRAINTS.get(entity_type, ())
+    for first_field, second_field in identity_constraints:
+        first_value = payload.get(first_field)
+        second_value = payload.get(second_field)
+        if (
+            first_value is not None
+            and second_value is not None
+            and first_value == second_value
+        ):
+            _fail(f"{path}.{second_field}", f"must differ from {first_field}")
 
     _validate_visibility(entity_type, payload, path, complete=complete)
 
