@@ -1066,3 +1066,18 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.90s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related:** Draft PR #155, defect lifecycle foundation; this change is stacked on that branch.
+
+
+## 2026-12-19 — Defect reassessment after repair cancellation
+
+**Status:** Implemented; broader machinery API suite passed locally.
+
+- Corrected repair cancellation so it does not leave a defect incorrectly marked as repair-planned or in-repair after all linked repair work orders have become terminal.
+- If another linked repair remains in progress/testing, the defect stays `in_repair`; if other non-terminal repairs remain without active work, it stays `repair_planned`.
+- When the cancelled repair is the final outstanding repair, the defect returns to `assessed` and resolution timestamp/notes are cleared. Cancellation is not treated as proof of rectification.
+- Added regression coverage for cancellation of the only linked repair.
+- Fixed an existing machinery meter-reading test payload to include its required `unit` field.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery -q`: **26 passed, 201 deselected in 34.01s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related:** Draft PR #155 (defect lifecycle foundation) and PR #156 (multi-repair close-out protection); this change is stacked on the multi-repair branch.

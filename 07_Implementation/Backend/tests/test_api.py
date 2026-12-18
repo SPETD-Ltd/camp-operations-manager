@@ -19083,7 +19083,7 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     reading = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
         headers=headers,
-        json={"meter_type": "hour_meter", "reading_value": "501",
+        json={"meter_type": "hour_meter", "reading_value": "501", "unit": "hours",
               "reading_at": datetime.now(timezone.utc).isoformat(), "source": "manual"},
     )
     assert reading.status_code == 201, reading.text
@@ -19931,5 +19931,38 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     completed_defect = next(
         item for item in resolved_shared.json() if item["id"] == shared_defect_id
     )
+
     assert completed_defect["status"] == "resolved"
     assert completed_defect["resolved_at"] is not None
+
+    # Cancelling the only linked repair must return the defect to assessment,
+    # rather than leaving it stranded in repair_planned or in_repair.
+    cancelled_defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": reported_at,
+              "category": "electrical", "severity": "medium",
+              "description": "Electrical connector requires diagnosis"},
+    )
+    assert cancelled_defect.status_code == 201, cancelled_defect.text
+    cancelled_repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "DEFECT-CANCEL-001", "priority": "normal",
+              "defect_ids": [cancelled_defect.json()["id"]]},
+    )
+    assert cancelled_repair.status_code == 201, cancelled_repair.text
+    cancelled_repair_id = cancelled_repair.json()["id"]
+    assert repair_transition(cancelled_repair_id, "assessed", 17).status_code == 200
+    cancelled = repair_transition(cancelled_repair_id, "cancelled", 18)
+    assert cancelled.status_code == 200, cancelled.text
+    after_cancel = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert after_cancel.status_code == 200, after_cancel.text
+    recovered_defect = next(
+        item for item in after_cancel.json() if item["id"] == cancelled_defect.json()["id"]
+    )
+    assert recovered_defect["status"] == "assessed"
+    assert recovered_defect["resolved_at"] is None

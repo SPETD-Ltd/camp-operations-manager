@@ -543,10 +543,10 @@ def transition_repair(
         ).with_for_update())
         if defect and payload.status == "in_progress":
             defect.status = "in_repair"
-        elif defect and payload.status == "returned_to_service":
-            # A defect may be addressed by several repair work orders. Closing one
-            # work order must not resolve the defect while another linked repair
-            # remains open.
+        elif defect and payload.status in ("returned_to_service", "cancelled"):
+            # A defect may be addressed by several repair work orders. Closing or
+            # cancelling one work order must reconcile the defect against every
+            # other linked repair before changing its lifecycle state.
             remaining_repairs = db.scalars(
                 select(MachineryRepair)
                 .join(
@@ -570,6 +570,12 @@ def transition_repair(
                     if any(item.status in ("in_progress", "testing") for item in remaining_repairs)
                     else "repair_planned"
                 )
+                defect.resolved_at = None
+                defect.resolution_notes = None
+            elif payload.status == "cancelled":
+                # No repair remains to carry the defect through close-out. Return
+                # it to assessment so a new plan can be made without stale status.
+                defect.status = "assessed"
                 defect.resolved_at = None
                 defect.resolution_notes = None
             else:
