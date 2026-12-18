@@ -105,3 +105,5 @@ Delivered inventory-item decimal metadata also mirrors its PostgreSQL domain che
 
 
 Task dependency payloads also validate the backend's delivered identity and relationship-type constraints: a dependency cannot point from a task to itself, and its relationship type must be one of the four supported scheduling relationships.
+
+Task delivery also validates the status and priority domains declared by the backend, plus the status-dependent timestamps and requirement flags that are present in the GM projection. Task status-history events validate their new status against the same backend status domain. The projection omits responsible-user identities and private block, suspension, cancellation, acknowledgement and verification evidence, so the corresponding actor/reason portions of backend CHECK constraints are not inferred or duplicated. Partial Task updates validate a supplied status value only; state-dependent checks run against complete delivered projections.
