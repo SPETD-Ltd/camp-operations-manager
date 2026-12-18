@@ -19198,3 +19198,72 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     assert data["breakdowns"][0]["asset_code"] == "OVERVIEW-001"
     assert data["repairs"][0]["repair_code"] == "OVERVIEW-REPAIR-001"
     assert data["truncated"]["breakdowns"] is False
+
+
+def test_machinery_repair_mechanic_assignments_and_progress_history(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "LABOUR-001", "name": "Workshop Labour Test Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    with SessionLocal() as db:
+        employee = Employee(company_id=company_id, employee_number="LABOUR-EMP-01",
+                            first_name="Workshop", last_name="Mechanic")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers, json={"repair_code": "LABOUR-REPAIR-001"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+    assigned_at = datetime.now(timezone.utc)
+    assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments",
+        headers=headers,
+        json={"employee_id": employee_id, "assigned_at": assigned_at.isoformat(),
+              "role": "Lead mechanic", "notes": "Hydraulic repair"},
+    )
+    assert assignment.status_code == 201, assignment.text
+    assignment_id = assignment.json()["id"]
+
+    duplicate = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments",
+        headers=headers,
+        json={"employee_id": employee_id, "assigned_at": assigned_at.isoformat()},
+    )
+    assert duplicate.status_code == 409
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments?active_only=true",
+        headers=headers,
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["role"] == "Lead mechanic"
+
+    ended_at = assigned_at + timedelta(hours=3)
+    ended = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments/{assignment_id}/end",
+        headers=headers, json={"unassigned_at": ended_at.isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["unassigned_at"] is not None
+
+    progress = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/progress",
+        headers=headers,
+    )
+    assert progress.status_code == 200
+    assert progress.json() == []
