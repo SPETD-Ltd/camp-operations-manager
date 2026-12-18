@@ -25,6 +25,7 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceDefer,
     MachineryMaintenanceComplete,
     MachineryMaintenanceCancel,
+    MachineryMaintenanceStart,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -370,7 +371,7 @@ def list_meter_readings(
 
 @router.post("/maintenance-events/{event_id}/start", response_model=MachineryMaintenanceEventRead)
 def start_maintenance_event(
-    company_id: UUID, event_id: UUID, request: Request,
+    company_id: UUID, event_id: UUID, payload: MachineryMaintenanceStart, request: Request,
     db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
@@ -380,7 +381,7 @@ def start_maintenance_event(
     if event.status == "deferred" and event.deferred_until and event.deferred_until > datetime.now(timezone.utc):
         raise HTTPException(status_code=409, detail="This maintenance event is deferred until a later date.")
     event.status = "in_progress"
-    event.started_at = datetime.now(timezone.utc)
+    event.started_at = payload.started_at or datetime.now(timezone.utc)
     event.deferred_until = None
     event.defer_reason = None
     _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.started", {})
@@ -402,9 +403,9 @@ def defer_maintenance_event(
         raise HTTPException(status_code=422, detail="Deferral must be in the future.")
     event.status = "deferred"
     event.deferred_until = payload.deferred_until
-    event.defer_reason = payload.reason
+    event.defer_reason = payload.defer_reason
     _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.deferred",
-        {"deferred_until": payload.deferred_until.isoformat(), "reason": payload.reason})
+        {"deferred_until": payload.deferred_until.isoformat(), "reason": payload.defer_reason})
     db.commit()
     db.refresh(event)
     return event
@@ -486,7 +487,7 @@ def cancel_maintenance_event(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     event = _get_event(db, company_id, event_id)
-    if event.status in ("completed", "cancelled"):
+    if event.status in ("in_progress", "completed", "cancelled"):
         raise HTTPException(status_code=409, detail="Completed or cancelled maintenance cannot be cancelled.")
     previous_status = event.status
     event.status = "cancelled"
