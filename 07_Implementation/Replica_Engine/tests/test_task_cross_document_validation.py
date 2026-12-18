@@ -144,3 +144,85 @@ def test_unavailable_task_target_is_left_to_reference_index_lifecycle():
         "project_id": uid(), "task_id": uid(),
     })
     validate_task_relationship_documents(db)
+
+
+def test_active_task_contributor_cannot_also_be_accountable_owner():
+    db = make_db()
+    project_id = uid()
+    employee_id = uid()
+    task_payload = task(project_id)
+    task_payload.update({
+        "responsible_employee_id": employee_id,
+        "responsible_employee_visibility": "visible",
+    })
+    add(db, "task", task_payload)
+    add(db, "task_contributor", {
+        "id": uid(), "company_id": task_payload["company_id"],
+        "project_id": project_id, "task_id": task_payload["id"],
+        "employee_id": employee_id, "employee_visibility": "visible",
+        "ended_at": None,
+    })
+
+    with pytest.raises(
+        CrossDocumentValidationError,
+        match="also the accountable owner",
+    ):
+        validate_task_relationship_documents(db)
+
+
+def test_active_task_contributor_may_differ_from_accountable_owner():
+    db = make_db()
+    project_id = uid()
+    task_payload = task(project_id)
+    task_payload.update({
+        "responsible_employee_id": uid(),
+        "responsible_employee_visibility": "visible",
+    })
+    add(db, "task", task_payload)
+    add(db, "task_contributor", {
+        "id": uid(), "company_id": task_payload["company_id"],
+        "project_id": project_id, "task_id": task_payload["id"],
+        "employee_id": uid(), "employee_visibility": "visible",
+        "ended_at": None,
+    })
+
+    validate_task_relationship_documents(db)
+
+
+def test_restricted_task_employee_references_are_not_compared():
+    db = make_db()
+    project_id = uid()
+    task_payload = task(project_id)
+    task_payload.update({
+        "responsible_employee_id": None,
+        "responsible_employee_visibility": "restricted",
+    })
+    add(db, "task", task_payload)
+    add(db, "task_contributor", {
+        "id": uid(), "company_id": task_payload["company_id"],
+        "project_id": project_id, "task_id": task_payload["id"],
+        "employee_id": None, "employee_visibility": "restricted",
+        "ended_at": None,
+    })
+
+    validate_task_relationship_documents(db)
+
+
+def test_ended_task_contributor_may_become_accountable_owner():
+    db = make_db()
+    project_id = uid()
+    employee_id = uid()
+    task_payload = task(project_id)
+    task_payload.update({
+        "responsible_employee_id": employee_id,
+        "responsible_employee_visibility": "visible",
+    })
+    add(db, "task", task_payload)
+    add(db, "task_contributor", {
+        "id": uid(), "company_id": task_payload["company_id"],
+        "project_id": project_id, "task_id": task_payload["id"],
+        "employee_id": employee_id, "employee_visibility": "visible",
+        "ended_at": "2026-12-18T00:00:00+00:00",
+    })
+
+    validate_task_relationship_documents(db)
