@@ -268,6 +268,11 @@ _DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
 # Mirror CHECK constraints requiring two delivered identity fields to differ.
 _IDENTITY_DIFFERENCE_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "task_assignment_history": (("previous_employee_id", "new_employee_id"),),
+    "task_dependency": (("prerequisite_task_id", "dependent_task_id"),),
+}
+
+_TASK_DEPENDENCY_TYPES = {
+    "finish_to_start", "start_to_start", "finish_to_finish", "start_to_finish",
 }
 
 # The backend dependency end-state CHECK also includes private actor/reason
@@ -801,6 +806,11 @@ def validate_delivery_payload(
         _validate_employment_projection(entity_type, payload)
     elif entity_type == "task_dependency":
         _validate_task_dependency_state(payload)
+        if payload["relationship_type"] not in _TASK_DEPENDENCY_TYPES:
+            _fail(
+                "task_dependency.relationship_type",
+                "unsupported dependency relationship type",
+            )
 
 
 def validate_update_payload(
