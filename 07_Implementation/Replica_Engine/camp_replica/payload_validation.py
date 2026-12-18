@@ -774,6 +774,62 @@ def _validate_task_dependency_state(
         _fail(f"{path}.ended_at", "is required when the dependency is inactive")
 
 
+_INVENTORY_ITEM_STOCK_METHODS = {
+    "quantity", "volume", "full_empty_containers", "individual_asset",
+    "periodic_count",
+}
+_INVENTORY_LOCATION_TYPES = {
+    "warehouse", "storage_area", "shelf", "workshop", "project_site",
+    "vehicle", "other",
+}
+
+
+def _validate_inventory_item(payload: dict[str, Any]) -> None:
+    """Mirror the delivered inventory-item identity and setup CHECK constraints."""
+    if payload["item_code"] != payload["item_code"].upper():
+        _fail("inventory_item.item_code", "must contain uppercase characters only")
+    for field in ("name", "category", "base_unit"):
+        if not payload[field].strip():
+            _fail(f"inventory_item.{field}", "must not be empty")
+    stock_method = payload["stock_method"]
+    if stock_method not in _INVENTORY_ITEM_STOCK_METHODS:
+        _fail("inventory_item.stock_method", "unsupported inventory stock method")
+    if stock_method == "full_empty_containers" and (
+        payload["base_unit"] != "drum"
+        or payload["container_capacity_litres"] is None
+    ):
+        _fail(
+            "inventory_item",
+            "full/empty container stock requires base unit 'drum' and a container capacity",
+        )
+
+
+def _validate_inventory_location(payload: dict[str, Any]) -> None:
+    """Mirror the delivered inventory-location identity and relationship CHECKs."""
+    if payload["location_code"] != payload["location_code"].upper():
+        _fail(
+            "inventory_location.location_code",
+            "must contain uppercase characters only",
+        )
+    if not payload["name"].strip():
+        _fail("inventory_location.name", "must not be empty")
+    if payload["location_type"] not in _INVENTORY_LOCATION_TYPES:
+        _fail("inventory_location.location_type", "unsupported inventory location type")
+    if payload["parent_location_id"] == payload["id"]:
+        _fail(
+            "inventory_location.parent_location_id",
+            "cannot reference the location itself",
+        )
+    if (
+        payload["location_type"] == "project_site"
+        and payload["project_id"] is None
+    ):
+        _fail(
+            "inventory_location.project_id",
+            "is required for project-site locations",
+        )
+
+
 _INVENTORY_TOOL_ASSET_STATUSES = {
     "in_stock", "issued", "missing", "under_repair", "retired",
 }
@@ -1202,6 +1258,10 @@ def validate_delivery_payload(
     )
     if entity_type in {"reference_category", "reference_item", "reference_item_version"}:
         _validate_reference_data_projection(entity_type, payload)
+    elif entity_type == "inventory_item":
+        _validate_inventory_item(payload)
+    elif entity_type == "inventory_location":
+        _validate_inventory_location(payload)
     elif entity_type == "project":
         _validate_project_projection(payload)
     elif entity_type in {
