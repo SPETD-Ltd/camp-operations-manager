@@ -183,6 +183,7 @@ def api_context():
         "inventory.receipts.read", "inventory.receipts.receive",
         "inventory.requests.read", "inventory.requests.create",
         "inventory.requests.submit", "inventory.requests.approve",
+        "machinery.read", "machinery.manage",
         "reference_data.read", "reference_data.manage",
         "employees.read",
         "employees.create",
@@ -18528,3 +18529,174 @@ def test_concurrent_issues_cannot_exceed_approved_request_quantity(api_context):
         assert fulfilment.quantity_approved == Decimal("4.000")
         assert fulfilment.quantity_issued == Decimal("3.000")
         assert fulfilment.quantity_outstanding == Decimal("1.000")
+
+
+
+def _create_machinery_category_and_type(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    category_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/categories",
+        headers=headers,
+        json={
+            "code": "PLANT",
+            "name": "Plant and Heavy Equipment",
+            "requires_operator": True,
+            "requires_prestart_inspection": True,
+        },
+    )
+    assert category_response.status_code == 201, category_response.text
+    type_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/types",
+        headers=headers,
+        json={
+            "category_id": category_response.json()["id"],
+            "code": "EXCAVATOR",
+            "name": "Hydraulic Excavator",
+            "meter_type": "hour_meter",
+            "requires_operator_authorisation": True,
+            "requires_prestart_inspection": True,
+        },
+    )
+    assert type_response.status_code == 201, type_response.text
+    return category_response.json(), type_response.json()
+
+
+def test_machinery_category_register_and_duplicate_code(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    payload = {
+        "code": "POWER",
+        "name": "Power Tools",
+        "description": "Portable powered workshop and field tools",
+    }
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/machinery/categories",
+        headers=headers,
+        json=payload,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["code"] == "POWER"
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/machinery/categories",
+        headers=headers,
+    )
+    assert listed.status_code == 200
+    assert [item["code"] for item in listed.json()] == ["POWER"]
+
+    duplicate = client.post(
+        f"/api/v1/companies/{company_id}/machinery/categories",
+        headers=headers,
+        json={**payload, "name": "Duplicate"},
+    )
+    assert duplicate.status_code == 409
+
+
+def test_machinery_type_and_asset_register(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "EXC-001",
+            "name": "Main Camp Excavator",
+            "machinery_type_id": machinery_type["id"],
+            "manufacturer": "Example Manufacturer",
+            "model": "HX-200",
+            "manufacture_year": 2024,
+            "acquisition_date": "2024-02-01",
+            "commissioning_date": "2024-02-15",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["asset_code"] == "EXC-001"
+    assert created.json()["lifecycle_status"] == "active"
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        params={"machinery_type_id": machinery_type["id"]},
+    )
+    assert listed.status_code == 200
+    assert [asset["id"] for asset in listed.json()] == [created.json()["id"]]
+
+
+def test_machinery_asset_rejects_commissioning_before_acquisition(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "GEN-001",
+            "name": "Workshop Generator",
+            "machinery_type_id": machinery_type["id"],
+            "acquisition_date": "2025-03-01",
+            "commissioning_date": "2025-02-28",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_machinery_lifecycle_event_updates_asset_and_preserves_history(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "TRK-001",
+            "name": "Workshop Truck",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    effective_at = datetime.now(timezone.utc).isoformat()
+
+    event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/lifecycle-events",
+        headers=headers,
+        json={
+            "status": "retired",
+            "effective_at": effective_at,
+            "reason": "Withdrawn from service pending disposal",
+        },
+    )
+    assert event.status_code == 201, event.text
+    assert event.json()["status"] == "retired"
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/lifecycle-events",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+
+    duplicate_state = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/lifecycle-events",
+        headers=headers,
+        json={
+            "status": "retired",
+            "effective_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(),
+            "reason": "Repeated status",
+        },
+    )
+    assert duplicate_state.status_code == 409
+
+    asset_after = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+    )
+    assert asset_after.status_code == 200
+    assert asset_after.json()[0]["lifecycle_status"] == "retired"
