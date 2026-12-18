@@ -18700,3 +18700,160 @@ def test_machinery_lifecycle_event_updates_asset_and_preserves_history(api_conte
     )
     assert asset_after.status_code == 200
     assert asset_after.json()[0]["lifecycle_status"] == "retired"
+
+
+
+def test_machinery_maintenance_plan_creation_and_scope(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "EXC-250H",
+            "name": "Excavator 250-hour service",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "operating_hours",
+            "interval_value": "250.00",
+            "warning_threshold": "25.00",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["plan_code"] == "EXC-250H"
+    assert response.json()["machinery_type_id"] == machinery_type["id"]
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        params={"machinery_type_id": machinery_type["id"]},
+    )
+    assert listed.status_code == 200
+    assert [plan["id"] for plan in listed.json()] == [response.json()["id"]]
+
+
+def test_machinery_maintenance_plan_rejects_invalid_scope_and_interval(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    both_scopes = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "BAD-BOTH",
+            "name": "Invalid dual-scope plan",
+            "machinery_type_id": machinery_type["id"],
+            "machinery_asset_id": "00000000-0000-0000-0000-000000000001",
+            "maintenance_type": "service",
+            "interval_type": "calendar_days",
+            "interval_value": "30",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert both_scopes.status_code == 422
+
+    fractional_days = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "BAD-DAYS",
+            "name": "Fractional calendar interval",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "inspection",
+            "interval_type": "calendar_days",
+            "interval_value": "7.50",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert fractional_days.status_code == 422
+
+
+def test_machinery_maintenance_event_scheduling_and_meter_type(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "EXC-MAINT-01",
+            "name": "Maintenance Test Excavator",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    plan = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "EXC-SERVICE",
+            "name": "Excavator service interval",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "operating_hours",
+            "interval_value": "250",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert plan.status_code == 201, plan.text
+
+    scheduled = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={
+            "maintenance_plan_id": plan.json()["id"],
+            "due_meter_type": "hour_meter",
+            "due_meter_value": "1250.00",
+            "notes": "Next scheduled service",
+        },
+    )
+    assert scheduled.status_code == 201, scheduled.text
+    assert scheduled.json()["status"] == "scheduled"
+    assert scheduled.json()["due_meter_value"] == "1250.00"
+
+    wrong_meter = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={
+            "due_meter_type": "odometer",
+            "due_meter_value": "1250",
+        },
+    )
+    assert wrong_meter.status_code == 409
+
+    listed = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events",
+        headers=headers,
+        params={"machinery_asset_id": asset_id, "event_status": "scheduled"},
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+
+def test_machinery_maintenance_event_requires_due_trigger(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "EXC-NODUE-01",
+            "name": "Excavator Without Due Trigger",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+    response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/maintenance-events",
+        headers=headers,
+        json={"notes": "No due trigger"},
+    )
+    assert response.status_code == 422
