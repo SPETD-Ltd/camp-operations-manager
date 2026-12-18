@@ -283,3 +283,48 @@ class MachineryRepairProgressEventRead(BaseModel):
     status_after: str | None
     notes: str
     created_at: datetime
+
+
+class MachineryOperationalStatusCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal[
+        "available", "assigned", "maintenance_due", "under_maintenance",
+        "breakdown", "awaiting_parts", "restricted", "out_of_service",
+    ]
+    safety_restriction_id: UUID | None = None
+    effective_at: datetime
+    reason: str = Field(min_length=1, max_length=3000)
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("effective_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value): return _clean(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return _clean(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def restriction_link_required(self):
+        if (self.status == "restricted") != (self.safety_restriction_id is not None):
+            raise ValueError("A safety restriction must be linked only to restricted status")
+        return self
+
+
+class MachineryOperationalStatusRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    status: str
+    safety_restriction_id: UUID | None
+    effective_at: datetime
+    reason: str
+    notes: str | None
+    recorded_by_user_id: UUID
+    created_at: datetime
