@@ -493,7 +493,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Project assignment domain and date invariants
 
-**Status:** Implementation complete — local validation pending.
+**Status:** Complete — local validation passed.
 
 **Work performed:**
 
@@ -502,6 +502,11 @@ A completed design does not automatically mean the software has been implemented
 - Added delivered date-order checks requiring optional `end_date` to be on or after `start_date` for all three entities.
 - Added accepted/rejected domain and date-boundary regression tests. No backend schema, migration, API or sync-policy changes. These assignment entities remain outbound-only in the sync policy.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 274 passed in 0.52s.
+- Full Replica Engine suite: 1,082 passed in 6.13s.
+- Cumulative `git diff --check` against `fix/replica-project-domain-validation`: clean (no output or errors).
+
 
 **Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
