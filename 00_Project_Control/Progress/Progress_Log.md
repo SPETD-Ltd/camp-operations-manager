@@ -960,3 +960,10 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test passed: **1 passed, 222 deselected in 8.34 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Corrected the test fixture to derive its effective authorisation date from the UTC assignment timestamp.
 
 **Related reference:** Draft PR #150, `feat/machinery-operator-aware-overview`.
+
+
+### 2026-12-19 — Machinery operational status and readiness history
+- Added company-scoped API operations to record append-only machinery operational status events, retrieve the effective current status and page through full status history.
+- Restricted status requires a linked, current safety restriction explicitly targeting the same machine; non-restricted statuses cannot carry a restriction link.
+- Added timezone-aware payload validation, tenant/asset scoping, audit events and API coverage for current status, history and invalid restriction payloads.
+- Reused existing machinery status-event and safety restriction tables. No migration or sync-policy changes.
