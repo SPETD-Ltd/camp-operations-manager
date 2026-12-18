@@ -627,6 +627,19 @@ def _validate_task_projection(payload: dict[str, Any]) -> None:
     if payload["priority"] not in _TASK_PRIORITIES:
         _fail("task.priority", "unsupported task priority")
 
+    owner_required_statuses = {
+        "assigned", "acknowledged", "in_progress", "blocked",
+        "suspended", "completed", "verified",
+    }
+    if (
+        status in owner_required_statuses
+        and payload["responsible_employee_visibility"] == "none"
+    ):
+        _fail(
+            "task.responsible_employee_id",
+            f"is required while task status is {status}",
+        )
+
     required_timestamps = {
         "acknowledged": "acknowledged_at",
         "in_progress": "actual_start_at",
@@ -932,5 +945,14 @@ def validate_update_payload(
     elif entity_type == "task" and "status" in payload:
         if payload["status"] not in _TASK_STATUSES:
             _fail("task.status", "unsupported task status")
+        if (
+            payload["status"] in {
+                "assigned", "acknowledged", "in_progress", "blocked",
+                "suspended", "completed", "verified",
+            }
+            and "responsible_employee_visibility" in payload
+            and payload["responsible_employee_visibility"] == "none"
+        ):
+            _fail("task.responsible_employee_id", "is required for this task status")
     elif entity_type == "task_workforce_requirement":
         _validate_task_workforce_requirement(payload, complete=False)
