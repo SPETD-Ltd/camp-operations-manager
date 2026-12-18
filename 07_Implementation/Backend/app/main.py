@@ -63,6 +63,7 @@ app.include_router(compensation.router, prefix="/api/v1")
 app.include_router(inventory.router, prefix="/api/v1")
 app.include_router(machinery.router, prefix="/api/v1")
 app.include_router(machinery_maintenance.router, prefix="/api/v1")
+app.include_router(machinery_workshop.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["System"])
