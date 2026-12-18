@@ -370,3 +370,23 @@ A completed design does not automatically mean the software has been implemented
 **Save location:**
 
 `00_Project_Control/Progress/Progress_Log.md`
+
+## 18 December 2026 — Task dependency end-state validation
+
+**Status:** Focused validation passed; full Replica Engine validation pending.
+
+**Work performed:**
+
+- Audited the backend `OperationalTaskDependency` end-state CHECK against the approved GM delivery projection.
+- Confirmed the projection includes `is_active` and `ended_at`, but intentionally excludes end-actor and end-reason fields.
+- Added payload validation requiring active dependencies to have a null `ended_at`, and inactive dependencies to have a non-null `ended_at`.
+- Applied the invariant to complete delivery payloads and update payloads.
+- Added regression tests for valid and invalid lifecycle states in both paths, and updated the Replica Engine README.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 166 passed.
+- Full Replica Engine suite and cumulative `git diff --check`: pending.
+
+**Related reference:** Draft PR #123, `fix/replica-task-dependency-end-state`.
