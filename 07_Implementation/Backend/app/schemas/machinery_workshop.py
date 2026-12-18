@@ -231,3 +231,55 @@ class MachineryOperationalOverviewRead(BaseModel):
     repairs: list[dict]
     maintenance: list[dict]
     truncated: dict
+
+
+class MachineryRepairAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    employee_id: UUID
+    assigned_at: datetime
+    role: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("assigned_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("role", "notes")
+    @classmethod
+    def clean_optional_text(cls, value):
+        return _clean(value) if value is not None else None
+
+
+class MachineryRepairAssignmentEnd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    unassigned_at: datetime
+
+    @field_validator("unassigned_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+
+class MachineryRepairAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    repair_id: UUID
+    employee_id: UUID
+    assigned_by_user_id: UUID
+    assigned_at: datetime
+    unassigned_at: datetime | None
+    role: str | None
+    notes: str | None
+
+
+class MachineryRepairProgressEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    repair_id: UUID
+    recorded_by_employee_id: UUID
+    event_type: str
+    recorded_at: datetime
+    status_after: str | None
+    notes: str
+    created_at: datetime
