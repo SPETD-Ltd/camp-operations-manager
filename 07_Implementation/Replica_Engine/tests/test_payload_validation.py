@@ -68,6 +68,10 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "task_dependency":
+        payload["is_active"] = True
+        payload["ended_at"] = None
+
     if entity == "employment_period":
         payload["status"] = "active"
 
@@ -918,3 +922,44 @@ def test_task_assignment_history_requires_employee_to_change(
     else:
         with pytest.raises(PayloadValidationError, match="must differ from previous_employee_id"):
             validate_delivery_payload("task_assignment_history", 1, payload)
+
+
+
+@pytest.mark.parametrize(
+    ("is_active", "ended_at", "valid"),
+    [
+        (True, None, True),
+        (True, "2026-12-18T08:00:00+11:00", False),
+        (False, None, False),
+        (False, "2026-12-18T08:00:00+11:00", True),
+    ],
+)
+def test_task_dependency_active_state_matches_end_timestamp(is_active, ended_at, valid):
+    payload = make_payload("task_dependency")
+    payload["is_active"] = is_active
+    payload["ended_at"] = ended_at
+
+    if valid:
+        validate_delivery_payload("task_dependency", 1, payload)
+    else:
+        with pytest.raises(PayloadValidationError, match="task_dependency.ended_at"):
+            validate_delivery_payload("task_dependency", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("is_active", "ended_at", "valid"),
+    [
+        (True, None, True),
+        (True, "2026-12-18T08:00:00+11:00", False),
+        (False, None, False),
+        (False, "2026-12-18T08:00:00+11:00", True),
+    ],
+)
+def test_task_dependency_update_active_state_matches_end_timestamp(is_active, ended_at, valid):
+    payload = {"is_active": is_active, "ended_at": ended_at}
+
+    if valid:
+        validate_update_payload("task_dependency", 1, payload)
+    else:
+        with pytest.raises(PayloadValidationError, match="task_dependency.ended_at"):
+            validate_update_payload("task_dependency", 1, payload)
