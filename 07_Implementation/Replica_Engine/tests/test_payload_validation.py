@@ -1024,6 +1024,8 @@ def test_task_dependency_accepts_distinct_task_references():
     "completed", "verified", "cancelled",
 ])
 def test_task_projection_accepts_backend_status_values(status):
+    payload["responsible_employee_id"] = uid()
+    payload["responsible_employee_visibility"] = "visible"
     payload = make_payload("task")
     payload["status"] = status
     if status == "acknowledged":
@@ -1071,6 +1073,8 @@ def test_task_projection_rejects_unsupported_priority(priority):
     ],
 )
 def test_task_projection_requires_status_timestamp(status, field, extra):
+    payload["responsible_employee_id"] = uid()
+    payload["responsible_employee_visibility"] = "visible"
     payload = make_payload("task")
     payload["status"] = status
     payload.update(extra)
@@ -1078,12 +1082,16 @@ def test_task_projection_requires_status_timestamp(status, field, extra):
         validate_delivery_payload("task", 1, payload)
 
 def test_acknowledged_task_requires_acknowledgement_flag():
+    payload["responsible_employee_id"] = uid()
+    payload["responsible_employee_visibility"] = "visible"
     payload = make_payload("task")
     payload.update({"status": "acknowledged", "acknowledged_at": "2026-12-18T08:00:00+11:00"})
     with pytest.raises(PayloadValidationError, match="task.acknowledgement_required"):
         validate_delivery_payload("task", 1, payload)
 
 def test_verified_task_requires_verification_flag():
+    payload["responsible_employee_id"] = uid()
+    payload["responsible_employee_visibility"] = "visible"
     payload = make_payload("task")
     payload.update({
         "status": "verified",
