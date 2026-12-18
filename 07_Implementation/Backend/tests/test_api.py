@@ -19904,6 +19904,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
             headers=headers, json=payload,
         )
 
+    assert repair_transition(repair_ids[0], "assessed", 9).status_code == 200
     assert repair_transition(repair_ids[0], "in_progress", 10).status_code == 200
     assert repair_transition(repair_ids[0], "completed", 11, "ready").status_code == 200
     first_return = repair_transition(repair_ids[0], "returned_to_service", 12)
@@ -19917,9 +19918,10 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert remaining["status"] == "repair_planned"
     assert remaining["resolved_at"] is None
 
-    assert repair_transition(repair_ids[1], "in_progress", 13).status_code == 200
-    assert repair_transition(repair_ids[1], "completed", 14, "ready").status_code == 200
-    final_return = repair_transition(repair_ids[1], "returned_to_service", 15)
+    assert repair_transition(repair_ids[1], "assessed", 13).status_code == 200
+    assert repair_transition(repair_ids[1], "in_progress", 14).status_code == 200
+    assert repair_transition(repair_ids[1], "completed", 15, "ready").status_code == 200
+    final_return = repair_transition(repair_ids[1], "returned_to_service", 16)
     assert final_return.status_code == 200, final_return.text
     resolved_shared = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
