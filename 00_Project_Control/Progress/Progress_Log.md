@@ -575,7 +575,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Inventory stock-reservation domain validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — locally validated.
 
 **Work performed:**
 
@@ -607,7 +607,11 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for every supported status, valid and invalid custody combinations, domain failures and partial-update boundaries.
 - No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 398 passed in 0.72s.
+- Full Replica Engine suite: 1,206 passed in 5.77s.
+- Cumulative `git diff --check` against `fix/replica-tool-custody-event-domain-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
 
