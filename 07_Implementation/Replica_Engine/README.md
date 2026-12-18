@@ -102,3 +102,6 @@ Restore also requires installed snapshot item and payload JSON to retain the exa
 Snapshot installation now verifies the stored item-envelope columns and payload JSON projections against the canonical item records before replacing the active replica. The same shared validator is used during encrypted backup restore.
 
 Delivered inventory-item decimal metadata also mirrors its PostgreSQL domain checks: container capacity must be positive when present, while the minimum-stock threshold must be non-negative when present. Nullable values remain valid.
+
+
+Task dependency payloads also validate the backend's delivered identity and relationship-type constraints: a dependency cannot point from a task to itself, and its relationship type must be one of the four supported scheduling relationships.
