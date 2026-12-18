@@ -19966,3 +19966,88 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     )
     assert recovered_defect["status"] == "assessed"
     assert recovered_defect["resolved_at"] is None
+
+
+def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "BREAKDOWN-MULTI-001", "name": "Multi Repair Breakdown Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(company_id=company_id, employee_number="BREAKDOWN-MULTI-EMP-01",
+                            first_name="Workshop", last_name="Mechanic")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc)
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": now.isoformat(),
+              "description": "Hydraulic and electrical failures stopped the machine",
+              "machine_stopped": True},
+    )
+    assert breakdown.status_code == 201, breakdown.text
+    breakdown_id = breakdown.json()["id"]
+
+    repairs = []
+    for repair_code in ("BREAKDOWN-MULTI-REPAIR-001", "BREAKDOWN-MULTI-REPAIR-002"):
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+            headers=headers,
+            json={"repair_code": repair_code, "breakdown_id": breakdown_id},
+        )
+        assert response.status_code == 201, response.text
+        repairs.append(response.json()["id"])
+
+    def transition(repair_id, status, seconds, **extra):
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+            headers=headers,
+            json={"status": status, "recorded_by_employee_id": employee_id,
+                  "recorded_at": (now + timedelta(seconds=seconds)).isoformat(),
+                  "notes": f"Breakdown repair moved to {status}", **extra},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    transition(repairs[0], "assessed", 1)
+    transition(repairs[0], "in_progress", 2)
+    transition(repairs[0], "completed", 3, readiness_outcome="ready",
+               test_results="Operational checks passed")
+    transition(repairs[0], "returned_to_service", 4)
+
+    current = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+        headers=headers,
+    )
+    assert current.status_code == 200, current.text
+    record = next(item for item in current.json() if item["id"] == breakdown_id)
+    assert record["status"] == "repair_created"
+    assert record["resolved_at"] is None
+
+    transition(repairs[1], "assessed", 5)
+    transition(repairs[1], "cancelled", 6)
+
+    current = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+        headers=headers,
+    )
+    assert current.status_code == 200, current.text
+    record = next(item for item in current.json() if item["id"] == breakdown_id)
+    assert record["status"] == "assessed"
+    assert record["resolved_at"] is None
+    assert record["resolution_notes"] is None

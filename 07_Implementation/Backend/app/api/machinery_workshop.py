@@ -523,16 +523,37 @@ def transition_repair(
         status_after=payload.status, notes=payload.notes,
     )
     db.add(progress)
-    if payload.status == "returned_to_service" and repair.breakdown_id:
+    if payload.status in ("returned_to_service", "cancelled") and repair.breakdown_id:
         breakdown = db.scalar(select(MachineryBreakdown).where(
             MachineryBreakdown.id == repair.breakdown_id,
             MachineryBreakdown.company_id == company_id,
             MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
         ).with_for_update())
         if breakdown and breakdown.status not in ("resolved", "cancelled"):
-            breakdown.status = "resolved"
-            breakdown.resolved_at = payload.recorded_at
-            breakdown.resolution_notes = payload.notes
+            remaining_repairs = db.scalars(
+                select(MachineryRepair).where(
+                    MachineryRepair.company_id == company_id,
+                    MachineryRepair.machinery_asset_id == repair.machinery_asset_id,
+                    MachineryRepair.breakdown_id == breakdown.id,
+                    MachineryRepair.id != repair.id,
+                    MachineryRepair.status.notin_(
+                        ("returned_to_service", "cancelled", "superseded")
+                    ),
+                ).with_for_update()
+            ).all()
+            if remaining_repairs:
+                breakdown.status = "repair_created"
+                breakdown.resolved_at = None
+                breakdown.resolution_notes = None
+            elif payload.status == "cancelled":
+                # Cancellation is not evidence that the breakdown was rectified.
+                breakdown.status = "assessed"
+                breakdown.resolved_at = None
+                breakdown.resolution_notes = None
+            else:
+                breakdown.status = "resolved"
+                breakdown.resolved_at = payload.recorded_at
+                breakdown.resolution_notes = payload.notes
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,
         MachineryRepairDefect.repair_id == repair.id,

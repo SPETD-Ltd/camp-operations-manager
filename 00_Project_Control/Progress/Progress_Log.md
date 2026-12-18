@@ -1081,3 +1081,17 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery -q`: **26 passed, 201 deselected in 34.01s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related:** Draft PR #155 (defect lifecycle foundation) and PR #156 (multi-repair close-out protection); this change is stacked on the multi-repair branch.
+
+
+## 2026-12-19 — Multi-repair breakdown close-out protection
+
+**Status:** Implemented; focused local API validation passed.
+
+- Corrected repair return-to-service and cancellation so a breakdown linked to multiple repair work orders remains open until every linked repair is terminal.
+- While another non-terminal repair remains, the breakdown stays `repair_created` and resolution evidence is cleared.
+- If the final linked repair is cancelled, the breakdown returns to `assessed`; cancellation is not treated as rectification.
+- If the final linked repair returns to service, the breakdown is resolved with return-to-service evidence.
+- Added regression coverage for two repairs linked to one breakdown, verifying both partial close-out and final cancellation behavior.
+- Reuses existing relationships and status constraints; no migration or sync-policy change.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal -q`: **1 passed, 227 deselected in 7.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
