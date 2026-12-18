@@ -448,3 +448,20 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused and full Replica Engine test runs.
 
 **Related reference:** Draft PR #127, `fix/replica-task-owner-delivery-invariant`.
+
+
+## 18 December 2026 — Active Task contributor and accountable-owner separation
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Audited the backend Task contributor and assignment API rules: an employee cannot be both the accountable owner and an active contributor on the same Task.
+- Confirmed the GM projections expose both employee IDs with explicit visibility markers, while permission-restricted IDs are redacted.
+- Added cross-document validation that rejects an active contributor matching the accountable owner when both references are visible.
+- Restricted references are not compared, and ended contributor history does not block later assignment as accountable owner.
+- Added regression tests and documented the visibility boundary. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #128, `fix/replica-task-active-contributor-owner-separation`.
