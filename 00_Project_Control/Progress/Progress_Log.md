@@ -486,7 +486,11 @@ A completed design does not automatically mean the software has been implemented
 - Added complete-projection and partial-update validation for the backend status and priority domains.
 - Added regression coverage for accepted and rejected values. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 335 passed in 0.61s.
+- Full Replica Engine suite: 1,143 passed in 6.34s.
+- Cumulative `git diff --check` against `fix/replica-stock-reservation-domain-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #129, `fix/replica-project-domain-validation`.
 
