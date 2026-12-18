@@ -19444,3 +19444,82 @@ def test_machinery_meter_reading_history_and_monotonicity(api_context):
     listed = client.get(base_url, headers=headers)
     assert listed.status_code == 200
     assert [row["reading_value"] for row in listed.json()] == ["1251.25", "1250.50"]
+
+
+def test_machinery_operator_assignment_requires_current_equipment_authorisation(api_context):
+    from app.models import MachineryTypeAuthorisationRequirement
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:10].upper()
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"OP-{suffix}", "name": "Operator Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    employee = client.post(
+        "/api/v1/employees", headers=headers,
+        json={"company_id": company_id, "employee_number": f"OP-{suffix}",
+              "first_name": "Machinery", "last_name": "Operator"},
+    )
+    assert employee.status_code == 201, employee.text
+    employee_id = employee.json()["id"]
+    definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={"code": f"EXC-AUTH-{suffix}", "name": "Excavator operation",
+              "scope_type": "equipment_type"},
+    )
+    assert definition.status_code == 201, definition.text
+    definition_id = definition.json()["id"]
+    with SessionLocal() as db:
+        db.add(MachineryTypeAuthorisationRequirement(
+            company_id=uuid.UUID(company_id),
+            machinery_type_id=uuid.UUID(machinery_type["id"]),
+            authorisation_definition_id=uuid.UUID(definition_id),
+            minimum_authorisation_level="INDEPENDENT", is_required=True,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        ))
+        db.commit()
+    grant = client.post(
+        f"/api/v1/companies/{company_id}/employees/{employee_id}/authorisations",
+        headers=headers,
+        json={"authorisation_definition_id": definition_id,
+              "scope_code": machinery_type["code"],
+              "authorisation_level": "independent",
+              "effective_start_date": today.isoformat(),
+              "expiry_date": (today + timedelta(days=30)).isoformat(),
+              "grant_reason": "Approved following practical machinery assessment."},
+    )
+    assert grant.status_code == 201, grant.text
+    url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/operator-assignments"
+    assigned = client.post(
+        url, headers=headers,
+        json={"employee_id": employee_id, "assignment_type": "independent",
+              "authorisation_id": grant.json()["id"], "start_at": now.isoformat(),
+              "notes": "Day shift operator"},
+    )
+    assert assigned.status_code == 201, assigned.text
+    assignment_id = assigned.json()["id"]
+    assert assigned.json()["assigned_by_user_id"] == api_context["user_id"]
+    duplicate = client.post(
+        url, headers=headers,
+        json={"employee_id": employee_id, "assignment_type": "independent",
+              "authorisation_id": grant.json()["id"],
+              "start_at": (now + timedelta(minutes=5)).isoformat()},
+    )
+    assert duplicate.status_code == 409
+    ended = client.post(
+        f"{url}/{assignment_id}/end", headers=headers,
+        json={"end_at": (now + timedelta(hours=8)).isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+    history = client.get(url, headers=headers, params={"include_history": True})
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["end_at"] is not None
