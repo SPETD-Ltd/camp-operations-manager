@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import (
     Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent,
+    MachineryRepairProgressEvent, MachineryMaintenanceEvent,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
@@ -18,6 +18,7 @@ from app.schemas.machinery_workshop import (
     MachineryBreakdownCreate, MachineryBreakdownRead,
     MachineryDefectCreate, MachineryDefectRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
+    MachineryOperationalOverviewRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -386,3 +387,193 @@ def transition_repair(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get("/overview", response_model=MachineryOperationalOverviewRead)
+def machinery_operational_overview(
+    company_id: UUID,
+    limit: int = Query(default=20, ge=1, le=100),
+    due_within_days: int = Query(default=14, ge=0, le=90),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Company-wide workshop dashboard assembled from authoritative operational records."""
+    from datetime import datetime, timedelta, timezone
+
+    require_company_permission(db, auth, company_id, "machinery.read")
+    now = datetime.now(timezone.utc)
+    due_cutoff = now + timedelta(days=due_within_days)
+
+    def count(model, *conditions):
+        return db.scalar(
+            select(func.count()).select_from(model).where(
+                model.company_id == company_id, *conditions
+            )
+        ) or 0
+
+    active_assets = count(MachineryAsset, MachineryAsset.lifecycle_status == "active")
+    open_breakdown_condition = MachineryBreakdown.status.not_in(("resolved", "cancelled"))
+    open_defect_condition = MachineryDefect.status.in_(
+        ("open", "assessed", "repair_planned", "in_repair")
+    )
+    open_repair_condition = MachineryRepair.status.not_in(
+        ("returned_to_service", "cancelled", "superseded")
+    )
+    due_maintenance_condition = (
+        MachineryMaintenanceEvent.status.in_(("due", "overdue"))
+        | (
+            (MachineryMaintenanceEvent.status == "scheduled")
+            & (MachineryMaintenanceEvent.due_at.is_not(None))
+            & (MachineryMaintenanceEvent.due_at <= due_cutoff)
+        )
+    )
+
+    breakdown_rows = db.execute(
+        select(MachineryBreakdown, MachineryAsset.asset_code, MachineryAsset.name)
+        .join(MachineryAsset, MachineryAsset.id == MachineryBreakdown.machinery_asset_id)
+        .where(
+            MachineryBreakdown.company_id == company_id,
+            open_breakdown_condition,
+        )
+        .order_by(MachineryBreakdown.reported_at.desc())
+        .limit(limit)
+    ).all()
+    defect_rows = db.execute(
+        select(MachineryDefect, MachineryAsset.asset_code, MachineryAsset.name)
+        .join(MachineryAsset, MachineryAsset.id == MachineryDefect.machinery_asset_id)
+        .where(
+            MachineryDefect.company_id == company_id,
+            open_defect_condition,
+        )
+        .order_by(
+            case(
+                (MachineryDefect.severity == "critical", 0),
+                (MachineryDefect.severity == "high", 1),
+                (MachineryDefect.severity == "medium", 2),
+                else_=3,
+            ),
+            MachineryDefect.reported_at.desc(),
+        )
+        .limit(limit)
+    ).all()
+    repair_rows = db.execute(
+        select(MachineryRepair, MachineryAsset.asset_code, MachineryAsset.name)
+        .join(MachineryAsset, MachineryAsset.id == MachineryRepair.machinery_asset_id)
+        .where(
+            MachineryRepair.company_id == company_id,
+            open_repair_condition,
+        )
+        .order_by(
+            case(
+                (MachineryRepair.priority == "critical", 0),
+                (MachineryRepair.priority == "high", 1),
+                (MachineryRepair.priority == "normal", 2),
+                else_=3,
+            ),
+            MachineryRepair.created_at.asc(),
+        )
+        .limit(limit)
+    ).all()
+    maintenance_rows = db.execute(
+        select(MachineryMaintenanceEvent, MachineryAsset.asset_code, MachineryAsset.name)
+        .join(MachineryAsset, MachineryAsset.id == MachineryMaintenanceEvent.machinery_asset_id)
+        .where(
+            MachineryMaintenanceEvent.company_id == company_id,
+            MachineryMaintenanceEvent.status.in_(("scheduled", "due", "overdue", "in_progress")),
+            due_maintenance_condition,
+        )
+        .order_by(MachineryMaintenanceEvent.due_at.asc().nulls_last())
+        .limit(limit)
+    ).all()
+
+    restricted_asset_ids = set(db.scalars(
+        select(MachineryDefect.machinery_asset_id).where(
+            MachineryDefect.company_id == company_id,
+            open_defect_condition,
+            MachineryDefect.operation_restricted.is_(True),
+        )
+    ).all())
+    stopped_asset_ids = set(db.scalars(
+        select(MachineryBreakdown.machinery_asset_id).where(
+            MachineryBreakdown.company_id == company_id,
+            open_breakdown_condition,
+            MachineryBreakdown.machine_stopped.is_(True),
+        )
+    ).all())
+    restricted_asset_ids.update(stopped_asset_ids)
+
+    return {
+        "generated_at": now,
+        "due_within_days": due_within_days,
+        "summary": {
+            "active_assets": active_assets,
+            "assets_with_recorded_operational_restrictions": len(restricted_asset_ids),
+            "open_breakdowns": count(MachineryBreakdown, open_breakdown_condition),
+            "open_defects": count(MachineryDefect, open_defect_condition),
+            "critical_safety_defects": count(
+                MachineryDefect, open_defect_condition,
+                MachineryDefect.safety_related.is_(True),
+                MachineryDefect.severity == "critical",
+            ),
+            "open_repairs": count(MachineryRepair, open_repair_condition),
+            "repairs_awaiting_parts": count(
+                MachineryRepair, MachineryRepair.status == "awaiting_parts"
+            ),
+            "maintenance_due_or_overdue": count(
+                MachineryMaintenanceEvent,
+                MachineryMaintenanceEvent.status.in_(("due", "overdue")),
+            ),
+            "maintenance_due_within_window": count(
+                MachineryMaintenanceEvent, due_maintenance_condition
+            ),
+        },
+        "breakdowns": [
+            {
+                "id": row.id, "asset_id": row.machinery_asset_id,
+                "asset_code": code, "asset_name": name,
+                "reported_at": row.reported_at, "status": row.status,
+                "description": row.description, "machine_stopped": row.machine_stopped,
+                "safety_concern": row.safety_concern,
+            }
+            for row, code, name in breakdown_rows
+        ],
+        "defects": [
+            {
+                "id": row.id, "asset_id": row.machinery_asset_id,
+                "asset_code": code, "asset_name": name,
+                "reported_at": row.reported_at, "status": row.status,
+                "severity": row.severity, "category": row.category,
+                "safety_related": row.safety_related,
+                "operation_restricted": row.operation_restricted,
+                "description": row.description,
+            }
+            for row, code, name in defect_rows
+        ],
+        "repairs": [
+            {
+                "id": row.id, "asset_id": row.machinery_asset_id,
+                "asset_code": code, "asset_name": name,
+                "repair_code": row.repair_code, "status": row.status,
+                "priority": row.priority, "created_at": row.created_at,
+                "time_spent_minutes": row.time_spent_minutes,
+            }
+            for row, code, name in repair_rows
+        ],
+        "maintenance": [
+            {
+                "id": row.id, "asset_id": row.machinery_asset_id,
+                "asset_code": code, "asset_name": name,
+                "status": row.status, "due_at": row.due_at,
+                "due_meter_type": row.due_meter_type,
+                "due_meter_value": row.due_meter_value,
+                "maintenance_reference": row.maintenance_reference,
+            }
+            for row, code, name in maintenance_rows
+        ],
+        "truncated": {
+            "breakdowns": len(breakdown_rows) == limit,
+            "defects": len(defect_rows) == limit,
+            "repairs": len(repair_rows) == limit,
+            "maintenance": len(maintenance_rows) == limit,
+        },
+    }

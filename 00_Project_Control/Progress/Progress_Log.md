@@ -839,3 +839,20 @@ A completed design does not automatically mean the software has been implemented
 - No database migration or sync-policy changes. Production sync remains disabled.
 
 **Related reference:** Draft PR #143, `feat/machinery-inspections-defects-repair-work-orders`.
+
+
+## 18 December 2026 — Machinery operational overview dashboard API
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+
+- Added a company-scoped read endpoint combining active machinery assets, unresolved breakdowns, open defects, repair work orders and due maintenance occurrences.
+- Added summary counts for active assets, recorded operational restrictions, critical safety defects, open repairs, repairs awaiting parts and maintenance due/overdue.
+- Added separately limited operational lists, priority ordering, a configurable calendar due window and explicit truncation indicators.
+- Documented that recorded restrictions are an operational signal, not a live telemetry availability calculation; meter-triggered scheduled work is only predictable when a due status has already been recorded.
+- Reuses existing records and permissions. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Local focused API test passed: 1 passed, 218 deselected in 7.75 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-operational-overview-dashboard`.

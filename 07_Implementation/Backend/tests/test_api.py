@@ -19141,3 +19141,60 @@ def test_machinery_breakdown_report_creates_repair_work_order(api_context):
     )
     assert reports.status_code == 200
     assert reports.json()[0]["status"] == "repair_created"
+
+
+def test_machinery_operational_overview_summarises_workshop_backlog(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "OVERVIEW-001", "name": "Overview Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(company_id=api_context["company"]["id"],
+                            employee_number="OVERVIEW-EMP-01",
+                            first_name="Overview", last_name="Operator")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc).isoformat()
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": now,
+              "description": "Hydraulic system failed", "machine_stopped": True,
+              "safety_concern": True},
+    )
+    assert breakdown.status_code == 201, breakdown.text
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "OVERVIEW-REPAIR-001",
+              "breakdown_id": breakdown.json()["id"], "priority": "critical"},
+    )
+    assert repair.status_code == 201, repair.text
+
+    overview = client.get(
+        f"/api/v1/companies/{company_id}/machinery/overview",
+        headers=headers,
+    )
+    assert overview.status_code == 200, overview.text
+    data = overview.json()
+    assert data["summary"]["active_assets"] == 1
+    assert data["summary"]["assets_with_recorded_operational_restrictions"] == 1
+    assert data["summary"]["open_breakdowns"] == 1
+    assert data["summary"]["open_repairs"] == 1
+    assert data["breakdowns"][0]["asset_code"] == "OVERVIEW-001"
+    assert data["repairs"][0]["repair_code"] == "OVERVIEW-REPAIR-001"
+    assert data["truncated"]["breakdowns"] is False
