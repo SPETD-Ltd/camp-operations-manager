@@ -275,6 +275,13 @@ _TASK_DEPENDENCY_TYPES = {
     "finish_to_start", "start_to_start", "finish_to_finish", "start_to_finish",
 }
 
+_TASK_STATUSES = {
+    "proposed", "awaiting_approval", "approved", "assigned",
+    "acknowledged", "in_progress", "blocked", "suspended",
+    "completed", "verified", "cancelled",
+}
+_TASK_PRIORITIES = {"high", "normal", "low"}
+
 # The backend dependency end-state CHECK also includes private actor/reason
 # fields. The GM projection deliberately withholds those fields, so enforce
 # the lifecycle invariant available in the delivered contract: is_active and
@@ -612,6 +619,41 @@ def _validate_object(
     _validate_visibility(entity_type, payload, path, complete=complete)
 
 
+def _validate_task_projection(payload: dict[str, Any]) -> None:
+    """Validate Task CHECK constraints using only fields in the GM projection."""
+    status = payload["status"]
+    if status not in _TASK_STATUSES:
+        _fail("task.status", "unsupported task status")
+    if payload["priority"] not in _TASK_PRIORITIES:
+        _fail("task.priority", "unsupported task priority")
+
+    required_timestamps = {
+        "acknowledged": "acknowledged_at",
+        "in_progress": "actual_start_at",
+        "blocked": "blocked_at",
+        "suspended": "suspended_at",
+        "cancelled": "cancelled_at",
+        "completed": "completed_at",
+        "verified": "completed_at",
+    }
+    timestamp_field = required_timestamps.get(status)
+    if timestamp_field is not None and payload[timestamp_field] is None:
+        _fail(f"task.{timestamp_field}", f"is required while task status is {status}")
+
+    if status == "acknowledged" and payload["acknowledgement_required"] is not True:
+        _fail("task.acknowledgement_required", "must be true while task status is acknowledged")
+    if status == "verified":
+        if payload["verification_required"] is not True:
+            _fail("task.verification_required", "must be true while task status is verified")
+        if payload["verified_at"] is None:
+            _fail("task.verified_at", "is required while task status is verified")
+
+
+def _validate_task_status_history(payload: dict[str, Any]) -> None:
+    if payload["new_status"] not in _TASK_STATUSES:
+        _fail("task_status_history.new_status", "unsupported task status")
+
+
 def _validate_task_dependency_state(
     payload: dict[str, Any], *, path: str = "task_dependency"
 ) -> None:
@@ -802,6 +844,10 @@ def validate_delivery_payload(
     )
     if entity_type == "inventory_stock_transaction":
         _validate_inventory_stock_transaction(payload)
+    elif entity_type == "task":
+        _validate_task_projection(payload)
+    elif entity_type == "task_status_history":
+        _validate_task_status_history(payload)
     elif entity_type in {"employment_period", "employment_status_event"}:
         _validate_employment_projection(entity_type, payload)
     elif entity_type == "task_dependency":
@@ -849,3 +895,6 @@ def validate_update_payload(
     )
     if entity_type == "task_dependency":
         _validate_task_dependency_state(payload)
+    elif entity_type == "task" and "status" in payload:
+        if payload["status"] not in _TASK_STATUSES:
+            _fail("task.status", "unsupported task status")
