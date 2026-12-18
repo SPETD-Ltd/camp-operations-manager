@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -13,7 +14,11 @@ from app.models import (
     MachineryCategory,
     MachineryLifecycleEvent,
     MachineryMeterReading,
+    MachineryProjectAssignment,
+    MachineryLocationEvent,
     MachineryType,
+    Project,
+    ProjectLocation,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery import (
@@ -25,6 +30,11 @@ from app.schemas.machinery import (
     MachineryLifecycleEventRead,
     MachineryMeterReadingCreate,
     MachineryMeterReadingRead,
+    MachineryProjectAssignmentCreate,
+    MachineryProjectAssignmentEnd,
+    MachineryProjectAssignmentRead,
+    MachineryLocationEventCreate,
+    MachineryLocationEventRead,
     MachineryTypeCreate,
     MachineryTypeRead,
 )
@@ -352,6 +362,257 @@ def record_machinery_asset_lifecycle_event(
         db.rollback()
         raise
 
+
+
+
+@router.get(
+    "/assets/{asset_id}/project-assignments",
+    response_model=list[MachineryProjectAssignmentRead],
+)
+def list_machinery_project_assignments(
+    company_id: UUID,
+    asset_id: UUID,
+    include_history: bool = False,
+    as_of: datetime | None = None,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    target = as_of or datetime.now().astimezone()
+    if target.tzinfo is None or target.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="The as_of timestamp must include a timezone.")
+    statement = select(MachineryProjectAssignment).where(
+        MachineryProjectAssignment.company_id == company_id,
+        MachineryProjectAssignment.machinery_asset_id == asset_id,
+    )
+    if not include_history:
+        statement = statement.where(
+            MachineryProjectAssignment.start_at <= target,
+            (MachineryProjectAssignment.end_at.is_(None))
+            | (MachineryProjectAssignment.end_at > target),
+        )
+    return db.scalars(
+        statement.order_by(MachineryProjectAssignment.start_at.desc(), MachineryProjectAssignment.id)
+    ).all()
+
+
+@router.post(
+    "/assets/{asset_id}/project-assignments",
+    response_model=MachineryProjectAssignmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def assign_machinery_to_project(
+    company_id: UUID,
+    asset_id: UUID,
+    payload: MachineryProjectAssignmentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(select(MachineryAsset).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ).with_for_update())
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if asset.lifecycle_status != "active":
+        raise HTTPException(status_code=409, detail="Only active machinery assets can be assigned to a project.")
+    project = db.scalar(select(Project).where(
+        Project.id == payload.project_id,
+        Project.company_id == company_id,
+    ).with_for_update())
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if not project.is_active or project.status in {"completed", "abandoned"}:
+        raise HTTPException(status_code=409, detail="Machinery cannot be assigned to an inactive or closed project.")
+    existing = db.scalars(select(MachineryProjectAssignment).where(
+        MachineryProjectAssignment.company_id == company_id,
+        MachineryProjectAssignment.machinery_asset_id == asset_id,
+    ).with_for_update()).all()
+    if any(item.end_at is None or item.end_at > payload.start_at for item in existing):
+        raise HTTPException(status_code=409, detail="The machinery asset already has an overlapping project assignment.")
+    assignment = MachineryProjectAssignment(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        project_id=project.id,
+        start_at=payload.start_at,
+        assigned_by_user_id=auth.user.id,
+        purpose=payload.purpose,
+        notes=payload.notes,
+    )
+    db.add(assignment)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "machinery_project_assignment", assignment.id,
+            "machinery_project_assignment.created",
+            {"asset_id": str(asset_id), "project_id": str(project.id),
+             "start_at": assignment.start_at.isoformat(), "purpose": assignment.purpose},
+        )
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The machinery project assignment conflicts with an existing record.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/assets/{asset_id}/project-assignments/{assignment_id}/end",
+    response_model=MachineryProjectAssignmentRead,
+)
+def end_machinery_project_assignment(
+    company_id: UUID,
+    asset_id: UUID,
+    assignment_id: UUID,
+    payload: MachineryProjectAssignmentEnd,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(select(MachineryAsset).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ).with_for_update())
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    assignment = db.scalar(select(MachineryProjectAssignment).where(
+        MachineryProjectAssignment.id == assignment_id,
+        MachineryProjectAssignment.company_id == company_id,
+        MachineryProjectAssignment.machinery_asset_id == asset_id,
+    ).with_for_update())
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Machinery project assignment not found.")
+    if assignment.end_at is not None:
+        raise HTTPException(status_code=409, detail="This machinery project assignment has already ended.")
+    if payload.end_at <= assignment.start_at:
+        raise HTTPException(status_code=422, detail="Assignment end must be later than its start.")
+    assignment.end_at = payload.end_at
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "machinery_project_assignment", assignment.id,
+            "machinery_project_assignment.ended", {"end_at": payload.end_at.isoformat()},
+        )
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/location-events",
+    response_model=list[MachineryLocationEventRead],
+)
+def list_machinery_location_events(
+    company_id: UUID,
+    asset_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    return db.scalars(
+        select(MachineryLocationEvent).where(
+            MachineryLocationEvent.company_id == company_id,
+            MachineryLocationEvent.machinery_asset_id == asset_id,
+        ).order_by(MachineryLocationEvent.effective_at.desc(), MachineryLocationEvent.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+
+
+@router.post(
+    "/assets/{asset_id}/location-events",
+    response_model=MachineryLocationEventRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def record_machinery_location_event(
+    company_id: UUID,
+    asset_id: UUID,
+    payload: MachineryLocationEventCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(select(MachineryAsset).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ).with_for_update())
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if asset.lifecycle_status != "active":
+        raise HTTPException(status_code=409, detail="Location cannot be changed for an inactive machinery asset.")
+    latest = db.scalar(select(MachineryLocationEvent).where(
+        MachineryLocationEvent.company_id == company_id,
+        MachineryLocationEvent.machinery_asset_id == asset_id,
+    ).order_by(MachineryLocationEvent.effective_at.desc(), MachineryLocationEvent.id.desc()).limit(1))
+    if latest is not None and payload.effective_at <= latest.effective_at:
+        raise HTTPException(status_code=409, detail="A machinery location event must be later than the previous event.")
+    destination = None
+    if payload.to_location_id is not None:
+        destination = db.scalar(select(ProjectLocation).where(
+            ProjectLocation.id == payload.to_location_id,
+            ProjectLocation.company_id == company_id,
+            ProjectLocation.is_active.is_(True),
+        ).with_for_update())
+        if destination is None:
+            raise HTTPException(status_code=404, detail="Active company project location not found.")
+    if payload.event_type in {"arrival", "transfer"} and destination is None:
+        raise HTTPException(status_code=422, detail="Arrival and transfer events require a registered destination location.")
+    if payload.event_type in {"departure", "external_service"} and not payload.external_location_name:
+        raise HTTPException(status_code=422, detail="This location event requires an external location name.")
+    from_location_id = latest.to_location_id if latest is not None else None
+    if from_location_id is not None and from_location_id == payload.to_location_id:
+        raise HTTPException(status_code=409, detail="The machinery asset is already recorded at this location.")
+    event = MachineryLocationEvent(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        event_type=payload.event_type,
+        from_location_id=from_location_id,
+        to_location_id=payload.to_location_id,
+        external_location_name=payload.external_location_name,
+        effective_at=payload.effective_at,
+        reason=payload.reason,
+        notes=payload.notes,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(event)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "machinery_location_event", event.id,
+            "machinery_location_event.recorded",
+            {"asset_id": str(asset_id), "event_type": event.event_type,
+             "from_location_id": str(from_location_id) if from_location_id else None,
+             "to_location_id": str(event.to_location_id) if event.to_location_id else None,
+             "external_location_name": event.external_location_name,
+             "effective_at": event.effective_at.isoformat(), "reason": event.reason},
+        )
+        db.commit()
+        db.refresh(event)
+        return event
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The machinery location event conflicts with existing asset data.")
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post(
