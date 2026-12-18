@@ -596,7 +596,9 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Reusable tool asset domain validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — locally validated.
+
+**Validation:** Focused machinery API selection from `tests/test_api.py`: **8 passed, 201 deselected in 18.51s**. The test runner's database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Work performed:**
 
@@ -717,3 +719,21 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-tool-handover-duplicate-assets`: clean (exit 0).
 
 **Related reference:** Draft PR #139, fix/replica-tool-event-unique-source-invariants.
+
+
+## 18 December 2026 — Machinery and equipment register API foundation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Began development of the Machinery & Workshop module using the existing machinery data model and database tables.
+- Added company-scoped API endpoints to list and create machinery categories and machinery types.
+- Added company-scoped asset register endpoints with filtering by machinery type and lifecycle status.
+- Added asset registration validation for canonical asset codes, required names, manufacture-year bounds and acquisition/commissioning date order.
+- Added append-only lifecycle event recording. Each lifecycle change locks and updates the asset and writes its history event in the same transaction; event timestamps must be timezone-aware and later than the preceding event.
+- Added dedicated `machinery.read` and `machinery.manage` permissions and audit events for register mutations.
+- Added focused API tests and implementation documentation.
+- No database migration was required because the machinery register tables already exist. No sync-policy changes; production sync remains disabled.
+
+**Related reference:** Draft PR #140, `feat/machinery-equipment-register-api`.

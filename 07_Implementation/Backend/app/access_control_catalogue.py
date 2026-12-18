@@ -147,6 +147,8 @@ PERMISSIONS = {
     "inventory.requests.create": "Prepare internal stock requests",
     "inventory.requests.submit": "Submit prepared stock requests for decision",
     "inventory.requests.approve": "Approve, partially approve or reject stock requests",
+    "machinery.read": "View machinery categories, types, asset registers and lifecycle history",
+    "machinery.manage": "Manage machinery categories, types, asset registration and lifecycle records",
     "fleet.read": "View fleet records",
     "fleet.manage": "Manage fleet records",
     "maintenance.read": "View maintenance records",
