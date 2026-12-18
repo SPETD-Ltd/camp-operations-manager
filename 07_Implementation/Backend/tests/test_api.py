@@ -93,6 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    MachineryRepairLabourEntry,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -338,6 +339,7 @@ def api_context():
             db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
             db.commit()
 
+        db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
         db.execute(delete(MachineryRepairDefect).where(MachineryRepairDefect.company_id == company_id))
