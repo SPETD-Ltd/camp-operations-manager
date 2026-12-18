@@ -19015,3 +19015,129 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     assert {item["id"] for item in overdue.json()} == {
         calendar_event.json()["id"], meter_event.json()["id"]
     }
+
+
+def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "WORKSHOP-001", "name": "Workshop Workflow Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(company_id=api_context["company"]["id"],
+                             employee_number="WORKSHOP-EMP-01",
+                             first_name="Workshop", last_name="Mechanic")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc).isoformat()
+    inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={"inspector_employee_id": employee_id, "inspection_type": "periodic",
+              "inspected_at": now, "machine_condition": "major_defects",
+              "outcome": "defect_found", "summary": "Hydraulic hose leaking"},
+    )
+    assert inspection.status_code == 201, inspection.text
+
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id,
+              "inspection_id": inspection.json()["id"], "reported_at": now,
+              "category": "hydraulic", "severity": "high",
+              "description": "Hydraulic hose leaking at the boom connection"},
+    )
+    assert defect.status_code == 201, defect.text
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "HYD-REPAIR-001", "priority": "high",
+              "defect_ids": [defect.json()["id"]], "diagnosis": "Hose seal failure"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+
+    for next_status, extra in [
+        ("assessed", {}),
+        ("in_progress", {"work_performed": "Removed damaged hose"}),
+        ("completed", {"work_performed": "Installed replacement hose",
+                       "readiness_outcome": "ready", "test_results": "Pressure test passed"}),
+        ("returned_to_service", {}),
+    ]:
+        transition = client.post(
+            f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+            headers=headers,
+            json={"status": next_status, "recorded_by_employee_id": employee_id,
+                  "recorded_at": datetime.now(timezone.utc).isoformat(),
+                  "notes": f"Repair moved to {next_status}", **extra},
+        )
+        assert transition.status_code == 200, transition.text
+        assert transition.json()["status"] == next_status
+
+    defects = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert defects.status_code == 200
+    assert defects.json()[0]["status"] == "resolved"
+
+
+def test_machinery_breakdown_report_creates_repair_work_order(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "BREAKDOWN-001", "name": "Breakdown Test Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    with SessionLocal() as db:
+        employee = Employee(company_id=api_context["company"]["id"],
+                             employee_number="BREAKDOWN-EMP-01",
+                             first_name="Field", last_name="Operator")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/breakdowns",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id,
+              "reported_at": datetime.now(timezone.utc).isoformat(),
+              "description": "Engine stopped and would not restart",
+              "machine_stopped": True, "safety_concern": False},
+    )
+    assert breakdown.status_code == 201, breakdown.text
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers,
+        json={"repair_code": "BREAKDOWN-REPAIR-001",
+              "breakdown_id": breakdown.json()["id"], "priority": "critical"},
+    )
+    assert repair.status_code == 201, repair.text
+    reports = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/breakdowns",
+        headers=headers,
+    )
+    assert reports.status_code == 200
+    assert reports.json()[0]["status"] == "repair_created"
