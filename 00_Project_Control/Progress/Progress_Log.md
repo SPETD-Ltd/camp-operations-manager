@@ -737,3 +737,20 @@ A completed design does not automatically mean the software has been implemented
 - No database migration was required because the machinery register tables already exist. No sync-policy changes; production sync remains disabled.
 
 **Related reference:** Draft PR #140, `feat/machinery-equipment-register-api`.
+
+
+## 18 December 2026 — Preventive machinery maintenance planning
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Added preventive maintenance plans scoped to exactly one machinery type or one asset.
+- Added positive interval rules for calendar days, operating hours and distance, including whole-day calendar intervals and effective-date validation.
+- Added scheduled maintenance occurrences with calendar due dates and/or hour-meter or odometer triggers.
+- Enforced company ownership, active asset/type/plan requirements, plan effective dates and meter compatibility with the machinery type.
+- Added company-scoped plan and event listings, dedicated permission checks and audit events.
+- Added focused API tests and implementation documentation.
+- Reused existing maintenance tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:** Pending focused local API tests.
