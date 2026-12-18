@@ -523,3 +523,19 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-project-domain-validation`: completed with no errors reported.
 
 **Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
+
+
+## 18 December 2026 — Employment-period date-order invariant
+
+**Status:** Implementation complete — local validation pending.
+
+**Work performed:**
+
+- Compared the backend EmploymentPeriod date CHECK constraint with its registered GM delivery projection.
+- Added validation requiring a delivered non-null `end_date` to be on or after `start_date`.
+- Added regression coverage for a reversed date range and a same-day boundary.
+- Kept private status actor and reason fields outside replica validation. No backend schema, migration, API or sync-policy changes.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR for `fix/replica-employment-period-date-order`.

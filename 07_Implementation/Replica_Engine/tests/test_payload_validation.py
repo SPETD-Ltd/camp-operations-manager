@@ -636,6 +636,25 @@ def test_separated_employment_period_requires_change_timestamp():
         validate_delivery_payload("employment_period", 1, payload)
 
 
+def test_employment_period_rejects_end_date_before_start_date():
+    payload = make_payload("employment_period")
+    payload["status"] = "resigned"
+    payload["end_date"] = "2026-12-07"
+    payload["status_changed_at"] = "2026-12-08T00:00:00+11:00"
+
+    with pytest.raises(PayloadValidationError, match="must be on or after"):
+        validate_delivery_payload("employment_period", 1, payload)
+
+
+def test_employment_period_accepts_end_date_equal_to_start_date():
+    payload = make_payload("employment_period")
+    payload["status"] = "resigned"
+    payload["end_date"] = payload["start_date"]
+    payload["status_changed_at"] = "2026-12-08T00:00:00+11:00"
+
+    validate_delivery_payload("employment_period", 1, payload)
+
+
 def test_employment_period_rejects_private_hr_fields():
     payload = make_payload("employment_period")
     payload["status_reason"] = "Confidential HR note"

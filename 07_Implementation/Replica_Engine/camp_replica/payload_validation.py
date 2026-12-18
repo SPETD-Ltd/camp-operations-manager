@@ -263,6 +263,7 @@ _DATE_FIELDS = {
 _DATE_ORDER_CONSTRAINTS: dict[str, tuple[tuple[str, str], ...]] = {
     "task": (("planned_start_date", "target_completion_date"),),
     "task_workforce_requirement": (("required_start_date", "required_end_date"),),
+    "employment_period": (("start_date", "end_date"),),
     "project_site_assignment": (("start_date", "end_date"),),
     "project_department_assignment": (("start_date", "end_date"),),
     "project_team_appointment": (("start_date", "end_date"),),
