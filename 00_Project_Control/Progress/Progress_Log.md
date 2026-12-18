@@ -405,6 +405,10 @@ A completed design does not automatically mean the software has been implemented
 - Partial Task updates validate a supplied status value only; state-dependent checks remain on complete projections.
 - Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 215 passed.
+- Full Replica Engine suite: 1,019 passed.
+- Cumulative `git diff --check` against `fix/replica-task-dependency-identity-type`: clean.
 
 **Related reference:** Draft PR #125, `fix/replica-task-status-delivery-invariants`.
