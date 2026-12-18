@@ -68,6 +68,10 @@ def make_payload(entity):
         else:
             payload[field] = value_for(field, nullable)
 
+    if entity == "project":
+        payload["status"] = "planned"
+        payload["priority"] = "normal"
+
     if entity == "task":
         payload["status"] = "proposed"
         payload["priority"] = "normal"
