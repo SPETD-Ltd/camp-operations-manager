@@ -114,6 +114,22 @@ def make_payload(entity):
         payload["from_status"] = None
         payload["to_status"] = "active"
 
+    if entity == "inventory_item":
+        payload["item_code"] = "TEST-ITEM"
+        payload["name"] = "Test item"
+        payload["category"] = "general"
+        payload["stock_method"] = "quantity"
+        payload["base_unit"] = "pcs"
+        payload["container_capacity_litres"] = None
+        payload["minimum_stock_threshold"] = None
+
+    if entity == "inventory_location":
+        payload["location_code"] = "TEST-LOCATION"
+        payload["name"] = "Test location"
+        payload["location_type"] = "warehouse"
+        payload["parent_location_id"] = None
+        payload["project_id"] = None
+
     if entity == "inventory_tool_asset":
         payload["asset_tag"] = "TEST-ASSET"
         payload["status"] = "in_stock"
@@ -348,6 +364,94 @@ def test_nullable_minimum_experience_months_remains_accepted():
     payload["minimum_experience_months"] = None
 
     validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("item_code", "lower-case", "item_code"),
+        ("name", "   ", "name"),
+        ("category", "   ", "category"),
+        ("base_unit", "   ", "base_unit"),
+        ("stock_method", "unsupported", "stock_method"),
+    ],
+)
+def test_inventory_item_rejects_invalid_identity_and_stock_method(field, value, _path):
+    payload = make_payload("inventory_item")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError):
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+def test_inventory_item_accepts_supported_stock_methods():
+    for method in {
+        "quantity", "volume", "full_empty_containers",
+        "individual_asset", "periodic_count",
+    }:
+        payload = make_payload("inventory_item")
+        payload["stock_method"] = method
+        if method == "full_empty_containers":
+            payload["base_unit"] = "drum"
+            payload["container_capacity_litres"] = "200.000"
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("base_unit", "capacity"),
+    [("pcs", "200.000"), ("drum", None), ("DRUM", "200.000")],
+)
+def test_inventory_item_rejects_invalid_full_empty_container_setup(
+    base_unit, capacity
+):
+    payload = make_payload("inventory_item")
+    payload["stock_method"] = "full_empty_containers"
+    payload["base_unit"] = base_unit
+    payload["container_capacity_litres"] = capacity
+
+    with pytest.raises(PayloadValidationError, match="full/empty container"):
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("location_code", "lower-case"),
+        ("name", "   "),
+        ("location_type", "unsupported"),
+    ],
+)
+def test_inventory_location_rejects_invalid_identity_and_type(field, value):
+    payload = make_payload("inventory_location")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_rejects_self_parent():
+    payload = make_payload("inventory_location")
+    payload["parent_location_id"] = payload["id"]
+
+    with pytest.raises(PayloadValidationError, match="itself"):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_project_site_requires_project():
+    payload = make_payload("inventory_location")
+    payload["location_type"] = "project_site"
+    payload["project_id"] = None
+
+    with pytest.raises(PayloadValidationError, match="required for project-site"):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_accepts_project_site_with_project():
+    payload = make_payload("inventory_location")
+    payload["location_type"] = "project_site"
+    payload["project_id"] = uid()
+
+    validate_delivery_payload("inventory_location", 1, payload)
 
 
 @pytest.mark.parametrize(
