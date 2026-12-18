@@ -877,7 +877,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery meter-reading operations
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Completed — focused local validation passed.
 
 **Work performed:**
 
@@ -887,6 +887,6 @@ A completed design does not automatically mean the software has been implemented
 - Captures timezone-aware observation time, source, recording user and notes; records audit events.
 - Reuses the existing meter-reading table. No migration or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Focused local API validation pending.
+**Validation:** Focused local API test passed: 1 passed, 220 deselected in 4.98 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-meter-reading-operations`.
