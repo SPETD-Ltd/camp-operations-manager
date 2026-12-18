@@ -220,10 +220,8 @@ class MachineryRepairTransition(BaseModel):
         if self.readiness_outcome == "ready_with_restrictions":
             if not (self.restrictions or "").strip():
                 raise ValueError("Restrictions are required for restricted readiness")
-            if self.status == "completed" and self.safety_restriction_id is None:
-                raise ValueError("A current machine safety restriction must be linked before restricted return-to-service")
-        elif self.safety_restriction_id is not None:
-            raise ValueError("A safety restriction may only be linked to restricted readiness")
+        if self.safety_restriction_id is not None and self.status != "returned_to_service":
+            raise ValueError("A safety restriction may only be linked during the return-to-service transition")
         return self
 
 
