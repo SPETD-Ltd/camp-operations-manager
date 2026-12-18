@@ -906,6 +906,12 @@ def test_task_assignment_history_requires_employee_to_change(
     payload = make_payload("task_assignment_history")
     payload["previous_employee_id"] = previous_employee_id
     payload["new_employee_id"] = new_employee_id
+    payload["previous_employee_visibility"] = (
+        "visible" if previous_employee_id is not None else "none"
+    )
+    payload["new_employee_visibility"] = (
+        "visible" if new_employee_id is not None else "none"
+    )
 
     if valid:
         validate_delivery_payload("task_assignment_history", 1, payload)
