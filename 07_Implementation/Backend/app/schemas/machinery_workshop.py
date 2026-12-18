@@ -219,3 +219,15 @@ class MachineryRepairTransition(BaseModel):
         if self.readiness_outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
             raise ValueError("Restrictions are required for restricted readiness")
         return self
+
+
+class MachineryOperationalOverviewRead(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    generated_at: datetime
+    due_within_days: int
+    summary: dict
+    breakdowns: list[dict]
+    defects: list[dict]
+    repairs: list[dict]
+    maintenance: list[dict]
+    truncated: dict
