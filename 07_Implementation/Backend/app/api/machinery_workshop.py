@@ -373,6 +373,8 @@ def transition_repair(
             if restriction is None:
                 raise HTTPException(422, "The linked safety restriction must be current and target this machine.")
         else:
+            if payload.safety_restriction_id is not None:
+                raise HTTPException(422, "A safety restriction cannot be linked to an unrestricted return-to-service event.")
             restriction = None
         db.add(MachineryOperationalStatusEvent(
             company_id=company_id,
