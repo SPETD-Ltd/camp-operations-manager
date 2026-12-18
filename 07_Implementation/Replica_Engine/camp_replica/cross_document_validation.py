@@ -2710,3 +2710,24 @@ def validate_task_relationship_documents(
                 raise CrossDocumentValidationError(
                     f"Task dependency {dependency['id']} references a task from another project."
                 )
+
+    # The backend contributor and assignment APIs prohibit an employee from
+    # being both the accountable owner and an active contributor on one Task.
+    # Compare only references that the GM projection explicitly marks visible;
+    # a redacted UUID is not evidence of either equality or inequality.
+    for contributor in _entities(db, "task_contributor"):
+        if contributor.get("ended_at") is not None:
+            continue
+        task = _entity(db, "task", contributor["task_id"])
+        if task is None:
+            continue
+        if (
+            task.get("responsible_employee_visibility") == "visible"
+            and contributor.get("employee_visibility") == "visible"
+            and task.get("responsible_employee_id") is not None
+            and contributor.get("employee_id") is not None
+            and task["responsible_employee_id"] == contributor["employee_id"]
+        ):
+            raise CrossDocumentValidationError(
+                f"Task contributor {contributor['id']} is also the accountable owner of its task."
+            )
