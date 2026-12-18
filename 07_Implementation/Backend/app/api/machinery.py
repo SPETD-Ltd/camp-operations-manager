@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -11,6 +12,7 @@ from app.models import (
     MachineryAsset,
     MachineryCategory,
     MachineryLifecycleEvent,
+    MachineryMeterReading,
     MachineryType,
 )
 from app.request_context import get_client_ip
@@ -21,6 +23,8 @@ from app.schemas.machinery import (
     MachineryCategoryRead,
     MachineryLifecycleChange,
     MachineryLifecycleEventRead,
+    MachineryMeterReadingCreate,
+    MachineryMeterReadingRead,
     MachineryTypeCreate,
     MachineryTypeRead,
 )
@@ -347,3 +351,122 @@ def record_machinery_asset_lifecycle_event(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.post(
+    "/assets/{asset_id}/meter-readings",
+    response_model=MachineryMeterReadingRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def record_machinery_meter_reading(
+    company_id: UUID,
+    asset_id: UUID,
+    payload: MachineryMeterReadingCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(
+        select(MachineryAsset).where(
+            MachineryAsset.id == asset_id,
+            MachineryAsset.company_id == company_id,
+        ).with_for_update()
+    )
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    machinery_type = db.scalar(
+        select(MachineryType).where(
+            MachineryType.id == asset.machinery_type_id,
+            MachineryType.company_id == company_id,
+        )
+    )
+    expected_meter_type = machinery_type.meter_type
+    if expected_meter_type == "none":
+        raise HTTPException(status_code=409, detail="This machinery type does not use a meter.")
+    if payload.meter_type != expected_meter_type:
+        raise HTTPException(
+            status_code=422,
+            detail=f"This asset requires meter type '{expected_meter_type}'.",
+        )
+    readings = db.scalars(
+        select(MachineryMeterReading).where(
+            MachineryMeterReading.company_id == company_id,
+            MachineryMeterReading.machinery_asset_id == asset_id,
+            MachineryMeterReading.meter_type == payload.meter_type,
+        ).order_by(MachineryMeterReading.reading_at, MachineryMeterReading.id)
+    ).all()
+    for existing in readings:
+        if existing.reading_at == payload.reading_at:
+            raise HTTPException(status_code=409, detail="A meter reading already exists at this timestamp.")
+        if existing.reading_at < payload.reading_at and existing.reading_value > payload.reading_value:
+            raise HTTPException(status_code=422, detail="A meter reading cannot be lower than an earlier recorded reading.")
+        if existing.reading_at > payload.reading_at and existing.reading_value < payload.reading_value:
+            raise HTTPException(status_code=422, detail="A backdated meter reading cannot exceed a later recorded reading.")
+    reading = MachineryMeterReading(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        meter_type=payload.meter_type,
+        reading_value=payload.reading_value,
+        unit=payload.unit,
+        reading_at=payload.reading_at,
+        source=payload.source,
+        recorded_by_user_id=auth.user.id,
+        notes=payload.notes,
+    )
+    db.add(reading)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "machinery_meter_reading", reading.id,
+            "machinery_meter_reading.recorded",
+            {
+                "asset_id": str(asset_id),
+                "meter_type": reading.meter_type,
+                "reading_value": str(reading.reading_value),
+                "unit": reading.unit,
+                "reading_at": reading.reading_at.isoformat(),
+                "source": reading.source,
+            },
+        )
+        db.commit()
+        db.refresh(reading)
+        return reading
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The meter reading conflicts with existing asset data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/meter-readings",
+    response_model=list[MachineryMeterReadingRead],
+)
+def list_machinery_meter_readings(
+    company_id: UUID,
+    asset_id: UUID,
+    meter_type: str | None = Query(default=None, pattern="^(hour_meter|odometer|other)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    statement = select(MachineryMeterReading).where(
+        MachineryMeterReading.company_id == company_id,
+        MachineryMeterReading.machinery_asset_id == asset_id,
+    )
+    if meter_type is not None:
+        statement = statement.where(MachineryMeterReading.meter_type == meter_type)
+    return db.scalars(
+        statement.order_by(MachineryMeterReading.reading_at.desc(), MachineryMeterReading.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
