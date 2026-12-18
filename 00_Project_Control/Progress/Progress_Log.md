@@ -548,7 +548,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Employment date-order validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — local validation passed.
 
 **Work performed:**
 
@@ -559,6 +559,10 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for reversed dates, equal dates and the employment-assignment partial-update path.
 - No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
 
-**Related reference:** Draft PR #132, `fix/replica-employment-period-date-invariants`.
+- Focused `tests/test_payload_validation.py`: 287 passed in 0.47s.
+- Full Replica Engine suite: 1,095 passed in 5.52s.
+- Cumulative `git diff --check` against `fix/replica-reference-data-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #133, `fix/replica-employment-period-date-invariants`.
