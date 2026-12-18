@@ -774,6 +774,100 @@ def _validate_task_dependency_state(
         _fail(f"{path}.ended_at", "is required when the dependency is inactive")
 
 
+_INVENTORY_TOOL_ASSET_STATUSES = {
+    "in_stock", "issued", "missing", "under_repair", "retired",
+}
+_INVENTORY_TOOL_ASSET_CONDITIONS = {
+    "available", "quarantined", "damaged",
+}
+_INVENTORY_TOOL_ASSET_CUSTODY_FIELDS = {
+    "status", "stock_condition", "current_location_id",
+    "current_custodian_employee_id", "current_project_id",
+}
+
+
+def _validate_inventory_tool_asset_custody_shape(
+    payload: dict[str, Any],
+) -> None:
+    """Validate the backend custody shape when every required field is known."""
+    if not _INVENTORY_TOOL_ASSET_CUSTODY_FIELDS.issubset(payload):
+        return
+
+    status = payload["status"]
+    condition = payload["stock_condition"]
+    location_id = payload["current_location_id"]
+    custodian_id = payload["current_custodian_employee_id"]
+    project_id = payload["current_project_id"]
+
+    valid = (
+        (
+            status == "in_stock"
+            and condition == "available"
+            and location_id is not None
+            and custodian_id is None
+            and project_id is None
+        )
+        or (
+            status == "issued"
+            and condition == "available"
+            and location_id is None
+            and custodian_id is not None
+        )
+        or (
+            status == "missing"
+            and ((location_id is not None and custodian_id is None)
+                 or (location_id is None and custodian_id is not None))
+        )
+        or (
+            status == "under_repair"
+            and condition in {"quarantined", "damaged"}
+            and location_id is not None
+            and custodian_id is None
+            and project_id is None
+        )
+        or (
+            status == "retired"
+            and location_id is None
+            and custodian_id is None
+            and project_id is None
+        )
+    )
+    if not valid:
+        _fail(
+            "inventory_tool_asset",
+            "status, condition and current custody references have an invalid combination",
+        )
+
+
+def _validate_inventory_tool_asset(payload: dict[str, Any]) -> None:
+    """Mirror delivered asset-tag, status, condition and custody CHECKs."""
+    asset_tag = payload["asset_tag"]
+    if not asset_tag.strip():
+        _fail("inventory_tool_asset.asset_tag", "must not be empty")
+    if asset_tag != asset_tag.upper():
+        _fail("inventory_tool_asset.asset_tag", "must contain uppercase characters only")
+    if payload["status"] not in _INVENTORY_TOOL_ASSET_STATUSES:
+        _fail("inventory_tool_asset.status", "unsupported tool asset status")
+    if payload["stock_condition"] not in _INVENTORY_TOOL_ASSET_CONDITIONS:
+        _fail("inventory_tool_asset.stock_condition", "unsupported stock condition")
+    _validate_inventory_tool_asset_custody_shape(payload)
+
+
+def _validate_inventory_tool_asset_update(payload: dict[str, Any]) -> None:
+    """Validate supplied asset domains without inferring omitted custody fields."""
+    if (
+        "status" in payload
+        and payload["status"] not in _INVENTORY_TOOL_ASSET_STATUSES
+    ):
+        _fail("inventory_tool_asset.status", "unsupported tool asset status")
+    if (
+        "stock_condition" in payload
+        and payload["stock_condition"] not in _INVENTORY_TOOL_ASSET_CONDITIONS
+    ):
+        _fail("inventory_tool_asset.stock_condition", "unsupported stock condition")
+    _validate_inventory_tool_asset_custody_shape(payload)
+
+
 _INVENTORY_STOCK_RESERVATION_STATUSES = {
     "active", "fulfilled", "released", "cancelled",
 }
@@ -1011,6 +1105,8 @@ def validate_delivery_payload(
         "project_team_appointment",
     }:
         _validate_project_assignment_projection(entity_type, payload)
+    elif entity_type == "inventory_tool_asset":
+        _validate_inventory_tool_asset(payload)
     elif entity_type == "inventory_stock_reservation":
         _validate_inventory_stock_reservation(payload)
     elif entity_type == "inventory_stock_transaction":
@@ -1068,6 +1164,8 @@ def validate_update_payload(
     )
     if entity_type == "project":
         _validate_project_projection(payload, complete=False)
+    elif entity_type == "inventory_tool_asset":
+        _validate_inventory_tool_asset_update(payload)
     elif entity_type == "inventory_stock_reservation":
         _validate_inventory_stock_reservation_update(payload)
     elif entity_type == "task_dependency":

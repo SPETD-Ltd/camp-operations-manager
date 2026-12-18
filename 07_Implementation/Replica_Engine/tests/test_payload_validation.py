@@ -114,6 +114,14 @@ def make_payload(entity):
         payload["from_status"] = None
         payload["to_status"] = "active"
 
+    if entity == "inventory_tool_asset":
+        payload["asset_tag"] = "TEST-ASSET"
+        payload["status"] = "in_stock"
+        payload["stock_condition"] = "available"
+        payload["current_location_id"] = uid()
+        payload["current_custodian_employee_id"] = None
+        payload["current_project_id"] = None
+
     if entity == "inventory_stock_reservation":
         payload["reservation_code"] = "TEST-RESERVATION"
         payload["unit"] = "pcs"
@@ -1472,6 +1480,132 @@ def test_project_assignment_projection_accepts_equal_start_and_end_dates(entity)
     payload["end_date"] = "2026-12-10"
     validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
 
+
+
+@pytest.mark.parametrize(
+    ("status", "condition", "location", "custodian", "project"),
+    [
+        ("in_stock", "available", "location", None, None),
+        ("issued", "available", None, "employee", "project"),
+        ("missing", "available", "location", None, None),
+        ("missing", "damaged", None, "employee", "project"),
+        ("under_repair", "quarantined", "location", None, None),
+        ("under_repair", "damaged", "location", None, None),
+        ("retired", "damaged", None, None, None),
+    ],
+)
+def test_tool_asset_projection_accepts_backend_custody_shapes(
+    status, condition, location, custodian, project
+):
+    payload = make_payload("inventory_tool_asset")
+    payload["status"] = status
+    payload["stock_condition"] = condition
+    payload["current_location_id"] = uid() if location else None
+    payload["current_custodian_employee_id"] = uid() if custodian else None
+    payload["current_project_id"] = uid() if project else None
+
+    validate_delivery_payload(
+        "inventory_tool_asset",
+        CONTRACTS["inventory_tool_asset"]["schema_version"],
+        payload,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("asset_tag", "lowercase-tag", "uppercase"),
+        ("asset_tag", "   ", "must not be empty"),
+        ("status", "available", "unsupported tool asset status"),
+        ("stock_condition", "unknown", "unsupported stock condition"),
+    ],
+)
+def test_tool_asset_projection_rejects_backend_domain_violations(
+    field, value, message
+):
+    payload = make_payload("inventory_tool_asset")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_delivery_payload(
+            "inventory_tool_asset",
+            CONTRACTS["inventory_tool_asset"]["schema_version"],
+            payload,
+        )
+
+
+@pytest.mark.parametrize(
+    ("status", "condition", "location", "custodian", "project"),
+    [
+        ("in_stock", "available", None, None, None),
+        ("in_stock", "damaged", "location", None, None),
+        ("in_stock", "available", "location", "employee", None),
+        ("in_stock", "available", "location", None, "project"),
+        ("issued", "quarantined", None, "employee", None),
+        ("issued", "available", "location", "employee", None),
+        ("issued", "available", None, None, None),
+        ("missing", "available", None, None, None),
+        ("missing", "available", "location", "employee", None),
+        ("under_repair", "available", "location", None, None),
+        ("under_repair", "damaged", "location", "employee", None),
+        ("under_repair", "damaged", "location", None, "project"),
+        ("retired", "available", "location", None, None),
+        ("retired", "available", None, "employee", None),
+        ("retired", "available", None, None, "project"),
+    ],
+)
+def test_tool_asset_projection_rejects_invalid_custody_shapes(
+    status, condition, location, custodian, project
+):
+    payload = make_payload("inventory_tool_asset")
+    payload["status"] = status
+    payload["stock_condition"] = condition
+    payload["current_location_id"] = uid() if location else None
+    payload["current_custodian_employee_id"] = uid() if custodian else None
+    payload["current_project_id"] = uid() if project else None
+
+    with pytest.raises(PayloadValidationError, match="invalid combination"):
+        validate_delivery_payload(
+            "inventory_tool_asset",
+            CONTRACTS["inventory_tool_asset"]["schema_version"],
+            payload,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("status", "unknown", "unsupported tool asset status"),
+        ("stock_condition", "unknown", "unsupported stock condition"),
+    ],
+)
+def test_tool_asset_update_rejects_invalid_supplied_domains(field, value, message):
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_update_payload("inventory_tool_asset", 1, {field: value})
+
+
+def test_tool_asset_update_validates_custody_shape_when_all_fields_are_supplied():
+    with pytest.raises(PayloadValidationError, match="invalid combination"):
+        validate_update_payload(
+            "inventory_tool_asset",
+            1,
+            {
+                "status": "in_stock",
+                "stock_condition": "available",
+                "current_location_id": None,
+                "current_custodian_employee_id": None,
+                "current_project_id": None,
+            },
+        )
+
+
+def test_tool_asset_partial_update_does_not_infer_omitted_custody_fields():
+    validate_update_payload("inventory_tool_asset", 1, {"status": "issued"})
+    validate_update_payload(
+        "inventory_tool_asset",
+        1,
+        {"status": "under_repair", "stock_condition": "quarantined"},
+    )
 
 
 @pytest.mark.parametrize(
