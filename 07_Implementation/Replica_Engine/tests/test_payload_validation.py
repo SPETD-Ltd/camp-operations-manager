@@ -75,6 +75,10 @@ def make_payload(entity):
     if entity == "task_status_history":
         payload["new_status"] = "proposed"
 
+    if entity == "task_workforce_requirement":
+        payload["is_current"] = True
+        payload["superseded_at"] = None
+
     if entity == "task_dependency":
         payload["relationship_type"] = "finish_to_start"
         payload["is_active"] = True
@@ -1112,3 +1116,65 @@ def test_task_update_accepts_supported_status(status):
 def test_task_update_rejects_unsupported_status():
     with pytest.raises(PayloadValidationError, match="task.status"):
         validate_update_payload("task", 1, {"status": "draft"})
+
+@pytest.mark.parametrize(
+    ("is_current", "superseded_at", "valid"),
+    [
+        (True, None, True),
+        (True, "2026-12-18T08:00:00+11:00", False),
+        (False, None, False),
+        (False, "2026-12-18T08:00:00+11:00", True),
+    ],
+)
+def test_task_workforce_requirement_current_state_matches_superseded_timestamp(
+    is_current, superseded_at, valid
+):
+    payload = make_payload("task_workforce_requirement")
+    payload["is_current"] = is_current
+    payload["superseded_at"] = superseded_at
+    if valid:
+        validate_delivery_payload("task_workforce_requirement", 1, payload)
+    else:
+        with pytest.raises(PayloadValidationError, match="task_workforce_requirement.superseded_at"):
+            validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+@pytest.mark.parametrize(
+    ("level_field", "visibility_field"),
+    [
+        ("required_competency_level", "competency_visibility"),
+        ("required_authorisation_level", "authorisation_visibility"),
+    ],
+)
+def test_task_workforce_requirement_rejects_level_without_unrestricted_reference(
+    level_field, visibility_field
+):
+    payload = make_payload("task_workforce_requirement")
+    payload[level_field] = "advanced"
+    payload[visibility_field] = "none"
+    with pytest.raises(PayloadValidationError, match=f"task_workforce_requirement.{level_field}"):
+        validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+@pytest.mark.parametrize(
+    ("id_field", "visibility_field", "level_field"),
+    [
+        ("competency_definition_id", "competency_visibility", "required_competency_level"),
+        ("authorisation_definition_id", "authorisation_visibility", "required_authorisation_level"),
+    ],
+)
+def test_task_workforce_requirement_accepts_restricted_catalogue_reference_with_level(
+    id_field, visibility_field, level_field
+):
+    payload = make_payload("task_workforce_requirement")
+    payload[id_field] = None
+    payload[visibility_field] = "restricted"
+    payload[level_field] = "advanced"
+    validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+@pytest.mark.parametrize("update", [{"is_current": True, "superseded_at": None}, {"is_current": False, "superseded_at": "2026-12-18T08:00:00+11:00"}])
+def test_task_workforce_requirement_update_accepts_consistent_current_state(update):
+    validate_update_payload("task_workforce_requirement", 1, update)
+
+@pytest.mark.parametrize("update", [{"is_current": True, "superseded_at": "2026-12-18T08:00:00+11:00"}, {"is_current": False, "superseded_at": None}])
+def test_task_workforce_requirement_update_rejects_inconsistent_current_state(update):
+    with pytest.raises(PayloadValidationError, match="task_workforce_requirement.superseded_at"):
+        validate_update_payload("task_workforce_requirement", 1, update)

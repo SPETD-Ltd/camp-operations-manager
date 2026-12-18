@@ -412,3 +412,23 @@ A completed design does not automatically mean the software has been implemented
 - Cumulative `git diff --check` against `fix/replica-task-dependency-identity-type`: clean.
 
 **Related reference:** Draft PR #125, `fix/replica-task-status-delivery-invariants`.
+
+## 18 December 2026 — Task workforce-requirement delivery invariants
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Audited `OperationalTaskWorkforceRequirement` CHECK constraints against the registered GM delivery projection.
+- Added current/superseded timestamp parity validation using `is_current` and `superseded_at`; actor and reason fields remain excluded from the projection.
+- Added conditional catalogue-level validation: competency and authorisation levels require a genuinely present corresponding reference. A restricted reference is not treated as absent because its ID is redacted by permission policy.
+- Partial updates validate current/superseded parity only when both fields are supplied together.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 227 passed.
+- Full Replica Engine suite: 1,031 passed.
+- Cumulative `git diff --check` against `fix/replica-task-status-delivery-invariants`: clean.
+
+**Related reference:** Draft PR #126, `fix/replica-task-workforce-requirement-invariants`.
