@@ -22,6 +22,7 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceEventRead,
     MachineryMaintenancePlanCreate,
     MachineryMaintenancePlanRead,
+    MachineryMaintenancePlanRetire,
     MachineryMeterReadingCreate,
     MachineryMeterReadingRead,
     MachineryMaintenanceDefer,
@@ -139,6 +140,56 @@ def create_maintenance_plan(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/maintenance-plans/{plan_id}/retire",
+    response_model=MachineryMaintenancePlanRead,
+)
+def retire_maintenance_plan(
+    company_id: UUID,
+    plan_id: UUID,
+    payload: MachineryMaintenancePlanRetire,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    plan = db.scalar(
+        select(MachineryMaintenancePlan)
+        .where(
+            MachineryMaintenancePlan.id == plan_id,
+            MachineryMaintenancePlan.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Maintenance plan not found.")
+    if not plan.is_active:
+        raise HTTPException(status_code=409, detail="Maintenance plan is already retired.")
+    if payload.effective_end_date < plan.effective_start_date:
+        raise HTTPException(
+            status_code=422,
+            detail="Retirement date cannot precede the maintenance plan start date.",
+        )
+    if payload.effective_end_date > date.today():
+        raise HTTPException(
+            status_code=422,
+            detail="A maintenance plan can only be retired on or before today.",
+        )
+    plan.effective_end_date = payload.effective_end_date
+    plan.is_active = False
+    _audit(
+        db, auth, request, company_id, "machinery_maintenance_plan", plan.id,
+        "machinery_maintenance_plan.retired",
+        {
+            "effective_end_date": payload.effective_end_date.isoformat(),
+            "reason": payload.reason,
+        },
+    )
+    db.commit()
+    db.refresh(plan)
+    return plan
 
 
 @router.get("/maintenance-events", response_model=list[MachineryMaintenanceEventRead])
