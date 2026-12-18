@@ -1306,6 +1306,57 @@ def test_project_update_rejects_unsupported_domain_values(field, value):
         ("project_team_appointment", "responsibility", ["team_leader", "team_clerk"]),
     ],
 )
+
+@pytest.mark.parametrize(
+    ("entity", "field", "value"),
+    [
+        ("reference_category", "code", "lowercase"),
+        ("reference_category", "owner_module", "Inventory"),
+        ("reference_item", "code", "lowercase"),
+    ],
+)
+def test_reference_data_projection_rejects_invalid_casing(entity, field, value):
+    payload = make_payload(entity)
+    payload[field] = value
+    with pytest.raises(PayloadValidationError, match=field):
+        validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+@pytest.mark.parametrize(
+    ("entity", "field", "value"),
+    [
+        ("reference_category", "code", "CATEGORY_CODE"),
+        ("reference_category", "owner_module", "inventory"),
+        ("reference_item", "code", "ITEM_CODE"),
+    ],
+)
+def test_reference_data_projection_accepts_backend_casing(entity, field, value):
+    payload = make_payload(entity)
+    payload[field] = value
+    validate_delivery_payload(entity, CONTRACTS[entity]["schema_version"], payload)
+
+
+def test_reference_item_version_projection_rejects_self_parent():
+    payload = make_payload("reference_item_version")
+    payload["parent_item_id"] = payload["item_id"]
+    with pytest.raises(PayloadValidationError, match="parent_item_id"):
+        validate_delivery_payload(
+            "reference_item_version",
+            CONTRACTS["reference_item_version"]["schema_version"],
+            payload,
+        )
+
+
+def test_reference_item_version_projection_accepts_distinct_parent():
+    payload = make_payload("reference_item_version")
+    payload["parent_item_id"] = uid()
+    validate_delivery_payload(
+        "reference_item_version",
+        CONTRACTS["reference_item_version"]["schema_version"],
+        payload,
+    )
+
+
 def test_project_assignment_projection_accepts_backend_domain_values(
     entity, field, accepted
 ):
