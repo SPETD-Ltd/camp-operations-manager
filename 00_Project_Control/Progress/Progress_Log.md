@@ -870,6 +870,6 @@ A completed design does not automatically mean the software has been implemented
 - Enforces company scope, active employee validation, repair lifecycle restrictions and timezone-aware assignment timestamps.
 - Reuses existing tables and permissions. No migration or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Focused local API validation pending.
+**Validation:** Focused local API validation passed: 1 passed, 219 deselected in 7.53 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-repair-labour-records`.
