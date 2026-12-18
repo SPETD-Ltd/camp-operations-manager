@@ -114,6 +114,7 @@ def create_maintenance_plan(
     plan = MachineryMaintenancePlan(
         company_id=company_id,
         created_by_user_id=auth.user.id,
+        is_active=False,
         **payload.model_dump(),
     )
     db.add(plan)
@@ -165,7 +166,7 @@ def retire_maintenance_plan(
     )
     if plan is None:
         raise HTTPException(status_code=404, detail="Maintenance plan not found.")
-    if not plan.is_active:
+    if not plan.is_active and plan.effective_end_date is not None:
         raise HTTPException(status_code=409, detail="Maintenance plan is already retired.")
     if payload.effective_end_date < plan.effective_start_date:
         raise HTTPException(
