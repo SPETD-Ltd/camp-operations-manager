@@ -331,7 +331,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Task assignment employee-change validation
 
-**Status:** Implemented; awaiting local validation.
+**Status:** Completed — Backend constraint parity implemented and locally validated.
 
 **Work performed:**
 
@@ -341,7 +341,11 @@ A completed design does not automatically mean the software has been implemented
 - Added entity-specific payload validation and regression coverage for identical IDs, different IDs, and an initial assignment with no previous employee.
 - No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Awaiting focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 158 passed.
+- Full Replica Engine suite: 962 passed.
+- Cumulative `git diff --check` against `fix/replica-task-date-order-constraints`: clean.
 
 **Related reference:** Draft PR #122, `fix/replica-task-assignment-employee-change`.
 
