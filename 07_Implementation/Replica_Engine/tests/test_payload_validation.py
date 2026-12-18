@@ -1306,15 +1306,6 @@ def test_project_update_rejects_unsupported_domain_values(field, value):
 
 
 @pytest.mark.parametrize(
-    ("entity", "field", "accepted"),
-    [
-        ("project_site_assignment", "relationship_type", ["primary", "supporting"]),
-        ("project_department_assignment", "relationship_type", ["responsible", "supporting"]),
-        ("project_team_appointment", "responsibility", ["team_leader", "team_clerk"]),
-    ],
-)
-
-@pytest.mark.parametrize(
     ("entity", "field", "value"),
     [
         ("reference_category", "code", "lowercase"),
@@ -1364,6 +1355,14 @@ def test_reference_item_version_projection_accepts_distinct_parent():
     )
 
 
+@pytest.mark.parametrize(
+    ("entity", "field", "accepted"),
+    [
+        ("project_site_assignment", "relationship_type", ["primary", "supporting"]),
+        ("project_department_assignment", "relationship_type", ["responsible", "supporting"]),
+        ("project_team_appointment", "responsibility", ["team_leader", "team_clerk"]),
+    ],
+)
 def test_project_assignment_projection_accepts_backend_domain_values(
     entity, field, accepted
 ):
