@@ -1594,3 +1594,27 @@ The implemented result establishes permanent machine identity, company ownership
 
 - API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
 - Test: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
+
+
+## Machinery defect assignment management implementation addendum — 19 December 2026
+
+**Status:** Implemented; focused API validation pending.
+
+### Implemented workflow
+
+- Added a company-scoped endpoint to assign, reassign or unassign an active defect using the existing `assigned_to_employee_id` field.
+- Assignment requires a valid active employee in the same company and a timezone-aware assignment timestamp no earlier than the defect report.
+- Assignment changes are serialized by locking the defect row and are recorded in the audit trail with prior/new assignee, timestamp, authenticated actor and optional notes.
+- Closed, resolved and accepted-risk defects cannot be assigned or reassigned.
+- Defect listing can be filtered by assignee, alongside the existing status filter and pagination.
+
+### Deliberate boundaries
+
+- Reuses the existing defect assignee field; no assignment table or migration is introduced.
+- Assignment change history is retained in the existing audit log rather than a second mutable assignment-history store.
+- Assignment does not imply repair mechanic allocation. Repair work-order assignments remain a separate responsibility and time-attribution source.
+
+### Implementation references
+
+- API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
+- Test: `test_machinery_defect_assignment_can_be_transferred_and_cleared`.
