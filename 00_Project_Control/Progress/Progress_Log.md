@@ -890,3 +890,21 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Focused local API test passed: 1 passed, 220 deselected in 4.98 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-meter-reading-operations`.
+
+
+## 18 December 2026 — Meter-aware machinery operational overview
+
+**Status:** Implemented — focused local validation pending.
+
+**Work performed:**
+
+- Updated the machinery overview read model to evaluate open maintenance events against the latest matching hour-meter or odometer reading, without relying on a prior maintenance-events list request.
+- Includes meter-triggered due and overdue work in summary counts and the prioritised maintenance list.
+- Exposes the latest meter value used for each displayed maintenance projection.
+- Preserves calendar due-window handling, future deferrals and in-progress maintenance.
+- Uses a correlated indexed reading lookup and read-only projection. No status writes, new tables, migrations or sync-policy changes.
+
+**Validation:** Focused local API test passed: **1 passed, 220 deselected in 7.45 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #147, `feat/machinery-meter-aware-overview`.
+

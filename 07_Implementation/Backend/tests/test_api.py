@@ -19185,6 +19185,20 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     )
     assert repair.status_code == 201, repair.text
 
+    meter_event = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/maintenance-events",
+        headers=headers,
+        json={"due_meter_type": "hour_meter", "due_meter_value": "500"},
+    )
+    assert meter_event.status_code == 201, meter_event.text
+    meter_reading = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "501", "unit": "hours",
+              "reading_at": now, "source": "manual"},
+    )
+    assert meter_reading.status_code == 201, meter_reading.text
+
     overview = client.get(
         f"/api/v1/companies/{company_id}/machinery/overview",
         headers=headers,
@@ -19195,6 +19209,11 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
     assert data["summary"]["assets_with_recorded_operational_restrictions"] == 1
     assert data["summary"]["open_breakdowns"] == 1
     assert data["summary"]["open_repairs"] == 1
+    assert data["summary"]["maintenance_due_or_overdue"] == 1
+    assert data["summary"]["maintenance_due_within_window"] == 1
+    assert data["maintenance"][0]["id"] == meter_event.json()["id"]
+    assert data["maintenance"][0]["status"] == "overdue"
+    assert data["maintenance"][0]["latest_meter_value"] == "501.00"
     assert data["breakdowns"][0]["asset_code"] == "OVERVIEW-001"
     assert data["repairs"][0]["repair_code"] == "OVERVIEW-REPAIR-001"
     assert data["truncated"]["breakdowns"] is False
