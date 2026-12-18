@@ -117,3 +117,6 @@ The Task relationship cross-document validator also checks the backend owner/con
 
 
 Project delivery validates the backend status domain (`planned`, `in_progress`, `suspended`, `completed`, `abandoned`) and priority domain (`high`, `normal`, `low`). Partial Project updates validate either domain only when its corresponding field is supplied; omitted fields are not inferred.
+
+
+Project site assignments, department assignments, and team appointments validate their delivered relationship domains against backend CHECK constraints. Their optional `end_date` must be on or after `start_date`; an open-ended assignment remains valid. The GM projection exposes all fields needed for these checks.
