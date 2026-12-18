@@ -39,6 +39,6 @@ Supported transitions:
 - `testing` → `in_progress`, `completed` or `cancelled`
 - `completed` → `returned_to_service`
 
-Completion requires a readiness outcome. Returning to service requires a ready or ready-with-restrictions outcome and records the responsible employee and timestamp. Linked defects move to `in_repair` when work starts and to `resolved` when the asset is returned to service.
+Completion requires a readiness outcome. Returning to service requires a ready or ready-with-restrictions outcome and records the responsible employee and timestamp. Linked defects move to `in_repair` when work starts and to `resolved` when the asset is returned to service. A linked breakdown is also marked resolved with the return-to-service time and transition notes.
 
 All employee references are validated against active employees in the same company. Cross-asset, cross-company and invalid lifecycle references are rejected. Existing database tables are reused; this slice adds no migration and makes no sync-policy changes. Production sync remains disabled.
