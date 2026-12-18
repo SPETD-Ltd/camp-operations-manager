@@ -1095,3 +1095,16 @@ A completed design does not automatically mean the software has been implemented
 - Reuses existing relationships and status constraints; no migration or sync-policy change.
 
 **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal -q`: **1 passed, 227 deselected in 7.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Structured machinery inspection checklist evidence
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added structured checklist results to machinery inspections: stable item code, item label snapshot, pass/fail/not-applicable/not-checked result and optional notes.
+- Enforced a maximum of 100 items, case-insensitive unique item codes and consistency between failed checklist items and the overall inspection outcome.
+- Returned checklist details through the inspection read schema and included checklist/failure counts in the inspection audit event.
+- Existing inspections receive an empty checklist by migration. No template-management assumptions or category-specific checklist defaults were introduced.
+- Added migration `d4a7b91e2c63` and a focused API regression test covering successful capture, failed-item outcome validation and duplicate item codes.
+
+**Validation:** Awaiting local focused API test.
