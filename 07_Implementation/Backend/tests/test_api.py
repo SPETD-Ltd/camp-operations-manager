@@ -19762,3 +19762,107 @@ def test_machinery_operational_status_history_and_current_status(api_context):
     history = client.get(f"{base_url}/history", headers=headers)
     assert history.status_code == 200, history.text
     assert [row["id"] for row in history.json()] == [recorded.json()["id"]]
+
+
+def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "DEFECT-LIFE-001", "name": "Defect Lifecycle Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-EMP-01",
+            first_name="Defect", last_name="Technician",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc)
+    reported_at = now.isoformat()
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": reported_at,
+              "category": "mechanical", "severity": "medium",
+              "description": "Loose mounting bracket requires inspection"},
+    )
+    assert defect.status_code == 201, defect.text
+    defect_id = defect.json()["id"]
+    transition_url = f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/transition"
+
+    def transition(status, recorded_at, notes):
+        return client.post(
+            transition_url, headers=headers,
+            json={"status": status, "recorded_by_employee_id": employee_id,
+                  "recorded_at": recorded_at.isoformat(), "notes": notes},
+        )
+
+    # A defect cannot skip assessment and be closed.
+    invalid_close = transition("closed", now + timedelta(seconds=1), "Attempted premature close")
+    assert invalid_close.status_code == 409, invalid_close.text
+
+    # Lifecycle evidence cannot be backdated before the original report.
+    backdated = transition("assessed", now - timedelta(seconds=1), "Backdated assessment")
+    assert backdated.status_code == 422, backdated.text
+
+    assessed = transition("assessed", now + timedelta(seconds=2), "Bracket inspected")
+    assert assessed.status_code == 200, assessed.text
+    assert assessed.json()["status"] == "assessed"
+
+    resolved = transition("resolved", now + timedelta(seconds=3), "Mounting bracket secured and checked")
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+    assert resolved.json()["resolved_at"] is not None
+    assert resolved.json()["resolution_notes"] == "Mounting bracket secured and checked"
+
+    closed = transition("closed", now + timedelta(seconds=4), "Resolution evidence reviewed")
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "closed"
+
+    # A defect linked to an active repair must be resolved through that repair's
+    # return-to-service workflow, not through a standalone defect transition.
+    linked_defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": reported_at,
+              "category": "hydraulic", "severity": "high",
+              "description": "Hydraulic fitting requires replacement"},
+    )
+    assert linked_defect.status_code == 201, linked_defect.text
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "DEFECT-LIFE-REPAIR-001", "priority": "high",
+              "defect_ids": [linked_defect.json()["id"]]},
+    )
+    assert repair.status_code == 201, repair.text
+    assert linked_defect.json()["status"] == "open"
+
+    linked_transition = client.post(
+        f"/api/v1/companies/{company_id}/machinery/defects/{linked_defect.json()['id']}/transition",
+        headers=headers,
+        json={"status": "resolved", "recorded_by_employee_id": employee_id,
+              "recorded_at": (now + timedelta(seconds=5)).isoformat(),
+              "notes": "Attempt to bypass repair close-out"},
+    )
+    assert linked_transition.status_code == 409, linked_transition.text
+
+    defects = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects?status=closed",
+        headers=headers,
+    )
+    assert defects.status_code == 200, defects.text
+    assert any(item["id"] == defect_id for item in defects.json())
