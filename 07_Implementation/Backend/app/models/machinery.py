@@ -19,6 +19,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db_base import Base
@@ -835,6 +836,7 @@ class MachineryInspection(TimestampMixin, Base):
         CheckConstraint("machine_condition IN ('good', 'minor_defects', 'major_defects', 'unsafe', 'unknown')", name="ck_machinery_inspection_condition"),
         CheckConstraint("outcome IN ('ready', 'ready_with_restrictions', 'defect_found', 'further_attention', 'not_ready')", name="ck_machinery_inspection_outcome"),
         CheckConstraint("outcome <> 'ready_with_restrictions' OR (restrictions IS NOT NULL AND length(trim(restrictions)) > 0)", name="ck_machinery_inspection_restrictions"),
+        CheckConstraint("checklist_results IS NULL OR jsonb_typeof(checklist_results) = 'array'", name="ck_machinery_inspection_checklist_array"),
         Index("ix_machinery_inspection_asset_time", "company_id", "machinery_asset_id", "inspected_at"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -850,6 +852,7 @@ class MachineryInspection(TimestampMixin, Base):
     summary: Mapped[str | None] = mapped_column(Text)
     recommended_action: Mapped[str | None] = mapped_column(Text)
     restrictions: Mapped[str | None] = mapped_column(Text)
+    checklist_results: Mapped[list | None] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
