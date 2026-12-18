@@ -1017,3 +1017,52 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR #153, `fix/machinery-maintenance-plans-inactive-by-default`.
+
+
+## 2026-12-19 — Attributable machinery repair labour records
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Added append-only, company-scoped mechanic labour entries linked to repair work packages, recording mechanic, authenticated recorder, work timestamp, minutes and work description.
+- Added permission-checked API operations to record and list entries, with mechanic filtering and bounded pagination.
+- Enforced repair lifecycle and work-time boundaries, plus a date-ranged mechanic assignment covering the recorded work.
+- Added audit evidence and company-safe database relationships.
+- Kept payroll, wage calculations, overtime, contractor costing and inventory/parts integration outside this operational capture feature. Existing aggregate repair time is not modified, avoiding double counting.
+- Added migration `c2f7a9e31b64`.
+
+**Validation:** Focused local API test: **1 passed, 225 deselected in 7.10s**. Test database migration applied successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Repair return-to-service operational status synchronization
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Connected repair return-to-service to the machine's append-only operational-status history.
+- A completed repair with technical readiness `ready` now records the machine as `available`; `ready_with_restrictions` records it as `restricted`.
+- Restricted return requires a same-company, active/review-pending safety restriction whose target is the repaired machine and whose effective dates cover the return timestamp.
+- Validates the return timestamp against repair completion, locks the restriction during validation, and rejects invalid or mismatched restriction references.
+- Emits the machinery operational-status audit event with the repair and restriction references.
+- Reuses existing status and safety-restriction records. No additional migration, new table or sync-policy change.
+
+**Validation:** Focused local API test `tests/test_api.py -k machinery_inspection_defect_and_repair_return_to_service -q`: **1 passed, 225 deselected in 7.40s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #154, `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Machinery defect lifecycle workflow enforcement
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Added an authorised defect transition endpoint with explicit lifecycle rules and company-scoped employee attribution.
+- Prevented skipped workflow stages, backdated lifecycle evidence, premature closure and repair-linked defects being resolved outside repair close-out.
+- Required linked repair work orders before repair planning and an in-progress/testing repair before a defect can move into the in-repair state.
+- Required safety-related accepted-risk defects to remain operationally restricted under a current formal machine safety restriction.
+- Captured resolution timestamp/notes and audit evidence; reopening into repair clears stale resolution evidence.
+- Reused existing defect, repair and safety restriction records. No migration, new table or sync-policy change.
+
+**Validation:** Focused local API test `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.

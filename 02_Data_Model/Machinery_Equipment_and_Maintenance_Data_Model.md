@@ -1504,8 +1504,8 @@ The implemented result establishes permanent machine identity, company ownership
 
 1. No inspection templates/forms by machinery category or API workflow is exposed yet.
 2. Operator/field breakdown reporting API, notification delivery and project impact notification are not implemented.
-3. Repair state transitions, mechanic allocation services, labour/time capture, task-step/material records and external provider workflows remain outstanding.
-4. Active DM-008 safety restrictions now block repair return-to-service and machine available/assigned status at the database boundary. The future workflow must still record the post-clearance readiness event and integrate technical sign-off with the machine's operational-status history.
+3. Repair state transitions, mechanic allocation and labour/time capture are now implemented. Task-step/material records and external provider workflows remain outstanding.
+4. Active DM-008 safety restrictions block incompatible repair return-to-service and machine available/assigned status at the database boundary. The implemented return-to-service workflow records the technical readiness outcome in machine operational-status history and requires a linked active machine restriction for restricted readiness.
 5. Parts requests and consumption must integrate with DM-005 inventory; no free-text stock ledger or parts balance is created here.
 6. Attachments/photographs/voice recordings require DM-014 document storage and are not stored as binary data in these tables.
 7. These tables are operational evidence foundations. They do not replace a workshop UI, offline sync integration or management reporting.
@@ -1515,3 +1515,82 @@ The implemented result establishes permanent machine identity, company ownership
 - Models: `MachineryInspection`, `MachineryBreakdown`, `MachineryDefect`, `MachineryRepair`, `MachineryRepairDefect`, `MachineryRepairAssignment`, `MachineryRepairProgressEvent` in `app/models/machinery.py`.
 - Migration: `b93c5698c056_add_machinery_inspection_defect_.py`.
 - Test: `test_machinery_inspection_defect_breakdown_and_repair_integrity`.
+
+
+## Repair labour attribution implementation addendum — 19 December 2026
+
+**Status:** Implemented and focused API validation passed. This extends repair work packages with attributable, dated mechanic labour records.
+
+### Implemented structure and API
+
+- Added `machinery_repair_labour_entries`, recording company, repair, mechanic, recording user, work timestamp, minutes worked and a non-empty work description.
+- Added company-scoped endpoints to record and list labour entries for a repair. Listing supports mechanic filtering and bounded pagination.
+- Recording requires machinery-management permission; listing requires machinery-read permission.
+- A mechanic must have a repair assignment covering the recorded work timestamp. Work cannot be recorded outside the repair's start/completion window or against a closed/cancelled/superseded repair.
+- Entries are append-only operational evidence. Each record captures who recorded it and when, and emits an audit event.
+
+### Deliberate boundaries
+
+- Labour entries do not update the legacy repair aggregate `time_spent_minutes`; consumers must not add both values together.
+- No payroll, wage-rate, overtime, contractor-cost or inventory/parts integration is introduced. Those require their own approved workflows and source records.
+- The feature does not assume a workshop supervisor; attribution is to the mechanic and authenticated recorder.
+
+### Implementation references
+
+- Model: `MachineryRepairLabourEntry` in `app/models/machinery.py`.
+- API: `app/api/machinery_workshop.py`.
+- Schema: `app/schemas/machinery_workshop.py`.
+- Migration: `c2f7a9e31b64_add_machinery_repair_labour_entries.py`.
+- Test: `test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped`.
+
+
+## Repair return-to-service operational status implementation addendum — 19 December 2026
+
+**Status:** Implemented and focused API validation passed. Repair close-out now synchronizes the machine's operational-status history.
+
+### Implemented workflow
+
+- Returning a completed repair to service records the return timestamp and responsible employee, then creates an append-only operational-status event for the repaired asset.
+- A technical readiness outcome of `ready` transitions the asset to `available`.
+- A technical readiness outcome of `ready_with_restrictions` transitions the asset to `restricted` and requires an active or review-pending safety restriction explicitly targeting that same machine.
+- The restriction must belong to the same company, be effective at the return timestamp and not have expired. The restriction row is locked during validation.
+- The status event records the repair reference and reason, and emits the normal machinery operational-status audit event.
+- Return-to-service cannot be backdated before repair completion. Invalid or mismatched restriction references are rejected.
+
+### Deliberate boundaries
+
+- This workflow records technical readiness and operational status; it does not itself close, clear or modify the underlying safety restriction.
+- Restricted readiness remains restricted until a separate authorized safety process changes the restriction and a subsequent operational-status decision is recorded.
+- No parts inventory, payroll, labour costing or external provider integration is implied.
+
+### Implementation references
+
+- API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
+- Models: existing `MachineryOperationalStatusEvent`, `SafetyOperationalRestriction` and `SafetyRestrictionTarget`.
+- Test: `test_machinery_inspection_defect_and_repair_return_to_service`.
+
+
+## Defect lifecycle enforcement implementation addendum — 19 December 2026
+
+**Status:** Implemented; focused local API validation passed.
+
+### Implemented workflow
+
+- Added a company-scoped defect transition endpoint with explicit, permitted lifecycle transitions and authenticated machinery-management permission.
+- Requires a valid active company employee as the person recording each transition. Lifecycle evidence cannot be backdated before the original defect report.
+- Enforces workflow prerequisites: repair planning requires a linked repair work order; moving to in-repair requires a linked work order in progress or testing; resolved defects with an active linked repair must be resolved through that repair's return-to-service workflow.
+- A defect can only be closed after resolution or formal accepted-risk disposition.
+- Safety-related accepted-risk defects must remain operationally restricted and require a current formal safety restriction targeting the same machine.
+- Records resolution timestamp and notes, preserves accepted-risk notes, and clears stale resolution evidence if a resolved defect is reopened into repair.
+- Emits an audit event with prior/new status, employee, event timestamp and notes.
+
+### Deliberate boundaries
+
+- This adds lifecycle enforcement over the existing defect records; it does not add a separate event table or migration.
+- Repair-linked defects remain governed by the repair work order close-out process, preventing standalone resolution from bypassing return-to-service controls.
+- Formal safety restrictions remain independently managed; accepting a risk does not remove or weaken the restriction.
+
+### Implementation references
+
+- API and schema: `app/api/machinery_workshop.py`, `app/schemas/machinery_workshop.py`.
+- Test: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
