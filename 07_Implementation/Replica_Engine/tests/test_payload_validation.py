@@ -146,6 +146,10 @@ def make_payload(entity):
         if entity == "task_contributor":
             payload[id_field] = uid()
             payload[marker_field] = "visible"
+        elif entity == "task" and id_field == "responsible_employee_id":
+            # Keep the accountable owner established above for owner-required
+            # task statuses; the other optional task references remain absent.
+            continue
         else:
             payload[id_field] = None
             payload[marker_field] = "none"
