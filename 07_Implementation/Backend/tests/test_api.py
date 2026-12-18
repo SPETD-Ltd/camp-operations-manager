@@ -19866,3 +19866,86 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     )
     assert defects.status_code == 200, defects.text
     assert any(item["id"] == defect_id for item in defects.json())
+
+
+def test_machinery_defect_assignment_can_be_transferred_and_cleared(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "DEFECT-ASGN-001", "name": "Defect Assignment Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        first = Employee(company_id=company_id, employee_number="DEFECT-ASGN-EMP-01",
+                         first_name="First", last_name="Mechanic")
+        second = Employee(company_id=company_id, employee_number="DEFECT-ASGN-EMP-02",
+                          first_name="Second", last_name="Mechanic")
+        db.add_all([first, second])
+        db.commit()
+        first_id, second_id = str(first.id), str(second.id)
+
+    now = datetime.now(timezone.utc)
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": first_id, "reported_at": now.isoformat(),
+              "category": "mechanical", "severity": "medium",
+              "description": "Loose mounting bracket requires repair"},
+    )
+    assert defect.status_code == 201, defect.text
+    defect_id = defect.json()["id"]
+    assignment_url = f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/assignment"
+
+    first_assignment = client.put(
+        assignment_url, headers=headers,
+        json={"employee_id": first_id, "assigned_at": (now + timedelta(seconds=1)).isoformat(),
+              "notes": "Initial inspection owner"},
+    )
+    assert first_assignment.status_code == 200, first_assignment.text
+    assert first_assignment.json()["assigned_to_employee_id"] == first_id
+
+    first_filter = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects"
+        f"?assigned_to_employee_id={first_id}", headers=headers,
+    )
+    assert first_filter.status_code == 200, first_filter.text
+    assert [row["id"] for row in first_filter.json()] == [defect_id]
+
+    reassigned = client.put(
+        assignment_url, headers=headers,
+        json={"employee_id": second_id, "assigned_at": (now + timedelta(seconds=2)).isoformat(),
+              "notes": "Transferred to hydraulic mechanic"},
+    )
+    assert reassigned.status_code == 200, reassigned.text
+    assert reassigned.json()["assigned_to_employee_id"] == second_id
+
+    old_owner_filter = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects"
+        f"?assigned_to_employee_id={first_id}", headers=headers,
+    )
+    assert old_owner_filter.status_code == 200, old_owner_filter.text
+    assert old_owner_filter.json() == []
+
+    unassigned = client.put(
+        assignment_url, headers=headers,
+        json={"employee_id": None, "assigned_at": (now + timedelta(seconds=3)).isoformat(),
+              "notes": "Work returned to unallocated queue"},
+    )
+    assert unassigned.status_code == 200, unassigned.text
+    assert unassigned.json()["assigned_to_employee_id"] is None
+
+    backdated = client.put(
+        assignment_url, headers=headers,
+        json={"employee_id": first_id, "assigned_at": (now - timedelta(seconds=1)).isoformat()},
+    )
+    assert backdated.status_code == 422, backdated.text
