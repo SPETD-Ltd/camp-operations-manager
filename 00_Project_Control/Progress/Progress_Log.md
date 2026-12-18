@@ -853,6 +853,6 @@ A completed design does not automatically mean the software has been implemented
 - Documented that recorded restrictions are an operational signal, not a live telemetry availability calculation; meter-triggered scheduled work is only predictable when a due status has already been recorded.
 - Reuses existing records and permissions. No migration or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Focused local API test pending.
+**Validation:** Local focused API test passed: 1 passed, 218 deselected in 7.75 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 **Related reference:** Draft PR for `feat/machinery-operational-overview-dashboard`.
