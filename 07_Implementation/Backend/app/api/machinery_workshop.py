@@ -1,0 +1,378 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models import (
+    Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
+    MachineryDefect, MachineryRepair, MachineryRepairDefect,
+    MachineryRepairProgressEvent,
+)
+from app.request_context import get_client_ip
+from app.schemas.machinery_workshop import (
+    MachineryInspectionCreate, MachineryInspectionRead,
+    MachineryBreakdownCreate, MachineryBreakdownRead,
+    MachineryDefectCreate, MachineryDefectRead,
+    MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
+)
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+
+
+router = APIRouter(prefix="/companies/{company_id}/machinery", tags=["Machinery Workshop"])
+
+
+def _audit(db, auth, request, company_id, entity_type, entity_id, action, details):
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id, action=action,
+        entity_type=entity_type, entity_id=entity_id, details=details,
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+
+
+def _asset(db, company_id, asset_id, active=True):
+    stmt = select(MachineryAsset).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    )
+    if active:
+        stmt = stmt.where(MachineryAsset.lifecycle_status == "active")
+    asset = db.scalar(stmt)
+    if asset is None:
+        raise HTTPException(404, "Active machinery asset not found.")
+    return asset
+
+
+def _employee(db, company_id, employee_id):
+    employee = db.scalar(select(Employee).where(
+        Employee.id == employee_id, Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if employee is None:
+        raise HTTPException(404, "Active company employee not found.")
+    return employee
+
+
+def _integrity_conflict(db, detail):
+    db.rollback()
+    raise HTTPException(409, detail)
+
+
+@router.post("/assets/{asset_id}/inspections", response_model=MachineryInspectionRead, status_code=201)
+def create_inspection(
+    company_id: UUID, asset_id: UUID, payload: MachineryInspectionCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    _employee(db, company_id, payload.inspector_employee_id)
+    inspection = MachineryInspection(
+        company_id=company_id, machinery_asset_id=asset_id,
+        created_by_user_id=auth.user.id, **payload.model_dump(),
+    )
+    db.add(inspection)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_inspection", inspection.id,
+               "machinery_inspection.recorded", {
+                   "asset_id": str(asset_id), "inspection_type": inspection.inspection_type,
+                   "outcome": inspection.outcome, "machine_condition": inspection.machine_condition,
+               })
+        db.commit()
+        db.refresh(inspection)
+        return inspection
+    except IntegrityError:
+        _integrity_conflict(db, "Inspection references an invalid company employee, project or location.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/assets/{asset_id}/inspections", response_model=list[MachineryInspectionRead])
+def list_inspections(
+    company_id: UUID, asset_id: UUID, limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0), db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    return db.scalars(select(MachineryInspection).where(
+        MachineryInspection.company_id == company_id,
+        MachineryInspection.machinery_asset_id == asset_id,
+    ).order_by(MachineryInspection.inspected_at.desc(), MachineryInspection.id)
+      .offset(offset).limit(limit)).all()
+
+
+@router.post("/assets/{asset_id}/breakdowns", response_model=MachineryBreakdownRead, status_code=201)
+def report_breakdown(
+    company_id: UUID, asset_id: UUID, payload: MachineryBreakdownCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    _employee(db, company_id, payload.reported_by_employee_id)
+    breakdown = MachineryBreakdown(
+        company_id=company_id, machinery_asset_id=asset_id,
+        created_by_user_id=auth.user.id, **payload.model_dump(),
+    )
+    db.add(breakdown)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_breakdown", breakdown.id,
+               "machinery_breakdown.reported", {
+                   "asset_id": str(asset_id), "machine_stopped": breakdown.machine_stopped,
+                   "safety_concern": breakdown.safety_concern,
+               })
+        db.commit()
+        db.refresh(breakdown)
+        return breakdown
+    except IntegrityError:
+        _integrity_conflict(db, "Breakdown references an invalid company employee, project or location.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/assets/{asset_id}/breakdowns", response_model=list[MachineryBreakdownRead])
+def list_breakdowns(
+    company_id: UUID, asset_id: UUID, breakdown_status: str | None = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    stmt = select(MachineryBreakdown).where(
+        MachineryBreakdown.company_id == company_id,
+        MachineryBreakdown.machinery_asset_id == asset_id,
+    )
+    if breakdown_status:
+        stmt = stmt.where(MachineryBreakdown.status == breakdown_status)
+    return db.scalars(stmt.order_by(MachineryBreakdown.reported_at.desc())
+                      .offset(offset).limit(limit)).all()
+
+
+@router.post("/assets/{asset_id}/defects", response_model=MachineryDefectRead, status_code=201)
+def report_defect(
+    company_id: UUID, asset_id: UUID, payload: MachineryDefectCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    _employee(db, company_id, payload.reported_by_employee_id)
+    if payload.assigned_to_employee_id:
+        _employee(db, company_id, payload.assigned_to_employee_id)
+    if payload.inspection_id:
+        inspection = db.scalar(select(MachineryInspection).where(
+            MachineryInspection.id == payload.inspection_id,
+            MachineryInspection.company_id == company_id,
+            MachineryInspection.machinery_asset_id == asset_id,
+        ))
+        if inspection is None:
+            raise HTTPException(404, "Inspection not found for this asset.")
+    if payload.breakdown_id:
+        breakdown = db.scalar(select(MachineryBreakdown).where(
+            MachineryBreakdown.id == payload.breakdown_id,
+            MachineryBreakdown.company_id == company_id,
+            MachineryBreakdown.machinery_asset_id == asset_id,
+        ))
+        if breakdown is None:
+            raise HTTPException(404, "Breakdown not found for this asset.")
+    defect = MachineryDefect(
+        company_id=company_id, machinery_asset_id=asset_id,
+        created_by_user_id=auth.user.id, **payload.model_dump(),
+    )
+    db.add(defect)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_defect", defect.id,
+               "machinery_defect.reported", {
+                   "asset_id": str(asset_id), "severity": defect.severity,
+                   "category": defect.category, "safety_related": defect.safety_related,
+                   "operation_restricted": defect.operation_restricted,
+               })
+        db.commit()
+        db.refresh(defect)
+        return defect
+    except IntegrityError:
+        _integrity_conflict(db, "Defect references invalid company data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/assets/{asset_id}/defects", response_model=list[MachineryDefectRead])
+def list_defects(
+    company_id: UUID, asset_id: UUID, defect_status: str | None = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    stmt = select(MachineryDefect).where(
+        MachineryDefect.company_id == company_id, MachineryDefect.machinery_asset_id == asset_id
+    )
+    if defect_status:
+        stmt = stmt.where(MachineryDefect.status == defect_status)
+    return db.scalars(stmt.order_by(MachineryDefect.reported_at.desc())
+                      .offset(offset).limit(limit)).all()
+
+
+@router.post("/assets/{asset_id}/repairs", response_model=MachineryRepairRead, status_code=201)
+def create_repair(
+    company_id: UUID, asset_id: UUID, payload: MachineryRepairCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    if payload.breakdown_id:
+        breakdown = db.scalar(select(MachineryBreakdown).where(
+            MachineryBreakdown.id == payload.breakdown_id,
+            MachineryBreakdown.company_id == company_id,
+            MachineryBreakdown.machinery_asset_id == asset_id,
+        ).with_for_update())
+        if breakdown is None:
+            raise HTTPException(404, "Breakdown not found for this asset.")
+        if breakdown.status in ("resolved", "cancelled"):
+            raise HTTPException(409, "A resolved or cancelled breakdown cannot create a repair.")
+    defects = []
+    if payload.defect_ids:
+        defects = db.scalars(select(MachineryDefect).where(
+            MachineryDefect.company_id == company_id,
+            MachineryDefect.machinery_asset_id == asset_id,
+            MachineryDefect.id.in_(payload.defect_ids),
+        ).with_for_update()).all()
+        if len(defects) != len(set(payload.defect_ids)):
+            raise HTTPException(404, "One or more defects were not found for this asset.")
+        if any(d.status in ("resolved", "closed", "accepted_risk") for d in defects):
+            raise HTTPException(409, "Resolved, closed or accepted-risk defects cannot be added to a new repair.")
+    repair = MachineryRepair(
+        company_id=company_id, machinery_asset_id=asset_id,
+        created_by_user_id=auth.user.id, **payload.model_dump(exclude={"defect_ids"}),
+    )
+    db.add(repair)
+    try:
+        db.flush()
+        for defect in defects:
+            db.add(MachineryRepairDefect(
+                company_id=company_id, repair_id=repair.id,
+                defect_id=defect.id, machinery_asset_id=asset_id,
+            ))
+            defect.status = "repair_planned"
+        if payload.breakdown_id:
+            breakdown.status = "repair_created"
+        _audit(db, auth, request, company_id, "machinery_repair", repair.id,
+               "machinery_repair.created", {
+                   "asset_id": str(asset_id), "breakdown_id": str(payload.breakdown_id) if payload.breakdown_id else None,
+                   "defect_ids": [str(d.id) for d in defects], "priority": repair.priority,
+               })
+        db.commit()
+        db.refresh(repair)
+        return repair
+    except IntegrityError:
+        _integrity_conflict(db, "Repair code already exists or a linked record conflicts.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/assets/{asset_id}/repairs", response_model=list[MachineryRepairRead])
+def list_repairs(
+    company_id: UUID, asset_id: UUID, repair_status: str | None = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    stmt = select(MachineryRepair).where(
+        MachineryRepair.company_id == company_id, MachineryRepair.machinery_asset_id == asset_id
+    )
+    if repair_status:
+        stmt = stmt.where(MachineryRepair.status == repair_status)
+    return db.scalars(stmt.order_by(MachineryRepair.created_at.desc())
+                      .offset(offset).limit(limit)).all()
+
+
+@router.post("/repairs/{repair_id}/transition", response_model=MachineryRepairRead)
+def transition_repair(
+    company_id: UUID, repair_id: UUID, payload: MachineryRepairTransition, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    allowed = {
+        "reported": {"assessed", "cancelled"},
+        "assessed": {"awaiting_parts", "awaiting_external_assistance", "in_progress", "cancelled"},
+        "awaiting_parts": {"in_progress", "awaiting_external_assistance", "cancelled"},
+        "awaiting_external_assistance": {"in_progress", "awaiting_parts", "cancelled"},
+        "in_progress": {"awaiting_parts", "awaiting_external_assistance", "testing", "completed", "cancelled"},
+        "testing": {"in_progress", "completed", "cancelled"},
+        "completed": {"returned_to_service"},
+    }
+    if payload.status not in allowed.get(repair.status, set()):
+        raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
+    if repair.started_at and payload.recorded_at < repair.started_at:
+        raise HTTPException(422, "Repair event cannot precede its start time.")
+    previous = repair.status
+    repair.status = payload.status
+    if payload.status == "in_progress" and repair.started_at is None:
+        repair.started_at = payload.recorded_at
+    if payload.diagnosis is not None:
+        repair.diagnosis = payload.diagnosis.strip() or None
+    if payload.work_performed is not None:
+        repair.work_performed = payload.work_performed.strip() or None
+    if payload.time_spent_minutes is not None:
+        repair.time_spent_minutes = (repair.time_spent_minutes or 0) + payload.time_spent_minutes
+    if payload.test_results is not None:
+        repair.test_results = payload.test_results.strip() or None
+    if payload.status == "completed":
+        repair.completed_at = payload.recorded_at
+        repair.readiness_outcome = payload.readiness_outcome
+        repair.restrictions = payload.restrictions.strip() if payload.restrictions else None
+    if payload.status == "returned_to_service":
+        if repair.readiness_outcome not in ("ready", "ready_with_restrictions"):
+            raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
+        repair.returned_to_service_at = payload.recorded_at
+        repair.returned_to_service_by_employee_id = employee.id
+    progress = MachineryRepairProgressEvent(
+        company_id=company_id, repair_id=repair.id, recorded_by_employee_id=employee.id,
+        event_type="status_change", recorded_at=payload.recorded_at,
+        status_after=payload.status, notes=payload.notes,
+    )
+    db.add(progress)
+    links = db.scalars(select(MachineryRepairDefect).where(
+        MachineryRepairDefect.company_id == company_id,
+        MachineryRepairDefect.repair_id == repair.id,
+    )).all()
+    for link in links:
+        defect = db.scalar(select(MachineryDefect).where(
+            MachineryDefect.id == link.defect_id, MachineryDefect.company_id == company_id
+        ).with_for_update())
+        if defect and payload.status == "in_progress":
+            defect.status = "in_repair"
+        elif defect and payload.status == "returned_to_service":
+            defect.status = "resolved"
+            defect.resolved_at = payload.recorded_at
+            defect.resolution_notes = payload.notes
+    _audit(db, auth, request, company_id, "machinery_repair", repair.id,
+           "machinery_repair.status_changed", {
+               "previous_status": previous, "new_status": payload.status,
+               "recorded_at": payload.recorded_at.isoformat(), "employee_id": str(employee.id),
+           })
+    try:
+        db.commit()
+        db.refresh(repair)
+        return repair
+    except IntegrityError:
+        _integrity_conflict(db, "Repair transition conflicts with a work-order constraint.")
+    except Exception:
+        db.rollback()
+        raise
