@@ -610,3 +610,23 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused and full Replica Engine test runs.
 
 **Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
+
+
+## 18 December 2026 — Tool custody event and investigation domain validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the backend CHECK constraints for InventoryToolEvent, InventoryToolCustodyHandover and InventoryToolMissingInvestigation against their registered GM delivery projections and update allowlists.
+- Added the supported tool-event domain and exclusive source-reference shape validation for stock movement, custody handover and missing-investigation events.
+- Added handover code/status validation, outgoing/incoming employee distinctness, and the delivered acknowledgement/cancellation timestamp relationships.
+- Added missing-investigation code/status validation and the delivered resolution/finder relationships.
+- Partial handover and investigation updates validate only supplied facts; omitted timestamps and references are not inferred.
+- Actor IDs, cancellation reasons, report reasons, resolver identities and resolution notes are excluded from the GM payload and are not inferred or validated.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #136, fix/replica-tool-custody-event-domain-invariants.
