@@ -577,6 +577,10 @@ def test_partial_update_rejects_update_for_immutable_entity():
 
 def test_partial_task_reference_update_is_checked_against_merged_record():
     base = make_payload("task")
+    # This case specifically models an existing projection with no visible
+    # owner, so adding an ID without its visibility marker must be rejected.
+    base["responsible_employee_id"] = None
+    base["responsible_employee_visibility"] = "none"
 
     # The update allowlist permits the reference ID but not its visibility
     # marker. The partial update is valid by itself.
