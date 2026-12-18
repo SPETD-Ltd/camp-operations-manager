@@ -1515,3 +1515,30 @@ The implemented result establishes permanent machine identity, company ownership
 - Models: `MachineryInspection`, `MachineryBreakdown`, `MachineryDefect`, `MachineryRepair`, `MachineryRepairDefect`, `MachineryRepairAssignment`, `MachineryRepairProgressEvent` in `app/models/machinery.py`.
 - Migration: `b93c5698c056_add_machinery_inspection_defect_.py`.
 - Test: `test_machinery_inspection_defect_breakdown_and_repair_integrity`.
+
+
+## Repair labour attribution implementation addendum — 19 December 2026
+
+**Status:** Implemented and focused API validation passed. This extends repair work packages with attributable, dated mechanic labour records.
+
+### Implemented structure and API
+
+- Added `machinery_repair_labour_entries`, recording company, repair, mechanic, recording user, work timestamp, minutes worked and a non-empty work description.
+- Added company-scoped endpoints to record and list labour entries for a repair. Listing supports mechanic filtering and bounded pagination.
+- Recording requires machinery-management permission; listing requires machinery-read permission.
+- A mechanic must have a repair assignment covering the recorded work timestamp. Work cannot be recorded outside the repair's start/completion window or against a closed/cancelled/superseded repair.
+- Entries are append-only operational evidence. Each record captures who recorded it and when, and emits an audit event.
+
+### Deliberate boundaries
+
+- Labour entries do not update the legacy repair aggregate `time_spent_minutes`; consumers must not add both values together.
+- No payroll, wage-rate, overtime, contractor-cost or inventory/parts integration is introduced. Those require their own approved workflows and source records.
+- The feature does not assume a workshop supervisor; attribution is to the mechanic and authenticated recorder.
+
+### Implementation references
+
+- Model: `MachineryRepairLabourEntry` in `app/models/machinery.py`.
+- API: `app/api/machinery_workshop.py`.
+- Schema: `app/schemas/machinery_workshop.py`.
+- Migration: `c2f7a9e31b64_add_machinery_repair_labour_entries.py`.
+- Test: `test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped`.
