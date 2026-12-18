@@ -763,7 +763,25 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery maintenance execution workflows
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+
+- Added controlled start, defer, complete and cancel transitions for scheduled maintenance events.
+- Added timezone-aware transition evidence, required deferral reasons and company-scoped performer validation.
+- Completion records the performed meter value as an append-only service-report meter reading, checks it against the latest same-type reading, and records the next due date and/or meter threshold.
+- Added append-only asset meter-reading creation and history retrieval, with company/type validation and non-decreasing values and timestamps.
+- Added read-time due/overdue projection using calendar deadlines and latest compatible meter readings. Deferred events remain deferred until their deferral timestamp; projected status does not mutate persisted workflow state.
+- Added permission checks, row locking, audit events, focused API tests and documentation.
+- Corrected an undefined duplicate router registration in `app/main.py`; the execution endpoints are registered through the existing maintenance router.
+- Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_api.py -k "machinery_maintenance_execution or machinery_maintenance_completion or machinery_maintenance_due_status" -q`: **3 passed, 213 deselected in 7.20s**.
+- Test runner database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
 
 **Work performed:**
 
