@@ -126,3 +126,106 @@ class MachineryMaintenanceEventRead(BaseModel):
     maintenance_reference: str | None
     notes: str | None
     created_by_user_id: UUID
+
+
+
+class MachineryMeterReadingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meter_type: Literal["hour_meter", "odometer"]
+    reading_value: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    reading_at: datetime
+    source: Literal["manual", "telematics", "service_report", "import"] = "manual"
+    notes: str | None = None
+
+    @field_validator("reading_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Meter reading timestamps must include a timezone")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class MachineryMeterReadingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    meter_type: str
+    reading_value: Decimal
+    unit: str
+    reading_at: datetime
+    source: str
+    recorded_by_user_id: UUID
+    notes: str | None
+
+
+class MachineryMaintenanceDefer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    deferred_until: datetime
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("deferred_until")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Deferral timestamps must include a timezone")
+        return value
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A deferral reason is required")
+        return value
+
+
+class MachineryMaintenanceComplete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    performed_at: datetime
+    performed_by_employee_id: UUID
+    performed_meter_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    next_due_at: datetime | None = None
+    next_due_meter_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    maintenance_reference: str | None = Field(default=None, max_length=120)
+    notes: str | None = None
+
+    @field_validator("performed_at", "next_due_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Maintenance timestamps must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_next_due(self):
+        if self.next_due_meter_value is not None and self.performed_meter_value is None:
+            raise ValueError("A next meter threshold requires a completion meter reading")
+        if self.next_due_at is not None and self.next_due_at < self.performed_at:
+            raise ValueError("Next due date cannot precede completion")
+        if self.next_due_meter_value is not None and self.next_due_meter_value <= self.performed_meter_value:
+            raise ValueError("Next meter threshold must be greater than the completion reading")
+        return self
+
+
+class MachineryMaintenanceCancel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A cancellation reason is required")
+        return value
