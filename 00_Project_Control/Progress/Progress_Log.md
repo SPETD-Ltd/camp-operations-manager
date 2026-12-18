@@ -489,3 +489,19 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused and full Replica Engine test runs.
 
 **Related reference:** Draft PR #129, `fix/replica-project-domain-validation`.
+
+
+## 18 December 2026 — Project assignment domain and date invariants
+
+**Status:** Implementation complete — local validation pending.
+
+**Work performed:**
+
+- Audited backend CHECK constraints and GM projections for project site assignments, project department assignments, and project team appointments.
+- Added validation for site relationship types (`primary`, `supporting`), department relationship types (`responsible`, `supporting`), and team appointment responsibilities (`team_leader`, `team_clerk`).
+- Added delivered date-order checks requiring optional `end_date` to be on or after `start_date` for all three entities.
+- Added accepted/rejected domain and date-boundary regression tests. No backend schema, migration, API or sync-policy changes. These assignment entities remain outbound-only in the sync policy.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
