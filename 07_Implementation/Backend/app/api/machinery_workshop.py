@@ -11,6 +11,7 @@ from app.models import (
     Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryMaintenanceEvent,
+    MachineryMeterReading,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
@@ -529,14 +530,6 @@ def machinery_operational_overview(
     open_repair_condition = MachineryRepair.status.not_in(
         ("returned_to_service", "cancelled", "superseded")
     )
-    due_maintenance_condition = (
-        MachineryMaintenanceEvent.status.in_(("due", "overdue"))
-        | (
-            (MachineryMaintenanceEvent.status == "scheduled")
-            & (MachineryMaintenanceEvent.due_at.is_not(None))
-            & (MachineryMaintenanceEvent.due_at <= due_cutoff)
-        )
-    )
 
     breakdown_rows = db.execute(
         select(MachineryBreakdown, MachineryAsset.asset_code, MachineryAsset.name)
@@ -584,17 +577,108 @@ def machinery_operational_overview(
         )
         .limit(limit)
     ).all()
-    maintenance_rows = db.execute(
-        select(MachineryMaintenanceEvent, MachineryAsset.asset_code, MachineryAsset.name)
+    latest_meter_value = (
+        select(MachineryMeterReading.reading_value)
+        .where(
+            MachineryMeterReading.company_id == MachineryMaintenanceEvent.company_id,
+            MachineryMeterReading.machinery_asset_id == MachineryMaintenanceEvent.machinery_asset_id,
+            MachineryMeterReading.meter_type == MachineryMaintenanceEvent.due_meter_type,
+        )
+        .order_by(
+            MachineryMeterReading.reading_at.desc(),
+            MachineryMeterReading.created_at.desc(),
+            MachineryMeterReading.id.desc(),
+        )
+        .limit(1)
+        .scalar_subquery()
+    )
+    maintenance_candidates = db.execute(
+        select(
+            MachineryMaintenanceEvent,
+            MachineryAsset.asset_code,
+            MachineryAsset.name,
+            latest_meter_value.label("latest_meter_value"),
+        )
         .join(MachineryAsset, MachineryAsset.id == MachineryMaintenanceEvent.machinery_asset_id)
         .where(
             MachineryMaintenanceEvent.company_id == company_id,
-            MachineryMaintenanceEvent.status.in_(("scheduled", "due", "overdue", "in_progress")),
-            due_maintenance_condition,
+            MachineryMaintenanceEvent.status.in_(
+                ("scheduled", "due", "overdue", "deferred", "in_progress")
+            ),
         )
         .order_by(MachineryMaintenanceEvent.due_at.asc().nulls_last())
-        .limit(limit)
     ).all()
+
+    maintenance_rows = []
+    maintenance_due_or_overdue = 0
+    maintenance_due_within_window = 0
+    for event, asset_code, asset_name, meter_value in maintenance_candidates:
+        projected_status = event.status
+        if event.status in ("scheduled", "due", "overdue", "deferred"):
+            if event.status == "deferred" and event.deferred_until and event.deferred_until > now:
+                projected_status = "deferred"
+            else:
+                calendar_overdue = event.due_at is not None and event.due_at < now
+                calendar_due = event.due_at is not None and event.due_at <= now
+                meter_overdue = (
+                    meter_value is not None
+                    and event.due_meter_value is not None
+                    and meter_value > event.due_meter_value
+                )
+                meter_due = (
+                    meter_value is not None
+                    and event.due_meter_value is not None
+                    and meter_value >= event.due_meter_value
+                )
+                if calendar_overdue or meter_overdue:
+                    projected_status = "overdue"
+                elif calendar_due or meter_due:
+                    projected_status = "due"
+                else:
+                    projected_status = "scheduled"
+
+        if projected_status in ("due", "overdue"):
+            maintenance_due_or_overdue += 1
+            maintenance_due_within_window += 1
+        elif (
+            projected_status == "scheduled"
+            and event.due_at is not None
+            and event.due_at <= due_cutoff
+        ):
+            maintenance_due_within_window += 1
+
+        if (
+            projected_status in ("due", "overdue", "in_progress")
+            or (
+                projected_status == "scheduled"
+                and event.due_at is not None
+                and event.due_at <= due_cutoff
+            )
+        ):
+            maintenance_rows.append({
+                "id": event.id,
+                "asset_id": event.machinery_asset_id,
+                "asset_code": asset_code,
+                "asset_name": asset_name,
+                "status": projected_status,
+                "due_at": event.due_at,
+                "due_meter_type": event.due_meter_type,
+                "due_meter_value": event.due_meter_value,
+                "latest_meter_value": meter_value,
+                "maintenance_reference": event.maintenance_reference,
+            })
+
+    status_order = {"overdue": 0, "due": 1, "scheduled": 2, "in_progress": 3}
+    maintenance_rows.sort(
+        key=lambda item: (
+            status_order.get(item["status"], 4),
+            item["due_at"] is None,
+            item["due_at"] or due_cutoff,
+            str(item["id"]),
+        )
+    )
+    maintenance_truncated = len(maintenance_rows) > limit
+    maintenance_rows = maintenance_rows[:limit]
 
     restricted_asset_ids = set(db.scalars(
         select(MachineryDefect.machinery_asset_id).where(
@@ -629,13 +713,8 @@ def machinery_operational_overview(
             "repairs_awaiting_parts": count(
                 MachineryRepair, MachineryRepair.status == "awaiting_parts"
             ),
-            "maintenance_due_or_overdue": count(
-                MachineryMaintenanceEvent,
-                MachineryMaintenanceEvent.status.in_(("due", "overdue")),
-            ),
-            "maintenance_due_within_window": count(
-                MachineryMaintenanceEvent, due_maintenance_condition
-            ),
+            "maintenance_due_or_overdue": maintenance_due_or_overdue,
+            "maintenance_due_within_window": maintenance_due_within_window,
         },
         "breakdowns": [
             {
@@ -669,21 +748,11 @@ def machinery_operational_overview(
             }
             for row, code, name in repair_rows
         ],
-        "maintenance": [
-            {
-                "id": row.id, "asset_id": row.machinery_asset_id,
-                "asset_code": code, "asset_name": name,
-                "status": row.status, "due_at": row.due_at,
-                "due_meter_type": row.due_meter_type,
-                "due_meter_value": row.due_meter_value,
-                "maintenance_reference": row.maintenance_reference,
-            }
-            for row, code, name in maintenance_rows
-        ],
+        "maintenance": maintenance_rows,
         "truncated": {
             "breakdowns": len(breakdown_rows) == limit,
             "defects": len(defect_rows) == limit,
             "repairs": len(repair_rows) == limit,
-            "maintenance": len(maintenance_rows) == limit,
+            "maintenance": maintenance_truncated,
         },
     }
