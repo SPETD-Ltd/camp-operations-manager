@@ -1,0 +1,192 @@
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class MachineryCategoryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = None
+    requires_operator: bool = True
+    requires_prestart_inspection: bool = True
+
+    @field_validator("code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Category code cannot be blank")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Category name cannot be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class MachineryCategoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    code: str
+    name: str
+    description: str | None
+    requires_operator: bool
+    requires_prestart_inspection: bool
+    is_active: bool
+
+
+class MachineryTypeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: UUID
+    code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=140)
+    description: str | None = None
+    meter_type: Literal["hour_meter", "odometer", "none", "other"] = "hour_meter"
+    requires_operator_authorisation: bool = True
+    requires_prestart_inspection: bool = True
+
+    @field_validator("code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Machinery type code cannot be blank")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Machinery type name cannot be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class MachineryTypeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    category_id: UUID
+    code: str
+    name: str
+    description: str | None
+    meter_type: str
+    requires_operator_authorisation: bool
+    requires_prestart_inspection: bool
+    is_active: bool
+
+
+class MachineryAssetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    asset_code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=160)
+    machinery_type_id: UUID
+    manufacturer: str | None = Field(default=None, max_length=100)
+    model: str | None = Field(default=None, max_length=100)
+    serial_number: str | None = Field(default=None, max_length=120)
+    registration_number: str | None = Field(default=None, max_length=60)
+    manufacture_year: int | None = Field(default=None, ge=1900, le=2200)
+    acquisition_date: date | None = None
+    commissioning_date: date | None = None
+    notes: str | None = None
+
+    @field_validator("asset_code")
+    @classmethod
+    def clean_asset_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Asset code cannot be blank")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Asset name cannot be blank")
+        return value
+
+    @field_validator("manufacturer", "model", "serial_number", "registration_number", "notes")
+    @classmethod
+    def clean_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if (
+            self.acquisition_date is not None
+            and self.commissioning_date is not None
+            and self.commissioning_date < self.acquisition_date
+        ):
+            raise ValueError("Commissioning date cannot be before acquisition date")
+        return self
+
+
+class MachineryAssetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    asset_code: str
+    name: str
+    machinery_type_id: UUID
+    manufacturer: str | None
+    model: str | None
+    serial_number: str | None
+    registration_number: str | None
+    manufacture_year: int | None
+    acquisition_date: date | None
+    commissioning_date: date | None
+    lifecycle_status: str
+    notes: str | None
+
+
+class MachineryLifecycleChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "retired", "disposed", "sold", "lost"]
+    effective_at: datetime
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A lifecycle reason is required")
+        return value
+
+
+class MachineryLifecycleEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    status: str
+    effective_at: datetime
+    reason: str
+    recorded_by_user_id: UUID
+    created_at: datetime
