@@ -656,3 +656,18 @@ A completed design does not automatically mean the software has been implemented
 - The first full-suite run exposed one outdated synthetic fixture using lowercase/unsupported inventory defaults; the fixture was corrected and the complete suite rerun successfully.
 
 **Related reference:** Draft PR #136, `fix/replica-tool-custody-event-domain-invariants`.
+
+## 18 December 2026 — Tool custody handover-line employee identity audit
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Continued the backend CHECK-constraint audit for `InventoryToolCustodyHandoverLine` against the registered nested GM delivery contract.
+- Identified a delivered line-level invariant distinct from the already validated handover-header rule: `from_employee_id` and `to_employee_id` must differ on every handover line.
+- Added per-line payload validation and regression coverage for identical source/destination employee IDs.
+- Updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #137, `fix/replica-tool-handover-line-employee-invariant`.
