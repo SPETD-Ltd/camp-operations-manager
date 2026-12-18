@@ -610,3 +610,49 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** Pending focused and full Replica Engine test runs.
 
 **Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
+
+
+## 18 December 2026 — Tool custody event and investigation domain validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the backend CHECK constraints for InventoryToolEvent, InventoryToolCustodyHandover and InventoryToolMissingInvestigation against their registered GM delivery projections and update allowlists.
+- Added the supported tool-event domain and exclusive source-reference shape validation for stock movement, custody handover and missing-investigation events.
+- Added handover code/status validation, outgoing/incoming employee distinctness, and the delivered acknowledgement/cancellation timestamp relationships.
+- Added missing-investigation code/status validation and the delivered resolution/finder relationships.
+- Partial handover and investigation updates validate only supplied facts; omitted timestamps and references are not inferred.
+- Actor IDs, cancellation reasons, report reasons, resolver identities and resolution notes are excluded from the GM payload and are not inferred or validated.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 382 passed in 0.70s.
+- Full Replica Engine suite: 1,190 passed in 6.49s.
+- Cumulative `git diff --check` against `fix/replica-tool-asset-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #136, fix/replica-tool-custody-event-domain-invariants.
+
+## 18 December 2026 — Tool custody and inventory master-data validation results
+
+**Status:** Completed — expanded PR #136 locally validated.
+
+**Work performed:**
+
+- Extended the existing tool custody event validation slice to cover the delivered `InventoryItem` and `InventoryLocation` CHECK constraints.
+- Inventory items now validate uppercase item codes, non-empty name/category/base unit, supported stock methods, and the required drum unit/container capacity combination for full/empty-container stock.
+- Inventory locations now validate uppercase location codes, non-empty names, supported location types, no self-parent reference, and a required project reference for project-site locations.
+- Updated synthetic inventory payload defaults in the reference-index tests so they satisfy the newly enforced domains.
+- These checks apply only to fields delivered in the GM projections. Foreign-key existence, company scope and uniqueness remain enforced by their existing backend/reference-index responsibilities.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 397 passed in 0.66s.
+- Full Replica Engine suite: 1,205 passed in 5.80s.
+- Cumulative `git diff --check` against `fix/replica-tool-asset-domain-invariants`: completed with no errors reported.
+- The first full-suite run exposed one outdated synthetic fixture using lowercase/unsupported inventory defaults; the fixture was corrected and the complete suite rerun successfully.
+
+**Related reference:** Draft PR #136, `fix/replica-tool-custody-event-domain-invariants`.

@@ -114,6 +114,22 @@ def make_payload(entity):
         payload["from_status"] = None
         payload["to_status"] = "active"
 
+    if entity == "inventory_item":
+        payload["item_code"] = "TEST-ITEM"
+        payload["name"] = "Test item"
+        payload["category"] = "general"
+        payload["stock_method"] = "quantity"
+        payload["base_unit"] = "pcs"
+        payload["container_capacity_litres"] = None
+        payload["minimum_stock_threshold"] = None
+
+    if entity == "inventory_location":
+        payload["location_code"] = "TEST-LOCATION"
+        payload["name"] = "Test location"
+        payload["location_type"] = "warehouse"
+        payload["parent_location_id"] = None
+        payload["project_id"] = None
+
     if entity == "inventory_tool_asset":
         payload["asset_tag"] = "TEST-ASSET"
         payload["status"] = "in_stock"
@@ -121,6 +137,26 @@ def make_payload(entity):
         payload["current_location_id"] = uid()
         payload["current_custodian_employee_id"] = None
         payload["current_project_id"] = None
+
+    if entity == "inventory_tool_event":
+        payload["event_type"] = "registered"
+        payload["stock_transaction_line_id"] = None
+        payload["custody_handover_line_id"] = None
+        payload["missing_investigation_id"] = None
+
+    if entity == "inventory_tool_custody_handover":
+        payload["handover_code"] = "TEST-HANDOVER"
+        payload["outgoing_employee_id"] = uid()
+        payload["incoming_employee_id"] = uid()
+        payload["status"] = "pending"
+        payload["acknowledged_at"] = None
+        payload["cancelled_at"] = None
+
+    if entity == "inventory_tool_missing_investigation":
+        payload["investigation_code"] = "TEST-MISSING"
+        payload["status"] = "open"
+        payload["resolved_at"] = None
+        payload["found_by_employee_id"] = None
 
     if entity == "inventory_stock_reservation":
         payload["reservation_code"] = "TEST-RESERVATION"
@@ -328,6 +364,94 @@ def test_nullable_minimum_experience_months_remains_accepted():
     payload["minimum_experience_months"] = None
 
     validate_delivery_payload("task_workforce_requirement", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("item_code", "lower-case"),
+        ("name", "   "),
+        ("category", "   "),
+        ("base_unit", "   "),
+        ("stock_method", "unsupported"),
+    ],
+)
+def test_inventory_item_rejects_invalid_identity_and_stock_method(field, value):
+    payload = make_payload("inventory_item")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError):
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+def test_inventory_item_accepts_supported_stock_methods():
+    for method in {
+        "quantity", "volume", "full_empty_containers",
+        "individual_asset", "periodic_count",
+    }:
+        payload = make_payload("inventory_item")
+        payload["stock_method"] = method
+        if method == "full_empty_containers":
+            payload["base_unit"] = "drum"
+            payload["container_capacity_litres"] = "200.000"
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("base_unit", "capacity"),
+    [("pcs", "200.000"), ("drum", None), ("DRUM", "200.000")],
+)
+def test_inventory_item_rejects_invalid_full_empty_container_setup(
+    base_unit, capacity
+):
+    payload = make_payload("inventory_item")
+    payload["stock_method"] = "full_empty_containers"
+    payload["base_unit"] = base_unit
+    payload["container_capacity_litres"] = capacity
+
+    with pytest.raises(PayloadValidationError, match="full/empty container"):
+        validate_delivery_payload("inventory_item", 1, payload)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("location_code", "lower-case"),
+        ("name", "   "),
+        ("location_type", "unsupported"),
+    ],
+)
+def test_inventory_location_rejects_invalid_identity_and_type(field, value):
+    payload = make_payload("inventory_location")
+    payload[field] = value
+
+    with pytest.raises(PayloadValidationError):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_rejects_self_parent():
+    payload = make_payload("inventory_location")
+    payload["parent_location_id"] = payload["id"]
+
+    with pytest.raises(PayloadValidationError, match="itself"):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_project_site_requires_project():
+    payload = make_payload("inventory_location")
+    payload["location_type"] = "project_site"
+    payload["project_id"] = None
+
+    with pytest.raises(PayloadValidationError, match="required for project-site"):
+        validate_delivery_payload("inventory_location", 1, payload)
+
+
+def test_inventory_location_accepts_project_site_with_project():
+    payload = make_payload("inventory_location")
+    payload["location_type"] = "project_site"
+    payload["project_id"] = uid()
+
+    validate_delivery_payload("inventory_location", 1, payload)
 
 
 @pytest.mark.parametrize(
@@ -1699,3 +1823,149 @@ def test_stock_reservation_update_does_not_infer_omitted_release_timestamp():
         CONTRACTS["inventory_stock_reservation"]["schema_version"],
         {"status": "released"},
     )
+
+
+@pytest.mark.parametrize("event_type", [
+    "registered", "issued", "returned", "handed_over", "missing_reported",
+    "recovered", "missing_confirmed_lost", "repair_started", "repair_completed", "retired",
+])
+def test_tool_event_projection_accepts_supported_event_types(event_type):
+    payload = make_payload("inventory_tool_event")
+    payload["event_type"] = event_type
+    source_field = {
+        "issued": "stock_transaction_line_id", "returned": "stock_transaction_line_id",
+        "handed_over": "custody_handover_line_id",
+        "missing_reported": "missing_investigation_id", "recovered": "missing_investigation_id",
+        "missing_confirmed_lost": "missing_investigation_id",
+    }.get(event_type)
+    if source_field:
+        payload[source_field] = uid()
+    validate_delivery_payload("inventory_tool_event", 1, payload)
+
+
+@pytest.mark.parametrize(("event_type", "field"), [
+    ("issued", "custody_handover_line_id"), ("returned", "missing_investigation_id"),
+    ("handed_over", "stock_transaction_line_id"), ("missing_reported", "custody_handover_line_id"),
+    ("recovered", "stock_transaction_line_id"), ("missing_confirmed_lost", "custody_handover_line_id"),
+    ("registered", "stock_transaction_line_id"), ("repair_started", "missing_investigation_id"),
+    ("repair_completed", "custody_handover_line_id"), ("retired", "stock_transaction_line_id"),
+])
+def test_tool_event_projection_rejects_invalid_source_shape(event_type, field):
+    payload = make_payload("inventory_tool_event")
+    payload["event_type"] = event_type
+    payload[field] = uid()
+    with pytest.raises(PayloadValidationError, match="source references"):
+        validate_delivery_payload("inventory_tool_event", 1, payload)
+
+
+def test_tool_event_projection_rejects_unsupported_event_type():
+    payload = make_payload("inventory_tool_event")
+    payload["event_type"] = "unknown"
+    with pytest.raises(PayloadValidationError, match="unsupported tool event type"):
+        validate_delivery_payload("inventory_tool_event", 1, payload)
+
+
+@pytest.mark.parametrize(("status", "acknowledged_at", "cancelled_at"), [
+    ("pending", None, None),
+    ("acknowledged", "2026-12-18T12:00:00+11:00", None),
+    ("cancelled", None, "2026-12-18T12:00:00+11:00"),
+])
+def test_tool_handover_projection_accepts_visible_lifecycle_shapes(status, acknowledged_at, cancelled_at):
+    payload = make_payload("inventory_tool_custody_handover")
+    payload["status"] = status
+    payload["acknowledged_at"] = acknowledged_at
+    payload["cancelled_at"] = cancelled_at
+    validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("handover_code", "lowercase", "uppercase"),
+    ("handover_code", "   ", "must not be empty"),
+    ("status", "unknown", "unsupported custody handover status"),
+])
+def test_tool_handover_projection_rejects_invalid_domains(field, value, message):
+    payload = make_payload("inventory_tool_custody_handover")
+    payload[field] = value
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
+def test_tool_handover_projection_rejects_same_outgoing_and_incoming_employee():
+    payload = make_payload("inventory_tool_custody_handover")
+    payload["incoming_employee_id"] = payload["outgoing_employee_id"]
+    with pytest.raises(PayloadValidationError, match="must be different"):
+        validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
+@pytest.mark.parametrize(("status", "acknowledged_at", "cancelled_at"), [
+    ("pending", "2026-12-18T12:00:00+11:00", None),
+    ("pending", None, "2026-12-18T12:00:00+11:00"),
+    ("acknowledged", None, None),
+    ("acknowledged", "2026-12-18T12:00:00+11:00", "2026-12-18T12:00:00+11:00"),
+    ("cancelled", "2026-12-18T12:00:00+11:00", "2026-12-18T12:00:00+11:00"),
+])
+def test_tool_handover_projection_rejects_invalid_lifecycle_shapes(status, acknowledged_at, cancelled_at):
+    payload = make_payload("inventory_tool_custody_handover")
+    payload["status"] = status
+    payload["acknowledged_at"] = acknowledged_at
+    payload["cancelled_at"] = cancelled_at
+    with pytest.raises(PayloadValidationError, match="handover"):
+        validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
+def test_tool_handover_partial_update_checks_only_supplied_lifecycle_facts():
+    validate_update_payload("inventory_tool_custody_handover", 1, {"status": "acknowledged"})
+    with pytest.raises(PayloadValidationError, match="acknowledged handover"):
+        validate_update_payload("inventory_tool_custody_handover", 1, {"status": "acknowledged", "acknowledged_at": None})
+    with pytest.raises(PayloadValidationError, match="pending handover"):
+        validate_update_payload("inventory_tool_custody_handover", 1, {"status": "pending", "cancelled_at": "2026-12-18T12:00:00+11:00"})
+
+
+@pytest.mark.parametrize(("status", "resolved_at", "found_by"), [
+    ("open", None, None),
+    ("recovered", "2026-12-18T12:00:00+11:00", "employee"),
+    ("confirmed_lost", "2026-12-18T12:00:00+11:00", None),
+])
+def test_tool_missing_investigation_projection_accepts_visible_lifecycle_shapes(status, resolved_at, found_by):
+    payload = make_payload("inventory_tool_missing_investigation")
+    payload["status"] = status
+    payload["resolved_at"] = resolved_at
+    payload["found_by_employee_id"] = uid() if found_by else None
+    validate_delivery_payload("inventory_tool_missing_investigation", 1, payload)
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("investigation_code", "lowercase", "uppercase"),
+    ("investigation_code", "   ", "must not be empty"),
+    ("status", "unknown", "unsupported missing-investigation status"),
+])
+def test_tool_missing_investigation_projection_rejects_invalid_domains(field, value, message):
+    payload = make_payload("inventory_tool_missing_investigation")
+    payload[field] = value
+    with pytest.raises(PayloadValidationError, match=message):
+        validate_delivery_payload("inventory_tool_missing_investigation", 1, payload)
+
+
+@pytest.mark.parametrize(("status", "resolved_at", "found_by"), [
+    ("open", "2026-12-18T12:00:00+11:00", None),
+    ("open", None, "employee"),
+    ("recovered", None, "employee"),
+    ("recovered", "2026-12-18T12:00:00+11:00", None),
+    ("confirmed_lost", "2026-12-18T12:00:00+11:00", "employee"),
+    ("confirmed_lost", None, None),
+])
+def test_tool_missing_investigation_projection_rejects_invalid_lifecycle_shapes(status, resolved_at, found_by):
+    payload = make_payload("inventory_tool_missing_investigation")
+    payload["status"] = status
+    payload["resolved_at"] = resolved_at
+    payload["found_by_employee_id"] = uid() if found_by else None
+    with pytest.raises(PayloadValidationError, match="investigation"):
+        validate_delivery_payload("inventory_tool_missing_investigation", 1, payload)
+
+
+def test_tool_missing_investigation_partial_update_checks_only_supplied_facts():
+    validate_update_payload("inventory_tool_missing_investigation", 1, {"status": "recovered"})
+    with pytest.raises(PayloadValidationError, match="recovered investigation"):
+        validate_update_payload("inventory_tool_missing_investigation", 1, {"status": "recovered", "resolved_at": None})
+    with pytest.raises(PayloadValidationError, match="cannot contain a finder"):
+        validate_update_payload("inventory_tool_missing_investigation", 1, {"status": "confirmed_lost", "found_by_employee_id": uid()})

@@ -774,6 +774,62 @@ def _validate_task_dependency_state(
         _fail(f"{path}.ended_at", "is required when the dependency is inactive")
 
 
+_INVENTORY_ITEM_STOCK_METHODS = {
+    "quantity", "volume", "full_empty_containers", "individual_asset",
+    "periodic_count",
+}
+_INVENTORY_LOCATION_TYPES = {
+    "warehouse", "storage_area", "shelf", "workshop", "project_site",
+    "vehicle", "other",
+}
+
+
+def _validate_inventory_item(payload: dict[str, Any]) -> None:
+    """Mirror the delivered inventory-item identity and setup CHECK constraints."""
+    if payload["item_code"] != payload["item_code"].upper():
+        _fail("inventory_item.item_code", "must contain uppercase characters only")
+    for field in ("name", "category", "base_unit"):
+        if not payload[field].strip():
+            _fail(f"inventory_item.{field}", "must not be empty")
+    stock_method = payload["stock_method"]
+    if stock_method not in _INVENTORY_ITEM_STOCK_METHODS:
+        _fail("inventory_item.stock_method", "unsupported inventory stock method")
+    if stock_method == "full_empty_containers" and (
+        payload["base_unit"] != "drum"
+        or payload["container_capacity_litres"] is None
+    ):
+        _fail(
+            "inventory_item",
+            "full/empty container stock requires base unit 'drum' and a container capacity",
+        )
+
+
+def _validate_inventory_location(payload: dict[str, Any]) -> None:
+    """Mirror the delivered inventory-location identity and relationship CHECKs."""
+    if payload["location_code"] != payload["location_code"].upper():
+        _fail(
+            "inventory_location.location_code",
+            "must contain uppercase characters only",
+        )
+    if not payload["name"].strip():
+        _fail("inventory_location.name", "must not be empty")
+    if payload["location_type"] not in _INVENTORY_LOCATION_TYPES:
+        _fail("inventory_location.location_type", "unsupported inventory location type")
+    if payload["parent_location_id"] == payload["id"]:
+        _fail(
+            "inventory_location.parent_location_id",
+            "cannot reference the location itself",
+        )
+    if (
+        payload["location_type"] == "project_site"
+        and payload["project_id"] is None
+    ):
+        _fail(
+            "inventory_location.project_id",
+            "is required for project-site locations",
+        )
+
+
 _INVENTORY_TOOL_ASSET_STATUSES = {
     "in_stock", "issued", "missing", "under_repair", "retired",
 }
@@ -866,6 +922,110 @@ def _validate_inventory_tool_asset_update(payload: dict[str, Any]) -> None:
     ):
         _fail("inventory_tool_asset.stock_condition", "unsupported stock condition")
     _validate_inventory_tool_asset_custody_shape(payload)
+
+
+_INVENTORY_TOOL_EVENT_TYPES = {
+    "registered", "issued", "returned", "handed_over", "missing_reported",
+    "recovered", "missing_confirmed_lost", "repair_started",
+    "repair_completed", "retired",
+}
+_INVENTORY_TOOL_EVENT_STOCK_SOURCE_TYPES = {"issued", "returned"}
+_INVENTORY_TOOL_EVENT_HANDOVER_SOURCE_TYPES = {"handed_over"}
+_INVENTORY_TOOL_EVENT_INVESTIGATION_SOURCE_TYPES = {
+    "missing_reported", "recovered", "missing_confirmed_lost",
+}
+
+
+def _validate_inventory_tool_event(payload: dict[str, Any]) -> None:
+    """Mirror the delivered tool-event type and exclusive source-link CHECKs."""
+    event_type = payload["event_type"]
+    if event_type not in _INVENTORY_TOOL_EVENT_TYPES:
+        _fail("inventory_tool_event.event_type", "unsupported tool event type")
+
+    stock_line = payload["stock_transaction_line_id"]
+    handover_line = payload["custody_handover_line_id"]
+    investigation = payload["missing_investigation_id"]
+    if event_type in _INVENTORY_TOOL_EVENT_STOCK_SOURCE_TYPES:
+        valid = stock_line is not None and handover_line is None and investigation is None
+    elif event_type in _INVENTORY_TOOL_EVENT_HANDOVER_SOURCE_TYPES:
+        valid = stock_line is None and handover_line is not None and investigation is None
+    elif event_type in _INVENTORY_TOOL_EVENT_INVESTIGATION_SOURCE_TYPES:
+        valid = stock_line is None and handover_line is None and investigation is not None
+    else:
+        valid = stock_line is None and handover_line is None and investigation is None
+    if not valid:
+        _fail("inventory_tool_event", "source references do not match the event type")
+
+
+_INVENTORY_TOOL_HANDOVER_STATUSES = {"pending", "acknowledged", "cancelled"}
+
+
+def _validate_inventory_tool_handover(
+    payload: dict[str, Any], *, complete: bool = True
+) -> None:
+    """Validate visible handover identity, status and lifecycle timestamp facts."""
+    if complete or "handover_code" in payload:
+        code = payload["handover_code"]
+        if not code.strip():
+            _fail("inventory_tool_custody_handover.handover_code", "must not be empty")
+        if code != code.upper():
+            _fail("inventory_tool_custody_handover.handover_code", "must contain uppercase characters only")
+    if complete or {"outgoing_employee_id", "incoming_employee_id"}.issubset(payload):
+        if payload["outgoing_employee_id"] == payload["incoming_employee_id"]:
+            _fail("inventory_tool_custody_handover", "outgoing and incoming employees must be different")
+    if "status" not in payload:
+        return
+    status = payload["status"]
+    if status not in _INVENTORY_TOOL_HANDOVER_STATUSES:
+        _fail("inventory_tool_custody_handover.status", "unsupported custody handover status")
+    acknowledged = payload.get("acknowledged_at")
+    cancelled = payload.get("cancelled_at")
+    if status == "pending" and (acknowledged is not None or cancelled is not None):
+        _fail("inventory_tool_custody_handover", "pending handover cannot contain acknowledgement or cancellation timestamps")
+    if status == "acknowledged" and (
+        ("acknowledged_at" in payload and acknowledged is None) or cancelled is not None
+    ):
+        _fail("inventory_tool_custody_handover", "acknowledged handover requires its timestamp and cannot be cancelled")
+    if status == "cancelled" and (
+        acknowledged is not None or ("cancelled_at" in payload and cancelled is None)
+    ):
+        _fail("inventory_tool_custody_handover", "cancelled handover requires its cancellation timestamp and no acknowledgement")
+
+
+_INVENTORY_TOOL_MISSING_STATUSES = {"open", "recovered", "confirmed_lost"}
+
+
+def _validate_inventory_tool_missing_investigation(
+    payload: dict[str, Any], *, complete: bool = True
+) -> None:
+    """Validate visible missing-investigation identity and lifecycle facts."""
+    if complete or "investigation_code" in payload:
+        code = payload["investigation_code"]
+        if not code.strip():
+            _fail("inventory_tool_missing_investigation.investigation_code", "must not be empty")
+        if code != code.upper():
+            _fail("inventory_tool_missing_investigation.investigation_code", "must contain uppercase characters only")
+    if "status" not in payload:
+        return
+    status = payload["status"]
+    if status not in _INVENTORY_TOOL_MISSING_STATUSES:
+        _fail("inventory_tool_missing_investigation.status", "unsupported missing-investigation status")
+    resolved_at = payload.get("resolved_at")
+    found_by = payload.get("found_by_employee_id")
+    if status == "open" and (resolved_at is not None or found_by is not None):
+        _fail("inventory_tool_missing_investigation", "open investigation cannot contain resolution or finder details")
+    if status == "recovered" and (
+        ("resolved_at" in payload and resolved_at is None)
+        or ("found_by_employee_id" in payload and found_by is None)
+    ):
+        _fail("inventory_tool_missing_investigation", "recovered investigation requires delivered resolution and finder details")
+    if status == "confirmed_lost" and (
+        ("resolved_at" in payload and resolved_at is None) or found_by is not None
+    ):
+        _fail(
+            "inventory_tool_missing_investigation",
+            "confirmed-lost investigation requires resolution and cannot contain a finder",
+        )
 
 
 _INVENTORY_STOCK_RESERVATION_STATUSES = {
@@ -1098,6 +1258,10 @@ def validate_delivery_payload(
     )
     if entity_type in {"reference_category", "reference_item", "reference_item_version"}:
         _validate_reference_data_projection(entity_type, payload)
+    elif entity_type == "inventory_item":
+        _validate_inventory_item(payload)
+    elif entity_type == "inventory_location":
+        _validate_inventory_location(payload)
     elif entity_type == "project":
         _validate_project_projection(payload)
     elif entity_type in {
@@ -1107,6 +1271,12 @@ def validate_delivery_payload(
         _validate_project_assignment_projection(entity_type, payload)
     elif entity_type == "inventory_tool_asset":
         _validate_inventory_tool_asset(payload)
+    elif entity_type == "inventory_tool_event":
+        _validate_inventory_tool_event(payload)
+    elif entity_type == "inventory_tool_custody_handover":
+        _validate_inventory_tool_handover(payload)
+    elif entity_type == "inventory_tool_missing_investigation":
+        _validate_inventory_tool_missing_investigation(payload)
     elif entity_type == "inventory_stock_reservation":
         _validate_inventory_stock_reservation(payload)
     elif entity_type == "inventory_stock_transaction":
@@ -1166,6 +1336,10 @@ def validate_update_payload(
         _validate_project_projection(payload, complete=False)
     elif entity_type == "inventory_tool_asset":
         _validate_inventory_tool_asset_update(payload)
+    elif entity_type == "inventory_tool_custody_handover":
+        _validate_inventory_tool_handover(payload, complete=False)
+    elif entity_type == "inventory_tool_missing_investigation":
+        _validate_inventory_tool_missing_investigation(payload, complete=False)
     elif entity_type == "inventory_stock_reservation":
         _validate_inventory_stock_reservation_update(payload)
     elif entity_type == "task_dependency":
