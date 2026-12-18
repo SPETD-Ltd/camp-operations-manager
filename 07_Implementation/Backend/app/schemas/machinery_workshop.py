@@ -132,6 +132,22 @@ class MachineryDefectCreate(BaseModel):
         return self
 
 
+class MachineryDefectTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["assessed", "repair_planned", "in_repair", "resolved", "accepted_risk", "closed"]
+    recorded_by_employee_id: UUID
+    recorded_at: datetime
+    notes: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("recorded_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value): return _clean(value)
+
+
 class MachineryDefectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
