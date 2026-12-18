@@ -136,3 +136,5 @@ Tool custody payload validation mirrors the delivered backend domains for append
 
 
 Inventory catalogue and location delivery also mirror their visible PostgreSQL CHECK constraints. Inventory items validate uppercase item codes, non-empty names/categories/units, supported stock methods, and the drum-plus-capacity setup required for full/empty-container stock. Inventory locations validate uppercase location codes, non-empty names, supported location types, non-self parent references and the required project reference for project-site locations. Foreign-key existence, company scope and uniqueness remain backend responsibilities.
+
+Each delivered tool-custody handover line also validates the backend distinct-employee CHECK: the line's source and destination employee IDs must differ. This is separate from the header-level outgoing/incoming employee check and uses both employee references present in the nested GM projection.

@@ -1897,6 +1897,13 @@ def test_tool_handover_projection_rejects_same_outgoing_and_incoming_employee():
         validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
 
 
+def test_tool_handover_projection_rejects_same_employee_on_handover_line():
+    payload = make_payload("inventory_tool_custody_handover")
+    payload["lines"][0]["to_employee_id"] = payload["lines"][0]["from_employee_id"]
+    with pytest.raises(PayloadValidationError, match="from and to employees must be different"):
+        validate_delivery_payload("inventory_tool_custody_handover", 1, payload)
+
+
 @pytest.mark.parametrize(("status", "acknowledged_at", "cancelled_at"), [
     ("pending", "2026-12-18T12:00:00+11:00", None),
     ("pending", None, "2026-12-18T12:00:00+11:00"),

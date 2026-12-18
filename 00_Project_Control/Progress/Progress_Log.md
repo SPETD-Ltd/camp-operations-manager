@@ -575,7 +575,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Inventory stock-reservation domain validation
 
-**Status:** Implemented — local validation pending.
+**Status:** Completed — locally validated.
 
 **Work performed:**
 
@@ -607,7 +607,11 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for every supported status, valid and invalid custody combinations, domain failures and partial-update boundaries.
 - No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
 
-**Validation:** Pending focused and full Replica Engine test runs.
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 398 passed in 0.72s.
+- Full Replica Engine suite: 1,206 passed in 5.77s.
+- Cumulative `git diff --check` against `fix/replica-tool-custody-event-domain-invariants`: completed with no errors reported.
 
 **Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
 
@@ -656,3 +660,18 @@ A completed design does not automatically mean the software has been implemented
 - The first full-suite run exposed one outdated synthetic fixture using lowercase/unsupported inventory defaults; the fixture was corrected and the complete suite rerun successfully.
 
 **Related reference:** Draft PR #136, `fix/replica-tool-custody-event-domain-invariants`.
+
+## 18 December 2026 — Tool custody handover-line employee identity audit
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Continued the backend CHECK-constraint audit for `InventoryToolCustodyHandoverLine` against the registered nested GM delivery contract.
+- Identified a delivered line-level invariant distinct from the already validated handover-header rule: `from_employee_id` and `to_employee_id` must differ on every handover line.
+- Added per-line payload validation and regression coverage for identical source/destination employee IDs.
+- Updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #137, `fix/replica-tool-handover-line-employee-invariant`.
