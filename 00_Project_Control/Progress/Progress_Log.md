@@ -1066,3 +1066,17 @@ A completed design does not automatically mean the software has been implemented
 - Reused existing defect, repair and safety restriction records. No migration, new table or sync-policy change.
 
 **Validation:** Focused local API test `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery defect assignment management
+
+**Status:** Implemented; focused local API validation pending.
+
+**Work performed:**
+- Added assign, reassign and unassign operations for active machinery defects using the existing company-scoped employee relationship.
+- Locked the defect during assignment changes and recorded previous/new assignee, timestamp, authenticated actor and notes in the audit log.
+- Rejected assignments to inactive/foreign-company employees, backdated assignments and assignment changes to resolved, accepted-risk or closed defects.
+- Added assignee filtering to the existing company-scoped defect listing.
+- Reused existing defect storage and audit infrastructure. No migration, new table or sync-policy change.
+
+**Validation:** Pending focused local API test.
