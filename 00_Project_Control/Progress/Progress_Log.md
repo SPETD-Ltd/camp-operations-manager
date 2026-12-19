@@ -1706,3 +1706,16 @@ A completed design does not automatically mean the software has been implemented
 - Updated test fixture cleanup to disable user triggers while removing the protected labour rows, consistent with existing append-only event-history cleanup.
 - Branch: `feat/machinery-repair-labour-approval`; base: `feat/machinery-repair-labour-overlap-protection`.
 - **Validation:** Pending focused local API test and migration upgrade.
+
+
+## 2026-12-20 — Independent machinery repair labour review
+
+**Status:** Implemented; focused local validation pending.
+
+- Added append-only, company-scoped approval/rejection events for individual repair labour entries. Each decision records the labour entry, repair, independent reviewer employee, acting user, outcome, decision timestamp and nonblank notes.
+- The mechanic who performed the work cannot review their own entry. A decision cannot predate the end of the recorded labour interval, and every subsequent decision must have a strictly later timestamp. Both approval and rejection remain in chronological history.
+- Added POST and paginated GET endpoints under `/repairs/{repair_id}/labour-entries/{labour_entry_id}/approvals`.
+- Migration `a8c4e2d9f610` adds a composite company-scoped labour-entry key, approval history table, foreign keys, checks, index and database-level append-only trigger.
+- Regression coverage verifies independent review, self-review and early-review rejection, chronological approval/rejection history, and direct database UPDATE/DELETE rejection.
+- Branch: `feat/machinery-repair-labour-approval-events`; base: `feat/machinery-repair-labour-approval`.
+- **Validation:** Pending migration upgrade and focused local API test.
