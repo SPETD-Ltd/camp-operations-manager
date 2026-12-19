@@ -1414,7 +1414,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery inspection defect item linkage
 
-**Status:** Implemented; awaiting focused local migration and API validation.
+**Status:** Implemented and locally validated.
 
 - Machinery defects can now reference the specific failed checklist item from their source inspection. The API confirms the inspection belongs to the same company and asset, confirms the item was recorded, and only accepts an item whose result is `fail`.
 - Checklist item matching is case-insensitive; the stored reference uses the canonical item code from the inspection snapshot. A checklist item reference without an inspection is rejected.
@@ -1423,4 +1423,4 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies rejection of missing inspection, unknown checklist item and non-failed item; successful canonical linkage; and compatibility for general inspection defects.
 - Migration: `e4b7c2d9a610`, merging the maintenance verification and inspection checklist migration heads.
 - Branch: `feat/machinery-inspection-defect-item-linkage`; base: `feat/machinery-inspection-checklist-completion-rules`.
-- **Validation pending:** apply all migration heads and run `./scripts/run_tests.sh tests/test_api.py -k machinery_defects_link_only_to_failed_items_on_their_inspection -q`. Record exact result and database safety confirmation after local execution.
+- **Validation:** `alembic upgrade heads` applied migration `e4b7c2d9a610` successfully. `./scripts/run_tests.sh tests/test_api.py -k machinery_defects_link_only_to_failed_items_on_their_inspection -q` — **1 passed, 243 deselected in 9.80s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
