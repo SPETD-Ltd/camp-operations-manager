@@ -1289,4 +1289,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
 
-**Validation:** Focused local API test pending. GitHub Actions remains prohibited; local guarded testing only.
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 7.98s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Local guarded testing only.
