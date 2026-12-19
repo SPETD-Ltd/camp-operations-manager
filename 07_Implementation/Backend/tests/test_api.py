@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry, MachineryFuelIssue,
+    MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -340,6 +340,7 @@ def api_context():
             db.commit()
 
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
+        delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
