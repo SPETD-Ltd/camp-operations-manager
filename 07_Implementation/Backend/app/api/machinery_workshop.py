@@ -1349,7 +1349,20 @@ def assign_repair_mechanic(
         raise HTTPException(404, "Repair work order not found.")
     if repair.status in ("returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A closed repair cannot receive a mechanic assignment.")
-    employee = _employee(db, company_id, payload.employee_id)
+    employee = db.scalar(select(Employee).where(
+        Employee.id == payload.employee_id, Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ).with_for_update())
+    if employee is None:
+        raise HTTPException(404, "Active company employee not found.")
+    overlapping_assignment = db.scalar(select(MachineryRepairAssignment.id).where(
+        MachineryRepairAssignment.company_id == company_id,
+        MachineryRepairAssignment.employee_id == employee.id,
+        (MachineryRepairAssignment.unassigned_at.is_(None)
+         | (MachineryRepairAssignment.unassigned_at >= payload.assigned_at)),
+    ).limit(1))
+    if overlapping_assignment is not None:
+        raise HTTPException(409, "This mechanic already has an assignment covering the proposed start time.")
     assignment = MachineryRepairAssignment(
         company_id=company_id, repair_id=repair.id, employee_id=employee.id,
         assigned_by_user_id=auth.user.id, assigned_at=payload.assigned_at,

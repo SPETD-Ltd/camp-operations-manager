@@ -22732,6 +22732,19 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     )
     assert assignment.status_code == 201, assignment.text
 
+    competing_repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers,
+        json={"repair_code": f"CANCEL-OTHER-{uuid.uuid4().hex[:8].upper()}"},
+    )
+    assert competing_repair.status_code == 201, competing_repair.text
+    overlapping = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{competing_repair.json()['id']}/assignments",
+        headers=headers,
+        json={"employee_id": employee_id, "assigned_at": now.isoformat(), "role": "second job"},
+    )
+    assert overlapping.status_code == 409, overlapping.text
+
     assessed = client.post(
         transition_url,
         headers=headers,
