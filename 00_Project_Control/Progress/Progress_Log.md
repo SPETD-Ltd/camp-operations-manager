@@ -1273,3 +1273,20 @@ A completed design does not automatically mean the software has been implemented
 - Supports inclusive date bounds and bounded pagination over project groups.
 - Explicitly reports fuel issued, not fuel consumed; no project cost allocation or productivity inference.
 - Reuses existing machinery fuel issue and project records. No new table, migration, inventory movement or sync-policy change.
+
+
+## 2026-12-19 — Machinery fuel issue meter-interval reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report comparing fuel issued between consecutive metered fuel issue observations for the same meter type.
+- Includes all fuel issue quantities in the interval, including manual issue records between metered observations.
+- Reports meter start/end values, meter delta, litres issued and litres issued per meter unit, rounded to three decimal places.
+- Non-increasing meter intervals remain visible with an explicit status and no calculated rate.
+- Supports meter-type filtering, inclusive date bounds based on the ending observation, and bounded pagination.
+- Explicitly distinguishes fuel issued per recorded meter movement from measured fuel consumption. No consumption, productivity or operator-efficiency inference is made.
+- Reuses existing machinery fuel issue and inventory records. No new table, migration, inventory movement or sync-policy change.
+
+**Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 7.98s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Local guarded testing only.

@@ -20433,7 +20433,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             request_id=stock_request.id,
             line_number=1,
             item_id=item.id,
-            quantity_requested=Decimal("185.500"),
+            quantity_requested=Decimal("280.500"),
             unit="litre",
         )
         db.add(request_line)
@@ -20490,7 +20490,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             json={
                 "decision": "approved",
                 "line_approvals": [
-                    {"request_line_id": request_line_id, "quantity_approved": "185.500"}
+                    {"request_line_id": request_line_id, "quantity_approved": "280.500"}
                 ],
             },
         )
@@ -20636,6 +20636,113 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert project_report["projects"][0]["total_litres_issued"] == "185.500"
     assert project_report["projects"][0]["metered_issue_count"] == 1
     assert project_report["measure"] == "issued_quantity_not_consumption"
+
+    # Add a manual issue between two metered observations. The interval must
+    # include all fuel issued after the prior observation through the new one.
+    with SessionLocal() as db:
+        original_line = db.get(InventoryStockTransactionLine, uuid.UUID(line_id))
+        original_issue = db.get(InventoryStockIssue, uuid.UUID(issue_id))
+        assert original_line is not None and original_issue is not None
+        interval_rows = [
+            (2, Decimal("15.000"), now + timedelta(minutes=30), None, None, "manual"),
+            (3, Decimal("60.000"), now + timedelta(hours=1), "hour_meter", Decimal("852.50"), "metered"),
+            (4, Decimal("20.000"), now + timedelta(hours=2), "hour_meter", Decimal("852.50"), "metered"),
+        ]
+        for line_number, quantity, issued_at, meter_kind, meter_value, method in interval_rows:
+            interval_transaction = InventoryStockTransaction(
+                company_id=uuid.UUID(company_id),
+                transaction_code=f"FUEL-INTERVAL-{uuid.uuid4().hex[:8].upper()}",
+                transaction_type="issue",
+                status="draft",
+                occurred_at=issued_at,
+                created_by_user_id=user_id,
+            )
+            db.add(interval_transaction)
+            db.flush()
+            movement_line = InventoryStockTransactionLine(
+                company_id=uuid.UUID(company_id),
+                transaction_id=interval_transaction.id,
+                line_number=1,
+                item_id=original_line.item_id,
+                movement_type="issue",
+                from_location_id=original_line.from_location_id,
+                quantity=quantity,
+                unit="litre",
+                stock_request_line_id=original_line.stock_request_line_id,
+            )
+            db.add(movement_line)
+            db.flush()
+            interval_transaction.status = "posted"
+            interval_transaction.posted_at = issued_at
+            interval_transaction.posted_by_user_id = user_id
+            db.flush()
+            interval_issue = InventoryStockIssue(
+                company_id=uuid.UUID(company_id),
+                issue_code=f"FUEL-INTERVAL-ISS-{uuid.uuid4().hex[:8].upper()}",
+                request_id=original_issue.request_id,
+                location_id=original_issue.location_id,
+                issued_at=issued_at,
+                issued_to_employee_id=original_issue.issued_to_employee_id,
+                stock_transaction_id=interval_transaction.id,
+                status="posted",
+                created_by_user_id=user_id,
+                issued_by_user_id=issuer_id,
+            )
+            db.add(interval_issue)
+            db.flush()
+            db.add(MachineryFuelIssue(
+                company_id=uuid.UUID(company_id),
+                machinery_asset_id=uuid.UUID(asset_id),
+                stock_issue_id=interval_issue.id,
+                stock_transaction_line_id=movement_line.id,
+                item_id=uuid.UUID(item_id),
+                source_location_id=uuid.UUID(location_id),
+                project_id=uuid.UUID(project_id),
+                operator_employee_id=uuid.UUID(operator_id),
+                issued_by_user_id=issuer_id,
+                issued_at=issued_at,
+                quantity_litres=quantity,
+                meter_type=meter_kind,
+                meter_reading_value=meter_value,
+                measurement_method=method,
+                created_by_user_id=user_id,
+            ))
+        db.commit()
+
+    intervals_url = f"{base}/meter-intervals"
+    intervals = client.get(intervals_url, headers=headers)
+    assert intervals.status_code == 200, intervals.text
+    interval_rows = intervals.json()
+    assert len(interval_rows) == 2
+    first_interval = interval_rows[0]
+    assert first_interval["previous_issue_id"] == record["id"]
+    assert first_interval["start_meter_reading"] == "842.50"
+    assert first_interval["end_meter_reading"] == "852.50"
+    assert first_interval["meter_delta"] == "10.00"
+    assert first_interval["litres_issued"] == "75.000"
+    assert first_interval["litres_issued_per_meter_unit"] == "7.500"
+    assert first_interval["interval_status"] == "valid"
+    assert first_interval["measure"] == "issued_quantity_per_meter_interval_not_consumption"
+    assert interval_rows[1]["meter_delta"] is None
+    assert interval_rows[1]["interval_status"] == "non_increasing_meter"
+    assert interval_rows[1]["litres_issued"] == "20.000"
+
+    filtered_intervals = client.get(
+        intervals_url, headers=headers,
+        params={"meter_type": "hour_meter", "from_date": now.date().isoformat(),
+                "to_date": now.date().isoformat(), "limit": 1, "offset": 1},
+    )
+    assert filtered_intervals.status_code == 200, filtered_intervals.text
+    assert len(filtered_intervals.json()) == 1
+    assert filtered_intervals.json()[0]["interval_status"] == "non_increasing_meter"
+
+    invalid_interval_range = client.get(
+        intervals_url, headers=headers,
+        params={"from_date": (now.date() + timedelta(days=1)).isoformat(),
+                "to_date": now.date().isoformat()},
+    )
+    assert invalid_interval_range.status_code == 422, invalid_interval_range.text
+
 
     empty_project_range = client.get(
         f"{base}/projects/summary", headers=headers,

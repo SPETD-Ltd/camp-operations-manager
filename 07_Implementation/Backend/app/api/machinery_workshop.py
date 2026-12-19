@@ -25,7 +25,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
-    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -2065,6 +2065,83 @@ def get_machinery_fuel_issue_operator_summary(
     }
 
 
+
+
+@router.get(
+    "/assets/{asset_id}/fuel-issues/meter-intervals",
+    response_model=list[MachineryFuelIssueMeterIntervalRead],
+)
+def list_machinery_fuel_issue_meter_intervals(
+    company_id: UUID,
+    asset_id: UUID,
+    meter_type: str | None = Query(default=None, pattern="^(hour_meter|odometer)$"),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Report fuel issued between successive metered fuel issues, not measured consumption."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    _asset(db, company_id, asset_id, active=False)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(422, "from_date must be on or before to_date.")
+
+    issues = db.scalars(
+        select(MachineryFuelIssue).where(
+            MachineryFuelIssue.company_id == company_id,
+            MachineryFuelIssue.machinery_asset_id == asset_id,
+        ).order_by(
+            MachineryFuelIssue.issued_at.asc(),
+            MachineryFuelIssue.id.asc(),
+        )
+    ).all()
+
+    intervals = []
+    anchors_by_type = {}
+    for index, issue in enumerate(issues):
+        if issue.meter_type is None or issue.meter_reading_value is None:
+            continue
+        if meter_type is not None and issue.meter_type != meter_type:
+            continue
+        anchors_by_type.setdefault(issue.meter_type, []).append((index, issue))
+
+    for kind, anchors in anchors_by_type.items():
+        unit = "hours" if kind == "hour_meter" else "km"
+        for (start_index, previous), (end_index, current) in zip(anchors, anchors[1:]):
+            interval_date = current.issued_at.date()
+            if from_date is not None and interval_date < from_date:
+                continue
+            if to_date is not None and interval_date > to_date:
+                continue
+            meter_delta = current.meter_reading_value - previous.meter_reading_value
+            litres_issued = sum(
+                (entry.quantity_litres for entry in issues[start_index + 1:end_index + 1]),
+                start=0,
+            )
+            increasing = meter_delta > 0
+            intervals.append({
+                "meter_type": kind,
+                "previous_issue_id": previous.id,
+                "issue_id": current.id,
+                "interval_start_at": previous.issued_at,
+                "interval_end_at": current.issued_at,
+                "start_meter_reading": previous.meter_reading_value,
+                "end_meter_reading": current.meter_reading_value,
+                "meter_delta": meter_delta if increasing else None,
+                "unit": unit,
+                "litres_issued": litres_issued,
+                "litres_issued_per_meter_unit": (
+                    round(litres_issued / meter_delta, 3) if increasing else None
+                ),
+                "interval_status": "valid" if increasing else "non_increasing_meter",
+                "measure": "issued_quantity_per_meter_interval_not_consumption",
+            })
+
+    intervals.sort(key=lambda row: (row["interval_end_at"], row["meter_type"], str(row["issue_id"])))
+    return intervals[offset:offset + limit]
 
 @router.get(
     "/assets/{asset_id}/fuel-issues/projects/summary",

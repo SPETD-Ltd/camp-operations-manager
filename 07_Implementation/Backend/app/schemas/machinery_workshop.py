@@ -648,6 +648,23 @@ class MachineryFuelIssueOperatorSummaryRead(BaseModel):
 
 
 
+class MachineryFuelIssueMeterIntervalRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    meter_type: Literal["hour_meter", "odometer"]
+    previous_issue_id: UUID
+    issue_id: UUID
+    interval_start_at: datetime
+    interval_end_at: datetime
+    start_meter_reading: Decimal
+    end_meter_reading: Decimal
+    meter_delta: Decimal | None
+    unit: Literal["hours", "km"]
+    litres_issued: Decimal
+    litres_issued_per_meter_unit: Decimal | None
+    interval_status: Literal["valid", "non_increasing_meter"]
+    measure: Literal["issued_quantity_per_meter_interval_not_consumption"]
+
+
 class MachineryFuelIssueProjectSummaryItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     project_id: UUID | None
