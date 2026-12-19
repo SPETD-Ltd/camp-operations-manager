@@ -20424,10 +20424,22 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         if status == "completed":
             payload["test_results"] = "Post-repair operational test completed successfully"
             payload["final_meter_reading_value"] = 0
-        return client.post(
+        response = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers, json=payload,
         )
+        if status == "returned_to_service" and response.status_code == 200:
+            acknowledgement = client.post(
+                f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+                headers=headers,
+                json={
+                    "acknowledged_by_employee_id": inspector_id,
+                    "acknowledged_at": (now + timedelta(seconds=second + 0.5)).isoformat(),
+                    "notes": "Receiving operator independently acknowledged machine handover.",
+                },
+            )
+            assert acknowledgement.status_code == 201, acknowledgement.text
+        return response
 
     assert repair_transition(repair_ids[0], "assessed", 9).status_code == 200
     assert repair_transition(repair_ids[0], "in_progress", 10).status_code == 200
