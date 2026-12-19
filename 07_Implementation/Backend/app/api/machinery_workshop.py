@@ -582,6 +582,20 @@ def transition_defect(
     employee = _employee(db, company_id, payload.recorded_by_employee_id)
     if payload.recorded_at < defect.reported_at:
         raise HTTPException(422, "Defect lifecycle event cannot precede the defect report.")
+    latest_lifecycle_event = db.scalar(
+        select(MachineryDefectLifecycleEvent.recorded_at).where(
+            MachineryDefectLifecycleEvent.company_id == company_id,
+            MachineryDefectLifecycleEvent.defect_id == defect.id,
+        ).order_by(
+            MachineryDefectLifecycleEvent.recorded_at.desc(),
+            MachineryDefectLifecycleEvent.created_at.desc(),
+            MachineryDefectLifecycleEvent.id.desc(),
+        ).limit(1)
+    )
+    if latest_lifecycle_event is not None and payload.recorded_at <= latest_lifecycle_event:
+        raise HTTPException(
+            409, "A defect lifecycle transition must be later than its latest recorded event."
+        )
 
     allowed = {
         "open": {"assessed", "repair_planned", "accepted_risk"},
