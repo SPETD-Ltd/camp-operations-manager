@@ -18,6 +18,57 @@ def _clean(value: str) -> str:
     return value
 
 
+class MachineryInspectionChecklistTemplateItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_code: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+    label: str = Field(min_length=1, max_length=200)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value): return _clean(value)
+
+
+class MachineryInspectionChecklistTemplateCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    template_code: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+    name: str = Field(min_length=1, max_length=160)
+    inspection_type: Literal["pre_start", "transfer", "post_breakdown", "post_repair", "periodic", "condition", "other"]
+    machinery_category_id: UUID | None = None
+    machinery_type_id: UUID | None = None
+    items: list[MachineryInspectionChecklistTemplateItem] = Field(min_length=1, max_length=100)
+
+    @field_validator("template_code")
+    @classmethod
+    def clean_template_code(cls, value): return _clean(value).upper()
+
+    @field_validator("name")
+    @classmethod
+    def clean_template_name(cls, value): return _clean(value)
+
+    @model_validator(mode="after")
+    def validate_scope_and_items(self):
+        if (self.machinery_category_id is None) == (self.machinery_type_id is None):
+            raise ValueError("Specify exactly one machinery category or machinery type")
+        codes = [item.item_code.casefold() for item in self.items]
+        if len(codes) != len(set(codes)):
+            raise ValueError("Checklist template item codes must be unique")
+        return self
+
+
+class MachineryInspectionChecklistTemplateRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    template_code: str
+    name: str
+    inspection_type: str
+    machinery_category_id: UUID | None
+    machinery_type_id: UUID | None
+    version: int
+    items: list[MachineryInspectionChecklistTemplateItem]
+    is_active: bool
+
+
 class MachineryInspectionChecklistItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     item_code: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -47,6 +98,7 @@ class MachineryInspectionCreate(BaseModel):
     summary: str | None = Field(default=None, max_length=5000)
     recommended_action: str | None = Field(default=None, max_length=5000)
     restrictions: str | None = Field(default=None, max_length=5000)
+    checklist_template_id: UUID | None = None
     checklist_results: list[MachineryInspectionChecklistItem] = Field(default_factory=list, max_length=100)
 
     @field_validator("inspected_at")
@@ -80,6 +132,8 @@ class MachineryInspectionRead(BaseModel):
     summary: str | None
     recommended_action: str | None
     restrictions: str | None
+    checklist_template_id: UUID | None
+    checklist_template_version: int | None
     checklist_results: list[MachineryInspectionChecklistItem]
 
 
