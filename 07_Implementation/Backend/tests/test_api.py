@@ -21194,7 +21194,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     # Link the immutable asset-level fuel attribution to one repair work order.
     repair_fuel_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/fuel-issues"
     linked = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
-    assert linked.status_code == 200, linked.text
+    assert linked.status_code == 201, linked.text
     assert linked.json()["repair_id"] == repair_id
     assert linked.json()["quantity_litres"] == "185.500"
     listed_repair_fuel = client.get(repair_fuel_url, headers=headers)
