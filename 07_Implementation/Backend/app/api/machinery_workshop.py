@@ -1271,7 +1271,13 @@ def record_repair_labour(
         raise HTTPException(404, "Repair work order not found.")
     if repair.status in ("returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A closed repair cannot receive labour entries.")
-    employee = _employee(db, company_id, payload.employee_id)
+    employee = db.scalar(select(Employee).where(
+        Employee.id == payload.employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ).with_for_update())
+    if employee is None:
+        raise HTTPException(404, "Active company employee not found.")
     assignment = db.scalar(select(MachineryRepairAssignment).where(
         MachineryRepairAssignment.company_id == company_id,
         MachineryRepairAssignment.repair_id == repair.id,
@@ -1293,6 +1299,18 @@ def record_repair_labour(
         raise HTTPException(422, "Labour time cannot precede the repair start time.")
     if repair.completed_at and work_ends_at > repair.completed_at:
         raise HTTPException(422, "Labour duration cannot extend beyond repair completion.")
+    possible_overlaps = db.scalars(select(MachineryRepairLabourEntry).where(
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.employee_id == employee.id,
+        MachineryRepairLabourEntry.worked_at < work_ends_at,
+        MachineryRepairLabourEntry.worked_at >= payload.worked_at - timedelta(days=1),
+    )).all()
+    if any(
+        existing.worked_at < work_ends_at
+        and existing.worked_at + timedelta(minutes=existing.minutes_spent) > payload.worked_at
+        for existing in possible_overlaps
+    ):
+        raise HTTPException(409, "The mechanic already has a labour entry overlapping this time interval.")
     entry = MachineryRepairLabourEntry(
         company_id=company_id, repair_id=repair.id, employee_id=employee.id,
         recorded_by_user_id=auth.user.id, worked_at=payload.worked_at,

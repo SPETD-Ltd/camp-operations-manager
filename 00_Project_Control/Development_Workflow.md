@@ -291,3 +291,18 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 - Regression coverage extends `test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped` to accept an interval ending exactly at assignment release and reject one that crosses the release boundary.
 - **Validation:** Pending focused local API test.
 - Draft PR: pending local validation; target `feat/machinery-repair-assignment-history`.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-overlap-protection`
+- Base: `feat/machinery-repair-labour-interval-boundaries`
+- Scope: prevent one mechanic from having overlapping recorded labour intervals across machinery repair work orders.
+- Implementation: lock the active employee row to serialize concurrent submissions, then check company-scoped labour records using complete interval overlap comparisons. Adjacent intervals remain valid; overlaps return HTTP 409. The lookup window is bounded by the existing maximum labour duration constraint.
+- Regression coverage verifies that an overlapping interval for the same employee is rejected.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 9.67s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-repair-labour-interval-boundaries`.
+
+### Current next-step checkpoint
+
+Continue machinery repair labour controls on a new feature branch stacked on `feat/machinery-repair-labour-overlap-protection`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
