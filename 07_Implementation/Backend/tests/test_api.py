@@ -11068,7 +11068,7 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
             created_by_user_id=user_id,
         )
         diesel = InventoryItem(
-            company_id=company_id, item_code="DIESEL-200",
+            company_id=company_id, item_code="FILTER-200",
             name="Diesel 200 L Drum", category="diesel_fuel",
             stock_method="full_empty_containers", base_unit="drum",
             container_capacity_litres=Decimal("200"),
@@ -11241,7 +11241,7 @@ def test_inventory_ledger_locations_counts_and_diesel_drum_rules(api_context):
 
         # Diesel is counted as full or empty 200-litre drums, never fractional drums.
         diesel_receipt = InventoryGoodsReceipt(
-            company_id=company_id, receipt_code="GRN-DIESEL-001",
+            company_id=company_id, receipt_code="GRN-FILTER-001",
             location_id=warehouse.id, received_at=now,
             received_by_employee_id=receiver.id, supplier_name="Fuel Supplier",
             status="draft", created_by_user_id=user_id,
@@ -11722,7 +11722,7 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
     )
     assert item_response.status_code == 201, item_response.text
     item = item_response.json()
-    assert item["item_code"] == "DIESEL-200L"
+    assert item["item_code"] == "FILTER-200L"
     assert item["container_capacity_litres"] == "200.000"
 
     with SessionLocal() as db:
@@ -11735,7 +11735,7 @@ def test_inventory_catalogue_availability_and_alert_api(api_context):
         ).all()
     assert len(item_events) == 1
     assert item_events[0].operation_type == "create"
-    assert item_events[0].payload["item_code"] == "DIESEL-200L"
+    assert item_events[0].payload["item_code"] == "FILTER-200L"
     assert item_events[0].payload["container_capacity_litres"] == "200.000"
     assert "created_by_user_id" not in item_events[0].payload
 
@@ -13513,7 +13513,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
         f"/api/v1/companies/{company_id}/inventory/items",
         headers=headers,
         json={
-            "item_code": "DIESEL-DRUM-API",
+            "item_code": "FILTER-DRUM-API",
             "name": "Diesel Drum 200L",
             "category": "fuel",
             "stock_method": "full_empty_containers",
@@ -13533,7 +13533,7 @@ def test_inventory_goods_receipt_and_stock_request_api(api_context):
             "received_at": now,
             "received_by_employee_id": receiver_id,
             "supplier_name": "Fuel Supplier",
-            "supplier_delivery_reference": "DIESEL-DELIVERY-API",
+            "supplier_delivery_reference": "FILTER-DELIVERY-API",
             "lines": [{
                 "item_id": drum_item_id,
                 "quantity_expected": "3",
@@ -20391,8 +20391,8 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
-            item_code=f"DIESEL-{uuid.uuid4().hex[:8].upper()}",
-            name="Diesel",
+            item_code=f"FILTER-{uuid.uuid4().hex[:8].upper()}",
+            name="Hydraulic filter",
             category="Fuel",
             stock_method="volume",
             base_unit="litre",
@@ -20401,7 +20401,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
         location = InventoryLocation(
             company_id=uuid.UUID(company_id),
             location_code=f"TANK-{uuid.uuid4().hex[:8].upper()}",
-            name="Main diesel tank",
+            name="Workshop parts store",
             location_type="storage_area",
             created_by_user_id=user_id,
         )
@@ -20454,7 +20454,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
                 "location_id": str(location.id),
                 "received_at": now.isoformat(),
                 "received_by_employee_id": str(operator.id),
-                "supplier_name": "Fuel supplier",
+                "supplier_name": "Parts supplier",
                 "lines": [{
                     "item_id": str(item.id),
                     "quantity_received": "500.000",
@@ -20614,8 +20614,8 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
         )
         item = InventoryItem(
             company_id=uuid.UUID(company_id),
-            item_code=f"DIESEL-{uuid.uuid4().hex[:8].upper()}",
-            name="Diesel",
+            item_code=f"FILTER-{uuid.uuid4().hex[:8].upper()}",
+            name="Hydraulic filter",
             category="Parts",
             stock_method="quantity",
             base_unit="each",
@@ -20624,7 +20624,7 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
         location = InventoryLocation(
             company_id=uuid.UUID(company_id),
             location_code=f"TANK-{uuid.uuid4().hex[:8].upper()}",
-            name="Main diesel tank",
+            name="Workshop parts store",
             location_type="storage_area",
             created_by_user_id=user_id,
         )
