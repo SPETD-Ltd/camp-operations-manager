@@ -21204,6 +21204,43 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     duplicate_link = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
     assert duplicate_link.status_code == 409, duplicate_link.text
 
+    closed_repair = MachineryRepair(
+        company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
+        repair_code=f"FUEL-CLOSED-{uuid.uuid4().hex[:8].upper()}",
+        status="cancelled", priority="normal", created_by_user_id=user_id,
+    )
+    with SessionLocal() as db:
+        db.add(closed_repair)
+        db.commit()
+        closed_repair_id = str(closed_repair.id)
+    closed_link = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{closed_repair_id}/fuel-issues",
+        headers=headers, json={"fuel_issue_id": record["id"]},
+    )
+    assert closed_link.status_code == 409, closed_link.text
+
+    other_asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"FUEL-OTHER-{uuid.uuid4().hex[:6].upper()}",
+              "name": "Other Fuel Excavator", "machinery_type_id": machinery_type["id"]},
+    )
+    assert other_asset.status_code == 201, other_asset.text
+    other_repair = MachineryRepair(
+        company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(other_asset.json()["id"]),
+        repair_code=f"FUEL-OTHER-REPAIR-{uuid.uuid4().hex[:6].upper()}",
+        status="awaiting_parts", priority="normal", created_by_user_id=user_id,
+    )
+    with SessionLocal() as db:
+        db.add(other_repair)
+        db.commit()
+        other_repair_id = str(other_repair.id)
+    cross_asset_link = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{other_repair_id}/fuel-issues",
+        headers=headers, json={"fuel_issue_id": record["id"]},
+    )
+    assert cross_asset_link.status_code == 422, cross_asset_link.text
+
     execution = client.get(
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
         headers=headers,
