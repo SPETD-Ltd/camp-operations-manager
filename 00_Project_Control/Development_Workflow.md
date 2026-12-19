@@ -405,4 +405,4 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 
 ### Next feature
 
-Continue machinery repair workflow development on a new branch stacked on `feat/machinery-repair-post-closeout-write-guard`. Prioritise a focused operational control that improves repair close-out traceability without reopening completed evidence or broadening scope into an audit.
+Next branch created: `feat/machinery-repair-closeout-meter-reading-gate`, stacked on `feat/machinery-repair-post-closeout-write-guard`. Focus: require and validate the final machinery meter reading as part of repair completion, preserving the existing independent verification and post-closeout write controls.
