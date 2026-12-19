@@ -20425,8 +20425,22 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             quantity_requested=Decimal("185.500"),
             unit="litre",
         )
-        db.add(request_line)
+        issuer = User(
+            username=f"fuel_issuer_{uuid.uuid4().hex[:12]}",
+            email=f"fuel_issuer_{uuid.uuid4().hex[:12]}@example.invalid",
+            password_hash=hash_password("Test-Password-2026!"),
+            is_active=True,
+        )
+        db.add(issuer)
+        db.flush()
+        issuer_membership = CompanyMembership(
+            user_id=issuer.id,
+            company_id=uuid.UUID(company_id),
+            is_active=True,
+        )
+        db.add(issuer_membership)
         db.commit()
+        issuer_id = issuer.id
         request_id = str(stock_request.id)
         request_line_id = str(request_line.id)
         inventory_base = f"/api/v1/companies/{company_id}/inventory"
@@ -20522,7 +20536,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             stock_transaction_id=transaction.id,
             status="posted",
             created_by_user_id=user_id,
-            issued_by_user_id=user_id,
+            issued_by_user_id=issuer_id,
         )
         db.add(stock_issue)
         db.commit()
@@ -20550,7 +20564,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert record["source_location_id"] == location_id
     assert record["quantity_litres"] == "185.500"
     assert record["operator_employee_id"] == operator_id
-    assert record["issued_by_user_id"] == str(user_id)
+    assert record["issued_by_user_id"] == str(issuer_id)
     assert record["meter_reading_value"] == "842.50"
     assert record["measurement_method"] == "metered"
 
