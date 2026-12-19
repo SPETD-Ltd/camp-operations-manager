@@ -664,6 +664,7 @@ class MachineryMaintenanceEvent(TimestampMixin, Base):
     __tablename__ = "machinery_maintenance_events"
     __table_args__ = (
         UniqueConstraint("id", "company_id", name="uq_machinery_maintenance_event_id_company"),
+        UniqueConstraint("id", "company_id", "machinery_asset_id", name="uq_machinery_maintenance_event_id_company_asset"),
         ForeignKeyConstraint(
             ["machinery_asset_id", "company_id"],
             ["machinery_assets.id", "machinery_assets.company_id"],
