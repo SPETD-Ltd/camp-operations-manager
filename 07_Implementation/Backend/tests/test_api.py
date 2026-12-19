@@ -19072,6 +19072,72 @@ def test_machinery_maintenance_plan_generation_is_idempotent_for_type_assets(api
     assert all(row["outcome"] == "skipped" for row in repeated.json()["results"])
 
 
+def test_machinery_maintenance_plan_generation_uses_effective_meter_reading(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "PLAN-METER-01",
+            "name": "Meter-based maintenance generation",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = uuid.UUID(asset.json()["id"])
+
+    with SessionLocal() as db:
+        db.add(MachineryMeterReading(
+            company_id=company_id,
+            machinery_asset_id=asset_id,
+            meter_type="hour_meter",
+            reading_value=Decimal("875.50"),
+            unit="hours",
+            reading_at=datetime.now(timezone.utc),
+            source="manual",
+            recorded_by_user_id=user_id,
+        ))
+        db.commit()
+
+    plan = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "GEN-250H",
+            "name": "Generated 250-hour service",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "operating_hours",
+            "interval_value": "250",
+            "effective_start_date": date.today().isoformat(),
+        },
+    )
+    assert plan.status_code == 201, plan.text
+    activated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan.json()['id']}/activate",
+        headers=headers,
+        json={"reason": "Approved hour-meter service interval."},
+    )
+    assert activated.status_code == 200, activated.text
+
+    generated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/generate-events",
+        headers=headers,
+        params={"as_of_date": date.today().isoformat()},
+    )
+    assert generated.status_code == 200, generated.text
+    assert generated.json()["generated_count"] == 1
+    item = generated.json()["results"][0]
+    assert item["outcome"] == "created"
+    assert item["machinery_asset_id"] == str(asset_id)
+    assert item["due_meter_type"] == "hour_meter"
+    assert Decimal(item["due_meter_value"]) == Decimal("1125.50")
+    assert item["due_at"] is None
+
+
 def test_machinery_maintenance_event_requires_due_trigger(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
