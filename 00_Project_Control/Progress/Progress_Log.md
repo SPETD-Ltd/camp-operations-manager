@@ -1324,7 +1324,7 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `MachineryMaintenanceLabourEntry`; migration `6d3f8a2c1b90`; maintenance execution API and schemas.
 
-**Validation:** Focused local API validation pending.
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q` — **1 passed, 239 deselected in 6.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
 
