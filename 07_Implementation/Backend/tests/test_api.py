@@ -22756,9 +22756,21 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         ))
         db.commit()
 
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/defects",
+        headers=headers,
+        json={
+            "reported_by_employee_id": operator_id,
+            "reported_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(),
+            "category": "hydraulic", "severity": "medium",
+            "description": "Hydraulic hose leak requiring repair.",
+        },
+    )
+    assert defect.status_code == 201, defect.text
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
-        headers=headers, json={"repair_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}"},
+        headers=headers,
+        json={"repair_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}", "defect_ids": [defect.json()["id"]]},
     )
     assert repair.status_code == 201, repair.text
     repair_id = repair.json()["id"]
@@ -23000,9 +23012,20 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "acknowledged_at": (now + timedelta(minutes=13)).isoformat(),
         "notes": "Received machine after release; controls and operating condition explained.",
     }
+    defect_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/defects"
+    before_handover_defects = client.get(defect_url, headers=headers)
+    assert before_handover_defects.status_code == 200, before_handover_defects.text
+    before_handover_defect = next(item for item in before_handover_defects.json() if item["id"] == defect.json()["id"])
+    assert before_handover_defect["status"] == "in_repair"
+    assert before_handover_defect["resolved_at"] is None
     handover = client.post(handover_url, headers=headers, json=handover_payload)
     assert handover.status_code == 201, handover.text
     assert handover.json()["recorded_by_employee_id"] == operator_id
+    after_handover_defects = client.get(defect_url, headers=headers)
+    assert after_handover_defects.status_code == 200, after_handover_defects.text
+    after_handover_defect = next(item for item in after_handover_defects.json() if item["id"] == defect.json()["id"])
+    assert after_handover_defect["status"] == "resolved"
+    assert after_handover_defect["resolved_at"] == handover_payload["acknowledged_at"]
     assert handover.json()["status_after"] == "returned_to_service"
     duplicate_handover = client.post(handover_url, headers=headers, json=handover_payload)
     assert duplicate_handover.status_code == 409, duplicate_handover.text
