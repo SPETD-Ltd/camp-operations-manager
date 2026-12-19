@@ -19245,8 +19245,10 @@ def test_machinery_maintenance_completion_records_meter_and_next_due(api_context
     )
     assert started.status_code == 200, started.text
 
+    from sqlalchemy import select
     from app.database import SessionLocal
     from app.models import Employee
+    from app.models.audit import AuditLog
     with SessionLocal() as db:
         employee = Employee(company_id=api_context["company"]["id"],
                              employee_number="MAINT-EXEC-01",
@@ -22778,6 +22780,37 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     )
     assert assignments.status_code == 200, assignments.text
     assert assignments.json()[0]["unassigned_at"] == cancelled_at.isoformat().replace("+00:00", "Z") or datetime.fromisoformat(assignments.json()[0]["unassigned_at"].replace("Z", "+00:00")) == cancelled_at
+
+    replacement_assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{competing_repair.json()['id']}/assignments",
+        headers=headers,
+        json={
+            "employee_id": employee_id,
+            "assigned_at": (now + timedelta(minutes=3)).isoformat(),
+            "role": "relief mechanic",
+        },
+    )
+    assert replacement_assignment.status_code == 201, replacement_assignment.text
+    ended_at = now + timedelta(minutes=4)
+    ended = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{competing_repair.json()['id']}/assignments/{replacement_assignment.json()['id']}/end",
+        headers=headers,
+        json={
+            "unassigned_at": ended_at.isoformat(),
+            "reason": "Relieved after the repair team completed the assigned inspection.",
+        },
+    )
+    assert ended.status_code == 200, ended.text
+    with SessionLocal() as db:
+        event = db.scalar(
+            select(AuditLog).where(
+                AuditLog.company_id == company_id,
+                AuditLog.action == "machinery_repair.mechanic_unassigned",
+                AuditLog.entity_id == replacement_assignment.json()["id"],
+            ).order_by(AuditLog.created_at.desc())
+        )
+        assert event is not None
+        assert event.details["reason"] == "Relieved after the repair team completed the assigned inspection."
 
     reopened = client.post(
         transition_url,
