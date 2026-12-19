@@ -32,6 +32,8 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceComplete,
     MachineryMaintenanceCancel,
     MachineryMaintenanceStart,
+    MachineryMaintenanceFindingCreate,
+    MachineryMaintenanceFindingRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -868,3 +870,53 @@ def cancel_maintenance_event(
     db.commit()
     db.refresh(event)
     return event
+
+
+@router.post("/maintenance-events/{event_id}/findings", response_model=MachineryMaintenanceFindingRead, status_code=status.HTTP_201_CREATED)
+def create_maintenance_finding(
+    company_id: UUID, event_id: UUID, payload: MachineryMaintenanceFindingCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    event = _get_event(db, company_id, event_id)
+    if event.status != "completed":
+        raise HTTPException(status_code=409, detail="Findings can only be recorded against completed maintenance.")
+    finding = MachineryMaintenanceFinding(
+        company_id=company_id, maintenance_event_id=event.id,
+        finding_type=payload.finding_type, title=payload.title, description=payload.description,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(finding)
+    try:
+        db.flush()
+        _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_event.finding_recorded", {
+            "finding_id": str(finding.id), "finding_type": finding.finding_type, "title": finding.title,
+        })
+        db.commit()
+        db.refresh(finding)
+        return finding
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Maintenance finding conflicts with an existing record.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/maintenance-events/{event_id}/findings", response_model=list[MachineryMaintenanceFindingRead])
+def list_maintenance_findings(
+    company_id: UUID, event_id: UUID, limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0), db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    event_exists = db.scalar(select(MachineryMaintenanceEvent.id).where(
+        MachineryMaintenanceEvent.id == event_id, MachineryMaintenanceEvent.company_id == company_id,
+    ))
+    if event_exists is None:
+        raise HTTPException(status_code=404, detail="Maintenance event not found.")
+    return db.scalars(select(MachineryMaintenanceFinding).where(
+        MachineryMaintenanceFinding.company_id == company_id,
+        MachineryMaintenanceFinding.maintenance_event_id == event_id,
+    ).order_by(MachineryMaintenanceFinding.created_at.asc(), MachineryMaintenanceFinding.id.asc())
+      .offset(offset).limit(limit)).all()
