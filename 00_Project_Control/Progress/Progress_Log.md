@@ -1552,3 +1552,17 @@ A completed design does not automatically mean the software has been implemented
 - No database migration required; uses the existing append-only repair progress-event stream.
 - Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Machinery repair return-to-service verification gate
+
+**Status:** Implemented and locally validated.
+
+- Repair transition to `returned_to_service` requires an independent completion verification.
+- The latest verification must have outcome `approved`; a latest `rework_required` decision blocks release even if an earlier verification was approved.
+- Return-to-service must be recorded strictly after the latest approval timestamp. Equal or earlier timestamps are rejected.
+- Existing readiness-outcome and formal safety-restriction checks remain in force.
+- Regression coverage exercises missing verification, rework-required blocking, subsequent approval, strict timestamp ordering and successful release.
+- No database migration required; uses the existing append-only repair progress-event stream.
+- Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 6.04s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
