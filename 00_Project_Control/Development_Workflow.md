@@ -188,3 +188,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-return-to-service-verification`.
 - Prioritise a focused repair close-out control that preserves independent verification and return-to-service evidence.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-rework-cycle`
+- Base: `feat/machinery-repair-return-to-service-verification`
+- Scope: support a controlled repair rework cycle after an independent verifier records `rework_required`.
+- Implementation: a completed repair can return to `in_progress` only after the latest independent verification explicitly requires rework, and only at a timestamp later than that decision. Reopening clears the current completion timestamp, readiness outcome, restrictions and test results while preserving prior completion and verification events in the append-only progress history. A fresh completion and independent approval are required before return to service.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for premature reopen rejection, valid reopen, cleared completion evidence, recommpletion, fresh approval and release.
+- Validation: pending focused local API test.
+- Draft PR: pending validation; target `feat/machinery-repair-return-to-service-verification`.
