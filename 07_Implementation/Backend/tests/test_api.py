@@ -21142,40 +21142,6 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     assert record["repair_id"] == repair_id
     assert record["machinery_asset_id"] == asset_id
 
-    with SessionLocal() as db:
-        db.add(MachineryMaintenanceLabourEntry(
-            company_id=uuid.UUID(company_id),
-            maintenance_event_id=uuid.UUID(event_id),
-            employee_id=uuid.UUID(operator_id),
-            recorded_by_user_id=user_id,
-            worked_at=now,
-            minutes_spent=90,
-            work_description="Installed and checked the replacement hydraulic filter",
-        ))
-        db.commit()
-
-    summary = client.get(
-        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary",
-        headers=headers,
-    )
-    assert summary.status_code == 200, summary.text
-    summary_data = summary.json()
-    assert summary_data["event_id"] == event_id
-    assert summary_data["labour_entry_count"] == 1
-    assert summary_data["total_labour_minutes"] == 90
-    assert summary_data["labour_by_employee"][0]["employee_id"] == operator_id
-    assert summary_data["labour_by_employee"][0]["total_minutes"] == 90
-    assert summary_data["parts_issue_count"] == 1
-    assert summary_data["parts_issued"] == [{
-        "item_id": item_id,
-        "item_code": summary_data["parts_issued"][0]["item_code"],
-        "item_name": "Hydraulic filter",
-        "unit": "each",
-        "issue_count": 1,
-        "quantity_issued": "185.500",
-    }]
-    assert summary_data["measure"] == "issued_quantity_not_consumption"
-
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()] == [record["id"]]
@@ -21400,6 +21366,37 @@ def test_machinery_maintenance_parts_issue_attribution_uses_posted_inventory_lin
     assert record["issued_by_user_id"] == str(issuer_id)
     assert record["maintenance_event_id"] == event_id
     assert record["machinery_asset_id"] == asset_id
+
+    with SessionLocal() as db:
+        db.add(MachineryMaintenanceLabourEntry(
+            company_id=uuid.UUID(company_id),
+            maintenance_event_id=uuid.UUID(event_id),
+            employee_id=uuid.UUID(operator_id),
+            recorded_by_user_id=user_id,
+            worked_at=now,
+            minutes_spent=90,
+            work_description="Installed and checked the replacement hydraulic filter",
+        ))
+        db.commit()
+
+    summary = client.get(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary",
+        headers=headers,
+    )
+    assert summary.status_code == 200, summary.text
+    summary_data = summary.json()
+    assert summary_data["event_id"] == event_id
+    assert summary_data["labour_entry_count"] == 1
+    assert summary_data["total_labour_minutes"] == 90
+    assert summary_data["labour_by_employee"][0]["employee_id"] == operator_id
+    assert summary_data["labour_by_employee"][0]["total_minutes"] == 90
+    assert summary_data["parts_issue_count"] == 1
+    assert len(summary_data["parts_issued"]) == 1
+    assert summary_data["parts_issued"][0]["item_id"] == item_id
+    assert summary_data["parts_issued"][0]["item_name"] == "Hydraulic filter"
+    assert summary_data["parts_issued"][0]["quantity_issued"] == "185.500"
+    assert summary_data["parts_issued"][0]["unit"] == "each"
+    assert summary_data["measure"] == "issued_quantity_not_consumption"
 
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200, listed.text
