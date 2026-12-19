@@ -20574,6 +20574,31 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()] == [record["id"]]
 
+    summary = client.get(f"{base}/summary", headers=headers)
+    assert summary.status_code == 200, summary.text
+    summary_record = summary.json()
+    assert summary_record["machinery_asset_id"] == asset_id
+    assert summary_record["issue_count"] == 1
+    assert summary_record["total_litres_issued"] == "185.500"
+    assert summary_record["metered_issue_count"] == 1
+    assert summary_record["manual_issue_count"] == 0
+    assert summary_record["measure"] == "issued_quantity_not_consumption"
+
+    bounded_summary = client.get(
+        f"{base}/summary",
+        headers=headers,
+        params={"from_date": now.date().isoformat(), "to_date": now.date().isoformat()},
+    )
+    assert bounded_summary.status_code == 200, bounded_summary.text
+    assert bounded_summary.json()["total_litres_issued"] == "185.500"
+
+    invalid_range = client.get(
+        f"{base}/summary",
+        headers=headers,
+        params={"from_date": (now.date() + timedelta(days=1)).isoformat(), "to_date": now.date().isoformat()},
+    )
+    assert invalid_range.status_code == 422, invalid_range.text
+
     duplicate = client.post(base, headers=headers, json=payload)
     assert duplicate.status_code == 409, duplicate.text
 
