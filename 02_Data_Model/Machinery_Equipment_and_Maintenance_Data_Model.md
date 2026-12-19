@@ -1507,9 +1507,17 @@ The implemented result establishes permanent machine identity, company ownership
 - In-progress events require a start timestamp; completed events require completion timestamp and performer; deferred events require a deferral timestamp and non-empty reason.
 - Completion cannot precede recorded start.
 
+### Plan-driven event generation
+
+- An authorised manager explicitly requests generation for a company and optional as-of date; only active plans inside their effective dates are considered.
+- Type-scoped plans generate one event for each active asset of that type. Asset-scoped plans generate only for their target asset.
+- Existing open events prevent duplicates. Completed events seed the next interval from their recorded next-due threshold, or from completion evidence plus the plan interval.
+- Meter intervals use the latest non-voided effective meter observation; corrected values are honoured. If no usable meter baseline exists or the meter basis conflicts with the asset type, generation reports a skipped result instead of inventing a reading.
+- Every created event records its originating plan and an audit event. Generation is idempotent while an open event exists.
+
 ### Deliberate boundaries
 
-1. Due-date/meter calculation and automatic creation of events from plans are not implemented as services.
+1. Plan-driven event generation is exposed as an explicit management operation. It creates at most one open event per active plan/asset pair, calculates calendar intervals from the plan effective start or last completed event, and calculates meter intervals from the latest effective meter reading or the prior completion's next-due threshold. It does not run as an unreviewed background scheduler.
 2. No workflow/API currently transitions events, validates maintenance performer competence, records task steps/materials, or verifies return-to-service.
 3. Inspections, defects, breakdown reports, repair jobs, workshop labour, parts consumption and fuel issue integration remain outstanding.
 4. Plan version history and formal approval/revision workflow remain outstanding.
