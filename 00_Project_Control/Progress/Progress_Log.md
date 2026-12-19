@@ -1458,7 +1458,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery breakdown lifecycle history
 
-**Status:** Implemented; focused local migration and API validation pending.
+**Status:** Implemented and locally validated.
 
 - Added append-only, company-scoped `machinery_breakdown_lifecycle_events` with previous/new status, effective timestamp, authenticated user, optional employee attribution and explanatory notes.
 - Initial breakdown reports create the first lifecycle event. Creating a linked repair records the transition to `repair_created`; repair return-to-service records resolution; cancellation returns an otherwise unserviced breakdown to assessment rather than falsely resolving it.
@@ -1467,4 +1467,4 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies initial reporting, repair creation, repair-driven resolution, attribution and database-level immutability. Test teardown explicitly removes immutable events before parent breakdowns.
 - Migration: `4c9e7a1d6b30`; base: `8d2f6a1c4b90`.
 - Branch: `feat/machinery-breakdown-lifecycle-history`; base: `feat/machinery-defect-assignment-history`.
-- **Validation pending:** `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q`.
+- **Validation:** `alembic upgrade heads` applied migration `4c9e7a1d6b30`; `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q` — **1 passed, 245 deselected in 9.30s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
