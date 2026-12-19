@@ -13,7 +13,7 @@ from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryRepairPartDisposition, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
-    MachineryMeterReading, MachineryOperatorAssignment,
+    MachineryMeterReading, MachineryMeterReadingCorrection, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
 from app.request_context import get_client_ip
@@ -850,6 +850,76 @@ def transition_repair(
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
+    if payload.status == "completed":
+        asset_meter = db.execute(
+            select(MachineryAsset, MachineryType.meter_type)
+            .join(MachineryType, (MachineryType.id == MachineryAsset.machinery_type_id)
+                  & (MachineryType.company_id == MachineryAsset.company_id))
+            .where(
+                MachineryAsset.id == repair.machinery_asset_id,
+                MachineryAsset.company_id == company_id,
+            )
+        ).one()
+        asset, meter_type = asset_meter
+        if meter_type != "none":
+            if payload.final_meter_reading_value is None:
+                raise HTTPException(
+                    409,
+                    "A final machinery meter reading is required before repair completion.",
+                )
+            latest_meter = db.execute(
+                select(
+                    MachineryMeterReading,
+                    MachineryMeterReadingCorrection.action,
+                    MachineryMeterReadingCorrection.corrected_value,
+                )
+                .outerjoin(
+                    MachineryMeterReadingCorrection,
+                    (MachineryMeterReadingCorrection.original_reading_id == MachineryMeterReading.id)
+                    & (MachineryMeterReadingCorrection.company_id == MachineryMeterReading.company_id),
+                )
+                .where(
+                    MachineryMeterReading.company_id == company_id,
+                    MachineryMeterReading.machinery_asset_id == asset.id,
+                    MachineryMeterReading.meter_type == meter_type,
+                    MachineryMeterReading.reading_at <= payload.recorded_at,
+                )
+                .order_by(
+                    MachineryMeterReading.reading_at.desc(),
+                    MachineryMeterReading.created_at.desc(),
+                    MachineryMeterReading.id.desc(),
+                )
+            ).all()
+            previous_reading = next(
+                (
+                    (reading, corrected_value if action == "corrected" else reading.reading_value)
+                    for reading, action, corrected_value in latest_meter
+                    if action != "voided"
+                ),
+                None,
+            )
+            if previous_reading is not None and payload.final_meter_reading_value < previous_reading[1]:
+                raise HTTPException(
+                    409,
+                    "Final repair meter reading cannot be lower than the latest valid machinery meter reading.",
+                )
+            unit = "hours" if meter_type == "hour_meter" else "km" if meter_type == "odometer" else "other"
+            db.add(MachineryMeterReading(
+                company_id=company_id,
+                machinery_asset_id=asset.id,
+                meter_type=meter_type,
+                reading_value=payload.final_meter_reading_value,
+                unit=unit,
+                reading_at=payload.recorded_at,
+                source="manual",
+                recorded_by_user_id=auth.user.id,
+                notes=f"Final meter reading recorded at repair {repair.repair_code} completion.",
+            ))
+        elif payload.final_meter_reading_value is not None:
+            raise HTTPException(
+                422,
+                "A final meter reading cannot be supplied for machinery configured without a meter.",
+            )
     if payload.status in ("completed", "cancelled"):
         part_issues = db.scalars(
             select(MachineryRepairPartIssue)
