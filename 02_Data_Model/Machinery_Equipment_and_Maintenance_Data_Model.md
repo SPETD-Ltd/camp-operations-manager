@@ -1757,3 +1757,30 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - Supports inclusive date bounds and bounded pagination over operator groups.
 - Historical employee identity is displayed from the company-scoped employee record; the report does not infer fuel consumption, operator efficiency or responsibility beyond the recorded issue attribution.
 - Reuses existing machinery fuel attribution and inventory issue records. No new table, migration, inventory movement or sync-policy change.
+
+
+## Machinery fuel issue project summary reporting — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded fuel issues by the project attached to the authoritative inventory stock request.
+- Reports issue count and litres issued per project, including metered/manual issue counts and overall totals.
+- Preserves issues without a project attribution as an explicit unassigned group rather than dropping them.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Project names and codes are read from the company-scoped project record; no project status or current activity filter rewrites historical attribution.
+- Explicitly reports issued quantity, not measured consumption. No cost valuation, fuel-consumption or project-efficiency inference is introduced.
+- Reuses existing machinery fuel issue and inventory issue records. No new table, migration, inventory movement or sync-policy change.
+
+
+## Machinery fuel issue project summary reporting — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded fuel issues by the project carried by the authoritative inventory stock request.
+- Reports issue counts, litres issued and metered/manual issue counts by project, alongside overall totals.
+- Issues without a project allocation remain visible in an explicit unassigned group and are separately totalled.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Retains the explicit distinction between fuel issued and fuel consumed; no project cost allocation, consumption or productivity inference is introduced.
+- Reuses existing fuel issue and project records. No new table, migration, inventory movement or sync-policy change.
+
+**Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/projects/summary; MachineryFuelIssueProjectSummaryRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
