@@ -1161,3 +1161,19 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.5.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 232 deselected in 7.84s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `4d8b6a2c91ef` had been applied successfully.
+
+
+## 2026-12-19 — Machinery repair parts issue attribution
+
+**Status:** Implemented; focused local API validation passed.
+
+- Added a company-scoped repair parts attribution record linked to an exact posted inventory stock transaction line and its stock issue.
+- Repair and machinery identity are enforced together by a company-scoped composite foreign key.
+- Item, quantity, unit, source location, issue timestamp, receiving employee, issuing user and project context are derived from the authoritative inventory issue records.
+- Fuel-category items are excluded and must use the separate machinery fuel attribution workflow.
+- Added append-only attribution, unique stock-line linkage, company-scoped foreign keys, audit events and repair-level history endpoints.
+- No duplicate inventory movement, valuation or stock balance is created. Returns and unused parts continue through the existing inventory return workflow.
+
+**Implementation:** `MachineryRepairPartIssue`; migration `8a6d3c2e9f41`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.7.
+
+**Validation:** Migration `8a6d3c2e9f41` applied successfully. Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 11.91s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
