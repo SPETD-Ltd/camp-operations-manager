@@ -20913,6 +20913,18 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
     )
     assert accepted_assignment.status_code == 409, accepted_assignment.text
 
+    backdated_transition = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "assessed",
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=3)).isoformat(),
+            "notes": "Backdated lifecycle transition must be rejected.",
+        },
+    )
+    assert backdated_transition.status_code == 409, backdated_transition.text
+
     reassessed = client.post(
         transition_url,
         headers=headers,
