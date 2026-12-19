@@ -468,4 +468,5 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Branch: `feat/machinery-repair-defect-handover-resolution`; base: `feat/machinery-repair-final-inspection-gate`.
 - Linked defects remain `in_repair` after return-to-service and resolve only after acknowledged handover. For defects linked to multiple repairs, all linked work orders must be terminal and every returned repair must have an acknowledgement before resolution.
 - Resolution uses the existing defect lifecycle ledger and records the receiving employee and acknowledgement timestamp. Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 12.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation against `feat/machinery-repair-final-inspection-gate`.
