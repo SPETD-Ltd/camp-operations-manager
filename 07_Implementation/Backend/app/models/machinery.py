@@ -1132,6 +1132,7 @@ class MachineryDefect(TimestampMixin, Base):
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
     machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     inspection_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    checklist_item_code: Mapped[str | None] = mapped_column(String(60))
     breakdown_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     reported_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     assigned_to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
