@@ -1517,11 +1517,10 @@ The implemented result establishes permanent machine identity, company ownership
 
 ### Deliberate boundaries
 
-1. Plan-driven event generation is exposed as an explicit management operation. It creates at most one open event per active plan/asset pair, calculates calendar intervals from the plan effective start or last completed event, and calculates meter intervals from the latest effective meter reading or the prior completion's next-due threshold. It does not run as an unreviewed background scheduler.
-2. No workflow/API currently transitions events, validates maintenance performer competence, records task steps/materials, or verifies return-to-service.
-3. Inspections, defects, breakdown reports, repair jobs, workshop labour, parts consumption and fuel issue integration remain outstanding.
-4. Plan version history and formal approval/revision workflow remain outstanding.
-5. Maintenance events are operational records, not accounting or inventory transactions.
+1. No workflow/API currently transitions events, validates maintenance performer competence, records task steps/materials, or verifies return-to-service.
+2. Inspections, defects, breakdown reports, repair jobs, workshop labour, parts consumption and fuel issue integration remain outstanding.
+3. Plan version history and formal approval/revision workflow remain outstanding.
+4. Maintenance events are operational records, not accounting or inventory transactions.
 
 ### Implementation references
 
