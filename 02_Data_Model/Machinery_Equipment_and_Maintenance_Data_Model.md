@@ -1806,3 +1806,15 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - Reuses existing fuel issue records and inventory movements. No new table, migration, duplicate stock movement, telematics assumption or sync-policy change.
 
 **Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
+
+
+## Effective-meter maintenance due-status projection — 19 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+- Maintenance event due-status projection now uses the latest effective meter observation, applying an approved correction or skipping a voided observation and falling back to the latest earlier valid reading.
+- Calendar due dates continue to be evaluated independently from meter thresholds.
+- Stored meter observations remain immutable; the projection does not rewrite the maintenance event or the original reading.
+- No new table, migration, telematics assumption or inventory effect.
+
+**Implementation:** `GET /companies/{company_id}/machinery/maintenance-events`; `MachineryMeterReadingCorrection`; `app/api/machinery_maintenance.py`.
