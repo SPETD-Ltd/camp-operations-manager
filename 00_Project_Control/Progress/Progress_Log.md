@@ -1424,3 +1424,18 @@ A completed design does not automatically mean the software has been implemented
 - Migration: `e4b7c2d9a610`, merging the maintenance verification and inspection checklist migration heads.
 - Branch: `feat/machinery-inspection-defect-item-linkage`; base: `feat/machinery-inspection-checklist-completion-rules`.
 - **Validation:** `alembic upgrade heads` applied migration `e4b7c2d9a610` successfully. `./scripts/run_tests.sh tests/test_api.py -k machinery_defects_link_only_to_failed_items_on_their_inspection -q` — **1 passed, 243 deselected in 9.80s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery defect lifecycle history
+
+**Status:** Implemented and locally validated.
+
+- Added a company-scoped `machinery_defect_lifecycle_events` table recording previous/new status, event time, responsible employee, creating user and mandatory notes.
+- Database trigger rejects UPDATE and DELETE, preserving lifecycle evidence as append-only history.
+- Explicit defect transitions append lifecycle events in the same transaction as the defect update.
+- Repair transitions that change linked defect status also append corresponding lifecycle events, including repair-driven resolution and cancellation reconciliation.
+- Added a company-scoped, paginated read endpoint at `GET /companies/{company_id}/machinery/defects/{defect_id}/lifecycle-events`.
+- Regression coverage checks ordered transition history and direct database rejection of UPDATE/DELETE. Test teardown explicitly removes the immutable history rows before deleting their parent defects.
+- Migration: `f3c8a1d6b920`, based on `e4b7c2d9a610`.
+- Branch: `feat/machinery-defect-lifecycle-history`; base: `feat/machinery-inspection-defect-item-linkage`.
+- **Validation:** `alembic upgrade heads` applied migration `f3c8a1d6b920`; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 243 deselected in 8.79s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.

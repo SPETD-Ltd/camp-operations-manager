@@ -1280,6 +1280,31 @@ class MachineryRepairLabourEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class MachineryDefectLifecycleEvent(Base):
+    """Append-only status transition evidence for a machinery defect."""
+
+    __tablename__ = "machinery_defect_lifecycle_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["defect_id", "company_id"], ["machinery_defects.id", "machinery_defects.company_id"], name="fk_machinery_defect_event_defect_company"),
+        ForeignKeyConstraint(["recorded_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_machinery_defect_event_employee_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_defect_event_creator_membership"),
+        CheckConstraint("previous_status IN ('open','assessed','repair_planned','in_repair','resolved','accepted_risk','closed')", name="ck_machinery_defect_event_previous_status"),
+        CheckConstraint("new_status IN ('assessed','repair_planned','in_repair','resolved','accepted_risk','closed')", name="ck_machinery_defect_event_new_status"),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_machinery_defect_event_notes"),
+        Index("ix_machinery_defect_lifecycle_time", "company_id", "defect_id", "recorded_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    defect_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_status: Mapped[str] = mapped_column(String(30), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(30), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class MachineryRepairProgressEvent(Base):
     """Append-only repair progress, diagnosis, testing and readiness evidence."""
 

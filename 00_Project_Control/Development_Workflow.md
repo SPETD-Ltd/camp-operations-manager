@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Draft PR #179, `feat/machinery-inspection-checklist-completion-rules`, is locally validated and remains open/unmerged. Draft PR #180, `feat/machinery-inspection-defect-item-linkage`, is locally validated and stacked on #179. Continue with the next focused machinery feature.
+**State:** Draft PRs #179 and #180 remain locally validated, open and unmerged. Current branch `feat/machinery-defect-lifecycle-history` is locally validated and ready for draft PR #181 against #180. Next feature: `feat/machinery-defect-assignment-history`, stacked on the lifecycle-history branch.
 
 ### Most recently completed feature
 
@@ -69,8 +69,9 @@
 
 ### Immediate next steps
 
-1. Continue with the next focused machinery feature, stacked on `feat/machinery-inspection-defect-item-linkage`.
-2. Keep all stacked PRs open, draft and unmerged until January 2027 review.
+1. Create draft PR #181 from `feat/machinery-defect-lifecycle-history` targeting `feat/machinery-inspection-defect-item-linkage`.
+2. Continue with `feat/machinery-defect-assignment-history`, stacked on the lifecycle-history branch. Add append-only assignment/reassignment history so changes to a defect's responsible employee remain attributable and queryable.
+3. Keep all stacked PRs open, draft and unmerged until January 2027 review.
 
 ### Previous green checkpoints
 
