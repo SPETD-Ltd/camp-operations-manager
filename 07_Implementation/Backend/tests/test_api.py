@@ -20636,6 +20636,31 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert project_report["projects"][0]["metered_issue_count"] == 1
     assert project_report["measure"] == "issued_quantity_not_consumption"
 
+    project_summary = client.get(
+        f"{base}/projects/summary", headers=headers,
+        params={"from_date": now.date().isoformat(), "to_date": now.date().isoformat()},
+    )
+    assert project_summary.status_code == 200, project_summary.text
+    project_report = project_summary.json()
+    assert project_report["issue_count"] == 1
+    assert project_report["total_litres_issued"] == "185.500"
+    assert project_report["project_count"] == 1
+    assert project_report["unassigned_issue_count"] == 0
+    assert project_report["projects"][0]["project_code"].startswith("FUEL-PROJ-")
+    assert project_report["projects"][0]["project_name"] == "Fuel Attribution Test Project"
+    assert project_report["projects"][0]["assignment_status"] == "assigned"
+    assert project_report["projects"][0]["total_litres_issued"] == "185.500"
+    assert project_report["projects"][0]["metered_issue_count"] == 1
+    assert project_report["measure"] == "issued_quantity_not_consumption"
+
+    empty_project_range = client.get(
+        f"{base}/projects/summary", headers=headers,
+        params={"from_date": (now.date() + timedelta(days=1)).isoformat()},
+    )
+    assert empty_project_range.status_code == 200, empty_project_range.text
+    assert empty_project_range.json()["project_count"] == 0
+    assert empty_project_range.json()["projects"] == []
+
     empty_operator_range = client.get(
         f"{base}/operators/summary", headers=headers,
         params={"from_date": (now.date() + timedelta(days=1)).isoformat()},
