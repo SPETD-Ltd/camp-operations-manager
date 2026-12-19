@@ -1447,7 +1447,7 @@ A completed design does not automatically mean the software has been implemented
 
 - Added append-only, company-scoped assignment events preserving the previous and new responsible employees, recording employee, authenticated user, effective timestamp and mandatory notes.
 - Initial assignments supplied when a defect is reported are captured in history. A dedicated assignment endpoint supports reassignment and unassignment while updating the current defect assignee.
-- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and protection against backdating are enforced.
+- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and chronological timestamp enforcement prevent backdated or out-of-order history.
 - Database foreign keys protect defect, both assignees, recorder and authenticated company membership. A database trigger rejects UPDATE and DELETE.
 - Regression coverage checks initial assignment, reassignment, unassignment, invalid/no-op/backdated changes, attribution and database-level immutability.
 - Migration: `8d2f6a1c4b90`; base: `f3c8a1d6b920`.
