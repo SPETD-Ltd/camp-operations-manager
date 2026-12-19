@@ -1831,3 +1831,20 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - Fuel remains on the separate machinery fuel attribution workflow.
 - The quantity is the quantity issued from inventory, not proof of installation or consumption. Stock issue and return transactions remain authoritative; maintenance attribution creates no additional inventory movement.
 - API: `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/parts-issues`; migration `c84f1a7d9e20`.
+
+
+
+## Maintenance execution summary — 19 December 2026
+
+**Status:** Implementation in progress.
+
+A read-only maintenance-event execution summary combines recorded employee labour and inventory-attributed parts issues without changing either source record.
+
+- Labour is grouped by employee and reports entry count and recorded minutes.
+- Parts are grouped by inventory item and unit and report issue count and quantity issued.
+- Quantities remain separated by unit; unlike units are never added together.
+- The summary explicitly identifies parts quantities as issued, not installed or consumed.
+- The endpoint requires both machinery-read and inventory-issue-read permissions because it exposes both source domains.
+- No cost valuation, payroll calculation, stock movement or maintenance lifecycle change is introduced.
+
+**Implementation:** `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
