@@ -396,6 +396,7 @@ def api_context():
         db.execute(delete(MachineryLifecycleEvent).where(MachineryLifecycleEvent.company_id == company_id))
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
         db.execute(delete(MachineryTypeAuthorisationRequirement).where(MachineryTypeAuthorisationRequirement.company_id == company_id))
+        db.execute(text("DELETE FROM machinery_external_service_records WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(delete(MachineryAsset).where(MachineryAsset.company_id == company_id))
         db.execute(text("DELETE FROM machinery_inspection_checklist_templates WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
