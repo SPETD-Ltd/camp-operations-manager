@@ -1636,3 +1636,18 @@ Machinery inspections can now capture a structured checklist alongside the overa
 This captures structured inspection evidence without prematurely introducing a company-managed template editor or assuming every machinery category has the same checklist. Template libraries, versioning and category-specific defaults remain a later workflow.
 
 **Implementation:** `MachineryInspection.checklist_results` JSONB field; `MachineryInspectionChecklistItem` request/read schema; migration `d4a7b91e2c63`; test `test_machinery_inspection_records_structured_checklist_evidence`.
+
+
+## Versioned machinery inspection checklist templates — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added company-owned checklist templates scoped to exactly one machinery category or machinery type and one inspection type.
+- Templates use a stable company template code and immutable numbered versions. Creating a new version deactivates the previous active version while preserving its record.
+- Template codes cannot change scope or inspection type between versions.
+- Inspections may reference an active applicable template. Its item codes and labels are copied into the inspection as an initial `not_checked` snapshot, and the inspection stores the template ID and version.
+- Historical inspection evidence remains unchanged when a later template version is created.
+- Template item count is limited to 1–100; item codes are unique case-insensitively and company scope is enforced by composite foreign keys.
+- No global default checklist is assumed; category/type templates must be explicitly configured by the company.
+
+**Implementation:** `MachineryInspectionChecklistTemplate`; `MachineryInspection.checklist_template_id` and `checklist_template_version`; migration `7b2e9d4a61c8`; API `app/api/machinery_workshop.py`; test `test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted`.
