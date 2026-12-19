@@ -90,7 +90,7 @@ from app.models import (
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
-    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceFindingDefectLink,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
@@ -352,6 +352,7 @@ def api_context():
         db.execute(delete(MachineryBreakdown).where(MachineryBreakdown.company_id == company_id))
         db.execute(delete(MachineryInspection).where(MachineryInspection.company_id == company_id))
         db.execute(delete(MachineryMaintenanceLabourEntry).where(MachineryMaintenanceLabourEntry.company_id == company_id))
+        delete_guarded(MachineryMaintenanceFindingDefectLink, "machinery_maintenance_finding_defect_links")
         delete_guarded(MachineryMaintenanceFinding, "machinery_maintenance_findings")
         db.execute(delete(MachineryMaintenanceEvent).where(MachineryMaintenanceEvent.company_id == company_id))
         db.execute(delete(MachineryMaintenancePlan).where(MachineryMaintenancePlan.company_id == company_id))
@@ -21775,3 +21776,83 @@ def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(ap
         headers=headers, json=payload,
     )
     assert rejected.status_code == 409
+
+
+
+def test_machinery_maintenance_finding_can_link_only_same_asset_defects(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryMaintenanceEvent
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    assets = []
+    for code in ("MAINT-LINK-001", "MAINT-LINK-002"):
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets", headers=headers,
+            json={"asset_code": code, "name": f"Finding Link Loader {code[-1]}", "machinery_type_id": machinery_type["id"]},
+        )
+        assert response.status_code == 201, response.text
+        assets.append(response.json())
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        mechanic = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"MAINT-LINK-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Maintenance", last_name="Mechanic",
+        )
+        db.add(mechanic)
+        db.flush()
+        event = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(assets[0]["id"]),
+            status="completed", due_at=now - timedelta(days=1), started_at=now - timedelta(hours=2),
+            performed_at=now - timedelta(hours=1), performed_by_employee_id=mechanic.id,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(event)
+        db.commit()
+        event_id = str(event.id)
+        mechanic_id = str(mechanic.id)
+
+    finding_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/findings",
+        headers=headers,
+        json={"finding_type": "follow_up", "title": "Inspect mounting bracket",
+              "description": "Check the mounting bracket for developing cracks."},
+    )
+    assert finding_response.status_code == 201, finding_response.text
+    finding_id = finding_response.json()["id"]
+
+    defect_ids = []
+    for asset in assets:
+        defect = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets/{asset['id']}/defects",
+            headers=headers,
+            json={
+                "reported_by_employee_id": mechanic_id,
+                "reported_at": now.isoformat(),
+                "category": "structural",
+                "severity": "medium",
+                "description": "Mounting bracket requires inspection.",
+            },
+        )
+        assert defect.status_code == 201, defect.text
+        defect_ids.append(defect.json()["id"])
+
+    base = f"/api/v1/companies/{company_id}/machinery/maintenance-findings/{finding_id}/defect-links"
+    linked = client.post(base, headers=headers, json={"defect_id": defect_ids[0]})
+    assert linked.status_code == 201, linked.text
+    assert linked.json()["finding_id"] == finding_id
+    assert linked.json()["defect_id"] == defect_ids[0]
+    assert linked.json()["defect"]["machinery_asset_id"] == assets[0]["id"]
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert [item["defect_id"] for item in listed.json()] == [defect_ids[0]]
+
+    duplicate = client.post(base, headers=headers, json={"defect_id": defect_ids[0]})
+    assert duplicate.status_code == 409
+    cross_asset = client.post(base, headers=headers, json={"defect_id": defect_ids[1]})
+    assert cross_asset.status_code == 404
