@@ -1620,3 +1620,15 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies the recorded cancellation timestamp and employee and confirms cancelled work orders cannot be reopened.
 - Branch: `feat/machinery-repair-cancellation-closeout-evidence`; base: `feat/machinery-repair-fuel-issue-attribution`.
 - **Validation:** Pending focused local API test and migration upgrade.
+
+
+## 2026-12-20 — Machinery repair mechanic assignment close-out
+
+**Status:** Implemented; focused local validation pending.
+
+- Terminal repair transitions to `cancelled` or `returned_to_service` now close every active mechanic assignment at the exact repair transition timestamp.
+- Each automatically ended assignment receives a distinct audit event recording the repair, employee, close-out timestamp and terminal status. Assignment history is preserved rather than deleted.
+- A terminal transition is rejected when an active assignment has a future start timestamp, preventing an invalid assignment interval.
+- Regression coverage extends the repair cancellation close-out test to verify the assignment end timestamp.
+- Branch: `feat/machinery-repair-assignment-closeout`; base: `feat/machinery-repair-cancellation-closeout-evidence`.
+- **Validation:** Pending focused local API test.

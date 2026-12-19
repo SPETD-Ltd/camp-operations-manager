@@ -854,6 +854,30 @@ def transition_repair(
         raise HTTPException(422, "Repair event cannot precede its start time.")
     if repair.completed_at and payload.status == "returned_to_service" and payload.recorded_at < repair.completed_at:
         raise HTTPException(422, "Return-to-service time cannot precede repair completion.")
+    if payload.status in ("returned_to_service", "cancelled"):
+        active_assignments = db.scalars(
+            select(MachineryRepairAssignment)
+            .where(
+                MachineryRepairAssignment.company_id == company_id,
+                MachineryRepairAssignment.repair_id == repair.id,
+                MachineryRepairAssignment.unassigned_at.is_(None),
+            )
+            .order_by(MachineryRepairAssignment.assigned_at, MachineryRepairAssignment.id)
+            .with_for_update()
+        ).all()
+        if any(item.assigned_at > payload.recorded_at for item in active_assignments):
+            raise HTTPException(409, "A repair cannot close before an active mechanic assignment begins.")
+        for assignment in active_assignments:
+            assignment.unassigned_at = payload.recorded_at
+            _audit(
+                db, auth, request, company_id, "machinery_repair_assignment", assignment.id,
+                "machinery_repair.mechanic_unassigned_at_closeout", {
+                    "repair_id": str(repair.id),
+                    "employee_id": str(assignment.employee_id),
+                    "unassigned_at": payload.recorded_at.isoformat(),
+                    "closeout_status": payload.status,
+                },
+            )
     if repair.status == "completed" and payload.status == "in_progress":
         verification_events = db.scalars(
             select(MachineryRepairProgressEvent)
