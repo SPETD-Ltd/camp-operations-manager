@@ -1584,3 +1584,42 @@ class MachineryMaintenanceFinding(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MachineryMaintenanceVerification(Base):
+    """Append-only supervisor decision on a completed maintenance occurrence."""
+
+    __tablename__ = "machinery_maintenance_verifications"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_maintenance_verification_id_company"),
+        ForeignKeyConstraint(
+            ["maintenance_event_id", "company_id"],
+            ["machinery_maintenance_events.id", "machinery_maintenance_events.company_id"],
+            name="fk_machinery_maintenance_verification_event_company",
+        ),
+        ForeignKeyConstraint(
+            ["verified_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_maintenance_verification_user_membership",
+        ),
+        CheckConstraint(
+            "verification_result IN ('accepted', 'rework_required')",
+            name="ck_machinery_maintenance_verification_result",
+        ),
+        CheckConstraint(
+            "verification_result <> 'rework_required' OR length(trim(note)) > 0",
+            name="ck_machinery_maintenance_verification_rework_note",
+        ),
+        Index(
+            "ix_machinery_maintenance_verification_event_time",
+            "company_id", "maintenance_event_id", "verified_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    maintenance_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    verification_result: Mapped[str] = mapped_column(String(24), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    verified_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
