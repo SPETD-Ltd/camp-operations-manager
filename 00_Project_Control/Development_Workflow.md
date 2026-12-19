@@ -231,3 +231,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage verifies cancellation metadata, actor attribution and rejection of attempts to reopen a cancelled work order.
 - Migration: `d7a4c9e1b620`, based on `c61a8f3d2e90`.
 - Draft PR: pending focused local validation.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-assignment-closeout`
+- Base: `feat/machinery-repair-cancellation-closeout-evidence`
+- Scope: ensure mechanic assignment records close with the repair work order so workshop staffing records cannot remain active after a repair has been cancelled or returned to service.
+- Implementation: terminal repair transitions automatically set `unassigned_at` on all active mechanic assignments to the transition timestamp, write an audit event for each closure, and reject close-out if an active assignment is scheduled to begin after the close-out timestamp. Assignment history remains readable and attributable.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify that cancellation closes the active mechanic assignment at the exact cancellation timestamp.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending focused local validation; target `feat/machinery-repair-cancellation-closeout-evidence`.
