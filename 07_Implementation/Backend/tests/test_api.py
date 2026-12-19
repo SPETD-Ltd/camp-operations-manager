@@ -20412,12 +20412,39 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             requested_by_employee_id=operator.id,
             requested_at=now,
             purpose="Fuel issue for machinery operation",
-            status="approved",
+            status="draft",
             created_by_user_id=user_id,
-            approved_by_user_id=user_id,
-            approved_at=now,
         )
         db.add(stock_request)
+        db.flush()
+        request_line = InventoryStockRequestLine(
+            company_id=uuid.UUID(company_id),
+            request_id=stock_request.id,
+            line_number=1,
+            item_id=item.id,
+            quantity_requested=Decimal("185.500"),
+            unit="litre",
+        )
+        db.add(request_line)
+        db.commit()
+        request_id = str(stock_request.id)
+        request_line_id = str(request_line.id)
+
+        request_base = f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}"
+        submitted = client.post(f"{request_base}/submit", headers=headers)
+        assert submitted.status_code == 200, submitted.text
+        decided = client.post(
+            f"{request_base}/decision",
+            headers=headers,
+            json={
+                "decision": "approved",
+                "line_approvals": [
+                    {"request_line_id": request_line_id, "quantity_approved": "185.500"}
+                ],
+            },
+        )
+        assert decided.status_code == 200, decided.text
+
         transaction = InventoryStockTransaction(
             company_id=uuid.UUID(company_id),
             transaction_code=f"FUEL-TXN-{uuid.uuid4().hex[:8].upper()}",
