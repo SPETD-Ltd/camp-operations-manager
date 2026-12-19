@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
-    Employee, MachineryAsset, MachineryInspection, MachineryBreakdown,
+    Employee, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent,
     MachineryMeterReading, MachineryOperatorAssignment,
@@ -16,7 +16,7 @@ from app.models import (
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
-    MachineryInspectionCreate, MachineryInspectionRead,
+    MachineryInspectionCreate, MachineryInspectionRead,\n    MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
@@ -67,6 +67,85 @@ def _integrity_conflict(db, detail):
     raise HTTPException(409, detail)
 
 
+@router.post("/inspection-checklist-templates", response_model=MachineryInspectionChecklistTemplateRead, status_code=201)
+def create_inspection_checklist_template(
+    company_id: UUID, payload: MachineryInspectionChecklistTemplateCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    if payload.machinery_category_id is not None:
+        scope = db.scalar(select(MachineryCategory).where(
+            MachineryCategory.id == payload.machinery_category_id,
+            MachineryCategory.company_id == company_id,
+            MachineryCategory.is_active.is_(True),
+        ))
+    else:
+        scope = db.scalar(select(MachineryType).where(
+            MachineryType.id == payload.machinery_type_id,
+            MachineryType.company_id == company_id,
+            MachineryType.is_active.is_(True),
+        ))
+    if scope is None:
+        raise HTTPException(404, "Active machinery category or type not found.")
+
+    prior = db.scalars(
+        select(MachineryInspectionChecklistTemplate)
+        .where(
+            MachineryInspectionChecklistTemplate.company_id == company_id,
+            MachineryInspectionChecklistTemplate.template_code == payload.template_code,
+        )
+        .order_by(MachineryInspectionChecklistTemplate.version.desc())
+        .with_for_update()
+    ).all()
+    version = (prior[0].version + 1) if prior else 1
+    for previous in prior:
+        if previous.is_active:
+            previous.is_active = False
+
+    template = MachineryInspectionChecklistTemplate(
+        company_id=company_id,
+        created_by_user_id=auth.user.id,
+        version=version,
+        items=[item.model_dump() for item in payload.items],
+        **payload.model_dump(exclude={"items"}),
+    )
+    db.add(template)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_inspection_checklist_template",
+               template.id, "machinery_inspection_checklist_template.version_created", {
+                   "template_code": template.template_code,
+                   "version": template.version,
+                   "inspection_type": template.inspection_type,
+                   "item_count": len(template.items),
+               })
+        db.commit()
+        db.refresh(template)
+        return template
+    except IntegrityError:
+        _integrity_conflict(db, "Checklist template conflicts with an existing version or invalid scope.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/inspection-checklist-templates", response_model=list[MachineryInspectionChecklistTemplateRead])
+def list_inspection_checklist_templates(
+    company_id: UUID, include_inactive: bool = False,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    stmt = select(MachineryInspectionChecklistTemplate).where(
+        MachineryInspectionChecklistTemplate.company_id == company_id
+    )
+    if not include_inactive:
+        stmt = stmt.where(MachineryInspectionChecklistTemplate.is_active.is_(True))
+    return db.scalars(stmt.order_by(
+        MachineryInspectionChecklistTemplate.template_code,
+        MachineryInspectionChecklistTemplate.version.desc(),
+    )).all()
+
+
 @router.post("/assets/{asset_id}/inspections", response_model=MachineryInspectionRead, status_code=201)
 def create_inspection(
     company_id: UUID, asset_id: UUID, payload: MachineryInspectionCreate, request: Request,
@@ -75,9 +154,50 @@ def create_inspection(
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
     _employee(db, company_id, payload.inspector_employee_id)
+    template = None
+    if payload.checklist_template_id is not None:
+        template = db.scalar(select(MachineryInspectionChecklistTemplate).where(
+            MachineryInspectionChecklistTemplate.id == payload.checklist_template_id,
+            MachineryInspectionChecklistTemplate.company_id == company_id,
+            MachineryInspectionChecklistTemplate.is_active.is_(True),
+        ))
+        if template is None:
+            raise HTTPException(404, "Active inspection checklist template not found.")
+        asset = _asset(db, company_id, asset_id)
+        machinery_type = db.scalar(select(MachineryType).where(
+            MachineryType.id == asset.machinery_type_id,
+            MachineryType.company_id == company_id,
+        ))
+        applicable = (
+            template.inspection_type == payload.inspection_type
+            and (
+                template.machinery_type_id == asset.machinery_type_id
+                or (
+                    template.machinery_category_id is not None
+                    and machinery_type is not None
+                    and template.machinery_category_id == machinery_type.category_id
+                )
+            )
+        )
+        if not applicable:
+            raise HTTPException(409, "Checklist template does not apply to this asset and inspection type.")
+        if payload.checklist_results:
+            raise HTTPException(422, "Provide either a checklist template or manual checklist results, not both.")
+        checklist_results = [
+            {"item_code": item["item_code"], "label": item["label"],
+             "result": "not_checked", "notes": None}
+            for item in template.items
+        ]
+    else:
+        checklist_results = [item.model_dump() for item in payload.checklist_results]
+
     inspection = MachineryInspection(
         company_id=company_id, machinery_asset_id=asset_id,
-        created_by_user_id=auth.user.id, **payload.model_dump(),
+        created_by_user_id=auth.user.id,
+        checklist_template_id=template.id if template else None,
+        checklist_template_version=template.version if template else None,
+        checklist_results=checklist_results,
+        **payload.model_dump(exclude={"checklist_template_id", "checklist_results"}),
     )
     db.add(inspection)
     try:
