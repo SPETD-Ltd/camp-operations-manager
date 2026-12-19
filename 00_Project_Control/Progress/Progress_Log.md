@@ -1566,3 +1566,17 @@ A completed design does not automatically mean the software has been implemented
 - No database migration required; uses the existing append-only repair progress-event stream.
 - Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 6.04s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Machinery repair rework cycle
+
+**Status:** Implemented; focused local validation pending.
+
+- A completed repair may be reopened to `in_progress` only when the latest independent completion verification has outcome `rework_required`.
+- Rework must start strictly after the rework decision timestamp. Attempts without a rework decision or at/before its timestamp are rejected.
+- Reopening clears the current completion timestamp, readiness outcome, restrictions and test results so stale evidence cannot satisfy a later close-out. Earlier completion and verification records remain preserved in the append-only repair progress history.
+- A fresh completion with new test results and a new independent verification is required before return to service. Existing readiness and safety-restriction controls remain in force.
+- Regression coverage exercises premature reopen rejection, valid rework reopening, evidence reset, recommpletion, fresh approval and final release.
+- No database migration required.
+- Branch: `feat/machinery-repair-rework-cycle`; base: `feat/machinery-repair-return-to-service-verification`.
+- Validation: pending focused local API test.
