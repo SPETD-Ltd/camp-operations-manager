@@ -1732,3 +1732,15 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify missing and rejected review blocks, subsequent independent approval, and completion only after approval.
 - Branch: `feat/machinery-repair-labour-approval-gate`; base: `feat/machinery-repair-labour-approval-events`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Require approved labour evidence before repair completion
+
+**Status:** Implemented and locally validated.
+
+- Repair completion now requires the latest independent review decision for every recorded labour entry to be `approved`. Missing or latest-rejected decisions block completion with HTTP 409.
+- Approval must be timestamped strictly before completion. Repairs without recorded labour entries retain the existing workflow.
+- The regression scenario covers missing review, rejection, later independent approval, successful completion, rework reopening, fresh labour evidence and approval before recommpletion.
+- No migration required. The repair row lock serialises completion against labour-entry and review writes.
+- Branch: `feat/machinery-repair-labour-approval-gate`; base: `feat/machinery-repair-labour-approval-events`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 8.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
