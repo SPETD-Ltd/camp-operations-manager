@@ -38,12 +38,14 @@ def upgrade() -> None:
         ["company_id", "maintenance_event_id", "created_at"])
     op.execute("""
         CREATE FUNCTION prevent_machinery_maintenance_finding_mutation()
-        RETURNS trigger AS $
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $function$
         BEGIN
             RAISE EXCEPTION 'machinery maintenance findings are append-only'
                 USING ERRCODE = '55000';
         END;
-        $ LANGUAGE plpgsql
+        $function$
     """)
     op.execute("""
         CREATE TRIGGER trg_machinery_maintenance_findings_immutable
