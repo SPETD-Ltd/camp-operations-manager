@@ -469,6 +469,20 @@ class MachineryRepairAssignmentRead(BaseModel):
     role: str | None
     notes: str | None
 
+ 
+class MachineryRepairAssignmentEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    repair_id: UUID
+    assignment_id: UUID
+    employee_id: UUID
+    event_type: Literal["assigned", "unassigned"]
+    recorded_by_user_id: UUID | None
+    recorded_at: datetime
+    notes: str
+    created_at: datetime
+
 
 class MachineryRepairProgressEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
