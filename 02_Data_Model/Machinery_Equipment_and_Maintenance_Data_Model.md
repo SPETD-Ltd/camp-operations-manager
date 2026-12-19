@@ -1757,3 +1757,16 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - Supports inclusive date bounds and bounded pagination over operator groups.
 - Historical employee identity is displayed from the company-scoped employee record; the report does not infer fuel consumption, operator efficiency or responsibility beyond the recorded issue attribution.
 - Reuses existing machinery fuel attribution and inventory issue records. No new table, migration, inventory movement or sync-policy change.
+
+
+## Machinery fuel issue project summary reporting — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded fuel issues by the project attached to the authoritative inventory stock request.
+- Reports issue count and litres issued per project, including metered/manual issue counts and overall totals.
+- Preserves issues without a project attribution as an explicit unassigned group rather than dropping them.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Project names and codes are read from the company-scoped project record; no project status or current activity filter rewrites historical attribution.
+- Explicitly reports issued quantity, not measured consumption. No cost valuation, fuel-consumption or project-efficiency inference is introduced.
+- Reuses existing machinery fuel issue and inventory issue records. No new table, migration, inventory movement or sync-policy change.
