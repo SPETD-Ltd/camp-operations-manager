@@ -1700,3 +1700,17 @@ This captures structured inspection evidence without prematurely introducing a c
 
 
 **Implementation references:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; API `POST/GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues`.
+
+
+
+## Machinery meter reading correction and voiding — 19 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+- Added append-only correction records for immutable machinery meter readings.
+- Management can correct a reading's effective value or void an erroneous reading, with a mandatory reason and authenticated recorder.
+- Corrections are limited to one decision per original reading; the original observation remains unchanged and correction history is separately retrievable.
+- Corrections are rejected if they would create a decreasing effective meter sequence or duplicate effective timestamps.
+- No original reading is deleted or overwritten; no telematics or automated meter-source assumptions are introduced.
+
+**Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; correction and history APIs in `app/api/machinery.py`.

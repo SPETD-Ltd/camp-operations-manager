@@ -423,3 +423,41 @@ class MachineryOperatorAssignmentRead(BaseModel):
     assigned_by_user_id: UUID
     notes: str | None
     created_at: datetime
+
+
+
+class MachineryMeterReadingCorrectionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["corrected", "voided"]
+    corrected_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A correction reason is required")
+        return value
+
+    @model_validator(mode="after")
+    def validate_action_value(self):
+        if self.action == "corrected" and self.corrected_value is None:
+            raise ValueError("A corrected meter reading value is required")
+        if self.action == "voided" and self.corrected_value is not None:
+            raise ValueError("A voided meter reading cannot have a corrected value")
+        return self
+
+
+class MachineryMeterReadingCorrectionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    original_reading_id: UUID
+    action: str
+    corrected_value: Decimal | None
+    reason: str
+    recorded_by_user_id: UUID
+    created_at: datetime

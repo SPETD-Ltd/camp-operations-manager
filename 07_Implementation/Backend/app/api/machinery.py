@@ -17,6 +17,7 @@ from app.models import (
     MachineryCategory,
     MachineryLifecycleEvent,
     MachineryMeterReading,
+    MachineryMeterReadingCorrection,
     MachineryOperatorAssignment,
     MachineryProjectAssignment,
     MachineryTypeAuthorisationRequirement,
@@ -35,6 +36,8 @@ from app.schemas.machinery import (
     MachineryLifecycleEventRead,
     MachineryMeterReadingCreate,
     MachineryMeterReadingRead,
+    MachineryMeterReadingCorrectionCreate,
+    MachineryMeterReadingCorrectionRead,
     MachineryOperatorAssignmentCreate,
     MachineryOperatorAssignmentEnd,
     MachineryOperatorAssignmentRead,
@@ -921,6 +924,155 @@ def record_machinery_meter_reading(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.post(
+    "/assets/{asset_id}/meter-readings/{reading_id}/correction",
+    response_model=MachineryMeterReadingCorrectionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def correct_machinery_meter_reading(
+    company_id: UUID,
+    asset_id: UUID,
+    reading_id: UUID,
+    payload: MachineryMeterReadingCorrectionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    asset = db.scalar(
+        select(MachineryAsset).where(
+            MachineryAsset.id == asset_id,
+            MachineryAsset.company_id == company_id,
+        ).with_for_update()
+    )
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    reading = db.scalar(
+        select(MachineryMeterReading).where(
+            MachineryMeterReading.id == reading_id,
+            MachineryMeterReading.company_id == company_id,
+            MachineryMeterReading.machinery_asset_id == asset_id,
+        ).with_for_update()
+    )
+    if reading is None:
+        raise HTTPException(status_code=404, detail="Machinery meter reading not found.")
+    existing_correction = db.scalar(
+        select(MachineryMeterReadingCorrection).where(
+            MachineryMeterReadingCorrection.company_id == company_id,
+            MachineryMeterReadingCorrection.original_reading_id == reading_id,
+        )
+    )
+    if existing_correction is not None:
+        raise HTTPException(status_code=409, detail="This meter reading already has a correction or voiding record.")
+
+    readings = db.scalars(
+        select(MachineryMeterReading).where(
+            MachineryMeterReading.company_id == company_id,
+            MachineryMeterReading.machinery_asset_id == asset_id,
+            MachineryMeterReading.meter_type == reading.meter_type,
+        ).order_by(MachineryMeterReading.reading_at, MachineryMeterReading.id)
+    ).all()
+    corrections = db.scalars(
+        select(MachineryMeterReadingCorrection).where(
+            MachineryMeterReadingCorrection.company_id == company_id,
+            MachineryMeterReadingCorrection.original_reading_id.in_([item.id for item in readings]),
+        )
+    ).all()
+    correction_by_reading = {item.original_reading_id: item for item in corrections}
+    effective = []
+    for item in readings:
+        correction = correction_by_reading.get(item.id)
+        if item.id == reading_id:
+            if payload.action == "voided":
+                continue
+            value = payload.corrected_value
+        elif correction is not None:
+            if correction.action == "voided":
+                continue
+            value = correction.corrected_value
+        else:
+            value = item.reading_value
+        effective.append((item.reading_at, item.id, value))
+
+    effective.sort(key=lambda item: (item[0], str(item[1])))
+    previous_value = None
+    previous_timestamp = None
+    for timestamp, effective_id, value in effective:
+        if previous_timestamp == timestamp:
+            raise HTTPException(status_code=409, detail="Effective meter readings cannot share a timestamp.")
+        if previous_value is not None and value < previous_value:
+            raise HTTPException(status_code=422, detail="The correction would make meter readings decrease over time.")
+        previous_timestamp = timestamp
+        previous_value = value
+
+    correction = MachineryMeterReadingCorrection(
+        company_id=company_id,
+        original_reading_id=reading_id,
+        action=payload.action,
+        corrected_value=payload.corrected_value,
+        reason=payload.reason,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(correction)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id, "machinery_meter_reading_correction", correction.id,
+            "machinery_meter_reading.corrected" if payload.action == "corrected" else "machinery_meter_reading.voided",
+            {
+                "asset_id": str(asset_id),
+                "original_reading_id": str(reading_id),
+                "action": payload.action,
+                "corrected_value": str(payload.corrected_value) if payload.corrected_value is not None else None,
+                "reason": payload.reason,
+            },
+        )
+        db.commit()
+        db.refresh(correction)
+        return correction
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The meter reading already has a correction or conflicts with existing data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/meter-reading-corrections",
+    response_model=list[MachineryMeterReadingCorrectionRead],
+)
+def list_machinery_meter_reading_corrections(
+    company_id: UUID,
+    asset_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    return db.scalars(
+        select(MachineryMeterReadingCorrection).where(
+            MachineryMeterReadingCorrection.company_id == company_id,
+            MachineryMeterReadingCorrection.original_reading_id.in_(
+                select(MachineryMeterReading.id).where(
+                    MachineryMeterReading.company_id == company_id,
+                    MachineryMeterReading.machinery_asset_id == asset_id,
+                )
+            ),
+        ).order_by(
+            MachineryMeterReadingCorrection.created_at.desc(),
+            MachineryMeterReadingCorrection.id.desc(),
+        ).offset(offset).limit(limit)
+    ).all()
 
 
 @router.get(

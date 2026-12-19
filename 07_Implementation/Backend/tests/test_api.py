@@ -89,7 +89,7 @@ from app.models import (
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
-    MachineryOperatorAssignment, MachineryMeterReading,
+    MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
@@ -394,6 +394,7 @@ def api_context():
         db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id))
         db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id))
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
+        db.execute(delete(MachineryMeterReadingCorrection).where(MachineryMeterReadingCorrection.company_id == company_id))
         db.execute(delete(MachineryMeterReading).where(MachineryMeterReading.company_id == company_id))
         db.execute(delete(MachineryLifecycleEvent).where(MachineryLifecycleEvent.company_id == company_id))
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
@@ -20823,3 +20824,103 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     assert duplicate.status_code == 409, duplicate.text
 
 
+
+
+
+def test_machinery_meter_reading_corrections_preserve_history_and_monotonicity(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "METER-COR-001", "name": "Meter Correction Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    first_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    second_at = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    first = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "100", "unit": "hours",
+              "reading_at": first_at.isoformat(), "source": "manual"},
+    )
+    second = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "120", "unit": "hours",
+              "reading_at": second_at.isoformat(), "source": "manual"},
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+
+    invalid = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{first.json()['id']}/correction",
+        headers=headers,
+        json={"action": "corrected", "corrected_value": "125", "reason": "Incorrect transcription"},
+    )
+    assert invalid.status_code == 422, invalid.text
+
+    corrected = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{first.json()['id']}/correction",
+        headers=headers,
+        json={"action": "corrected", "corrected_value": "110", "reason": "Verified against dashboard photograph"},
+    )
+    assert corrected.status_code == 201, corrected.text
+    assert corrected.json()["original_reading_id"] == first.json()["id"]
+    assert corrected.json()["corrected_value"] == "110.00"
+
+    duplicate = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{first.json()['id']}/correction",
+        headers=headers,
+        json={"action": "voided", "reason": "Duplicate entry"},
+    )
+    assert duplicate.status_code == 409, duplicate.text
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-reading-corrections",
+        headers=headers,
+    )
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 1
+    assert history.json()[0]["reason"] == "Verified against dashboard photograph"
+
+
+def test_machinery_meter_reading_can_be_voided_without_deleting_original(api_context):
+    from datetime import datetime, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "METER-VOID-001", "name": "Meter Void Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    reading = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "100", "unit": "hours",
+              "reading_at": datetime.now(timezone.utc).isoformat(), "source": "manual"},
+    )
+    assert reading.status_code == 201, reading.text
+    voided = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{reading.json()['id']}/correction",
+        headers=headers,
+        json={"action": "voided", "reason": "Reading entered against the wrong asset"},
+    )
+    assert voided.status_code == 201, voided.text
+    original = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+    )
+    assert original.status_code == 200, original.text
+    assert any(item["id"] == reading.json()["id"] for item in original.json())
