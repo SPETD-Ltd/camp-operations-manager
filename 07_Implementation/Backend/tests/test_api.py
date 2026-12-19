@@ -22307,7 +22307,7 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
             f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
             headers=headers,
             json={"reported_by_employee_id": employee_id,
-                  "reported_at": (now + timedelta(seconds=number)).isoformat(),
+                  "reported_at": (now - timedelta(minutes=2) + timedelta(seconds=number)).isoformat(),
                   "description": description, "machine_stopped": True},
         )
         assert response.status_code == 201, response.text
