@@ -10,7 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
-    MachineryDefect, MachineryRepair, MachineryRepairDefect,
+    MachineryDefect, MachineryDefectLifecycleEvent, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -20,7 +20,7 @@ from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
-    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition,
+    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
@@ -390,6 +390,33 @@ def list_defects(
                       .offset(offset).limit(limit)).all()
 
 
+@router.get(
+    "/defects/{defect_id}/lifecycle-events",
+    response_model=list[MachineryDefectLifecycleEventRead],
+)
+def list_defect_lifecycle_events(
+    company_id: UUID, defect_id: UUID,
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    defect = db.scalar(select(MachineryDefect.id).where(
+        MachineryDefect.id == defect_id, MachineryDefect.company_id == company_id,
+    ))
+    if defect is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    return db.scalars(
+        select(MachineryDefectLifecycleEvent).where(
+            MachineryDefectLifecycleEvent.company_id == company_id,
+            MachineryDefectLifecycleEvent.defect_id == defect_id,
+        ).order_by(
+            MachineryDefectLifecycleEvent.recorded_at,
+            MachineryDefectLifecycleEvent.created_at,
+            MachineryDefectLifecycleEvent.id,
+        ).offset(offset).limit(limit)
+    ).all()
+
+
 @router.post("/defects/{defect_id}/transition", response_model=MachineryDefectRead)
 def transition_defect(
     company_id: UUID, defect_id: UUID, payload: MachineryDefectTransition,
@@ -480,6 +507,17 @@ def transition_defect(
         defect.resolution_notes = None
     elif payload.status == "accepted_risk":
         defect.resolution_notes = payload.notes
+
+    db.add(MachineryDefectLifecycleEvent(
+        company_id=company_id,
+        defect_id=defect.id,
+        recorded_by_employee_id=employee.id,
+        created_by_user_id=auth.user.id,
+        previous_status=previous,
+        new_status=defect.status,
+        recorded_at=payload.recorded_at,
+        notes=payload.notes,
+    ))
 
     _audit(
         db, auth, request, company_id, "machinery_defect", defect.id,
