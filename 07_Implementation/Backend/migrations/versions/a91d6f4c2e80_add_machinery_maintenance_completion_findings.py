@@ -36,8 +36,24 @@ def upgrade() -> None:
     )
     op.create_index("ix_machinery_maintenance_finding_event_time", "machinery_maintenance_findings",
         ["company_id", "maintenance_event_id", "created_at"])
+    op.execute("""
+        CREATE FUNCTION prevent_machinery_maintenance_finding_mutation()
+        RETURNS trigger AS $
+        BEGIN
+            RAISE EXCEPTION 'machinery maintenance findings are append-only'
+                USING ERRCODE = '55000';
+        END;
+        $ LANGUAGE plpgsql
+    """)
+    op.execute("""
+        CREATE TRIGGER trg_machinery_maintenance_findings_immutable
+        BEFORE UPDATE OR DELETE ON machinery_maintenance_findings
+        FOR EACH ROW EXECUTE FUNCTION prevent_machinery_maintenance_finding_mutation()
+    """)
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_machinery_maintenance_findings_immutable ON machinery_maintenance_findings")
+    op.execute("DROP FUNCTION IF EXISTS prevent_machinery_maintenance_finding_mutation()")
     op.drop_index("ix_machinery_maintenance_finding_event_time", table_name="machinery_maintenance_findings")
     op.drop_table("machinery_maintenance_findings")
