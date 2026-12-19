@@ -22816,6 +22816,25 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert completed.json()["status"] == "completed"
     assert completed.json()["test_results"] == "Hydraulic pressure test passed with no leaks."
 
+    post_closeout_labour_review = client.post(approval_url, headers=headers, json={
+        "approved_by_employee_id": verifier_id,
+        "outcome": "approved",
+        "decided_at": (now + timedelta(minutes=4, seconds=30)).isoformat(),
+        "notes": "A completed repair must not accept further labour decisions.",
+    })
+    assert post_closeout_labour_review.status_code == 409, post_closeout_labour_review.text
+
+    post_closeout_assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments",
+        headers=headers,
+        json={
+            "employee_id": verifier_id,
+            "assigned_at": (now + timedelta(minutes=4, seconds=40)).isoformat(),
+            "role": "post-closeout test assignment",
+        },
+    )
+    assert post_closeout_assignment.status_code == 409, post_closeout_assignment.text
+
     verification_url = (
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications"
     )
