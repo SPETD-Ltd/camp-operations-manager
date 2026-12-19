@@ -1848,3 +1848,10 @@ A read-only maintenance-event execution summary combines recorded employee labou
 - No cost valuation, payroll calculation, stock movement or maintenance lifecycle change is introduced.
 
 **Implementation:** `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
+
+
+## Maintenance completion findings and follow-up records
+
+Maintenance completion records support a separate, append-only history of structured observations and recommendations. Each entry has a type (observation, recommendation or follow-up), title, description, company-scoped maintenance event, recording user and creation timestamp. Entries can only be added to completed maintenance events; history is readable with bounded pagination and each addition emits an audit event. These records are not formal machinery defects and do not create repair work orders, alter asset readiness, reopen completed maintenance or change inventory, labour or maintenance status. Historical evidence is corrected by adding a further entry rather than editing or deleting an existing one.
+
+**Implementation:** `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
