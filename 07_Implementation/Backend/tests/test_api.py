@@ -19682,15 +19682,8 @@ def test_machinery_repair_mechanic_assignments_and_progress_history(api_context)
         employee = Employee(company_id=company_id, employee_number="LABOUR-EMP-01",
                             first_name="Workshop", last_name="Mechanic")
         db.add(employee)
-        reviewer = Employee(
-            company_id=company_id,
-            employee_number=f"REPAIR-VERIFY-{uuid.uuid4().hex[:8].upper()}",
-            first_name="Workshop", last_name="Supervisor",
-        )
-        db.add(reviewer)
         db.commit()
         employee_id = str(employee.id)
-        verifier_id = str(reviewer.id)
 
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
@@ -22635,9 +22628,15 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
             employee_number=f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop", last_name="Mechanic",
         )
-        db.add(employee)
+        reviewer = Employee(
+            company_id=company_id,
+            employee_number=f"REPAIR-VERIFY-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop", last_name="Supervisor",
+        )
+        db.add_all([employee, reviewer])
         db.commit()
         employee_id = str(employee.id)
+        verifier_id = str(reviewer.id)
 
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
@@ -22682,7 +22681,10 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "work_performed": "Replaced damaged hydraulic hose and checked connections",
         "readiness_outcome": "ready",
     }
-    missing_review = client.post(base, headers=headers, json=completion)
+    missing_review = client.post(
+        base, headers=headers,
+        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks."},
+    )
     assert missing_review.status_code == 409, missing_review.text
 
     rejected_review = client.post(approval_url, headers=headers, json={
@@ -22720,11 +22722,10 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications"
     )
     same_mechanic = client.post(
-        verification_url,
-        headers=headers,
+        verification_url, headers=headers,
         json={
             "verified_by_employee_id": employee_id,
-            "verified_at": (now + timedelta(minutes=11)).isoformat(),
+            "verified_at": (now + timedelta(minutes=5)).isoformat(),
             "outcome": "approved",
             "notes": "The completing mechanic cannot independently verify this work.",
         },
@@ -22732,11 +22733,10 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert same_mechanic.status_code == 409, same_mechanic.text
 
     verification = client.post(
-        verification_url,
-        headers=headers,
+        verification_url, headers=headers,
         json={
             "verified_by_employee_id": verifier_id,
-            "verified_at": (now + timedelta(minutes=11)).isoformat(),
+            "verified_at": (now + timedelta(minutes=5)).isoformat(),
             "outcome": "approved",
             "notes": "Independent pressure test and visual inspection passed.",
         },
@@ -22746,37 +22746,37 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert verification.json()["event_type"] == "readiness_decision"
     assert verification.json()["notes"].startswith("completion_verification_outcome=approved")
 
-    return_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
+    return_url = base
     premature_return = client.post(return_url, headers=headers, json={
         "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=5)).isoformat(),
         "notes": "Attempt before independent verification.",
     })
     assert premature_return.status_code == 409, premature_return.text
 
     rework = client.post(verification_url, headers=headers, json={
         "verified_by_employee_id": verifier_id,
-        "verified_at": (now + timedelta(minutes=11)).isoformat(),
+        "verified_at": (now + timedelta(minutes=6)).isoformat(),
         "outcome": "rework_required", "notes": "Retighten the mounting bracket and retest.",
     })
     assert rework.status_code == 201, rework.text
     blocked_return = client.post(return_url, headers=headers, json={
         "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=7)).isoformat(),
         "notes": "Latest verification requires rework.",
     })
     assert blocked_return.status_code == 409, blocked_return.text
 
     premature_rework = client.post(return_url, headers=headers, json={
         "status": "in_progress", "recorded_by_employee_id": employee_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=6)).isoformat(),
         "notes": "Attempt to reopen before the rework decision.",
     })
     assert premature_rework.status_code == 409, premature_rework.text
 
     reopened = client.post(return_url, headers=headers, json={
         "status": "in_progress", "recorded_by_employee_id": employee_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=8)).isoformat(),
         "notes": "Reopened for the independently identified corrective work.",
         "work_performed": "Retightened mounting bracket and repeated pressure test.",
     })
@@ -22786,9 +22786,28 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert reopened.json()["readiness_outcome"] is None
     assert reopened.json()["test_results"] is None
 
+    second_labour = client.post(labour_url, headers=headers, json={
+        "employee_id": employee_id,
+        "worked_at": (now + timedelta(minutes=8)).isoformat(),
+        "minutes_spent": 1,
+        "work_description": "Retightened mounting bracket and repeated pressure test.",
+    })
+    assert second_labour.status_code == 201, second_labour.text
+    second_approval = client.post(
+        f"{labour_url}/{second_labour.json()['id']}/approvals",
+        headers=headers,
+        json={
+            "approved_by_employee_id": verifier_id,
+            "outcome": "approved",
+            "decided_at": (now + timedelta(minutes=8, seconds=30)).isoformat(),
+            "notes": "Corrective labour checked and accepted.",
+        },
+    )
+    assert second_approval.status_code == 201, second_approval.text
+
     recommpletion = client.post(return_url, headers=headers, json={
         "status": "completed", "recorded_by_employee_id": employee_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=9)).isoformat(),
         "notes": "Corrective work completed and retested.",
         "work_performed": "Retightened mounting bracket and repeated pressure test.",
         "readiness_outcome": "ready",
@@ -22798,7 +22817,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
 
     final_approval = client.post(verification_url, headers=headers, json={
         "verified_by_employee_id": verifier_id,
-        "verified_at": (now + timedelta(minutes=11)).isoformat(),
+        "verified_at": (now + timedelta(minutes=10)).isoformat(),
         "outcome": "approved", "notes": "Corrective work checked; final functional test passed.",
     })
     assert final_approval.status_code == 201, final_approval.text
@@ -22809,7 +22828,6 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     })
     assert returned.status_code == 200, returned.text
     assert returned.json()["status"] == "returned_to_service"
-
 
 
 def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_context):
