@@ -23307,3 +23307,47 @@ def test_machinery_defect_cannot_close_while_linked_repair_is_active(api_context
     assert still_accepted.status_code == 200, still_accepted.text
     assert next(item for item in still_accepted.json()
                 if item["id"] == defect.json()["id"])["status"] == "accepted_risk"
+
+
+def test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expires(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryCategory, MachineryType, MachineryAsset, SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget, SafetyOperationalRestriction, SafetyRestrictionTarget
+
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:8].upper()
+        employee = Employee(company_id=company_id, employee_number=f"RISK-{suffix}", first_name="Safety", last_name="Officer")
+        category = MachineryCategory(company_id=company_id, code=f"RISK-{suffix}", name="Risk closeout category", created_by_user_id=user_id)
+        db.add_all([employee, category])
+        db.flush()
+        machinery_type = MachineryType(company_id=company_id, category_id=category.id, code=f"RISK-TYPE-{suffix}", name="Risk closeout machine", created_by_user_id=user_id)
+        db.add(machinery_type)
+        db.flush()
+        asset = MachineryAsset(company_id=company_id, asset_code=f"RISK-ASSET-{suffix}", name="Restricted risk closeout machine", machinery_type_id=machinery_type.id, created_by_user_id=user_id)
+        db.add(asset)
+        db.flush()
+        hazard = SafetyHazard(company_id=company_id, hazard_code=f"RISK-HAZ-{suffix}", reported_at=now, reported_by_employee_id=employee.id, machinery_asset_id=asset.id, category="company_specific_machine_hazard", severity="high", status="immediate_action", description="Machine remains subject to a documented safety risk.", immediate_action="Keep machine restricted.", created_by_user_id=user_id)
+        db.add(hazard)
+        db.flush()
+        stop = SafetyStopWorkAction(company_id=company_id, action_code=f"RISK-STOP-{suffix}", hazard_id=hazard.id, stopped_by_employee_id=employee.id, stopped_at=now, scope_type="machine", reason="Safety risk remains unresolved.", protective_measures="Machine isolated.", status="active", created_by_user_id=user_id)
+        db.add(stop)
+        db.flush()
+        db.add(SafetyStopWorkTarget(company_id=company_id, stop_work_action_id=stop.id, target_type="machine", machinery_asset_id=asset.id))
+        restriction = SafetyOperationalRestriction(company_id=company_id, restriction_code=f"RISK-REST-{suffix}", hazard_id=hazard.id, stop_work_action_id=stop.id, restriction_type="machinery_prohibited", severity="high", status="active", management_approval_required=False, reason="Do not operate until the safety risk is reassessed.", controls="Keep machine isolated.", imposed_at=now, expires_at=now + timedelta(minutes=1), imposed_by_employee_id=employee.id, created_by_user_id=user_id)
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(company_id=company_id, restriction_id=restriction.id, target_type="machine", machinery_asset_id=asset.id))
+        db.commit()
+        asset_id, employee_id = str(asset.id), str(employee.id)
+
+    defect = client.post(f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects", headers=headers, json={"reported_by_employee_id": employee_id, "reported_at": now.isoformat(), "category": "safety", "severity": "high", "safety_related": True, "operation_restricted": True, "description": "Safety guard is damaged and requires isolation.", "immediate_action": "Machine isolated pending formal risk control."})
+    assert defect.status_code == 201, defect.text
+    url = f"/api/v1/companies/{company_id}/machinery/defects/{defect.json()['id']}/transition"
+    accepted = client.post(url, headers=headers, json={"status": "accepted_risk", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(seconds=10)).isoformat(), "notes": "Risk accepted while the formal restriction remains in force."})
+    assert accepted.status_code == 200, accepted.text
+    closed = client.post(url, headers=headers, json={"status": "closed", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(minutes=2)).isoformat(), "notes": "Attempted closure after restriction expiry."})
+    assert closed.status_code == 409, closed.text
