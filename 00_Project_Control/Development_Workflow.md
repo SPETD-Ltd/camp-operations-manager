@@ -567,3 +567,25 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-repair-planning-rationale`.
 - Require documented commencement evidence when a defect transitions into `in_repair`, while preserving the active linked repair work-order requirement and existing repair-driven transitions.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-repair-commencement-evidence`; base: `feat/machinery-defect-repair-planning-rationale`.
+- Scope: require documented commencement evidence when a machinery defect enters `in_repair`.
+- Implementation: blank or whitespace-only commencement notes are rejected with HTTP 422 before defect state or lifecycle history changes. The existing requirement for a linked repair work order in `in_progress` or `testing` remains active.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify rejection and unchanged `repair_planned` state.
+- **Validation:** Pending focused local API test.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-defect-repair-commencement-evidence`; base: `feat/machinery-defect-repair-planning-rationale`.
+- Defect transitions into `in_repair` now require nonblank documented work-start evidence. Blank or whitespace-only notes are rejected with HTTP 422 before defect state or lifecycle history changes. The linked repair must still be `in_progress` or `testing`. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 14.13s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#215 — Require commencement evidence for machinery defect repairs](https://github.com/SPETD-Ltd/camp-operations-manager/pull/215), targeting `feat/machinery-defect-repair-planning-rationale`; open, draft and unmerged.
+
+### Next feature
+
+- Continue defect lifecycle controls on a new branch stacked on `feat/machinery-defect-repair-commencement-evidence`.
+- Require nonblank documented final review and disposition evidence when a defect is closed, rejecting whitespace-only closeout notes before state/history mutation.

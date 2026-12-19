@@ -20370,6 +20370,39 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     )
     assert linked_transition.status_code == 409, linked_transition.text
 
+    # Entering in_repair requires a recorded commencement note, even when a
+    # linked repair exists. Rejected evidence must not advance defect state.
+    linked_assessment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/defects/{linked_defect.json()['id']}/transition",
+        headers=headers,
+        json={"status": "assessed", "recorded_by_employee_id": employee_id,
+              "recorded_at": (now + timedelta(seconds=6)).isoformat(),
+              "notes": "Hydraulic fitting inspected and repair scope confirmed"},
+    )
+    assert linked_assessment.status_code == 200, linked_assessment.text
+    linked_plan = client.post(
+        f"/api/v1/companies/{company_id}/machinery/defects/{linked_defect.json()['id']}/transition",
+        headers=headers,
+        json={"status": "repair_planned", "recorded_by_employee_id": employee_id,
+              "recorded_at": (now + timedelta(seconds=7)).isoformat(),
+              "notes": "Replace fitting and pressure-test hydraulic circuit"},
+    )
+    assert linked_plan.status_code == 200, linked_plan.text
+    missing_commencement_evidence = client.post(
+        f"/api/v1/companies/{company_id}/machinery/defects/{linked_defect.json()['id']}/transition",
+        headers=headers,
+        json={"status": "in_repair", "recorded_by_employee_id": employee_id,
+              "recorded_at": (now + timedelta(seconds=8)).isoformat(), "notes": "   "},
+    )
+    assert missing_commencement_evidence.status_code == 422, missing_commencement_evidence.text
+    unchanged_after_missing_commencement = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert unchanged_after_missing_commencement.status_code == 200, unchanged_after_missing_commencement.text
+    assert any(item["id"] == linked_defect.json()["id"] and item["status"] == "repair_planned"
+               for item in unchanged_after_missing_commencement.json())
+
     defects = client.get(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects?status=closed",
         headers=headers,
