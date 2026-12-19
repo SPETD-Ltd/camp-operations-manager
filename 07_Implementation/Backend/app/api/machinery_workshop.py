@@ -776,6 +776,54 @@ def list_repairs(
                       .offset(offset).limit(limit)).all()
 
 
+@router.get("/repairs/{repair_id}/breakdowns", response_model=list[MachineryBreakdownRead])
+def list_repair_breakdowns(
+    company_id: UUID, repair_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(
+        select(MachineryBreakdown)
+        .join(MachineryBreakdownRepair,
+            (MachineryBreakdownRepair.breakdown_id == MachineryBreakdown.id)
+            & (MachineryBreakdownRepair.company_id == MachineryBreakdown.company_id))
+        .where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.repair_id == repair.id,
+        )
+        .order_by(MachineryBreakdown.reported_at, MachineryBreakdown.id)
+    ).all()
+
+
+@router.get("/breakdowns/{breakdown_id}/repairs", response_model=list[MachineryRepairRead])
+def list_breakdown_repairs(
+    company_id: UUID, breakdown_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    breakdown = db.scalar(select(MachineryBreakdown).where(
+        MachineryBreakdown.id == breakdown_id, MachineryBreakdown.company_id == company_id,
+    ))
+    if breakdown is None:
+        raise HTTPException(404, "Machinery breakdown not found.")
+    return db.scalars(
+        select(MachineryRepair)
+        .join(MachineryBreakdownRepair,
+            (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+            & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
+        .where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.breakdown_id == breakdown.id,
+        )
+        .order_by(MachineryRepair.created_at, MachineryRepair.id)
+    ).all()
+
+
 @router.post("/repairs/{repair_id}/transition", response_model=MachineryRepairRead)
 def transition_repair(
     company_id: UUID, repair_id: UUID, payload: MachineryRepairTransition, request: Request,
