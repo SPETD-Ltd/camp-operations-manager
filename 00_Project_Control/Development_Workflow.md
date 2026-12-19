@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance completion findings are implemented and locally validated; draft PR recorded below.
+**State:** Machinery maintenance completion findings are implemented and locally validated; draft PR #177 recorded below.
 
 ### Most recently completed feature
 
@@ -65,13 +65,12 @@
 - Base: `feat/machinery-maintenance-execution-summary`
 - Implementation: structured append-only observation, recommendation and follow-up records for completed maintenance events, with company-scoped ownership, permissions, audit events and event-level history. Findings remain distinct from formal defects and do not change machinery readiness or create work orders.
 - Migration: `a91d6f4c2e80`.
-- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 9.36s**. Migration `a91d6f4c2e80` upgraded successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: pending creation, targeting `feat/machinery-maintenance-execution-summary`.
+- Validation: `alembic upgrade heads` successfully applied migration `a91d6f4c2e80`; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. The test confirms database-level UPDATE and DELETE rejection by the append-only trigger. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#177 — Add machinery maintenance completion findings](https://github.com/SPETD-Ltd/camp-operations-manager/pull/177), targeting `feat/machinery-maintenance-execution-summary`; open, draft and unmerged.
 
 ### Immediate next steps
 
-1. Create the draft PR targeting `feat/machinery-maintenance-execution-summary`; keep it open and unmerged.
-2. Continue to the next feature without re-auditing green modules.
+1. Continue to the next feature without re-auditing green modules; PR #177 is already open, draft and unmerged.
 
 ### Previous green checkpoints
 
