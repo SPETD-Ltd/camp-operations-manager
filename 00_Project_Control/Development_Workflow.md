@@ -352,3 +352,16 @@ Continue machinery repair labour controls on a new feature branch stacked on `fe
 ### Current next-step checkpoint
 
 Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-gate`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-approval-gate`
+- Base: `feat/machinery-repair-labour-approval-events`
+- Implementation: repair completion now requires the latest independent review of every recorded labour entry to be `approved`. Missing or rejected decisions block completion, and approval must precede completion. The regression test covers rejected and missing reviews, subsequent approval, completion, rework, fresh labour approval and recommpletion.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 8.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. No migration required.
+- Draft PR: pending creation; target `feat/machinery-repair-labour-approval-events`.
+
+### Next feature
+
+Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-gate`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
