@@ -1,13 +1,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
+    Employee,
     InventoryItem,
     InventoryLocation,
     InventoryStockIssue,
@@ -16,6 +17,7 @@ from app.models import (
     InventoryStockTransactionLine,
     MachineryFuelIssue,
     MachineryMaintenanceEvent,
+    MachineryMaintenanceLabourEntry,
     MachineryMaintenancePartIssue,
     MachineryRepairPartIssue,
 )
@@ -23,6 +25,7 @@ from app.request_context import get_client_ip
 from app.schemas.machinery_maintenance_parts import (
     MaintenancePartIssueCreate,
     MaintenancePartIssueRead,
+    MaintenanceExecutionSummaryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -224,3 +227,109 @@ def list_maintenance_parts_issues(
             MachineryMaintenancePartIssue.id.desc(),
         ).offset(offset).limit(limit)
     ).all()
+
+
+
+@router.get(
+    "/maintenance-events/{event_id}/execution-summary",
+    response_model=MaintenanceExecutionSummaryRead,
+)
+def get_maintenance_execution_summary(
+    company_id: UUID,
+    event_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Read-only roll-up of recorded labour and inventory parts issued to an event."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+
+    event = db.scalar(select(MachineryMaintenanceEvent).where(
+        MachineryMaintenanceEvent.id == event_id,
+        MachineryMaintenanceEvent.company_id == company_id,
+    ))
+    if event is None:
+        raise HTTPException(404, "Maintenance event not found.")
+
+    labour_rows = db.execute(
+        select(
+            Employee.id,
+            Employee.employee_number,
+            Employee.first_name,
+            Employee.last_name,
+            func.count(MachineryMaintenanceLabourEntry.id),
+            func.coalesce(func.sum(MachineryMaintenanceLabourEntry.minutes_spent), 0),
+        )
+        .join(
+            MachineryMaintenanceLabourEntry,
+            (MachineryMaintenanceLabourEntry.employee_id == Employee.id)
+            & (MachineryMaintenanceLabourEntry.company_id == Employee.company_id),
+        )
+        .where(
+            MachineryMaintenanceLabourEntry.company_id == company_id,
+            MachineryMaintenanceLabourEntry.maintenance_event_id == event_id,
+        )
+        .group_by(Employee.id, Employee.employee_number, Employee.first_name, Employee.last_name)
+        .order_by(Employee.employee_number, Employee.id)
+    ).all()
+
+    parts_rows = db.execute(
+        select(
+            InventoryItem.id,
+            InventoryItem.item_code,
+            InventoryItem.name,
+            MachineryMaintenancePartIssue.unit,
+            func.count(MachineryMaintenancePartIssue.id),
+            func.sum(MachineryMaintenancePartIssue.quantity),
+        )
+        .join(
+            MachineryMaintenancePartIssue,
+            (MachineryMaintenancePartIssue.item_id == InventoryItem.id)
+            & (MachineryMaintenancePartIssue.company_id == InventoryItem.company_id),
+        )
+        .where(
+            MachineryMaintenancePartIssue.company_id == company_id,
+            MachineryMaintenancePartIssue.maintenance_event_id == event_id,
+        )
+        .group_by(
+            InventoryItem.id, InventoryItem.item_code, InventoryItem.name,
+            MachineryMaintenancePartIssue.unit,
+        )
+        .order_by(InventoryItem.item_code, MachineryMaintenancePartIssue.unit, InventoryItem.id)
+    ).all()
+
+    labour = [
+        {
+            "employee_id": row[0],
+            "employee_number": row[1],
+            "first_name": row[2],
+            "last_name": row[3],
+            "entry_count": row[4],
+            "total_minutes": row[5],
+        }
+        for row in labour_rows
+    ]
+    parts = [
+        {
+            "item_id": row[0],
+            "item_code": row[1],
+            "item_name": row[2],
+            "unit": row[3],
+            "issue_count": row[4],
+            "quantity_issued": row[5],
+        }
+        for row in parts_rows
+    ]
+    return {
+        "event_id": event.id,
+        "machinery_asset_id": event.machinery_asset_id,
+        "status": event.status,
+        "started_at": event.started_at,
+        "performed_at": event.performed_at,
+        "labour_entry_count": sum(item["entry_count"] for item in labour),
+        "total_labour_minutes": sum(item["total_minutes"] for item in labour),
+        "labour_by_employee": labour,
+        "parts_issue_count": sum(item["issue_count"] for item in parts),
+        "parts_issued": parts,
+        "measure": "issued_quantity_not_consumption",
+    }

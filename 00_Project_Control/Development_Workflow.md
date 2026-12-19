@@ -48,42 +48,37 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance parts issue linkage is implemented and locally validated. The next feature should be selected and started on a new branch stacked on this feature.
+**State:** Machinery maintenance execution summary is complete and locally validated. The next feature is ready to begin.
 
 ### Most recently completed feature
 
 - Branch: `feat/machinery-maintenance-parts-issue-linkage`
 - Base branch: `feat/machinery-maintenance-labour-records`
-- Test worktree: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-parts-issue-linkage-test-20261219`
-- Latest implementation commit before validation documentation: `704086ff870058a2c74142a34abc71f44958e181`.
-- Migration: `c84f1a7d9e20`; it depends on inventory/repair issue schema revision `8a6d3c2e9f41`.
-- The feature links exact posted non-fuel inventory issue lines to maintenance events, records quantity issued rather than assumed consumption, preserves the inventory ledger as authoritative, and prevents duplicate attribution across maintenance, repair and fuel workflows.
-- Validation command: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q`.
-- Result: **14 passed, 227 deselected in 21.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The feature migration was applied successfully to the test database before validation.
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q` — **14 passed, 227 deselected in 21.66s**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `c84f1a7d9e20` was applied successfully before validation.
 - Focused attribution test: **1 passed, 240 deselected in 6.52s**.
-- Draft PR: create against `feat/machinery-maintenance-labour-records`; keep open, draft and unmerged.
+- Progress Log updated with the implementation and validation details.
+- Draft PR: [#175 — Add machinery maintenance parts issue linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/175), targeting `feat/machinery-maintenance-labour-records`; open, draft and unmerged.
+
+### Current feature branch
+
+- Branch: `feat/machinery-maintenance-execution-summary`
+- Base: `feat/machinery-maintenance-parts-issue-linkage`
+- Worktree to create: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-execution-summary-test-20261219`
+- Feature direction: add a read-only maintenance-event execution summary combining recorded labour and linked parts issues. Preserve source records as authoritative; report labour duration and parts issued by item/unit without inventing consumption, valuation or payroll cost.
+- Implementation: read-only event execution summary groups recorded labour by employee and parts by item/unit; source records remain authoritative. No cost, consumption, stock movement, migration or sync-policy inference.
+- Focused local validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation, targeting `feat/machinery-maintenance-parts-issue-linkage`.
 
 ### Immediate next steps
 
-1. Record the green result in the Progress Log and this checkpoint.
-2. Create a draft PR targeting `feat/machinery-maintenance-labour-records`; keep it open and unmerged.
-3. Continue to the next feature on a new branch stacked on `feat/machinery-maintenance-parts-issue-linkage`, without re-auditing this green module.
+1. Create a draft PR targeting `feat/machinery-maintenance-parts-issue-linkage`; keep it open and unmerged.
+2. Continue to the next feature without re-auditing green modules.
 
-### Previous green checkpoint
+### Previous green checkpoints
 
-- Branch: `feat/machinery-maintenance-labour-records`
-- Base: `feat/machinery-maintenance-effective-meter-due-status`
-- Focused command:
-  `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q`
-- Result: **1 passed, 239 deselected in 6.49s**.
-- Draft PR: [#174 — Add machinery maintenance labour records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/174), open, draft and unmerged.
-- Preceding due-status PR: [#173 — Effective-meter maintenance due-status projection](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), open, draft and unmerged.
-
-### Recent completed stack
-
-- #171: Machinery fuel issue meter-interval reporting.
-- #172: Machinery maintenance plan event generation.
-- #173: Effective-meter maintenance due-status projection.
-- #174: Machinery maintenance labour records.
+- [#174 — Add machinery maintenance labour records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/174), open, draft and unmerged; **1 passed, 239 deselected in 6.49s**.
+- [#173 — Effective-meter maintenance due-status projection](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), open, draft and unmerged.
+- [#172 — Machinery maintenance plan event generation](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), open, draft and unmerged.
 
 All stacked PRs remain unmerged until the January 2027 review and integration phase.
