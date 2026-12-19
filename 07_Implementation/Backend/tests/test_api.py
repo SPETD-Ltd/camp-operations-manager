@@ -20967,7 +20967,7 @@ def test_machinery_external_service_records_join_internal_service_history(api_co
 
 def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context):
     from app.database import SessionLocal
-    from app.models import Project
+    from app.models import MachineryRepair, Project
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20981,6 +20981,17 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     )
     assert asset.status_code == 201, asset.text
     asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        repair = MachineryRepair(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
+            repair_code=f"FUEL-REPAIR-{uuid.uuid4().hex[:8].upper()}",
+            status="awaiting_parts", priority="normal",
+            created_by_user_id=user_id,
+        )
+        db.add(repair)
+        db.commit()
+        repair_id = str(repair.id)
 
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
@@ -21180,6 +21191,68 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert record["meter_reading_value"] == "842.50"
     assert record["measurement_method"] == "metered"
 
+    # Link the immutable asset-level fuel attribution to one repair work order.
+    repair_fuel_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/fuel-issues"
+    linked = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
+    assert linked.status_code == 201, linked.text
+    assert linked.json()["repair_id"] == repair_id
+    assert linked.json()["quantity_litres"] == "185.500"
+    listed_repair_fuel = client.get(repair_fuel_url, headers=headers)
+    assert listed_repair_fuel.status_code == 200, listed_repair_fuel.text
+    assert [row["id"] for row in listed_repair_fuel.json()] == [record["id"]]
+
+    duplicate_link = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
+    assert duplicate_link.status_code == 409, duplicate_link.text
+
+    closed_repair = MachineryRepair(
+        company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
+        repair_code=f"FUEL-CLOSED-{uuid.uuid4().hex[:8].upper()}",
+        status="cancelled", priority="normal", created_by_user_id=user_id,
+    )
+    with SessionLocal() as db:
+        db.add(closed_repair)
+        db.commit()
+        closed_repair_id = str(closed_repair.id)
+    closed_link = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{closed_repair_id}/fuel-issues",
+        headers=headers, json={"fuel_issue_id": record["id"]},
+    )
+    assert closed_link.status_code == 409, closed_link.text
+
+    other_asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"FUEL-OTHER-{uuid.uuid4().hex[:6].upper()}",
+              "name": "Other Fuel Excavator", "machinery_type_id": machinery_type["id"]},
+    )
+    assert other_asset.status_code == 201, other_asset.text
+    other_repair = MachineryRepair(
+        company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(other_asset.json()["id"]),
+        repair_code=f"FUEL-OTHER-REPAIR-{uuid.uuid4().hex[:6].upper()}",
+        status="awaiting_parts", priority="normal", created_by_user_id=user_id,
+    )
+    with SessionLocal() as db:
+        db.add(other_repair)
+        db.commit()
+        other_repair_id = str(other_repair.id)
+    cross_asset_link = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{other_repair_id}/fuel-issues",
+        headers=headers, json={"fuel_issue_id": record["id"]},
+    )
+    assert cross_asset_link.status_code == 422, cross_asset_link.text
+
+    execution = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
+        headers=headers,
+    )
+    assert execution.status_code == 200, execution.text
+    execution_data = execution.json()
+    assert execution_data["fuel_issue_count"] == 1
+    assert execution_data["total_fuel_litres_issued"] == "185.500"
+    assert execution_data["fuel_issued"][0]["item_id"] == item_id
+    assert execution_data["fuel_issued"][0]["total_litres_issued"] == "185.500"
+    assert execution_data["measure"] == "issued_quantity_not_consumption"
+
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()] == [record["id"]]
@@ -21193,10 +21266,12 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert summary_data["repair_id"] == repair_id
     assert summary_data["labour_entry_count"] == 0
     assert summary_data["total_labour_minutes"] == 0
-    assert summary_data["parts_issue_count"] == 1
-    assert summary_data["parts_issued"][0]["item_id"] == item_id
-    assert summary_data["parts_issued"][0]["unit"] == "each"
-    assert summary_data["parts_issued"][0]["quantity_issued"] == "185.500"
+    assert summary_data["parts_issue_count"] == 0
+    assert summary_data["parts_issued"] == []
+    assert summary_data["fuel_issue_count"] == 1
+    assert summary_data["total_fuel_litres_issued"] == "185.500"
+    assert summary_data["fuel_issued"][0]["item_id"] == item_id
+    assert summary_data["fuel_issued"][0]["total_litres_issued"] == "185.500"
     assert summary_data["measure"] == "issued_quantity_not_consumption"
 
     summary = client.get(f"{base}/summary", headers=headers)
@@ -21346,7 +21421,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
                 "to_date": now.date().isoformat(), "limit": 1, "offset": 1},
     )
     assert filtered_intervals.status_code == 200, filtered_intervals.text
-    assert len(filtered_intervals.json()) == 1
+    assert len(filtered_intervals.json()) == 1, f"now={now!r}; intervals={interval_rows!r}; filtered={filtered_intervals.json()!r}"
     assert filtered_intervals.json()[0]["interval_status"] == "non_increasing_meter"
 
     invalid_interval_range = client.get(

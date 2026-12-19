@@ -1593,3 +1593,17 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-repair-parts-return-attribution`; base: `feat/machinery-repair-rework-cycle`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 10.05s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Machinery repair fuel issue attribution
+
+**Status:** Implemented and locally validated.
+
+- Added optional repair-work-order linkage to existing machinery fuel issue records. The original asset-level fuel issue remains the inventory attribution record; linking it to a repair does not create another stock movement or duplicate fuel issue.
+- The nullable repair relationship is constrained by company and machinery asset through a composite foreign key. One fuel issue can be attributed to at most one repair because the linkage is stored on the unique fuel issue record.
+- Added `POST /companies/{company_id}/machinery/repairs/{repair_id}/fuel-issues` to link an existing fuel issue and `GET` on the same resource to list repair-linked issues. Closed repairs reject new links; company/asset mismatch and duplicate attribution are rejected. Linkage is audited.
+- Extended the repair execution summary with fuel issue count and litres issued, grouped by inventory item and kept separate from parts and labour. The response explicitly continues to distinguish issued quantity from actual consumption.
+- Migration `c61a8f3d2e90` adds nullable `repair_id`, the composite repair/company/asset foreign key and a repair-time index.
+- Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line` with successful linking, listing, duplicate-link rejection, closed-repair rejection, cross-asset rejection and summary reconciliation.
+- Branch: `feat/machinery-repair-fuel-issue-attribution`; base: `feat/machinery-repair-parts-return-attribution`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 7.11s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.

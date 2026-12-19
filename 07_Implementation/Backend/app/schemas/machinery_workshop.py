@@ -627,6 +627,7 @@ class MachineryFuelIssueRead(BaseModel):
     id: UUID
     company_id: UUID
     machinery_asset_id: UUID
+    repair_id: UUID | None
     stock_issue_id: UUID
     stock_transaction_line_id: UUID
     item_id: UUID
@@ -643,6 +644,20 @@ class MachineryFuelIssueRead(BaseModel):
     notes: str | None
     created_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryRepairFuelIssueCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fuel_issue_id: UUID
+
+
+class MachineryRepairFuelSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    item_code: str
+    item_name: str
+    issue_count: int
+    total_litres_issued: Decimal
 
 
 class MachineryRepairPartIssueCreate(BaseModel):
@@ -799,6 +814,9 @@ class MachineryRepairExecutionSummaryRead(BaseModel):
     labour_by_employee: list[MachineryRepairExecutionLabourSummaryItem]
     parts_issue_count: int
     parts_issued: list[MachineryRepairExecutionPartSummaryItem]
+    fuel_issue_count: int
+    total_fuel_litres_issued: Decimal
+    fuel_issued: list[MachineryRepairFuelSummaryItem]
     measure: str
 
 
