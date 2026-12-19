@@ -531,3 +531,46 @@ class MachineryExternalServiceRecordRead(BaseModel):
     notes: str | None
     created_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryFuelIssueCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stock_transaction_line_id: UUID
+    operator_employee_id: UUID
+    meter_type: Literal["hour_meter", "odometer"] | None = None
+    meter_reading_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    measurement_method: Literal["metered", "manual"]
+    notes: str | None = Field(default=None, max_length=3000)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return _clean(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_meter_pair(self):
+        if (self.meter_type is None) != (self.meter_reading_value is None):
+            raise ValueError("Meter type and meter reading must be provided together")
+        return self
+
+
+class MachineryFuelIssueRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    stock_issue_id: UUID
+    stock_transaction_line_id: UUID
+    item_id: UUID
+    source_location_id: UUID
+    camp_id: UUID | None
+    project_id: UUID | None
+    operator_employee_id: UUID
+    issued_at: datetime
+    quantity_litres: Decimal
+    meter_type: str | None
+    meter_reading_value: Decimal | None
+    measurement_method: str
+    notes: str | None
+    created_by_user_id: UUID
+    created_at: datetime
