@@ -1211,7 +1211,9 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Effective machinery meter reading history
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Completed — focused local API validation passed.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_reading -q`: **3 passed, 233 deselected in 9.80s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 - Added a separate effective-history endpoint that combines immutable original meter observations with their append-only correction/void records.
 - Returns original and effective values, correction state, reason, correction reference and authenticated correcting user.
