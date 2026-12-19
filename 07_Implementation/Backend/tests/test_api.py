@@ -20425,6 +20425,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             quantity_requested=Decimal("185.500"),
             unit="litre",
         )
+        db.add(request_line)
         issuer = User(
             username=f"fuel_issuer_{uuid.uuid4().hex[:12]}",
             email=f"fuel_issuer_{uuid.uuid4().hex[:12]}@example.invalid",
