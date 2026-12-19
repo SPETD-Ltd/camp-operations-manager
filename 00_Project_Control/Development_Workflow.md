@@ -597,4 +597,10 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Scope: require documented final review and disposition evidence when a machinery defect is closed.
 - Implementation: transitions to `closed` now reject blank or whitespace-only notes with HTTP 422 before changing defect state or appending lifecycle history. Existing valid closure paths from `resolved` and `accepted_risk`, including linked-repair and safety-restriction controls, remain in place.
 - Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify whitespace-only closeout rejection and unchanged `resolved` state.
-- **Validation:** pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 12.94s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#216 — Require final review evidence before closing machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/216), targeting `feat/machinery-defect-repair-commencement-evidence`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-closeout-evidence-required`.
+- Next, strengthen the terminal defect workflow with a focused control that ensures closed defects cannot be reopened or mutated through alternate lifecycle/assignment paths.
