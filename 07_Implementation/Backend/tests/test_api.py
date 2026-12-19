@@ -19736,6 +19736,8 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     from datetime import datetime, timedelta, timezone
     from app.database import SessionLocal
     from app.models import Employee
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -19841,8 +19843,6 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
 
     # Labour evidence is append-only at the database boundary, not merely
     # because the API currently exposes no edit or delete route.
-    from sqlalchemy import text
-    from sqlalchemy.exc import DBAPIError
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
             db.execute(
