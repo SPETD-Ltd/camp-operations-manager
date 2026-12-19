@@ -1221,3 +1221,17 @@ A completed design does not automatically mean the software has been implemented
 - Added meter-type filtering and bounded pagination, retaining company/asset scoping.
 - Extended API tests to verify both corrected and voided projections.
 - No migration or sync-policy change.
+
+
+## 2026-12-19 — Machinery meter usage interval reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report deriving usage deltas between consecutive effective meter observations.
+- Approved corrections are applied and voided observations are excluded without deleting or rewriting their source records.
+- Reports both reading references and timestamps, start/end values, usage delta, unit and elapsed seconds.
+- Supports meter-type filtering, inclusive date bounds and bounded pagination. The prior valid observation is retained as the interval start when it predates the selected date range.
+- Explicitly limits the result to measured meter-register change; it does not infer fuel consumption, productive hours, operator performance or availability.
+- Reuses existing readings and append-only correction records. No migration or sync-policy change.
+
+**Validation:** Focused local API validation pending.
