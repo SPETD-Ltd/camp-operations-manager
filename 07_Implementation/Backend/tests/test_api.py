@@ -23025,7 +23025,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert after_handover_defects.status_code == 200, after_handover_defects.text
     after_handover_defect = next(item for item in after_handover_defects.json() if item["id"] == defect.json()["id"])
     assert after_handover_defect["status"] == "resolved"
-    assert after_handover_defect["resolved_at"] == handover_payload["acknowledged_at"]
+    assert datetime.fromisoformat(after_handover_defect["resolved_at"]) == datetime.fromisoformat(handover_payload["acknowledged_at"])
     assert handover.json()["status_after"] == "returned_to_service"
     duplicate_handover = client.post(handover_url, headers=headers, json=handover_payload)
     assert duplicate_handover.status_code == 409, duplicate_handover.text
