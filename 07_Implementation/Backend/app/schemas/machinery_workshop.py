@@ -607,3 +607,15 @@ class MachineryRepairPartIssueRead(BaseModel):
     notes: str | None
     created_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryFuelIssueSummaryRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    machinery_asset_id: UUID
+    from_date: date | None
+    to_date: date | None
+    issue_count: int
+    total_litres_issued: Decimal
+    metered_issue_count: int
+    manual_issue_count: int
+    measure: Literal["issued_quantity_not_consumption"]
