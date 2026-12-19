@@ -759,3 +759,42 @@ class MachineryFuelIssueProjectSummaryRead(BaseModel):
     limit: int
     offset: int
     measure: Literal["issued_quantity_not_consumption"]
+
+
+class MachineryRepairExecutionLabourSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_id: UUID
+    employee_number: str
+    first_name: str
+    last_name: str
+    entry_count: int
+    total_minutes: int
+
+
+class MachineryRepairExecutionPartSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    unit: str
+    issue_count: int
+    quantity_issued: Decimal
+
+
+class MachineryRepairExecutionSummaryRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repair_id: UUID
+    machinery_asset_id: UUID
+    status: str
+    started_at: datetime | None
+    completed_at: datetime | None
+    returned_to_service_at: datetime | None
+    labour_entry_count: int
+    total_labour_minutes: int
+    labour_by_employee: list[MachineryRepairExecutionLabourSummaryItem]
+    parts_issue_count: int
+    parts_issued: list[MachineryRepairExecutionPartSummaryItem]
+    measure: str

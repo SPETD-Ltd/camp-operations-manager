@@ -69,8 +69,8 @@
 
 ### Immediate next steps
 
-1. Continue machinery workflow development with operational release controls, building on repair completion evidence and machine safety restrictions.
-2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-repair-clearance-safety-controls`.
+1. Continue machinery workflow development with independent repair completion verification, building on repair test evidence and the new execution summary.
+2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-repair-execution-summary`.
 
 
 
@@ -98,11 +98,19 @@
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_links_multiple_breakdowns_and_preserves_each_history -q` — **1 passed, 246 deselected in 8.41s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#184 — Add many-to-many machinery breakdown repair linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/184), targeting `feat/machinery-breakdown-lifecycle-history`; open, draft and unmerged.
 
-### Current feature
+### Most recently completed feature
 
 - Branch: `feat/machinery-repair-clearance-safety-controls`
 - Base: `feat/machinery-breakdown-repair-linkage`
-- Scope: require recorded test evidence before a repair can be completed, retaining the existing readiness-outcome requirement.
+- Implementation: repair completion requires nonblank recorded test results as well as a readiness outcome. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.46s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#185 — Require test evidence before machinery repair completion](https://github.com/SPETD-Ltd/camp-operations-manager/pull/185), targeting `feat/machinery-breakdown-repair-linkage`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-repair-execution-summary`
+- Base: `feat/machinery-repair-clearance-safety-controls`
+- Scope: provide a read-only, company-scoped roll-up of repair labour and posted inventory parts issues, keeping units separate and distinguishing issued quantity from consumption.
 
 ### Previous green checkpoints
 
@@ -129,4 +137,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Implementation: repair completion now requires nonblank recorded test results as well as a readiness outcome. The API rejects completion without test evidence and accepts completion when the evidence is supplied. No migration required.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.46s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: pending creation; target `feat/machinery-breakdown-repair-linkage`.
+
+
+
+### Current feature implementation checkpoint
+
+- Branch: `feat/machinery-repair-execution-summary`
+- Base: `feat/machinery-repair-clearance-safety-controls`
+- Implementation: added `GET /companies/{company_id}/machinery/repairs/{repair_id}/execution-summary`, grouping labour by employee and parts by item/unit. The response reports repair status and lifecycle timestamps, total recorded labour minutes, issued parts quantities, and the explicit measure `issued_quantity_not_consumption`.
+- Regression coverage extends the repair labour and posted inventory parts attribution tests.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_labour_entries_are_attributable_and_assignment_scoped or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 246 deselected in 15.43s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#186 — Add machinery repair execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/186), targeting `feat/machinery-repair-clearance-safety-controls`; open, draft and unmerged.
 
