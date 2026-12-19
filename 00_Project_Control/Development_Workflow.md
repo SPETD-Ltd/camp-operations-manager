@@ -461,3 +461,11 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Implementation: reuse the existing asset inspection ledger. Return-to-service requires the latest qualifying `post_repair` inspection to be after the latest completion event and no later than release; the inspector must differ from the completion employee; the outcome must be ready/ready-with-restrictions and checklist evidence must contain no failed item. No duplicate close-out or inspection ledger is introduced.
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for missing inspection, completing-mechanic self-inspection and successful independent final inspection.
 - **Validation:** Pending focused local API test.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-defect-handover-resolution`; base: `feat/machinery-repair-final-inspection-gate`.
+- Linked defects remain `in_repair` after return-to-service and resolve only after acknowledged handover. For defects linked to multiple repairs, all linked work orders must be terminal and every returned repair must have an acknowledgement before resolution.
+- Resolution uses the existing defect lifecycle ledger and records the receiving employee and acknowledgement timestamp. Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results`.
+- **Validation:** Pending focused local API test.
