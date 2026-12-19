@@ -16,7 +16,8 @@ from app.models import (
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
-    MachineryInspectionCreate, MachineryInspectionRead,\n    MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
+    MachineryInspectionCreate, MachineryInspectionRead,
+    MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
