@@ -21848,6 +21848,19 @@ def test_machinery_maintenance_finding_can_link_only_same_asset_defects(api_cont
     assert linked.json()["defect_id"] == defect_ids[0]
     assert linked.json()["defect"]["machinery_asset_id"] == assets[0]["id"]
 
+    link_id = linked.json()["id"]
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="machinery maintenance finding defect links are append-only"):
+            db.execute(text(
+                "UPDATE machinery_maintenance_finding_defect_links SET defect_id = :defect_id WHERE id = :id"
+            ), {"defect_id": defect_ids[1], "id": link_id})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="machinery maintenance finding defect links are append-only"):
+            db.execute(text(
+                "DELETE FROM machinery_maintenance_finding_defect_links WHERE id = :id"
+            ), {"id": link_id})
+        db.rollback()
+
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200
     assert [item["defect_id"] for item in listed.json()] == [defect_ids[0]]
