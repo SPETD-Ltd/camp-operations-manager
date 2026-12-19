@@ -1934,3 +1934,10 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 13.13s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#214 — Require documented repair-planning rationale for machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/214), targeting `feat/machinery-defect-assessment-evidence-required`; open, draft and unmerged.
+
+## 20 December 2026 — Machinery defect repair commencement evidence
+
+- Branch: `feat/machinery-defect-repair-commencement-evidence`; base: `feat/machinery-defect-repair-planning-rationale`.
+- Require nonblank commencement notes when a defect enters `in_repair`. Empty or whitespace-only notes return HTTP 422 before state or lifecycle-history mutation. The existing active linked repair work-order requirement remains in force.
+- Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` verifies rejection and unchanged `repair_planned` state.
+- Validation: pending focused local API test.
