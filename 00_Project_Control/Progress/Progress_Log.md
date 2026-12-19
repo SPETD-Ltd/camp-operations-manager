@@ -1121,4 +1121,4 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for activation, duplicate activation, scheduling against an activated plan, retirement and rejected reactivation.
 - No schema migration or sync-policy change.
 
-**Validation:** Awaiting focused local API test.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_requires_explicit_activation -q`: **1 passed, 229 deselected in 7.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433.
