@@ -92,7 +92,7 @@ from app.models import (
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
-    MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
@@ -350,6 +350,7 @@ def api_context():
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
+        db.execute(delete(MachineryBreakdownRepair).where(MachineryBreakdownRepair.company_id == company_id))
         db.execute(delete(MachineryRepairDefect).where(MachineryRepairDefect.company_id == company_id))
         db.execute(delete(MachineryRepair).where(MachineryRepair.company_id == company_id))
         db.execute(delete(MachineryDefect).where(MachineryDefect.company_id == company_id))
@@ -22274,3 +22275,77 @@ def test_machinery_maintenance_completion_verifications_are_append_only_and_scop
                 "DELETE FROM machinery_maintenance_verifications WHERE id = :id"
             ), {"id": record["id"]})
         db.rollback()
+
+
+def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryBreakdownRepair
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "BREAKDOWN-LINKS-001", "name": "Multi Breakdown Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    with SessionLocal() as db:
+        employee = Employee(company_id=company_id, employee_number="BREAKDOWN-LINKS-EMP-01",
+                            first_name="Workshop", last_name="Mechanic")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc)
+    breakdown_ids = []
+    for number, description in [(1, "Hydraulic hose failure"), (2, "Electrical starter failure")]:
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+            headers=headers,
+            json={"reported_by_employee_id": employee_id,
+                  "reported_at": (now + timedelta(seconds=number)).isoformat(),
+                  "description": description, "machine_stopped": True},
+        )
+        assert response.status_code == 201, response.text
+        breakdown_ids.append(response.json()["id"])
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "BREAKDOWN-LINKS-REPAIR-001",
+              "breakdown_ids": breakdown_ids + [breakdown_ids[0]], "priority": "high"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+    with SessionLocal() as db:
+        links = db.query(MachineryBreakdownRepair).filter_by(
+            company_id=company_id, repair_id=repair_id
+        ).all()
+        assert {str(link.breakdown_id) for link in links} == set(breakdown_ids)
+
+    for next_status, extra in [
+        ("assessed", {}),
+        ("in_progress", {"work_performed": "Repaired both reported faults"}),
+        ("completed", {"readiness_outcome": "ready", "test_results": "Functional checks passed"}),
+        ("returned_to_service", {}),
+    ]:
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+            headers=headers,
+            json={"status": next_status, "recorded_by_employee_id": employee_id,
+                  "recorded_at": (now + timedelta(minutes=next_status == "returned_to_service" and 5 or 2)).isoformat(),
+                  "notes": f"Repair {next_status}", **extra},
+        )
+        assert response.status_code == 200, response.text
+
+    for breakdown_id in breakdown_ids:
+        record = client.get(
+            f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
+            headers=headers,
+        )
+        assert record.status_code == 200, record.text
+        assert [event["new_status"] for event in record.json()] == ["reported", "repair_created", "resolved"]
