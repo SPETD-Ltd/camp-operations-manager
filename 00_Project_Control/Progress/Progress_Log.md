@@ -1191,3 +1191,16 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/summary`; `MachineryFuelIssueSummaryRead`; machinery data model section 17.5.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 8.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery meter reading correction and voiding
+
+**Status:** Implementation in progress; focused local validation pending.
+
+- Added append-only correction/void records for immutable machinery meter observations.
+- A correction requires a reason and records the authenticated user. The original reading is preserved.
+- Effective meter history is checked for non-decreasing values and unique timestamps before a correction is accepted.
+- Added a separate correction-history endpoint and regression tests for valid correction, monotonicity rejection, duplicate correction and voiding.
+- No telematics integration or automatic meter inference is introduced.
+
+**Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; `app/api/machinery.py`; `app/schemas/machinery.py`.
