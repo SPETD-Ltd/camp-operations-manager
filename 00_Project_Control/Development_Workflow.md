@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Draft PRs #179–#181 remain open, draft and unmerged. PR #181, `feat/machinery-defect-lifecycle-history`, is locally validated against #180. Current branch `feat/machinery-defect-assignment-history` is stacked on the lifecycle-history branch; implementation is complete and focused local validation is pending.
+**State:** Draft PRs #179–#181 remain open, draft and unmerged. PR #181, `feat/machinery-defect-lifecycle-history`, is locally validated against #180. Current branch `feat/machinery-defect-assignment-history` is stacked on the lifecycle-history branch and locally validated.
 
 ### Most recently completed feature
 
@@ -69,9 +69,8 @@
 
 ### Immediate next steps
 
-1. Run `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q`.
-2. On green validation, record the exact result and create a draft PR targeting `feat/machinery-defect-lifecycle-history`; then continue to the next focused machinery feature.
-3. Keep all stacked PRs open, draft and unmerged until January 2027 review.
+1. Create draft PR #182 targeting `feat/machinery-defect-lifecycle-history`.
+2. Continue to the next focused machinery feature, keeping all stacked PRs open, draft and unmerged until January 2027 review.
 
 ### Previous green checkpoints
 
