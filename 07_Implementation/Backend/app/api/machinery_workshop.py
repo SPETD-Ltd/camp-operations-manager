@@ -10,7 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
-    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryRepair, MachineryRepairDefect,
+    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -691,15 +691,19 @@ def create_repair(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
-    if payload.breakdown_id:
-        breakdown = db.scalar(select(MachineryBreakdown).where(
-            MachineryBreakdown.id == payload.breakdown_id,
+    requested_breakdown_ids = list(dict.fromkeys(
+        ([payload.breakdown_id] if payload.breakdown_id else []) + payload.breakdown_ids
+    ))
+    breakdowns = []
+    if requested_breakdown_ids:
+        breakdowns = db.scalars(select(MachineryBreakdown).where(
+            MachineryBreakdown.id.in_(requested_breakdown_ids),
             MachineryBreakdown.company_id == company_id,
             MachineryBreakdown.machinery_asset_id == asset_id,
-        ).with_for_update())
-        if breakdown is None:
-            raise HTTPException(404, "Breakdown not found for this asset.")
-        if breakdown.status in ("resolved", "cancelled"):
+        ).with_for_update()).all()
+        if len(breakdowns) != len(requested_breakdown_ids):
+            raise HTTPException(404, "One or more breakdowns were not found for this asset.")
+        if any(b.status in ("resolved", "cancelled") for b in breakdowns):
             raise HTTPException(409, "A resolved or cancelled breakdown cannot create a repair.")
     defects = []
     if payload.defect_ids:
@@ -714,7 +718,7 @@ def create_repair(
             raise HTTPException(409, "Resolved, closed or accepted-risk defects cannot be added to a new repair.")
     repair = MachineryRepair(
         company_id=company_id, machinery_asset_id=asset_id,
-        created_by_user_id=auth.user.id, **payload.model_dump(exclude={"defect_ids"}),
+        created_by_user_id=auth.user.id, **payload.model_dump(exclude={"defect_ids", "breakdown_ids"}),
     )
     db.add(repair)
     try:
@@ -725,19 +729,24 @@ def create_repair(
                 defect_id=defect.id, machinery_asset_id=asset_id,
             ))
             defect.status = "repair_planned"
-        if payload.breakdown_id and breakdown.status != "repair_created":
-            previous_breakdown_status = breakdown.status
-            breakdown.status = "repair_created"
-            db.add(MachineryBreakdownLifecycleEvent(
+        for breakdown in breakdowns:
+            db.add(MachineryBreakdownRepair(
                 company_id=company_id, breakdown_id=breakdown.id,
-                previous_status=previous_breakdown_status, new_status=breakdown.status,
-                recorded_by_employee_id=None, created_by_user_id=auth.user.id,
-                recorded_at=repair.created_at,
-                notes=f"Repair work order {repair.repair_code} created.",
+                repair_id=repair.id, machinery_asset_id=asset_id,
             ))
+            if breakdown.status != "repair_created":
+                previous_breakdown_status = breakdown.status
+                breakdown.status = "repair_created"
+                db.add(MachineryBreakdownLifecycleEvent(
+                    company_id=company_id, breakdown_id=breakdown.id,
+                    previous_status=previous_breakdown_status, new_status=breakdown.status,
+                    recorded_by_employee_id=None, created_by_user_id=auth.user.id,
+                    recorded_at=repair.created_at,
+                    notes=f"Repair work order {repair.repair_code} created.",
+                ))
         _audit(db, auth, request, company_id, "machinery_repair", repair.id,
                "machinery_repair.created", {
-                   "asset_id": str(asset_id), "breakdown_id": str(payload.breakdown_id) if payload.breakdown_id else None,
+                   "asset_id": str(asset_id), "breakdown_ids": [str(b.id) for b in breakdowns],
                    "defect_ids": [str(d.id) for d in defects], "priority": repair.priority,
                })
         db.commit()
@@ -765,6 +774,54 @@ def list_repairs(
         stmt = stmt.where(MachineryRepair.status == repair_status)
     return db.scalars(stmt.order_by(MachineryRepair.created_at.desc())
                       .offset(offset).limit(limit)).all()
+
+
+@router.get("/repairs/{repair_id}/breakdowns", response_model=list[MachineryBreakdownRead])
+def list_repair_breakdowns(
+    company_id: UUID, repair_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(
+        select(MachineryBreakdown)
+        .join(MachineryBreakdownRepair,
+            (MachineryBreakdownRepair.breakdown_id == MachineryBreakdown.id)
+            & (MachineryBreakdownRepair.company_id == MachineryBreakdown.company_id))
+        .where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.repair_id == repair.id,
+        )
+        .order_by(MachineryBreakdown.reported_at, MachineryBreakdown.id)
+    ).all()
+
+
+@router.get("/breakdowns/{breakdown_id}/repairs", response_model=list[MachineryRepairRead])
+def list_breakdown_repairs(
+    company_id: UUID, breakdown_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    breakdown = db.scalar(select(MachineryBreakdown).where(
+        MachineryBreakdown.id == breakdown_id, MachineryBreakdown.company_id == company_id,
+    ))
+    if breakdown is None:
+        raise HTTPException(404, "Machinery breakdown not found.")
+    return db.scalars(
+        select(MachineryRepair)
+        .join(MachineryBreakdownRepair,
+            (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+            & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
+        .where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.breakdown_id == breakdown.id,
+        )
+        .order_by(MachineryRepair.created_at, MachineryRepair.id)
+    ).all()
 
 
 @router.post("/repairs/{repair_id}/transition", response_model=MachineryRepairRead)
@@ -875,23 +932,33 @@ def transition_repair(
         status_after=payload.status, notes=payload.notes,
     )
     db.add(progress)
-    if payload.status in ("returned_to_service", "cancelled") and repair.breakdown_id:
-        breakdown = db.scalar(select(MachineryBreakdown).where(
-            MachineryBreakdown.id == repair.breakdown_id,
-            MachineryBreakdown.company_id == company_id,
-            MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
-        ).with_for_update())
-        if breakdown and breakdown.status not in ("resolved", "cancelled"):
+    if payload.status in ("returned_to_service", "cancelled"):
+        breakdown_links = db.scalars(select(MachineryBreakdownRepair).where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.repair_id == repair.id,
+        )).all()
+        linked_breakdown_ids = {link.breakdown_id for link in breakdown_links}
+        if repair.breakdown_id is not None:
+            linked_breakdown_ids.add(repair.breakdown_id)
+        for linked_breakdown_id in linked_breakdown_ids:
+            breakdown = db.scalar(select(MachineryBreakdown).where(
+                MachineryBreakdown.id == linked_breakdown_id,
+                MachineryBreakdown.company_id == company_id,
+                MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
+            ).with_for_update())
+            if breakdown is None or breakdown.status in ("resolved", "cancelled"):
+                continue
             remaining_repairs = db.scalars(
-                select(MachineryRepair).where(
-                    MachineryRepair.company_id == company_id,
-                    MachineryRepair.machinery_asset_id == repair.machinery_asset_id,
-                    MachineryRepair.breakdown_id == breakdown.id,
+                select(MachineryRepair)
+                .join(MachineryBreakdownRepair,
+                    (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+                    & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
+                .where(
+                    MachineryBreakdownRepair.company_id == company_id,
+                    MachineryBreakdownRepair.breakdown_id == breakdown.id,
                     MachineryRepair.id != repair.id,
-                    MachineryRepair.status.notin_(
-                        ("returned_to_service", "cancelled", "superseded")
-                    ),
-                ).with_for_update()
+                    MachineryRepair.status.notin_(("returned_to_service", "cancelled", "superseded")),
+                ).with_for_update(of=MachineryRepair)
             ).all()
             previous_breakdown_status = breakdown.status
             if remaining_repairs:
@@ -899,7 +966,6 @@ def transition_repair(
                 breakdown.resolved_at = None
                 breakdown.resolution_notes = None
             elif payload.status == "cancelled":
-                # Cancellation is not evidence that the breakdown was rectified.
                 breakdown.status = "assessed"
                 breakdown.resolved_at = None
                 breakdown.resolution_notes = None
@@ -921,7 +987,8 @@ def transition_repair(
                     company_id=company_id, breakdown_id=breakdown.id,
                     previous_status=previous_breakdown_status, new_status=breakdown.status,
                     recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
-                    recorded_at=payload.recorded_at, notes=payload.notes,
+                    recorded_at=payload.recorded_at,
+                    notes=f"Repair {repair.repair_code} {payload.status}: {payload.notes}",
                 ))
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,

@@ -1723,3 +1723,30 @@ class MachineryMaintenanceVerification(Base):
     note: Mapped[str | None] = mapped_column(Text)
     verified_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MachineryBreakdownRepair(Base):
+    """Explicit many-to-many association preserving every repair attempt for a breakdown."""
+
+    __tablename__ = "machinery_breakdown_repairs"
+    __table_args__ = (
+        UniqueConstraint("company_id", "breakdown_id", "repair_id", name="uq_machinery_breakdown_repair_pair"),
+        ForeignKeyConstraint(
+            ["breakdown_id", "company_id", "machinery_asset_id"],
+            ["machinery_breakdowns.id", "machinery_breakdowns.company_id", "machinery_breakdowns.machinery_asset_id"],
+            name="fk_machinery_breakdown_repair_breakdown_asset_company",
+        ),
+        ForeignKeyConstraint(
+            ["repair_id", "company_id", "machinery_asset_id"],
+            ["machinery_repairs.id", "machinery_repairs.company_id", "machinery_repairs.machinery_asset_id"],
+            name="fk_machinery_breakdown_repair_repair_asset_company",
+        ),
+        Index("ix_machinery_breakdown_repair_breakdown", "company_id", "breakdown_id"),
+        Index("ix_machinery_breakdown_repair_repair", "company_id", "repair_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    breakdown_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    repair_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)

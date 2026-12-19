@@ -1468,3 +1468,18 @@ A completed design does not automatically mean the software has been implemented
 - Migration: `4c9e7a1d6b30`; base: `8d2f6a1c4b90`.
 - Branch: `feat/machinery-breakdown-lifecycle-history`; base: `feat/machinery-defect-assignment-history`.
 - **Validation:** `alembic upgrade heads` applied migration `4c9e7a1d6b30`; `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q` — **1 passed, 245 deselected in 9.30s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery breakdown-to-repair many-to-many linkage
+
+**Status:** Implemented; focused local validation pending.
+
+- Added the company-scoped `machinery_breakdown_repairs` association table. Composite foreign keys require each breakdown and repair to belong to the same company and machinery asset; a unique pair constraint prevents duplicate links. Migration backfills existing singular `machinery_repairs.breakdown_id` references.
+- Repair creation now accepts multiple `breakdown_ids` while retaining the existing singular field for compatibility. Multiple repair attempts can remain linked to one breakdown, and one repair can address several breakdown reports.
+- Added company-scoped read endpoints in both directions: `GET /repairs/{repair_id}/breakdowns` and `GET /breakdowns/{breakdown_id}/repairs`.
+- Repair close-out reconciles every linked breakdown against all remaining active repair attempts. A single completed attempt cannot falsely resolve a breakdown while another attempt remains active; cancellation without another active attempt returns the breakdown to assessment, not resolved. Lifecycle transitions remain append-only and chronology-checked.
+- Added API regression coverage for multi-breakdown association, duplicate input de-duplication, both read directions, and lifecycle resolution for each linked breakdown.
+- Migration: `7e2c9a4b1d60`, based on `4c9e7a1d6b30`.
+- Branch: `feat/machinery-breakdown-repair-linkage`; base: `feat/machinery-breakdown-lifecycle-history`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_links_multiple_breakdowns_and_preserves_each_history -q` — **1 passed, 246 deselected in 8.41s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#184 — Add many-to-many machinery breakdown repair linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/184), targeting `feat/machinery-breakdown-lifecycle-history`; open, draft and unmerged.
