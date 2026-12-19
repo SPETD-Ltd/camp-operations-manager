@@ -619,3 +619,29 @@ class MachineryFuelIssueSummaryRead(BaseModel):
     metered_issue_count: int
     manual_issue_count: int
     measure: Literal["issued_quantity_not_consumption"]
+
+
+class MachineryFuelIssueOperatorSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operator_employee_id: UUID
+    employee_number: str
+    first_name: str
+    last_name: str
+    issue_count: int
+    total_litres_issued: Decimal
+    metered_issue_count: int
+    manual_issue_count: int
+
+
+class MachineryFuelIssueOperatorSummaryRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    machinery_asset_id: UUID
+    from_date: date | None
+    to_date: date | None
+    issue_count: int
+    total_litres_issued: Decimal
+    operator_count: int
+    operators: list[MachineryFuelIssueOperatorSummaryItem]
+    limit: int
+    offset: int
+    measure: Literal["issued_quantity_not_consumption"]
