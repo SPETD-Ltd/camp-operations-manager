@@ -280,3 +280,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Current next-step checkpoint
 
 Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-assignment-history`. Keep the feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-interval-boundaries`
+- Base: `feat/machinery-repair-assignment-history`
+- Scope: ensure recorded mechanic labour intervals fit entirely within the mechanic's assignment and the repair's completion window, rather than validating only the labour start timestamp.
+- Implementation: calculate the labour end timestamp from `worked_at + minutes_spent`; reject entries that extend beyond an ended assignment or beyond repair completion. Exact-boundary entries remain valid.
+- Regression coverage extends `test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped` to accept an interval ending exactly at assignment release and reject one that crosses the release boundary.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending local validation; target `feat/machinery-repair-assignment-history`.
