@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Draft PR #179, `feat/machinery-inspection-checklist-completion-rules`, is locally validated and remains open/unmerged. Draft PR #180, `feat/machinery-inspection-defect-item-linkage`, is locally validated and stacked on #179. Continue with the next focused machinery feature.
+**State:** Draft PR #179, `feat/machinery-inspection-checklist-completion-rules`, and draft PR #180, `feat/machinery-inspection-defect-item-linkage`, are locally validated and remain open/unmerged. Current branch `feat/machinery-defect-lifecycle-history` is stacked on #180; implementation is complete and focused local validation is pending.
 
 ### Most recently completed feature
 
@@ -69,8 +69,9 @@
 
 ### Immediate next steps
 
-1. Continue with the next focused machinery feature, stacked on `feat/machinery-inspection-defect-item-linkage`.
-2. Keep all stacked PRs open, draft and unmerged until January 2027 review.
+1. Run `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`.
+2. On green validation, record the exact result, create a draft PR targeting `feat/machinery-inspection-defect-item-linkage`, and continue to the next focused machinery feature.
+3. Keep all stacked PRs open, draft and unmerged until January 2027 review.
 
 ### Previous green checkpoints
 
