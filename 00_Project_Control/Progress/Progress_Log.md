@@ -1,4 +1,1489 @@
- 
+
+# Camp Operations Manager
+# Project Progress Log
+
+**Document ID:** PROG-001  
+**Version:** 0.2  
+**Status:** Working document  
+**Created:** 22 November 2026  
+**Last updated:** 22 November 2026
+
+---
+
+## 1. Purpose
+
+This log records the progress of the Camp Operations Manager project.
+
+It provides a chronological record of:
+
+- Work completed.
+- Documents created and reviewed.
+- Requirements and decisions consolidated.
+- Architecture work still outstanding.
+- Field validation and operational feedback.
+- Testing and implementation milestones.
+- Important changes to project direction.
+
+This document records project progress. It does not replace the Requirements Register, Decision Register or Open Questions Register.
+
+## 2. Project status overview
+
+| Area | Current status |
+|---|---|
+| Overall project | Architecture consolidation |
+| Project directory structure | Created |
+| Project README | Initial working draft complete |
+| Requirements Register | Initial working draft complete |
+| Decision Register | Initial working draft complete |
+| Progress Log | Version 0.2 |
+| Open Questions Register | Initial working draft complete |
+| Architecture review | Beginning |
+| Data model consolidation | Pending |
+| Module specifications | Existing requirements to be consolidated |
+| Technical stack selection | Pending |
+| Application development | Not started |
+| Field validation | Ongoing operational discovery |
+| Production deployment | Not started |
+
+## 3. Completed work
+
+### 22 November 2026 — Project documentation structure
+
+**Status:** Completed
+
+Created the main project directory:
+
+`Operation management software project`
+
+Created the documentation structure covering:
+
+- Project control.
+- Architecture.
+- Shared data model.
+- Operational modules.
+- User experience and design.
+- Reports and manuals.
+- Testing and field validation.
+- Future implementation.
+- References.
+- Archive.
+
+The directory structure was checked using the Linux filesystem.
+
+### 22 November 2026 — README
+
+**Status:** Completed — Working Version 0.1
+
+Created the main project README.
+
+It records:
+
+- Project purpose.
+- Core architecture principles.
+- Supported platforms.
+- Planned operational modules.
+- User experience requirements.
+- Infrastructure and security direction.
+- Development philosophy.
+- Initial scope boundaries.
+- Documentation organisation.
+- Project governance.
+
+The document was saved and checked in the project directory. An initially incomplete copy was replaced with the complete version.
+
+### 22 November 2026 — Requirements Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated requirements register.
+
+It covers:
+
+- Overall system architecture.
+- Infrastructure and security.
+- Company and organisational structure.
+- Employees and workforce.
+- Attendance and payroll.
+- Projects and planning.
+- Machinery and workshop.
+- Inventory and purchasing.
+- Communications and reporting.
+- Dashboards and user experience.
+- Safety and facilities.
+- Contractors.
+- Implementation and testing.
+- Deferred future capabilities.
+
+The register remains subject to detailed consistency and completeness review.
+
+### 22 November 2026 — Decision Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated decision register.
+
+It records the established architectural and operational direction, including:
+
+- One company-wide system.
+- Central authoritative database.
+- Complete local management replicas.
+- Offline-first operation.
+- Secure infrastructure and backups.
+- Shared employee identity and data.
+- Organisational roles and authority.
+- Project and workforce management.
+- Machinery and workshop responsibilities.
+- Inventory and purchasing boundaries.
+- Communications and reporting.
+- Dashboard and interface principles.
+- Development and transition approach.
+
+Open and provisional technical matters remain explicitly identified.
+
+### 22 November 2026 — Progress Log
+
+**Status:** Version 0.2
+
+Created and updated this chronological progress record.
+
+### 22 November 2026 — Open Questions Register
+
+**Status:** Initial working draft completed
+
+Created the first consolidated open questions register.
+
+It separates genuinely unresolved matters from established working decisions.
+
+It covers:
+
+- Architecture and infrastructure.
+- Data model and organisational structure.
+- Employees, attendance and payroll.
+- Projects and workforce.
+- Machinery and workshop.
+- Inventory and purchasing.
+- Communications and user experience.
+- Safety and facilities.
+- Future financial management and integrations.
+
+The register identifies matters requiring technical validation, legal confirmation, operational review or future decisions.
+
+## 4. Current work
+
+### Architecture consolidation
+
+**Status:** Beginning
+
+The immediate objective is to consolidate the accumulated operational requirements and architectural discussions into a coherent, internally consistent project specification.
+
+The work must identify:
+
+- Confirmed business requirements.
+- Confirmed architectural decisions.
+- Technical recommendations requiring validation.
+- Unresolved questions.
+- Dependencies between modules.
+- Risks and possible contradictions.
+- Matters requiring field validation.
+
+### Foundational project-control documentation
+
+**Status:** Initial set completed
+
+The five foundational documents are:
+
+1. `README.md`
+2. `Requirements_Register.md`
+3. `Decision_Register.md`
+4. `Progress_Log.md`
+5. `Open_Questions_Register.md`
+
+All five have been created and checked by the project owner.
+
+They are initial working documents, not a final approved specification.
+
+## 5. Next planned work
+
+1. Create the Architecture Overview.
+2. Consolidate the overall system architecture and component relationships.
+3. Review the central server and local management replica design.
+4. Define the offline operation and synchronisation architecture.
+5. Consolidate security, access control and administration requirements.
+6. Review the shared company data model and module boundaries.
+7. Review deployment requirements across Linux, macOS, Android and web.
+8. Cross-check the architecture against the Requirements and Decision Registers.
+9. Update the Open Questions Register as technical questions are answered or discovered.
+10. Proceed to detailed module specifications only after the architectural foundations are sufficiently clear.
+
+## 6. Development status
+
+No new application code has been written for Camp Operations Manager.
+
+No production server has been installed or purchased.
+
+No changes have been made to the existing attendance and payroll tools as part of this project.
+
+The current phase is documentation, architecture consolidation and operational validation.
+
+## 7. Important project constraints
+
+The following constraints remain in force:
+
+- Existing attendance and payroll tools must remain untouched.
+- No premature application coding before architecture agreement.
+- No unnecessary operating-system or laptop configuration changes.
+- No production deployment before proper testing.
+- No confidential company data in public repositories.
+- Both General Managers must retain complete company database replicas.
+- Linux and macOS remain first-class desktop platforms.
+- Offline operation and safe synchronisation are foundational.
+- Operational procedures must guide software design, not the other way around.
+- The finished system must be maintainable and transferable.
+
+## 8. Progress update format
+
+Future progress entries should use this structure:
+
+### Date — Work description
+
+**Status:** Completed / In progress / Blocked / Deferred
+
+**Work performed:**
+
+Brief description of the work completed.
+
+**Result:**
+
+What was produced, verified or learned.
+
+**Outstanding matters:**
+
+Remaining work, dependencies or questions.
+
+**Related references:**
+
+Relevant requirement IDs, decision IDs, documents or test references.
+
+## 9. Project history and version control
+
+This log is chronological.
+
+Older entries must not be silently rewritten to make historical progress appear different.
+
+Corrections and changes should be recorded as new entries.
+
+A completed document does not automatically mean the underlying architecture has been approved.
+
+A completed design does not automatically mean the software has been implemented or tested.
+
+---
+
+
+## 18 December 2026 — Task decimal domain minimum validation
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Added payload-level minimum validation for optional `task.expected_duration_hours` and `task_workforce_requirement.estimated_hours_per_person`.
+- Both fields must be strictly greater than zero when supplied; nullable values remain valid.
+- Added regression coverage for zero, negative, positive-minimum and null values.
+- Updated Replica Engine documentation.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 149 passed.
+- Full Replica Engine suite: 953 passed.
+- Cumulative `git diff --check` against `fix/replica-fixed-quantity-domain-bounds`: clean.
+
+**Implementation impact:** Replica Engine payload validation and tests/documentation only. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Related reference:** Draft PR #120, `fix/replica-task-decimal-domain-minimums`.
+
+
+## 18 December 2026 — Task schedule date-order validation
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Compared delivered Task and Task workforce-requirement payloads against their backend model CHECK constraints.
+- Identified two date-order invariants not enforced by payload validation or the existing cross-document validator:
+  - A Task target completion date cannot precede its planned start date when both are present.
+  - A workforce requirement end date cannot precede its required start date when both are present.
+- Confirmed both field pairs are included in the approved GM delivery contracts.
+
+**Implementation:**
+
+- Added entity-specific payload validation for both schedule-date pairs.
+- Reversed endpoints are rejected; equal dates and nullable endpoints remain valid.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema or production sync changes were required.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 155 passed.
+- Full Replica Engine suite: 959 passed.
+- Cumulative `git diff --check` against `fix/replica-task-decimal-domain-minimums`: clean.
+
+**Related reference:** Draft PR #121, `fix/replica-task-date-order-constraints`.
+
+
+## 18 December 2026 — Task assignment employee-change validation
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Audited the backend `OperationalTaskAssignmentHistory` CHECK constraint requiring `previous_employee_id` to be null or different from `new_employee_id`.
+- Confirmed both employee references are delivered in the approved GM payload and are already subject to visibility validation.
+- Confirmed neither payload validation nor Task cross-document validation previously enforced the distinct-employee rule.
+- Added entity-specific payload validation and regression coverage for identical IDs, different IDs, and an initial assignment with no previous employee.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 158 passed.
+- Full Replica Engine suite: 962 passed.
+- Cumulative `git diff --check` against `fix/replica-task-date-order-constraints`: clean.
+
+**Related reference:** Draft PR #122, `fix/replica-task-assignment-employee-change`.
+
+## 18 December 2026 — Task dependency end-state validation
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Audited the backend `OperationalTaskDependency` end-state CHECK against the approved GM delivery projection.
+- Confirmed the projection includes `is_active` and `ended_at`, but intentionally excludes end-actor and end-reason fields.
+- Added payload validation requiring active dependencies to have a null `ended_at`, and inactive dependencies to have a non-null `ended_at`.
+- Applied the invariant to complete delivery payloads and update payloads.
+- Added regression tests for valid and invalid lifecycle states in both paths, and updated the Replica Engine README.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 166 passed.
+- Full Replica Engine suite: 970 passed.
+- Cumulative `git diff --check` against `fix/replica-task-assignment-employee-change`: clean.
+
+**Related reference:** Draft PR #123, `fix/replica-task-dependency-end-state`.
+
+
+## 18 December 2026 — Task dependency identity and relationship-type validation
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Continued the backend CHECK-constraint audit for `OperationalTaskDependency`.
+- Confirmed the GM delivery projection includes both task references and `relationship_type`.
+- Added rejection of self-referential dependencies and unsupported relationship types, matching the backend CHECK constraints.
+- Added regression coverage for all four supported relationship types, invalid relationship types, self-reference and distinct task references.
+- Corrected the synthetic dependency fixture to use a supported default relationship type.
+- No backend schema, migration, API, or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 173 passed.
+- Full Replica Engine suite: 977 passed.
+- Cumulative `git diff --check` against `fix/replica-task-dependency-end-state`: clean.
+
+**Related reference:** Draft PR #124, `fix/replica-task-dependency-identity-type`.
+
+## 18 December 2026 — Delivered Task status invariant validation
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Audited the backend `OperationalTask` status, priority and status-dependent CHECK constraints against the approved GM delivery projection.
+- Confirmed the projection includes status, priority, acknowledgement/verification requirement flags and relevant lifecycle timestamps, while withholding responsible-user visibility in some cases and all private actor/reason fields.
+- Added complete-projection validation for supported Task statuses and priorities, plus the delivered timestamp/flag requirements for acknowledged, in-progress, blocked, suspended, cancelled, completed and verified states.
+- Added validation of `task_status_history.new_status` against the backend Task status domain.
+- Partial Task updates validate a supplied status value only; state-dependent checks remain on complete projections.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 215 passed.
+- Full Replica Engine suite: 1,019 passed.
+- Cumulative `git diff --check` against `fix/replica-task-dependency-identity-type`: clean.
+
+**Related reference:** Draft PR #125, `fix/replica-task-status-delivery-invariants`.
+
+## 18 December 2026 — Task workforce-requirement delivery invariants
+
+**Status:** Implemented; local validation pending.
+
+**Work performed:**
+
+- Audited `OperationalTaskWorkforceRequirement` CHECK constraints against the registered GM delivery projection.
+- Added current/superseded timestamp parity validation using `is_current` and `superseded_at`; actor and reason fields remain excluded from the projection.
+- Added conditional catalogue-level validation: competency and authorisation levels require a genuinely present corresponding reference. A restricted reference is not treated as absent because its ID is redacted by permission policy.
+- Partial updates validate current/superseded parity only when both fields are supplied together.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 227 passed.
+- Full Replica Engine suite: 1,031 passed.
+- Cumulative `git diff --check` against `fix/replica-task-status-delivery-invariants`: clean.
+
+**Related reference:** Draft PR #126, `fix/replica-task-workforce-requirement-invariants`.
+
+## 18 December 2026 — Task accountable-owner delivery invariant
+
+**Status:** Completed — Backend constraint parity implemented and locally validated.
+
+**Work performed:**
+
+- Audited the backend `ck_operational_task_owner_required` constraint against the Task GM projection.
+- Enforced accountable-owner presence for `assigned`, `acknowledged`, `in_progress`, `blocked`, `suspended`, `completed` and `verified` statuses using `responsible_employee_visibility`.
+- Preserved permission-restricted employee references: a redacted UUID with `restricted` visibility is not treated as a missing owner.
+- Partial updates reject an explicitly null owner for an owner-required status, while an omitted owner remains unknown and is not inferred to be null.
+- Added regression tests and updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 262 passed.
+- Full Replica Engine suite: 1,070 passed in 5.46s.
+- Cumulative `git diff --check` was run against `fix/replica-task-active-contributor-owner-separation`; no errors were reported in the pasted terminal output.
+
+**Related reference:** Draft PR #127, `fix/replica-task-owner-delivery-invariant`.
+
+
+## 18 December 2026 — Active Task contributor and accountable-owner separation
+
+**Status:** Completed — Backend rule parity implemented and locally validated.
+
+**Work performed:**
+
+- Audited the backend Task contributor and assignment API rules: an employee cannot be both the accountable owner and an active contributor on the same Task.
+- Confirmed the GM projections expose both employee IDs with explicit visibility markers, while permission-restricted IDs are redacted.
+- Added cross-document validation that rejects an active contributor matching the accountable owner when both references are visible.
+- Restricted references are not compared, and ended contributor history does not block later assignment as accountable owner.
+- Added regression tests and documented the visibility boundary. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_task_cross_document_validation.py`: 14 passed.
+- Full Replica Engine suite: 1,051 passed in 6.43s.
+- Cumulative `git diff --check` against `fix/replica-task-owner-delivery-invariant`: clean.
+
+**Related reference:** Draft PR #128, `fix/replica-task-active-contributor-owner-separation`.
+
+
+## 18 December 2026 — Project status and priority domain validation
+
+**Status:** Complete — local validation passed.
+
+**Work performed:**
+
+- Compared the backend `Project` model CHECK constraints with the registered GM delivery and update fields.
+- Confirmed `status` and `priority` are both delivered and updateable.
+- Added complete-projection and partial-update validation for the backend status and priority domains.
+- Added regression coverage for accepted and rejected values. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 335 passed in 0.61s.
+- Full Replica Engine suite: 1,143 passed in 6.34s.
+- Cumulative `git diff --check` against `fix/replica-stock-reservation-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #129, `fix/replica-project-domain-validation`.
+
+
+## 18 December 2026 — Project assignment domain and date invariants
+
+**Status:** Complete — local validation passed.
+**Work performed:**
+
+- Audited backend CHECK constraints and GM projections for project site assignments, project department assignments, and project team appointments.
+- Added validation for site relationship types (`primary`, `supporting`), department relationship types (`responsible`, `supporting`), and team appointment responsibilities (`team_leader`, `team_clerk`).
+- Added delivered date-order checks requiring optional `end_date` to be on or after `start_date` for all three entities.
+- Added accepted/rejected domain and date-boundary regression tests. No backend schema, migration, API or sync-policy changes. These assignment entities remain outbound-only in the sync policy.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 274 passed in 0.52s.
+- Full Replica Engine suite: 1,082 passed in 6.13s.
+- Cumulative `git diff --check` against `fix/replica-project-domain-validation`: clean (no output or errors).
+
+
+**Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
+
+
+## 18 December 2026 — Project assignment invariant validation results
+
+**Status:** Completed — local validation passed.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 274 passed in 0.52s.
+- Full Replica Engine suite: 1,082 passed in 6.13s.
+- Cumulative `git diff --check` against `fix/replica-project-domain-validation`: completed with no errors reported.
+
+**Related reference:** Draft PR #130, `fix/replica-project-assignment-invariants`.
+
+
+## 18 December 2026 — Reference data casing and parent identity validation
+
+**Status:** Completed — local validation passed.
+
+**Work performed:**
+
+- Audited the backend reference category, reference item and reference item version CHECK constraints against their registered GM delivery projections.
+- Added uppercase-code validation for reference categories and items, lowercase owner-module validation for reference categories, and rejection of reference-item versions whose parent item is the item itself.
+- Added regression coverage and documented the projection boundary.
+- Corrected a misplaced pytest parametrization decorator discovered during the first local test collection; the corrected branch was retested successfully.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 282 passed in 0.47s.
+- Full Replica Engine suite: 1,090 passed in 5.55s.
+- Cumulative `git diff --check` against `fix/replica-project-assignment-invariants`: command completed; no diff-check errors were reported.
+
+**Related reference:** Draft PR #131, `fix/replica-reference-data-domain-invariants`.
+
+
+## 18 December 2026 — Employment date-order validation
+
+**Status:** Completed — local validation passed.
+
+**Work performed:**
+
+- Audited the backend `EmploymentAssignment` and `EmploymentPeriod` date CHECK constraints against the registered GM delivery contracts.
+- Confirmed both entities deliver `start_date` and nullable `end_date`.
+- Added date-order validation requiring `end_date` to be on or after `start_date` for complete delivered employment assignments and periods.
+- Employment-assignment partial updates enforce the comparison when both dates are supplied. The employment-period update allowlist does not expose `start_date`, so its comparison is limited to complete projections.
+- Added regression coverage for reversed dates, equal dates and the employment-assignment partial-update path.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 287 passed in 0.47s.
+- Full Replica Engine suite: 1,095 passed in 5.52s.
+- Cumulative `git diff --check` against `fix/replica-reference-data-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #133, `fix/replica-employment-period-date-invariants`.
+
+
+
+## 18 December 2026 — Inventory stock-reservation domain validation
+
+**Status:** Completed — locally validated.
+
+**Work performed:**
+
+- Audited the `InventoryStockReservation` backend CHECK constraints against its registered GM delivery and update projections.
+- Added validation for uppercase reservation codes, strictly positive reserved quantity, non-empty unit, available stock condition, valid optional container states and supported reservation statuses.
+- Released and cancelled complete projections require the delivered `released_at` timestamp. The backend additionally requires release actor and reason evidence, but those private fields are excluded from the GM projection and are not inferred.
+- Partial updates validate supplied status values and reject an explicitly null release timestamp when setting a released/cancelled status. An omitted timestamp remains unknown.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 305 passed in 0.62s.
+- Full Replica Engine suite: 1,113 passed in 6.48s.
+- Cumulative `git diff --check` against `fix/replica-employment-period-date-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #134, `fix/replica-stock-reservation-domain-invariants`.
+
+## 18 December 2026 — Reusable tool asset domain validation
+
+**Status:** Completed — locally validated.
+
+**Validation:** Focused machinery API selection from `tests/test_api.py`: **8 passed, 201 deselected in 18.51s**. The test runner's database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Work performed:**
+
+- Audited the InventoryToolAsset backend CHECK constraints against the registered GM delivery projection and update allowlist.
+- Confirmed the complete projection includes asset tag, status, stock condition and all three current custody references. The entity permits partial updates to status, condition and custody references.
+- Added complete-projection validation for uppercase/non-empty asset tags, supported status and condition domains, and the backend's status-dependent custody shape.
+- Partial updates validate supplied status and condition domains. The cross-field custody rule is enforced only when all five dependent fields are supplied together; omitted state is not inferred.
+- Added regression coverage for every supported status, valid and invalid custody combinations, domain failures and partial-update boundaries.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 398 passed in 0.72s.
+- Full Replica Engine suite: 1,206 passed in 5.77s.
+- Cumulative `git diff --check` against `fix/replica-tool-custody-event-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #135, fix/replica-tool-asset-domain-invariants.
+
+
+## 18 December 2026 — Tool custody event and investigation domain validation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Audited the backend CHECK constraints for InventoryToolEvent, InventoryToolCustodyHandover and InventoryToolMissingInvestigation against their registered GM delivery projections and update allowlists.
+- Added the supported tool-event domain and exclusive source-reference shape validation for stock movement, custody handover and missing-investigation events.
+- Added handover code/status validation, outgoing/incoming employee distinctness, and the delivered acknowledgement/cancellation timestamp relationships.
+- Added missing-investigation code/status validation and the delivered resolution/finder relationships.
+- Partial handover and investigation updates validate only supplied facts; omitted timestamps and references are not inferred.
+- Actor IDs, cancellation reasons, report reasons, resolver identities and resolution notes are excluded from the GM payload and are not inferred or validated.
+- Added regression tests and updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 382 passed in 0.70s.
+- Full Replica Engine suite: 1,190 passed in 6.49s.
+- Cumulative `git diff --check` against `fix/replica-tool-asset-domain-invariants`: completed with no errors reported.
+
+**Related reference:** Draft PR #136, fix/replica-tool-custody-event-domain-invariants.
+
+## 18 December 2026 — Tool custody and inventory master-data validation results
+
+**Status:** Completed — expanded PR #136 locally validated.
+
+**Work performed:**
+
+- Extended the existing tool custody event validation slice to cover the delivered `InventoryItem` and `InventoryLocation` CHECK constraints.
+- Inventory items now validate uppercase item codes, non-empty name/category/base unit, supported stock methods, and the required drum unit/container capacity combination for full/empty-container stock.
+- Inventory locations now validate uppercase location codes, non-empty names, supported location types, no self-parent reference, and a required project reference for project-site locations.
+- Updated synthetic inventory payload defaults in the reference-index tests so they satisfy the newly enforced domains.
+- These checks apply only to fields delivered in the GM projections. Foreign-key existence, company scope and uniqueness remain enforced by their existing backend/reference-index responsibilities.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 397 passed in 0.66s.
+- Full Replica Engine suite: 1,205 passed in 5.80s.
+- Cumulative `git diff --check` against `fix/replica-tool-asset-domain-invariants`: completed with no errors reported.
+- The first full-suite run exposed one outdated synthetic fixture using lowercase/unsupported inventory defaults; the fixture was corrected and the complete suite rerun successfully.
+
+**Related reference:** Draft PR #136, `fix/replica-tool-custody-event-domain-invariants`.
+
+## 18 December 2026 — Tool custody handover-line employee identity audit
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Continued the backend CHECK-constraint audit for `InventoryToolCustodyHandoverLine` against the registered nested GM delivery contract.
+- Identified a delivered line-level invariant distinct from the already validated handover-header rule: `from_employee_id` and `to_employee_id` must differ on every handover line.
+- Added per-line payload validation and regression coverage for identical source/destination employee IDs.
+- Updated the Replica Engine README. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Pending focused and full Replica Engine test runs.
+
+**Related reference:** Draft PR #137, `fix/replica-tool-handover-line-employee-invariant`.
+
+## 18 December 2026 — Tool custody handover duplicate-asset invariant
+
+**Status:** Completed — locally validated.
+
+**Work performed:**
+
+- Continued the audit of the delivered `InventoryToolCustodyHandoverLine` aggregate against backend uniqueness constraints.
+- Added aggregate-local validation rejecting repeated `tool_asset_id` values within a single handover, matching the backend unique constraint on `(company_id, handover_id, tool_asset_id)`.
+- Added regression coverage and documented the constraint. No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_payload_validation.py`: 399 passed in 0.71s.
+- Full Replica Engine suite: 1,207 passed in 5.76s.
+- Cumulative `git diff --check` against `fix/replica-tool-handover-line-employee-invariant`: clean (exit 0).
+
+**Related reference:** Draft PR #138, `fix/replica-tool-handover-duplicate-assets`.
+
+## 18 December 2026 — Tool event partial-unique-index validation
+
+**Status:** Completed — locally validated.
+
+**Work performed:**
+
+- Audited the four partial unique indexes on the append-only InventoryToolEvent ledger against the event GM projection and delivery scope.
+- Confirmed the event projection includes company, asset, event type and all three optional source references. Event delivery follows visible tool assets, providing the complete event history for each delivered asset.
+- Added cross-document duplicate-key validation for:
+  - One registration event per company/tool asset.
+  - One event per company/stock transaction line/event type.
+  - One event per company/custody handover line.
+  - One event per company/missing investigation/event type.
+- Added regression tests for each duplicate key and company-scoped isolation. Updated the Replica Engine README.
+- No backend schema, migration, API or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_tool_custody_cross_document_validation.py`: 12 passed in 0.08s.
+- Full Replica Engine suite: 1,212 passed in 5.94s.
+- Cumulative `git diff --check` against `fix/replica-tool-handover-duplicate-assets`: clean (exit 0).
+
+**Related reference:** Draft PR #139, fix/replica-tool-event-unique-source-invariants.
+
+
+## 18 December 2026 — Machinery and equipment register API foundation
+
+**Status:** Implemented — local validation pending.
+
+**Work performed:**
+
+- Began development of the Machinery & Workshop module using the existing machinery data model and database tables.
+- Added company-scoped API endpoints to list and create machinery categories and machinery types.
+- Added company-scoped asset register endpoints with filtering by machinery type and lifecycle status.
+- Added asset registration validation for canonical asset codes, required names, manufacture-year bounds and acquisition/commissioning date order.
+- Added append-only lifecycle event recording. Each lifecycle change locks and updates the asset and writes its history event in the same transaction; event timestamps must be timezone-aware and later than the preceding event.
+- Added dedicated `machinery.read` and `machinery.manage` permissions and audit events for register mutations.
+- Added focused API tests and implementation documentation.
+- No database migration was required because the machinery register tables already exist. No sync-policy changes; production sync remains disabled.
+
+**Related reference:** Draft PR #140, `feat/machinery-equipment-register-api`.
+
+
+## 18 December 2026 — Preventive machinery maintenance planning
+
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+
+- Added preventive maintenance plans scoped to exactly one machinery type or one asset.
+- Added positive interval rules for calendar days, operating hours and distance, including whole-day calendar intervals and effective-date validation.
+- Added scheduled maintenance occurrences with calendar due dates and/or hour-meter or odometer triggers.
+- Enforced company ownership, active asset/type/plan requirements, plan effective dates and meter compatibility with the machinery type.
+- Added company-scoped plan and event listings, dedicated permission checks and audit events.
+- Added focused API tests and implementation documentation.
+- Reused existing maintenance tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_api.py -k machinery_maintenance -q`: **5 passed, 208 deselected in 11.06s**.
+- Test runner database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #141, `feat/machinery-preventive-maintenance-planning`.
+
+
+## 18 December 2026 — Machinery maintenance execution workflows
+
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+
+- Added controlled start, defer, complete and cancel transitions for scheduled maintenance events.
+- Added timezone-aware transition evidence, required deferral reasons and company-scoped performer validation.
+- Completion records the performed meter value as an append-only service-report meter reading, checks it against the latest same-type reading, and records the next due date and/or meter threshold.
+- Added append-only asset meter-reading creation and history retrieval, with company/type validation and non-decreasing values and timestamps.
+- Added read-time due/overdue projection using calendar deadlines and latest compatible meter readings. Deferred events remain deferred until their deferral timestamp; projected status does not mutate persisted workflow state.
+- Added permission checks, row locking, audit events, focused API tests and documentation.
+- Corrected an undefined duplicate router registration in `app/main.py`; the execution endpoints are registered through the existing maintenance router.
+- Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:**
+
+- Focused `tests/test_api.py -k "machinery_maintenance_execution or machinery_maintenance_completion or machinery_maintenance_due_status" -q`: **3 passed, 213 deselected in 7.20s**.
+- Test runner database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
+
+**Work performed:**
+
+- Added controlled start, defer, complete and cancel transitions for scheduled maintenance events.
+- Added timezone-aware transition evidence, required deferral reasons and company-scoped performer validation.
+- Completion records the performed meter value as an append-only service-report meter reading, checks it against the latest same-type reading, and records the next due date and/or meter threshold.
+- Added append-only asset meter-reading creation and history retrieval, with company/type validation and non-decreasing values and timestamps.
+- Added read-time due/overdue projection using calendar deadlines and latest compatible meter readings. Deferred events remain deferred until their deferral timestamp; projected status does not mutate persisted workflow state.
+- Added permission checks, row locking, audit events, focused API tests and documentation.
+- Reused existing maintenance-event and meter-reading tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:** Focused local API validation passed: **3 passed, 222 deselected in 10.17 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #142, `feat/machinery-maintenance-execution-workflows`.
+
+
+## 18 December 2026 — Machinery inspections, defects, breakdowns and repair work orders
+
+**Status:** Implemented — focused local validation pending.
+
+**Work performed:**
+
+- Added asset inspection recording and history retrieval, including inspector, inspection type, condition, readiness outcome, findings and operational restrictions.
+- Added operator/field breakdown reporting and history retrieval, capturing machine-stopped state, safety concern, symptoms, location and operational impact.
+- Added persistent defect reporting and history retrieval, with category, severity, safety relevance, operation restriction, immediate action and optional employee assignment.
+- Enforced operation restriction for critical safety-related defects and explicit restrictions for ready-with-restrictions inspection outcomes.
+- Added repair work-order creation and listing, with links to one same-asset breakdown and multiple same-asset defects.
+- Added guarded repair lifecycle transitions with employee, timezone-aware timestamp and progress notes. Each transition appends a repair progress event.
+- Captured diagnosis, work performed, accumulated time, test results and readiness evidence. Return to service requires a ready or ready-with-restrictions outcome.
+- Linked defects progress through repair planned, in repair and resolved. A linked breakdown is resolved when the repair is returned to service.
+- Added company-scoped employee validation, permission checks, audit events, focused API tests and implementation documentation.
+- Reused existing machinery inspection, breakdown, defect and repair tables. No database migration or sync-policy changes; production sync remains disabled.
+
+**Validation:** Pending focused local API tests.
+
+**Related reference:** Draft PR #143, `feat/machinery-inspections-defects-repair-work-orders`.
+
+
+## 18 December 2026 — Machinery inspections, defects, breakdowns and repair work orders
+
+**Status:** Completed — Focused local API validation passed.
+
+**Work performed:**
+
+- Added asset inspection recording and history, including condition, outcome, findings, restrictions and recommended action.
+- Added breakdown reporting and history, including symptoms, safety concerns, operational impact and stopped-machine state.
+- Added defect recording with severity, safety relevance, operating restrictions and optional inspection/breakdown links.
+- Added repair work orders linked to same-asset breakdowns and defects, guarded lifecycle transitions, progress events, diagnosis, work performed, time spent, test results and return-to-service evidence.
+- Added company-scoped employee checks, permissions, audit events, API tests and workshop workflow documentation.
+
+**Validation:**
+
+- Local focused API tests: 2 passed, 216 deselected in 9.02 seconds.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- No database migration or sync-policy changes. Production sync remains disabled.
+
+**Related reference:** Draft PR #143, `feat/machinery-inspections-defects-repair-work-orders`.
+
+
+## 18 December 2026 — Machinery operational overview dashboard API
+
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+
+- Added a company-scoped read endpoint combining active machinery assets, unresolved breakdowns, open defects, repair work orders and due maintenance occurrences.
+- Added summary counts for active assets, recorded operational restrictions, critical safety defects, open repairs, repairs awaiting parts and maintenance due/overdue.
+- Added separately limited operational lists, priority ordering, a configurable calendar due window and explicit truncation indicators.
+- Documented that recorded restrictions are an operational signal, not a live telemetry availability calculation; meter-triggered scheduled work is only predictable when a due status has already been recorded.
+- Reuses existing records and permissions. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Local focused API test passed: 1 passed, 218 deselected in 7.75 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-operational-overview-dashboard`.
+
+
+## 18 December 2026 — Machinery repair workforce assignments and progress history
+
+**Status:** Implemented and locally validated.
+
+**Work performed:**
+
+- Added employee-attributed, date-ranged mechanic assignments to repair work orders using the existing assignment model.
+- Added active/all assignment history, controlled assignment end timestamps, duplicate-active assignment protection and audit events.
+- Added a paginated read endpoint for append-only repair progress history.
+- Enforces company scope, active employee validation, repair lifecycle restrictions and timezone-aware assignment timestamps.
+- Reuses existing tables and permissions. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Focused local API validation passed: 1 passed, 219 deselected in 7.53 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-repair-labour-records`.
+
+
+## 18 December 2026 — Machinery meter-reading operations
+
+**Status:** Completed — focused local validation passed.
+
+**Work performed:**
+
+- Added company-scoped API endpoints to record and retrieve append-only hour-meter, odometer and other meter observations.
+- Validates meter type against the registered machinery type and enforces the correct units for hours and kilometres.
+- Rejects duplicate timestamps and readings that break chronological monotonicity, including backdated entries inconsistent with later readings.
+- Captures timezone-aware observation time, source, recording user and notes; records audit events.
+- Reuses the existing meter-reading table. No migration or sync-policy changes. Production sync remains disabled.
+
+**Validation:** Focused local API test passed: 1 passed, 220 deselected in 4.98 seconds. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-meter-reading-operations`.
+
+
+## 18 December 2026 — Meter-aware machinery operational overview
+
+**Status:** Implemented — focused local validation pending.
+
+**Work performed:**
+
+- Updated the machinery overview read model to evaluate open maintenance events against the latest matching hour-meter or odometer reading, without relying on a prior maintenance-events list request.
+- Includes meter-triggered due and overdue work in summary counts and the prioritised maintenance list.
+- Exposes the latest meter value used for each displayed maintenance projection.
+- Preserves calendar due-window handling, future deferrals and in-progress maintenance.
+- Uses a correlated indexed reading lookup and read-only projection. No status writes, new tables, migrations or sync-policy changes.
+
+**Validation:** Focused local API test passed: **1 passed, 220 deselected in 7.45 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #147, `feat/machinery-meter-aware-overview`.
+
+
+## 18 December 2026 — Machinery project allocation and physical location history
+
+**Status:** Completed — focused local validation passed.
+
+**Implementation:**
+- Added API operations for assigning active machinery assets to active projects, listing current or historical assignments, and ending assignments.
+- Prevented overlapping project assignments for an asset and preserved assignment actor, purpose, notes and audit history.
+- Added append-only physical location events using existing `ProjectLocation` records, including arrival, transfer, departure and external-service records.
+- Derived each event's previous location from the preceding event and rejected backdated location changes.
+- Added timezone, company-scope, lifecycle, destination, and project-state validation.
+- Reused existing machinery and project-location tables. No migration, new table, or sync-policy change.
+- Added focused API coverage and API documentation.
+
+**Validation:** Focused local API test passed: **1 passed, 221 deselected in 8.01 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #148, `feat/machinery-project-location-operations`.
+
+
+## 18 December 2026 — Machinery operator assignment operations
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Added current and historical operator-assignment listing, assignment creation and assignment ending using the existing MachineryOperatorAssignment table.
+- Enforced active asset, machinery type and employee checks; prevented overlapping assignments for an employee across machinery assets.
+- Validated every configured required machinery-type authorisation at its exact required level, including effective dates, expiry, active status and active authorisation definition.
+- Added supervised and trainee assignment rules requiring a different active supervisor with current machinery-type authorisation.
+- Captured assigning user and audit events; added focused API test and documentation.
+- No new tables, migrations or sync-policy changes. Production sync remains disabled.
+
+**Validation:**
+- Focused local API test: **1 passed, 222 deselected in 5.51 seconds**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Initial collection exposed missing imports for the operator-assignment models and schemas; corrected in commit `3fcfd6e`, then reran the test successfully.
+
+**Related reference:** Draft PR #149, `feat/machinery-operator-assignment-operations`.
+
+## 18 December 2026 — Machinery operator-aware operational overview
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Extended the existing workshop overview with a bounded list of operator assignments active at the overview generation timestamp.
+- Added current operator assignment count to the summary and a per-list truncation indicator.
+- Included asset identity, employee number/name, assignment type, supervisor employee ID and assignment start timestamp.
+- Reused the existing operator-assignment and employee records; no new tables, migrations, or sync-policy changes.
+- Extended the operator-assignment API test to verify the overview reflects a newly created current assignment, and updated the overview API documentation.
+
+**Validation:** Focused local API test passed: **1 passed, 222 deselected in 8.34 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Corrected the test fixture to derive its effective authorisation date from the UTC assignment timestamp.
+
+**Related reference:** Draft PR #150, `feat/machinery-operator-aware-overview`.
+
+
+### 2026-12-19 — Machinery operational status and readiness history
+- Added company-scoped API operations to record append-only machinery operational status events, retrieve the effective current status and page through full status history.
+- Restricted status requires a linked, current safety restriction explicitly targeting the same machine; non-restricted statuses cannot carry a restriction link.
+- Added timezone-aware payload validation, tenant/asset scoping, audit events and API coverage for current status, history and invalid restriction payloads.
+- Reused existing machinery status-event and safety restriction tables. No migration or sync-policy changes.
+
+
+## 2026-12-19 — Machinery readiness-aware operational overview
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Extended the workshop overview to project each active asset's latest effective operational status event as at the overview generation time.
+- Added current status counts and a priority-ordered readiness list, including the linked safety restriction reference, effective timestamp and recorded reason.
+- Preserved the distinction between recorded status events and inferred availability; assets without a status event remain unclassified rather than being assumed available.
+- Added bounded list handling and a truncation indicator. Reused the existing append-only status event and asset records; no migration or sync-policy changes.
+
+**Validation:** `tests/test_api.py -k "machinery_operational_overview_summarises_workshop_backlog or machinery_operational_status_history_and_current_status"`: 2 passed, 222 deselected in 8.71s.
+
+**Related reference:** Draft PR for `feat/machinery-readiness-aware-overview`.
+
+
+## 2026-12-19 — Machinery maintenance plan retirement
+
+**Status:** Implemented; focused local validation pending.
+
+**Work performed:**
+- Added a company-scoped retirement operation for preventive maintenance plans.
+- Retirement records an effective end date and mandatory reason, deactivates the plan without deleting it, and preserves all existing maintenance events and history.
+- Added row locking, company permission checks, date-boundary validation and an audit event.
+- Added API regression coverage for active-list exclusion, historical visibility and duplicate retirement.
+- Reused the existing maintenance-plan table. No migration, new table or sync-policy change.
+
+**Validation:** Focused local API test passed: **1 passed, 224 deselected in 8.28 seconds**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #152, `feat/machinery-maintenance-plan-retirement`.
+
+## 2026-12-19 — Preventive maintenance plans remain inactive by default
+
+**Status:** Completed — focused local API validation passed.
+
+**Work performed:**
+- Aligned maintenance-plan creation with confirmed DEC-050: new preventive maintenance schedules are retained as inactive designs until activation is explicitly approved in a future workflow.
+- Inactive plans are excluded from the default active-plan listing and remain visible through historical/inactive listing.
+- Prevented inactive plans from being used to generate scheduled maintenance events.
+- Kept the existing manual maintenance-event workflow available for actual operational records.
+- Updated retirement handling so an inactive, not-yet-retired plan can still be formally retired; a plan with an effective end date cannot be retired twice.
+- No migrations, new tables or sync-policy changes.
+
+**Validation:**
+- Focused `tests/test_api.py -k "machinery_maintenance_plan_creation_and_scope or machinery_maintenance_plan_retirement_preserves_history or machinery_maintenance_event_scheduling_and_meter_type"`: **3 passed, 222 deselected in 10.17s**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #153, `fix/machinery-maintenance-plans-inactive-by-default`.
+
+
+## 2026-12-19 — Attributable machinery repair labour records
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Added append-only, company-scoped mechanic labour entries linked to repair work packages, recording mechanic, authenticated recorder, work timestamp, minutes and work description.
+- Added permission-checked API operations to record and list entries, with mechanic filtering and bounded pagination.
+- Enforced repair lifecycle and work-time boundaries, plus a date-ranged mechanic assignment covering the recorded work.
+- Added audit evidence and company-safe database relationships.
+- Kept payroll, wage calculations, overtime, contractor costing and inventory/parts integration outside this operational capture feature. Existing aggregate repair time is not modified, avoiding double counting.
+- Added migration `c2f7a9e31b64`.
+
+**Validation:** Focused local API test: **1 passed, 225 deselected in 7.10s**. Test database migration applied successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR for `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Repair return-to-service operational status synchronization
+
+**Status:** Implemented; focused local API validation passed.
+
+**Work performed:**
+- Connected repair return-to-service to the machine's append-only operational-status history.
+- A completed repair with technical readiness `ready` now records the machine as `available`; `ready_with_restrictions` records it as `restricted`.
+- Restricted return requires a same-company, active/review-pending safety restriction whose target is the repaired machine and whose effective dates cover the return timestamp.
+- Validates the return timestamp against repair completion, locks the restriction during validation, and rejects invalid or mismatched restriction references.
+- Emits the machinery operational-status audit event with the repair and restriction references.
+- Reuses existing status and safety-restriction records. No additional migration, new table or sync-policy change.
+
+**Validation:** Focused local API test `tests/test_api.py -k machinery_inspection_defect_and_repair_return_to_service -q`: **1 passed, 225 deselected in 7.40s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related reference:** Draft PR #154, `feat/machinery-repair-labour-time-recording`.
+
+
+## 2026-12-19 — Multi-repair defect close-out protection
+
+**Status:** Implemented; focused local API validation passed.
+
+- Corrected repair return-to-service so a defect linked to multiple repair work orders is not resolved by the first completed repair.
+- Defect remains `in_repair` when another linked repair is in progress/testing, or `repair_planned` when other linked repairs remain planned/assessed/awaiting action.
+- Resolution evidence is written only when no other non-terminal linked repair remains. Terminal `returned_to_service`, `cancelled` and `superseded` repairs are excluded.
+- Added coverage for two separate repair work orders linked to one defect, verifying that the first close-out leaves the defect unresolved and the final close-out resolves it.
+- Reuses existing repair-defect relationships and records; no migration, inventory/payroll integration or sync-policy change.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q`: **1 passed, 226 deselected in 7.90s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related:** Draft PR #155, defect lifecycle foundation; this change is stacked on that branch.
+
+
+## 2026-12-19 — Defect reassessment after repair cancellation
+
+**Status:** Implemented; broader machinery API suite passed locally.
+
+- Corrected repair cancellation so it does not leave a defect incorrectly marked as repair-planned or in-repair after all linked repair work orders have become terminal.
+- If another linked repair remains in progress/testing, the defect stays `in_repair`; if other non-terminal repairs remain without active work, it stays `repair_planned`.
+- When the cancelled repair is the final outstanding repair, the defect returns to `assessed` and resolution timestamp/notes are cleared. Cancellation is not treated as proof of rectification.
+- Added regression coverage for cancellation of the only linked repair.
+- Fixed an existing machinery meter-reading test payload to include its required `unit` field.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery -q`: **26 passed, 201 deselected in 34.01s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+**Related:** Draft PR #155 (defect lifecycle foundation) and PR #156 (multi-repair close-out protection); this change is stacked on the multi-repair branch.
+
+
+## 2026-12-19 — Multi-repair breakdown close-out protection
+
+**Status:** Implemented; focused local API validation passed.
+
+- Corrected repair return-to-service and cancellation so a breakdown linked to multiple repair work orders remains open until every linked repair is terminal.
+- While another non-terminal repair remains, the breakdown stays `repair_created` and resolution evidence is cleared.
+- If the final linked repair is cancelled, the breakdown returns to `assessed`; cancellation is not treated as rectification.
+- If the final linked repair returns to service, the breakdown is resolved with return-to-service evidence.
+- Added regression coverage for two repairs linked to one breakdown, verifying both partial close-out and final cancellation behavior.
+- Reuses existing relationships and status constraints; no migration or sync-policy change.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal -q`: **1 passed, 227 deselected in 7.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Structured machinery inspection checklist evidence
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added structured checklist results to machinery inspections: stable item code, item label snapshot, pass/fail/not-applicable/not-checked result and optional notes.
+- Enforced a maximum of 100 items, case-insensitive unique item codes and consistency between failed checklist items and the overall inspection outcome.
+- Returned checklist details through the inspection read schema and included checklist/failure counts in the inspection audit event.
+- Existing inspections receive an empty checklist by migration. No template-management assumptions or category-specific checklist defaults were introduced.
+- Added migration `d4a7b91e2c63` and a focused API regression test covering successful capture, failed-item outcome validation and duplicate item codes.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_records_structured_checklist_evidence -q`: **1 passed, 228 deselected in 7.18s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `d4a7b91e2c63` applied successfully.
+
+
+## 2026-12-19 — Explicit machinery maintenance plan activation
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added a management-controlled activation endpoint for maintenance plans, with a mandatory reason and audit event.
+- Plans remain inactive when created. Activation is explicit and permitted only while the plan's machinery type or asset target remains active.
+- Retired plans cannot be reactivated; a replacement plan must be created instead.
+- Activation does not bypass the plan's effective dates when scheduling maintenance occurrences.
+- Added regression coverage for activation, duplicate activation, scheduling against an activated plan, retirement and rejected reactivation.
+- No schema migration or sync-policy change.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_requires_explicit_activation -q`: **1 passed, 229 deselected in 7.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433.
+
+
+## 2026-12-19 — Versioned machinery inspection checklist templates
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added company-managed checklist templates scoped to one machinery category or type and one inspection type.
+- Template codes identify a versioned series. Creating a new version deactivates the prior active version and preserves its historical definition.
+- Prevented template-code reuse across different scopes or inspection types.
+- Inspections can apply an active, applicable template. Template items are snapshotted into the inspection as `not_checked` results, with template ID/version retained.
+- Historical inspection snapshots are independent of future template versions.
+- Added company-scoped list/create APIs, audit events, database constraints and regression coverage.
+- Added migration `7b2e9d4a61c8`; no sync-policy change.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_checklist_templates_are_versioned_and_snapshotted -q`: **1 passed, 230 deselected in 7.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `7b2e9d4a61c8` applied successfully.
+
+
+## Machinery external service and dealership records
+
+- Added append-only, company-scoped external service records for dealer, manufacturer, workshop and mobile-mechanic work.
+- Captures provider contacts, service/job and invoice references, service dates, meter evidence, work performed, findings, recommendations, follow-up dates and recorded costs with ISO currency codes.
+- Added asset-level external service history and a unified timeline combining completed internal maintenance with external provider records.
+- Added audit events and company/asset/creator database constraints. Payments and accounting integration remain out of scope.
+
+
+## 2026-12-19 — Machinery fuel issue attribution
+
+**Status:** Implemented; focused local API validation passed.
+
+- Added a company-scoped machinery fuel attribution record linked to an exact posted inventory stock transaction line and its stock issue.
+- Fuel quantity, item, issue timestamp, source location, camp/site and project are derived from the authoritative inventory issue records; the operator must match the employee receiving the issue.
+- Restricted eligible stock lines to inventory items categorised as `Fuel` and measured in litres.
+- Captures optional hour-meter/odometer readings and distinguishes metered from manual issue recording.
+- Added append-only attribution, unique stock-line linkage, company-scoped foreign keys, audit events and asset-level history endpoints.
+- No duplicate stock transaction or stock balance is created. Future pump integration is not required for this workflow.
+
+**Implementation:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.5.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 232 deselected in 7.84s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `4d8b6a2c91ef` had been applied successfully.
+
+
+## 2026-12-19 — Machinery repair parts issue attribution
+
+**Status:** Implemented; focused local API validation passed.
+
+- Added a company-scoped repair parts attribution record linked to an exact posted inventory stock transaction line and its stock issue.
+- Repair and machinery identity are enforced together by a company-scoped composite foreign key.
+- Item, quantity, unit, source location, issue timestamp, receiving employee, issuing user and project context are derived from the authoritative inventory issue records.
+- Fuel-category items are excluded and must use the separate machinery fuel attribution workflow.
+- Added append-only attribution, unique stock-line linkage, company-scoped foreign keys, audit events and repair-level history endpoints.
+- No duplicate inventory movement, valuation or stock balance is created. Returns and unused parts continue through the existing inventory return workflow.
+
+**Implementation:** `MachineryRepairPartIssue`; migration `8a6d3c2e9f41`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.7.
+
+**Validation:** Migration `8a6d3c2e9f41` applied successfully. Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 11.91s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue summary reporting
+
+**Status:** Implemented; focused local API validation passed.
+
+- Added an asset-level, date-filterable summary of posted machinery fuel issues.
+- Reports issue count, total litres issued, and metered versus manually recorded issue counts.
+- Explicitly labels the quantity as fuel issued, not fuel consumed; no unsupported consumption or operator-efficiency inference is made.
+- Reuses the authoritative machinery fuel issue attribution and inventory ledger records; no additional stock movements or stored totals are introduced.
+
+**Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/summary`; `MachineryFuelIssueSummaryRead`; machinery data model section 17.5.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 8.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery meter reading correction and voiding
+
+**Status:** Completed — focused local API validation passed.
+
+- Added append-only correction/void records for immutable machinery meter observations.
+- A correction requires a reason and records the authenticated user. The original reading is preserved.
+- Effective meter history is checked for non-decreasing values and unique timestamps before a correction is accepted.
+- Added a separate correction-history endpoint and regression tests for valid correction, monotonicity rejection, duplicate correction and voiding.
+- Updated API test teardown to remove dependent correction records before their original meter readings, preserving the production foreign-key restriction.
+- No telematics integration or automatic meter inference is introduced.
+
+**Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; `app/api/machinery.py`; `app/schemas/machinery.py`.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_reading -q`: **3 passed, 233 deselected in 9.60s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`; migration `9c3e7a1b5d20` applied successfully.
+
+
+## 2026-12-19 — Effective machinery meter reading history
+
+**Status:** Completed — focused local API validation passed.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_reading -q`: **3 passed, 233 deselected in 9.80s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+- Added a separate effective-history endpoint that combines immutable original meter observations with their append-only correction/void records.
+- Returns original and effective values, correction state, reason, correction reference and authenticated correcting user.
+- Voided observations remain visible for audit traceability but have no effective value; corrected observations expose the corrected value without rewriting the original.
+- Added meter-type filtering and bounded pagination, retaining company/asset scoping.
+- Extended API tests to verify both corrected and voided projections.
+- No migration or sync-policy change.
+
+
+## 2026-12-19 — Machinery meter usage interval reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report deriving usage deltas between consecutive effective meter observations.
+- Approved corrections are applied and voided observations are excluded without deleting or rewriting their source records.
+- Reports both reading references and timestamps, start/end values, usage delta, unit and elapsed seconds.
+- Supports meter-type filtering, inclusive date bounds and bounded pagination. The prior valid observation is retained as the interval start when it predates the selected date range.
+- Explicitly limits the result to measured meter-register change; it does not infer fuel consumption, productive hours, operator performance or availability.
+- Reuses existing readings and append-only correction records. No migration or sync-policy change.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_usage_intervals -q`: **1 passed, 236 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue operator summary reporting
+
+**Status:** Completed — focused local API validation passed.
+
+- Added an asset-level report grouping recorded machinery fuel issues by the receiving operator.
+- Reports issue counts and litres issued per operator, metered/manual issue counts, and overall totals.
+- Supports inclusive date bounds and bounded pagination over operator groups.
+- Retains the explicit distinction between fuel issued and fuel consumed; no operator-efficiency or consumption inference is made.
+- Reuses the existing fuel attribution and inventory issue ledger. No new table, migration or sync-policy change.
+
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 8.50s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded machinery fuel issues by the project attached to the source inventory stock request.
+- Reports issue counts and litres issued per project, metered/manual issue counts and overall totals.
+- Keeps unassigned project issues visible as a separate null-project group; project totals count only identified projects.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Reuses company-scoped project identity and existing inventory/fuel records. No migration, duplicate ledger movement, cost valuation or fuel-consumption inference.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q` — **1 passed, 239 deselected in 6.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded fuel issues by their inventory-derived project allocation.
+- Reports issue counts, litres issued and metered/manual issue counts by project, alongside overall totals.
+- Keeps fuel issues without a project allocation visible in an explicit unassigned group and separately totals them.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Explicitly reports fuel issued, not fuel consumed; no project cost allocation or productivity inference.
+- Reuses existing machinery fuel issue and project records. No new table, migration, inventory movement or sync-policy change.
+
+
+## 2026-12-19 — Machinery fuel issue meter-interval reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report comparing fuel issued between consecutive metered fuel issue observations for the same meter type.
+- Includes all fuel issue quantities in the interval, including manual issue records between metered observations.
+- Reports meter start/end values, meter delta, litres issued and litres issued per meter unit, rounded to three decimal places.
+- Non-increasing meter intervals remain visible with an explicit status and no calculated rate.
+- Supports meter-type filtering, inclusive date bounds based on the ending observation, and bounded pagination.
+- Explicitly distinguishes fuel issued per recorded meter movement from measured fuel consumption. No consumption, productivity or operator-efficiency inference is made.
+- Reuses existing machinery fuel issue and inventory records. No new table, migration, inventory movement or sync-policy change.
+
+**Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 7.98s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Local guarded testing only.
+
+
+### Machinery Maintenance Plan Event Generation
+- Branch: `feat/machinery-maintenance-plan-event-generation`
+- Base: `feat/machinery-fuel-issue-meter-interval-reporting`
+- Added an explicit, permission-controlled operation to generate scheduled maintenance events from active plans, for individual assets or all active assets of a machinery type.
+- Calendar intervals derive from the plan effective start date or the latest completed event; meter intervals derive from the latest effective meter reading or the previous completion's next-due threshold. Corrected readings are honoured and voided readings excluded.
+- Generation skips assets without a reliable meter baseline, incompatible meter types, expired plan intervals, or an existing open event for the same plan and asset. Created events retain plan attribution and emit audit records.
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_generation -q` — **2 passed, 237 deselected in 8.98s**.
+- Draft PR: [#172](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), stacked on `feat/machinery-fuel-issue-meter-interval-reporting`.
+
+
+### Effective-Meter Maintenance Due-Status Projection
+- Branch: `feat/machinery-maintenance-effective-meter-due-status`
+- Base: `feat/machinery-maintenance-plan-event-generation`
+- Updated maintenance due-status projection to evaluate the latest effective meter observation, applying approved corrections and skipping voided readings in favour of the latest earlier valid observation.
+- Calendar due evaluation remains independent; original meter observations and maintenance event records are not rewritten.
+- Added focused regression coverage for a corrected latest reading followed by a voided later reading.
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_due_status_projects_calendar_and_meter_readings -q` — **1 passed, 238 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#173](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), stacked on `feat/machinery-maintenance-plan-event-generation`; open, draft and unmerged.
+
+
+## 2026-12-19 — Machinery maintenance labour records
+
+**Status:** Implemented and locally validated; focused API test passed.
+
+- Added append-only employee labour entries directly against machinery maintenance events, separate from repair work orders.
+- Each entry records the employee, recording user, timezone-aware work timestamp, duration and work description.
+- Enforced company-scoped employee/event relationships, a 1–1,440 minute duration, nonblank work descriptions, and timestamps within the maintenance execution window.
+- Added event-level labour history with optional employee filtering and bounded pagination, plus audit events.
+- No payroll cost calculation, repair work order creation or maintenance status changes are introduced.
+
+**Implementation:** `MachineryMaintenanceLabourEntry`; migration `6d3f8a2c1b90`; maintenance execution API and schemas.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q` — **1 passed, 239 deselected in 6.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+
+## 2026-12-19 — Machinery maintenance parts issue linkage
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added event-level parts attribution linked to exact posted inventory stock issue lines.
+- Preserves item, source location, project, receiving employee, issuing user, issue timestamp, quantity and unit from the authoritative inventory records.
+- Rejects draft/unposted movements, fuel issues, unit mismatches, invalid source locations, cancelled maintenance events and issue lines already attributed to another machinery record.
+- Adds bounded event-level parts history and audit events.
+- The quantity is explicitly reported as issued quantity, not consumption. Inventory issue and return transactions remain the sole stock ledger; no duplicate stock movement or consumption inference is created.
+- Migration: `c84f1a7d9e20`; base: `feat/machinery-maintenance-labour-records`.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q` — **14 passed, 227 deselected in 21.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The feature migration `c84f1a7d9e20` was applied successfully to the test database before validation. The focused attribution test also passed: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 6.52s**.
+
+
+## 2026-12-19 — Machinery maintenance execution summary
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added a read-only maintenance-event execution summary combining recorded labour and linked inventory parts issues.
+- Labour is grouped by employee with entry counts and recorded minutes.
+- Parts are grouped by inventory item and unit with issue counts and quantities issued. Different units are never added together.
+- The response identifies parts quantities as issued, not installed or consumed.
+- Requires both machinery-read and inventory-issue-read permissions; company-scoped joins retain tenant boundaries.
+- No cost valuation, payroll calculation, stock movement, maintenance status change, migration or sync-policy change.
+- Regression coverage extends the posted inventory issue attribution test to verify the combined labour/parts roll-up.
+- Implementation: `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
+- Branch: `feat/machinery-maintenance-execution-summary`; base: `feat/machinery-maintenance-parts-issue-linkage`.
+
+
+## 2026-12-19 — Machinery maintenance execution summary
+
+**Status:** Implemented and locally validated.
+
+- Added a read-only maintenance-event execution summary combining recorded labour and linked inventory parts issues.
+- Labour is grouped by employee with entry counts and recorded minutes.
+- Parts are grouped by inventory item and unit with issue counts and quantities issued. Different units are never added together.
+- The response identifies parts quantities as issued, not installed or consumed.
+- Requires both machinery-read and inventory-issue-read permissions; company-scoped joins retain tenant boundaries.
+- No cost valuation, payroll calculation, stock movement, maintenance status change, migration or sync-policy change.
+- Regression coverage extends the posted inventory issue attribution test to verify the combined labour/parts roll-up.
+- Implementation: `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
+- Branch: `feat/machinery-maintenance-execution-summary`; base: `feat/machinery-maintenance-parts-issue-linkage`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery maintenance completion findings
+
+**Status:** Implemented and locally validated.
+
+- Added structured observation, recommendation and follow-up records against completed maintenance events.
+- Records are append-only, company-scoped and attributed to the recording user; event history is returned chronologically with bounded pagination.
+- Database constraints enforce allowed finding types and nonblank titles/descriptions. Company-scoped foreign keys protect event and recorder ownership.
+- Each addition emits an audit event. Findings remain distinct from formal defects and do not create work orders, change asset readiness, reopen maintenance or affect stock/labour records.
+- Regression coverage exercises creation, history, blank/type validation and rejection against an unfinished event.
+- **Validation:** `alembic upgrade heads` successfully applied migration `a91d6f4c2e80`. `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. The regression test verifies database-level UPDATE and DELETE rejection by the append-only trigger. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Implementation: `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
+- Branch: `feat/machinery-maintenance-completion-findings`; base: `feat/machinery-maintenance-execution-summary`.
+
+## 2026-12-19 — Machinery maintenance completion verification
+
+**Status:** Implemented and locally validated.
+
+- Added independent supervisor decisions for completed maintenance: `accepted` or `rework_required`; rework decisions require a reason.
+- Each decision records the authenticated company member and timestamp. Decisions are append-only and returned in chronological history, allowing later re-verification without overwriting prior sign-off.
+- Company-scoped composite foreign keys protect both maintenance-event and verifier ownership. Database constraints enforce valid outcomes and the mandatory rework note.
+- Write access requires `machinery.manage`; history access requires `machinery.read`. Each new decision emits a maintenance audit event.
+- Verification does not reopen or mutate completed maintenance, alter machinery readiness, clear safety restrictions, create repair work orders, or affect inventory/labour records.
+- Regression coverage checks acceptance, rework-note validation, chronological history, rejection of unfinished events, and database-level UPDATE/DELETE rejection.
+- Migration: `b62e4a1c9d70`; base: `feat/machinery-maintenance-completion-findings`.
+- **Validation:** `alembic upgrade heads` applied migration `b62e4a1c9d70`; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_verifications_are_append_only_and_scoped -q` — **1 passed, 242 deselected in 7.86s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Implementation: `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`.
+
+
+## 2026-12-19 — Machinery inspection checklist completion rules
+
+**Status:** Implemented and locally validated.
+
+- Template-backed inspections now require a submitted result for every item in the active, applicable checklist template. The API rejects empty, incomplete, unknown, and altered-label submissions; duplicate item codes are rejected by request validation.
+- Submitted template results are stored in template order with the original item code and label. `not_checked` is not accepted as a completed response; `pass`, `fail`, and `not_applicable` remain available.
+- Failed checklist items require explanatory notes. Existing validation continues to prevent a failed item from being recorded alongside a ready or ready-with-restrictions inspection outcome.
+- Manual checklist submissions remain available when no template is selected. No migration was required.
+- Regression coverage verifies successful completed template submission and rejects missing items, extra items, label tampering, unchecked items, and failed items without notes.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_inspection_checklist_templates_are_versioned_and_snapshotted or machinery_inspection_records_structured_checklist_evidence' -q` — **2 passed, 241 deselected in 12.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Branch: `feat/machinery-inspection-checklist-completion-rules`; base: `feat/machinery-maintenance-completion-verification`.
+
+
+## 2026-12-19 — Machinery inspection defect item linkage
+
+**Status:** Implemented and locally validated.
+
+- Machinery defects can now reference the specific failed checklist item from their source inspection. The API confirms the inspection belongs to the same company and asset, confirms the item was recorded, and only accepts an item whose result is `fail`.
+- Checklist item matching is case-insensitive; the stored reference uses the canonical item code from the inspection snapshot. A checklist item reference without an inspection is rejected.
+- General inspection-linked defects remain supported without an item-level reference. Existing defects and manual inspections remain compatible.
+- The database adds a nullable, bounded `checklist_item_code` field and constraints requiring an inspection link and a nonblank code when present.
+- Regression coverage verifies rejection of missing inspection, unknown checklist item and non-failed item; successful canonical linkage; and compatibility for general inspection defects.
+- Migration: `e4b7c2d9a610`, merging the maintenance verification and inspection checklist migration heads.
+- Branch: `feat/machinery-inspection-defect-item-linkage`; base: `feat/machinery-inspection-checklist-completion-rules`.
+- **Validation:** `alembic upgrade heads` applied migration `e4b7c2d9a610` successfully. `./scripts/run_tests.sh tests/test_api.py -k machinery_defects_link_only_to_failed_items_on_their_inspection -q` — **1 passed, 243 deselected in 9.80s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery defect lifecycle history
+
+**Status:** Implemented and locally validated.
+
+- Added a company-scoped `machinery_defect_lifecycle_events` table recording previous/new status, event time, responsible employee, creating user and mandatory notes.
+- Database trigger rejects UPDATE and DELETE, preserving lifecycle evidence as append-only history.
+- Explicit defect transitions append lifecycle events in the same transaction as the defect update.
+- Repair transitions that change linked defect status also append corresponding lifecycle events, including repair-driven resolution and cancellation reconciliation.
+- Added a company-scoped, paginated read endpoint at `GET /companies/{company_id}/machinery/defects/{defect_id}/lifecycle-events`.
+- Regression coverage checks ordered transition history and direct database rejection of UPDATE/DELETE. Test teardown explicitly removes the immutable history rows before deleting their parent defects.
+- Migration: `f3c8a1d6b920`, based on `e4b7c2d9a610`.
+- Branch: `feat/machinery-defect-lifecycle-history`; base: `feat/machinery-inspection-defect-item-linkage`.
+- **Validation:** `alembic upgrade heads` applied migration `f3c8a1d6b920`; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 243 deselected in 8.79s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery defect assignment history
+
+**Status:** Implemented and locally validated.
+
+- Added append-only, company-scoped assignment events preserving the previous and new responsible employees, recording employee, authenticated user, effective timestamp and mandatory notes.
+- Initial assignments supplied when a defect is reported are captured in history. A dedicated assignment endpoint supports reassignment and unassignment while updating the current defect assignee.
+- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and chronological timestamp enforcement prevent backdated or out-of-order history.
+- Database foreign keys protect defect, both assignees, recorder and authenticated company membership. A database trigger rejects UPDATE and DELETE.
+- Regression coverage checks initial assignment, reassignment, unassignment, invalid/no-op/backdated changes, attribution and database-level immutability.
+- Migration: `8d2f6a1c4b90`; base: `f3c8a1d6b920`.
+- Branch: `feat/machinery-defect-assignment-history`; base: `feat/machinery-defect-lifecycle-history`.
+- **Validation:** `alembic upgrade heads` completed successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q` — **1 passed, 244 deselected in 5.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+
+## 2026-12-19 — Machinery breakdown lifecycle history
+
+**Status:** Implemented and locally validated.
+
+- Added append-only, company-scoped `machinery_breakdown_lifecycle_events` with previous/new status, effective timestamp, authenticated user, optional employee attribution and explanatory notes.
+- Initial breakdown reports create the first lifecycle event. Creating a linked repair records the transition to `repair_created`; repair return-to-service records resolution; cancellation returns an otherwise unserviced breakdown to assessment rather than falsely resolving it.
+- Added a paginated chronological read endpoint. Repair-driven transitions are checked against the latest recorded breakdown event to reject out-of-order history.
+- Database foreign keys enforce company ownership and a trigger rejects UPDATE and DELETE.
+- Regression coverage verifies initial reporting, repair creation, repair-driven resolution, attribution and database-level immutability. Test teardown explicitly removes immutable events before parent breakdowns.
+- Migration: `4c9e7a1d6b30`; base: `8d2f6a1c4b90`.
+- Branch: `feat/machinery-breakdown-lifecycle-history`; base: `feat/machinery-defect-assignment-history`.
+- **Validation:** `alembic upgrade heads` applied migration `4c9e7a1d6b30`; `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q` — **1 passed, 245 deselected in 9.30s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery breakdown-to-repair many-to-many linkage
+
+**Status:** Implemented; focused local validation pending.
+
+- Added the company-scoped `machinery_breakdown_repairs` association table. Composite foreign keys require each breakdown and repair to belong to the same company and machinery asset; a unique pair constraint prevents duplicate links. Migration backfills existing singular `machinery_repairs.breakdown_id` references.
+- Repair creation now accepts multiple `breakdown_ids` while retaining the existing singular field for compatibility. Multiple repair attempts can remain linked to one breakdown, and one repair can address several breakdown reports.
+- Added company-scoped read endpoints in both directions: `GET /repairs/{repair_id}/breakdowns` and `GET /breakdowns/{breakdown_id}/repairs`.
+- Repair close-out reconciles every linked breakdown against all remaining active repair attempts. A single completed attempt cannot falsely resolve a breakdown while another attempt remains active; cancellation without another active attempt returns the breakdown to assessment, not resolved. Lifecycle transitions remain append-only and chronology-checked.
+- Added API regression coverage for multi-breakdown association, duplicate input de-duplication, both read directions, and lifecycle resolution for each linked breakdown.
+- Migration: `7e2c9a4b1d60`, based on `4c9e7a1d6b30`.
+- Branch: `feat/machinery-breakdown-repair-linkage`; base: `feat/machinery-breakdown-lifecycle-history`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_links_multiple_breakdowns_and_preserves_each_history -q` — **1 passed, 246 deselected in 8.41s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#184 — Add many-to-many machinery breakdown repair linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/184), targeting `feat/machinery-breakdown-lifecycle-history`; open, draft and unmerged.
+
 
 ## 2026-12-20 — Machinery repair completion test-evidence requirement
 
