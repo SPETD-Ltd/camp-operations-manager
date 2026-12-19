@@ -498,7 +498,6 @@ A completed design does not automatically mean the software has been implemented
 ## 18 December 2026 — Project assignment domain and date invariants
 
 **Status:** Complete — local validation passed.
-
 **Work performed:**
 
 - Audited backend CHECK constraints and GM projections for project site assignments, project department assignments, and project team appointments.
@@ -999,7 +998,6 @@ A completed design does not automatically mean the software has been implemented
 
 **Related reference:** Draft PR #152, `feat/machinery-maintenance-plan-retirement`.
 
-
 ## 2026-12-19 — Preventive maintenance plans remain inactive by default
 
 **Status:** Completed — focused local API validation passed.
@@ -1339,4 +1337,4 @@ A completed design does not automatically mean the software has been implemented
 - The quantity is explicitly reported as issued quantity, not consumption. Inventory issue and return transactions remain the sole stock ledger; no duplicate stock movement or consumption inference is created.
 - Migration: `c84f1a7d9e20`; base: `feat/machinery-maintenance-labour-records`.
 
-**Validation:** Focused local API validation pending.
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q` — **14 passed, 227 deselected in 21.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The feature migration `c84f1a7d9e20` was applied successfully to the test database before validation. The focused attribution test also passed: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 6.52s**.
