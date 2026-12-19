@@ -860,6 +860,8 @@ class MachineryInspection(TimestampMixin, Base):
         ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_machinery_inspection_project_company"),
         ForeignKeyConstraint(["project_location_id", "company_id"], ["project_locations.id", "project_locations.company_id"], name="fk_machinery_inspection_location_company"),
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_inspection_creator_membership"),
+        ForeignKeyConstraint(["checklist_template_id", "company_id", "checklist_template_version"], ["machinery_inspection_checklist_templates.id", "machinery_inspection_checklist_templates.company_id", "machinery_inspection_checklist_templates.version"], name="fk_machinery_inspection_checklist_template_version"),
+        CheckConstraint("(checklist_template_id IS NULL) = (checklist_template_version IS NULL)", name="ck_machinery_inspection_template_reference_pair"),
         CheckConstraint("inspection_type IN ('pre_start', 'transfer', 'post_breakdown', 'post_repair', 'periodic', 'condition', 'other')", name="ck_machinery_inspection_type"),
         CheckConstraint("machine_condition IN ('good', 'minor_defects', 'major_defects', 'unsafe', 'unknown')", name="ck_machinery_inspection_condition"),
         CheckConstraint("outcome IN ('ready', 'ready_with_restrictions', 'defect_found', 'further_attention', 'not_ready')", name="ck_machinery_inspection_outcome"),
@@ -880,6 +882,8 @@ class MachineryInspection(TimestampMixin, Base):
     summary: Mapped[str | None] = mapped_column(Text)
     recommended_action: Mapped[str | None] = mapped_column(Text)
     restrictions: Mapped[str | None] = mapped_column(Text)
+    checklist_template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    checklist_template_version: Mapped[int | None] = mapped_column(Integer)
     checklist_results: Mapped[list | None] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
