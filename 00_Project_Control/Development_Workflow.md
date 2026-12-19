@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery inspection checklist completion rules are implemented and locally validated on `feat/machinery-inspection-checklist-completion-rules`, stacked on `feat/machinery-maintenance-completion-verification`. Draft PR #179 is the current checkpoint; continue directly with the next machinery feature without progress narration.
+**State:** Draft PR #179, `feat/machinery-inspection-checklist-completion-rules`, is locally validated and remains open/unmerged. Draft PR #180, `feat/machinery-inspection-defect-item-linkage`, is locally validated and stacked on #179. Continue with the next focused machinery feature.
 
 ### Most recently completed feature
 
@@ -69,7 +69,7 @@
 
 ### Immediate next steps
 
-1. Continue directly to the next focused machinery feature, stacked on `feat/machinery-inspection-checklist-completion-rules`.
+1. Continue with the next focused machinery feature, stacked on `feat/machinery-inspection-defect-item-linkage`.
 2. Keep all stacked PRs open, draft and unmerged until January 2027 review.
 
 ### Previous green checkpoints

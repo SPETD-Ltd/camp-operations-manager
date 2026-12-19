@@ -1123,6 +1123,8 @@ class MachineryDefect(TimestampMixin, Base):
         CheckConstraint("length(trim(description)) > 0", name="ck_machinery_defect_description_nonempty"),
         CheckConstraint("(safety_related = false OR severity <> 'critical' OR operation_restricted = true)", name="ck_machinery_critical_safety_defect_restricted"),
         CheckConstraint("status NOT IN ('resolved', 'closed') OR resolved_at IS NOT NULL", name="ck_machinery_defect_resolution_timestamp"),
+        CheckConstraint("checklist_item_code IS NULL OR inspection_id IS NOT NULL", name="ck_machinery_defect_checklist_item_requires_inspection"),
+        CheckConstraint("checklist_item_code IS NULL OR length(trim(checklist_item_code)) BETWEEN 1 AND 60", name="ck_machinery_defect_checklist_item_code"),
         Index("ix_machinery_defect_asset_status", "company_id", "machinery_asset_id", "status", "severity"),
         Index("ix_machinery_defect_breakdown", "company_id", "breakdown_id"),
     )
@@ -1130,6 +1132,7 @@ class MachineryDefect(TimestampMixin, Base):
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
     machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     inspection_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    checklist_item_code: Mapped[str | None] = mapped_column(String(60))
     breakdown_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     reported_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     assigned_to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

@@ -192,6 +192,7 @@ class MachineryDefectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reported_by_employee_id: UUID
     inspection_id: UUID | None = None
+    checklist_item_code: str | None = Field(default=None, min_length=1, max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
     breakdown_id: UUID | None = None
     assigned_to_employee_id: UUID | None = None
     reported_at: datetime
@@ -239,6 +240,7 @@ class MachineryDefectRead(BaseModel):
     company_id: UUID
     machinery_asset_id: UUID
     inspection_id: UUID | None
+    checklist_item_code: str | None
     breakdown_id: UUID | None
     reported_by_employee_id: UUID
     assigned_to_employee_id: UUID | None

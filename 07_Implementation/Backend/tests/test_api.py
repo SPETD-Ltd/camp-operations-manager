@@ -20515,6 +20515,103 @@ def test_machinery_inspection_records_structured_checklist_evidence(api_context)
 
 
 
+
+def test_machinery_defects_link_only_to_failed_items_on_their_inspection(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "DEFECT-ITEM-LINK-001", "name": "Checklist Link Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"DEFECT-ITEM-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Checklist", last_name="Inspector",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc).isoformat()
+    inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": employee_id,
+            "inspection_type": "periodic",
+            "inspected_at": now,
+            "machine_condition": "minor_defects",
+            "outcome": "further_attention",
+            "summary": "Inspection identified a failed mirror check.",
+            "checklist_results": [
+                {"item_code": "mirrors.left", "label": "Left mirror",
+                 "result": "fail", "notes": "Mirror bracket is loose."},
+                {"item_code": "horn", "label": "Horn",
+                 "result": "pass", "notes": "Operates correctly."},
+            ],
+        },
+    )
+    assert inspection.status_code == 201, inspection.text
+    inspection_id = inspection.json()["id"]
+    endpoint = (
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects"
+    )
+    base_payload = {
+        "reported_by_employee_id": employee_id,
+        "reported_at": now,
+        "category": "structural",
+        "severity": "medium",
+        "description": "Inspection checklist defect requires corrective work.",
+    }
+
+    without_inspection = client.post(
+        endpoint, headers=headers,
+        json={**base_payload, "checklist_item_code": "mirrors.left"},
+    )
+    assert without_inspection.status_code == 422, without_inspection.text
+
+    unknown_item = client.post(
+        endpoint, headers=headers,
+        json={**base_payload, "inspection_id": inspection_id,
+              "checklist_item_code": "mirrors.right"},
+    )
+    assert unknown_item.status_code == 422, unknown_item.text
+
+    passed_item = client.post(
+        endpoint, headers=headers,
+        json={**base_payload, "inspection_id": inspection_id,
+              "checklist_item_code": "horn"},
+    )
+    assert passed_item.status_code == 422, passed_item.text
+
+    linked = client.post(
+        endpoint, headers=headers,
+        json={**base_payload, "inspection_id": inspection_id,
+              "checklist_item_code": "MIRRORS.LEFT"},
+    )
+    assert linked.status_code == 201, linked.text
+    assert linked.json()["inspection_id"] == inspection_id
+    assert linked.json()["checklist_item_code"] == "mirrors.left"
+
+    general_inspection_defect = client.post(
+        endpoint, headers=headers,
+        json={**base_payload, "inspection_id": inspection_id,
+              "description": "General inspection finding without an item-level link."},
+    )
+    assert general_inspection_defect.status_code == 201, general_inspection_defect.text
+    assert general_inspection_defect.json()["checklist_item_code"] is None
+
 def test_machinery_external_service_records_join_internal_service_history(api_context):
     from datetime import date
     company_id = api_context["company"]["id"]
