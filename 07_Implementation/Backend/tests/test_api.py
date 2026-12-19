@@ -20630,6 +20630,18 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
     assert unassigned.status_code == 200, unassigned.text
     assert unassigned.json()["assigned_to_employee_id"] is None
 
+    out_of_order = client.post(
+        assignment_url,
+        headers=headers,
+        json={
+            "new_assignee_employee_id": first_assignee_id,
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=1)).isoformat(),
+            "notes": "Out-of-order assignment attempt.",
+        },
+    )
+    assert out_of_order.status_code == 422, out_of_order.text
+
     no_change = assign(None, 3, "No change should be rejected.")
     assert no_change.status_code == 409, no_change.text
 
