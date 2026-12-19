@@ -1165,7 +1165,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery repair parts issue attribution
 
-**Status:** Implementation in progress; focused local validation pending.
+**Status:** Implemented; focused local API validation passed.
 
 - Added a company-scoped repair parts attribution record linked to an exact posted inventory stock transaction line and its stock issue.
 - Repair and machinery identity are enforced together by a company-scoped composite foreign key.
@@ -1176,4 +1176,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `MachineryRepairPartIssue`; migration `8a6d3c2e9f41`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.7.
 
-**Outstanding:** Apply the migration and run the focused repair parts attribution API regression test locally.
+**Validation:** Migration `8a6d3c2e9f41` applied successfully. Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 11.91s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
