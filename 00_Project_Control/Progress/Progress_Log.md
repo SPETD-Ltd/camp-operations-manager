@@ -1177,3 +1177,17 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** `MachineryRepairPartIssue`; migration `8a6d3c2e9f41`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.7.
 
 **Validation:** Migration `8a6d3c2e9f41` applied successfully. Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 11.91s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue summary reporting
+
+**Status:** Implementation in progress; focused local validation pending.
+
+- Added an asset-level, date-filterable summary of posted machinery fuel issues.
+- Reports issue count, total litres issued, and metered versus manually recorded issue counts.
+- Explicitly labels the quantity as fuel issued, not fuel consumed; no unsupported consumption or operator-efficiency inference is made.
+- Reuses the authoritative machinery fuel issue attribution and inventory ledger records; no additional stock movements or stored totals are introduced.
+
+**Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/summary`; `MachineryFuelIssueSummaryRead`; machinery data model section 17.5.
+
+**Outstanding:** Run the focused machinery fuel issue API regression test locally, including summary date-range and classification assertions.
