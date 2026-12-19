@@ -1645,3 +1645,14 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
 - Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Mechanic assignment unassignment reasons
+
+**Status:** Implemented; focused local validation pending.
+
+- Manual mechanic unassignment now requires a nonblank reason and records it in the corresponding audit event with the employee, repair and effective end timestamp.
+- Automatic assignment close-out during terminal repair transitions records the repair transition notes as its close-out reason.
+- Regression coverage verifies the manual unassignment reason is persisted in the audit log.
+- Branch: `feat/machinery-mechanic-unassignment-reasons`; base: `feat/machinery-repair-assignment-overlap-protection`.
+- **Validation:** Pending focused local API test.
