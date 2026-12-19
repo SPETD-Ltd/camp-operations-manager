@@ -1158,12 +1158,6 @@ def transition_repair(
 
 
 @router.post(
-    "/repairs/{repair_id}/labour-entries",
-    response_model=MachineryRepairLabourEntryRead,
-    status_code=201,
-)
-
-@router.post(
     "/repairs/{repair_id}/completion-verifications",
     response_model=MachineryRepairProgressEventRead,
     status_code=201,
@@ -1259,6 +1253,11 @@ def verify_repair_completion(
         raise
 
 
+@router.post(
+    "/repairs/{repair_id}/labour-entries",
+    response_model=MachineryRepairLabourEntryRead,
+    status_code=201,
+)
 def record_repair_labour(
     company_id: UUID, repair_id: UUID, payload: MachineryRepairLabourEntryCreate,
     request: Request, db: Session = Depends(get_db),
