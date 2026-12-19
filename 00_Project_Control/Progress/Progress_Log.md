@@ -1913,3 +1913,15 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-defect-assessment-evidence-required`; base: `feat/machinery-defect-risk-acceptance-evidence-required`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 14.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#213 — Require documented assessment findings for machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/213), targeting `feat/machinery-defect-risk-acceptance-evidence-required`; open, draft and unmerged.
+
+
+## 2026-12-20 — Require documented repair planning rationale for machinery defects
+
+**Status:** Implemented; focused local validation pending.
+
+- Transitions to `repair_planned` now require nonblank notes documenting the intended work scope and planning rationale. Empty and whitespace-only notes are rejected with HTTP 422 before state or lifecycle history changes.
+- Existing requirement for a linked repair work order remains active.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` and verifies rejected planning leaves the defect in `assessed`.
+- No migration required.
+- Branch: `feat/machinery-defect-repair-planning-rationale`; base: `feat/machinery-defect-assessment-evidence-required`.
+- **Validation:** Pending focused local API test.
