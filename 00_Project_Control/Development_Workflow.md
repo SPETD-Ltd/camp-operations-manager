@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Draft PRs #179–#182 remain open, draft and unmerged. PR #182, `feat/machinery-defect-assignment-history`, is locally validated against #181. Current branch `feat/machinery-breakdown-lifecycle-history` is stacked on #182; implementation is complete and focused local validation is pending.
+**State:** Draft PRs #179–#183 remain open, draft and unmerged. PR #183, `feat/machinery-breakdown-lifecycle-history`, is locally validated against #182. Current branch `feat/machinery-breakdown-repair-linkage` is stacked on #183; implementation is complete and focused local validation is pending.
 
 ### Most recently completed feature
 
@@ -69,8 +69,8 @@
 
 ### Immediate next steps
 
-1. Run `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q`.
-2. On green validation, record the exact result and create a draft PR targeting `feat/machinery-defect-assignment-history`; then continue to the next focused machinery feature.
+1. Run the focused migration and API validation for `feat/machinery-breakdown-repair-linkage`.
+2. On green validation, record the exact result and create a draft PR targeting `feat/machinery-breakdown-lifecycle-history`; then continue to the next focused machinery feature.
 
 
 
@@ -82,11 +82,19 @@
 - **Validation:** `alembic upgrade heads` completed successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q` — **1 passed, 244 deselected in 5.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#182 — Add append-only machinery defect assignment history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/182), targeting `feat/machinery-defect-lifecycle-history`; open, draft and unmerged.
 
-### Current feature
+### Most recently completed feature
 
 - Branch: `feat/machinery-breakdown-lifecycle-history`
 - Base: `feat/machinery-defect-assignment-history`
-- Scope: add append-only, company-scoped breakdown lifecycle events and capture status changes caused by repair creation, repair return-to-service and repair cancellation. Preserve employee/user attribution, event time and notes, with a paginated history endpoint and database-level immutability.
+- Implementation: append-only company-scoped breakdown lifecycle history capturing initial reports, repair creation and repair-driven resolution/cancellation outcomes, with employee/user attribution, chronology checks and a paginated history endpoint.
+- **Validation:** `alembic upgrade heads` applied migration `4c9e7a1d6b30`; `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q` — **1 passed, 245 deselected in 9.30s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#183 — Add append-only machinery breakdown lifecycle history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/183), targeting `feat/machinery-defect-assignment-history`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-breakdown-repair-linkage`
+- Base: `feat/machinery-breakdown-lifecycle-history`
+- Scope: link breakdowns to repair work orders with explicit many-to-many linkage, preserving multiple repair attempts and preventing repair cancellation from silently losing breakdown context; add company-scoped validation and a focused API test.
 
 ### Previous green checkpoints
 
