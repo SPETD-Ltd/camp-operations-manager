@@ -316,3 +316,15 @@ Continue machinery repair labour controls on a new feature branch stacked on `fe
 - Implementation: migration `f4c8a2d6e190` adds a database trigger rejecting UPDATE and DELETE operations on repair labour entries. Test fixture cleanup explicitly disables user triggers for this protected evidence table, matching existing guarded-history cleanup.
 - Regression coverage extends the focused repair labour API test with direct SQL attempts to alter and delete a recorded entry.
 - **Validation:** Pending focused local API test and migration upgrade.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-approval-events`
+- Base: `feat/machinery-repair-labour-approval`
+- Scope: independent, attributable review decisions for individual machinery repair labour entries.
+- Implementation: added append-only approval/rejection events, company-scoped references to the labour entry, repair, reviewer and acting user, plus chronological review history. The mechanic cannot review their own entry; review must occur after the complete recorded labour interval. Subsequent decisions must have strictly later timestamps, preserving the full decision history.
+- API: POST and paginated GET under `/repairs/{repair_id}/labour-entries/{labour_entry_id}/approvals`.
+- Migration: `a8c4e2d9f610`, based on `f4c8a2d6e190`; adds a composite labour-entry key, approval-event table, company-scoped foreign keys, checks, index and append-only database trigger.
+- Regression coverage: independent reviewer, self-review rejection, early-review rejection, approval and later rejection chronology, read history, and database rejection of UPDATE/DELETE.
+- **Validation:** Pending migration upgrade and focused local API test.
