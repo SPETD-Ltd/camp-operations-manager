@@ -1123,6 +1123,93 @@ class MachineryRepairProgressEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class MachineryFuelIssue(Base):
+    """Machinery fuel attribution linked to an immutable posted inventory issue line."""
+
+    __tablename__ = "machinery_fuel_issues"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_fuel_issue_id_company"),
+        UniqueConstraint("stock_transaction_line_id", name="uq_machinery_fuel_issue_stock_line"),
+        ForeignKeyConstraint(
+            ["machinery_asset_id", "company_id"],
+            ["machinery_assets.id", "machinery_assets.company_id"],
+            name="fk_machinery_fuel_issue_asset_company",
+        ),
+        ForeignKeyConstraint(
+            ["stock_issue_id", "company_id"],
+            ["inventory_stock_issues.id", "inventory_stock_issues.company_id"],
+            name="fk_machinery_fuel_issue_stock_issue_company",
+        ),
+        ForeignKeyConstraint(
+            ["stock_transaction_line_id", "company_id"],
+            ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"],
+            name="fk_machinery_fuel_issue_stock_line_company",
+        ),
+        ForeignKeyConstraint(
+            ["item_id", "company_id"],
+            ["inventory_items.id", "inventory_items.company_id"],
+            name="fk_machinery_fuel_issue_item_company",
+        ),
+        ForeignKeyConstraint(
+            ["source_location_id", "company_id"],
+            ["inventory_locations.id", "inventory_locations.company_id"],
+            name="fk_machinery_fuel_issue_location_company",
+        ),
+        ForeignKeyConstraint(
+            ["operator_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_machinery_fuel_issue_operator_company",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "company_id"],
+            ["projects.id", "projects.company_id"],
+            name="fk_machinery_fuel_issue_project_company",
+        ),
+        ForeignKeyConstraint(
+            ["camp_id", "company_id"],
+            ["sites.id", "sites.company_id"],
+            name="fk_machinery_fuel_issue_camp_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_fuel_issue_creator_membership",
+        ),
+        CheckConstraint("quantity_litres > 0", name="ck_machinery_fuel_issue_quantity_positive"),
+        CheckConstraint("meter_reading_value IS NULL OR meter_reading_value >= 0", name="ck_machinery_fuel_issue_meter_nonnegative"),
+        CheckConstraint(
+            "(meter_reading_value IS NULL AND meter_type IS NULL) OR "
+            "(meter_reading_value IS NOT NULL AND meter_type IN ('hour_meter', 'odometer'))",
+            name="ck_machinery_fuel_issue_meter_pair",
+        ),
+        CheckConstraint(
+            "measurement_method IN ('metered', 'manual')",
+            name="ck_machinery_fuel_issue_measurement_method",
+        ),
+        Index("ix_machinery_fuel_issue_asset_time", "company_id", "machinery_asset_id", "issued_at"),
+        Index("ix_machinery_fuel_issue_operator_time", "company_id", "operator_employee_id", "issued_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_issue_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_transaction_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    source_location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    camp_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    operator_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    quantity_litres: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    meter_type: Mapped[str | None] = mapped_column(String(20))
+    meter_reading_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    measurement_method: Mapped[str] = mapped_column(String(20), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class MachineryExternalServiceRecord(Base):
     """Append-only evidence of servicing performed by an external provider."""
 
