@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance parts issue linkage is complete and locally validated. The maintenance execution summary implementation is complete and awaiting one focused local API validation.
+**State:** Machinery maintenance execution summary is complete and locally validated. The next feature is ready to begin.
 
 ### Most recently completed feature
 
@@ -67,14 +67,13 @@
 - Worktree to create: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-execution-summary-test-20261219`
 - Feature direction: add a read-only maintenance-event execution summary combining recorded labour and linked parts issues. Preserve source records as authoritative; report labour duration and parts issued by item/unit without inventing consumption, valuation or payroll cost.
 - Implementation: read-only event execution summary groups recorded labour by employee and parts by item/unit; source records remain authoritative. No cost, consumption, stock movement, migration or sync-policy inference.
-- Focused local validation: pending.
+- Focused local validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation, targeting `feat/machinery-maintenance-parts-issue-linkage`.
 
 ### Immediate next steps
 
-1. Run one focused guarded local API test for the maintenance execution summary.
-2. Record the exact command, result, elapsed time and database safety confirmation in the Progress Log.
-3. Create a draft PR targeting `feat/machinery-maintenance-parts-issue-linkage`; keep it open and unmerged.
-4. Continue to the next feature without re-auditing green modules.
+1. Create a draft PR targeting `feat/machinery-maintenance-parts-issue-linkage`; keep it open and unmerged.
+2. Continue to the next feature without re-auditing green modules.
 
 ### Previous green checkpoints
 
