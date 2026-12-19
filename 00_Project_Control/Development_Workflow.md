@@ -391,3 +391,18 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 248 deselected in 9.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The regression follows the valid `awaiting_parts → in_progress` transition path; completion is blocked until the outstanding issued quantity has a recorded disposition, then succeeds after exact reconciliation. No migration required.
 - Draft PR: pending creation; target `feat/machinery-repair-parts-disposition`.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-post-closeout-write-guard`
+- Base: `feat/machinery-repair-parts-closeout-gate`
+- Scope: prevent execution evidence from being added or amended after a repair has completed or been closed.
+- Implementation: new labour entries, labour approval events, mechanic assignments, parts issue attributions, parts dispositions and repair fuel-issue links now reject repairs in `completed`, `returned_to_service`, `cancelled` or `superseded` status with HTTP 409. Reopening a completed repair through the existing controlled rework transition restores the normal write path; historical evidence remains unchanged. Existing transition and independent completion-verification routes are preserved.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to prove that post-completion labour approval and mechanic assignment writes are rejected, while the existing controlled rework cycle still succeeds.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending local validation; target `feat/machinery-repair-parts-closeout-gate`.
+
+### Next feature
+
+Continue machinery repair workflow development on a new branch stacked on `feat/machinery-repair-post-closeout-write-guard`. Prioritise a focused operational control that improves repair close-out traceability without reopening completed evidence or broadening scope into an audit.
