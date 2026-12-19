@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
+    MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -348,6 +348,7 @@ def api_context():
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
         delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
         delete_guarded(MachineryRepairAssignmentEvent, "machinery_repair_assignment_events")
+        delete_guarded(MachineryRepairLabourApprovalEvent, "machinery_repair_labour_approval_events")
         delete_guarded(MachineryRepairLabourEntry, "machinery_repair_labour_entries")
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
@@ -19824,6 +19825,17 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
         "notes": "Additional supporting detail is required.",
     })
     assert later_rejection.status_code == 201, later_rejection.text
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "UPDATE machinery_repair_labour_approval_events SET notes = 'tampered' WHERE id = :id"
+            ), {"id": approved.json()["id"]})
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "DELETE FROM machinery_repair_labour_approval_events WHERE id = :id"
+            ), {"id": approved.json()["id"]})
+        db.rollback()
     approvals = client.get(approval_url, headers=headers)
     assert [row["outcome"] for row in approvals.json()] == ["approved", "rejected"]
 
