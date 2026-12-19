@@ -1720,3 +1720,15 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-repair-labour-approval-events`; base: `feat/machinery-repair-labour-approval`.
 - **Validation:** Migration `a8c4e2d9f610` applied successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 8.53s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#198](https://github.com/SPETD-Ltd/camp-operations-manager/pull/198), targeting `feat/machinery-repair-labour-approval`; open, draft and unmerged.
+
+
+## 2026-12-20 — Require approved labour evidence before repair completion
+
+**Status:** Implemented; focused local validation pending.
+
+- Repair completion now requires every recorded labour entry to have a latest independent review decision of `approved`. An entry with no decision or a latest `rejected` decision blocks completion.
+- Each approval must have a timestamp strictly earlier than the repair completion timestamp. A later approval cannot retroactively validate an already-attempted completion.
+- Repairs without recorded labour entries retain the existing completion workflow. The existing repair row lock serialises labour entry creation and review decisions against completion.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify missing and rejected review blocks, subsequent independent approval, and completion only after approval.
+- Branch: `feat/machinery-repair-labour-approval-gate`; base: `feat/machinery-repair-labour-approval-events`.
+- **Validation:** Pending focused local API test.

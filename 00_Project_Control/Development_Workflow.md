@@ -339,6 +339,16 @@ Continue machinery repair labour controls on a new feature branch stacked on `fe
 - **Validation:** migration upgrade succeeded; focused API test — **1 passed, 248 deselected in 8.53s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#198 — Add independent review history for machinery repair labour](https://github.com/SPETD-Ltd/camp-operations-manager/pull/198), targeting `feat/machinery-repair-labour-approval`; open, draft and unmerged.
 
+### Most recently implemented feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-approval-gate`
+- Base: `feat/machinery-repair-labour-approval-events`
+- Scope: require independent approval of every recorded repair labour entry before a repair work order can be completed.
+- Implementation: completion now checks each labour entry's latest review decision. Missing or rejected decisions block completion, and an approval timestamp must strictly precede the completion timestamp. Repairs with no recorded labour entries retain the existing completion workflow. The repair row lock serialises labour-entry and review writes against completion.
+- Regression coverage: extends `test_machinery_repair_completion_requires_recorded_test_results` with an assigned mechanic labour entry, missing-review and rejected-review completion blocks, subsequent independent approval, and successful completion only after approval.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending validation; target `feat/machinery-repair-labour-approval-events`.
+
 ### Current next-step checkpoint
 
-Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-events`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
+Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-gate`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.

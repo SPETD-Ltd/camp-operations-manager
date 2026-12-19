@@ -850,6 +850,43 @@ def transition_repair(
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
+    if payload.status == "completed":
+        labour_entries = db.scalars(
+            select(MachineryRepairLabourEntry)
+            .where(
+                MachineryRepairLabourEntry.company_id == company_id,
+                MachineryRepairLabourEntry.repair_id == repair.id,
+            )
+            .order_by(MachineryRepairLabourEntry.worked_at, MachineryRepairLabourEntry.id)
+        ).all()
+        if labour_entries:
+            approval_events = db.scalars(
+                select(MachineryRepairLabourApprovalEvent)
+                .where(
+                    MachineryRepairLabourApprovalEvent.company_id == company_id,
+                    MachineryRepairLabourApprovalEvent.repair_id == repair.id,
+                )
+                .order_by(
+                    MachineryRepairLabourApprovalEvent.labour_entry_id,
+                    MachineryRepairLabourApprovalEvent.decided_at.desc(),
+                    MachineryRepairLabourApprovalEvent.id.desc(),
+                )
+            ).all()
+            latest_approvals = {}
+            for approval_event in approval_events:
+                latest_approvals.setdefault(approval_event.labour_entry_id, approval_event)
+            for labour_entry in labour_entries:
+                latest_approval = latest_approvals.get(labour_entry.id)
+                if latest_approval is None or latest_approval.outcome != "approved":
+                    raise HTTPException(
+                        409,
+                        "Every repair labour entry must have a latest approved independent review before completion.",
+                    )
+                if latest_approval.decided_at >= payload.recorded_at:
+                    raise HTTPException(
+                        409,
+                        "Every repair labour approval must be recorded before repair completion.",
+                    )
     if repair.started_at and payload.recorded_at < repair.started_at:
         raise HTTPException(422, "Repair event cannot precede its start time.")
     if repair.completed_at and payload.status == "returned_to_service" and payload.recorded_at < repair.completed_at:
