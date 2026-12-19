@@ -48,3 +48,8 @@ Supported transitions:
 Completion requires a readiness outcome. Returning to service requires a ready or ready-with-restrictions outcome and records the responsible employee and timestamp. Linked defects move to `in_repair` when work starts and to `resolved` when the asset is returned to service. A linked breakdown is also marked resolved with the return-to-service time and transition notes.
 
 All employee references are validated against active employees in the same company. Cross-asset, cross-company and invalid lifecycle references are rejected. Existing database tables are reused; this slice adds no migration and makes no sync-policy changes. Production sync remains disabled.
+
+
+## Repair return-to-service inspection gate
+
+A repair cannot be returned to service until a `post_repair` inspection for the same asset has been recorded strictly after the latest repair completion event and no later than the proposed release time. The latest qualifying inspection must have a `ready` or `ready_with_restrictions` outcome, contain no failed checklist item, and be performed by an active company employee other than the employee who recorded that repair completion. This reuses the existing inspection record and checklist evidence; it does not create a duplicate inspection or close-out ledger.
