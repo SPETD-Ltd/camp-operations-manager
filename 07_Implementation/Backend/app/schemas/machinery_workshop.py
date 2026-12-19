@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -454,4 +455,79 @@ class MachineryOperationalStatusRead(BaseModel):
     reason: str
     notes: str | None
     recorded_by_user_id: UUID
+    created_at: datetime
+
+
+class MachineryExternalServiceRecordCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    service_type: Literal["scheduled_service", "repair", "inspection", "warranty", "recall", "other"]
+    provider_type: Literal["dealer", "workshop", "manufacturer", "mobile_mechanic", "other"]
+    provider_name: str = Field(min_length=1, max_length=180)
+    provider_contact_name: str | None = Field(default=None, max_length=160)
+    provider_phone: str | None = Field(default=None, max_length=50)
+    provider_email: str | None = Field(default=None, max_length=254)
+    service_reference: str | None = Field(default=None, max_length=120)
+    invoice_reference: str | None = Field(default=None, max_length=120)
+    service_date: date
+    service_completed_at: date | None = None
+    meter_type: Literal["hour_meter", "odometer"] | None = None
+    meter_reading_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    work_performed: str = Field(min_length=1, max_length=10000)
+    findings: str | None = Field(default=None, max_length=5000)
+    recommendations: str | None = Field(default=None, max_length=5000)
+    follow_up_due_date: date | None = None
+    service_cost: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    currency_code: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("provider_name", "work_performed")
+    @classmethod
+    def clean_required_text(cls, value): return _clean(value)
+
+    @field_validator("provider_contact_name", "provider_phone", "provider_email",
+                     "service_reference", "invoice_reference", "findings",
+                     "recommendations", "notes")
+    @classmethod
+    def clean_optional_text(cls, value):
+        return _clean(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def validate_service_evidence(self):
+        if (self.meter_type is None) != (self.meter_reading_value is None):
+            raise ValueError("Meter type and meter reading must be provided together")
+        if self.service_completed_at is not None and self.service_completed_at < self.service_date:
+            raise ValueError("Completion date cannot precede service date")
+        if self.currency_code is not None and self.service_cost is None:
+            raise ValueError("Currency code requires a recorded service cost")
+        if self.service_cost is not None and self.currency_code is None:
+            raise ValueError("A currency code is required when recording service cost")
+        return self
+
+
+class MachineryExternalServiceRecordRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    service_type: str
+    provider_type: str
+    provider_name: str
+    provider_contact_name: str | None
+    provider_phone: str | None
+    provider_email: str | None
+    service_reference: str | None
+    invoice_reference: str | None
+    service_date: date
+    service_completed_at: date | None
+    meter_type: str | None
+    meter_reading_value: Decimal | None
+    meter_unit: str | None
+    work_performed: str
+    findings: str | None
+    recommendations: str | None
+    follow_up_due_date: date | None
+    service_cost: Decimal | None
+    currency_code: str | None
+    notes: str | None
+    created_by_user_id: UUID
     created_at: datetime

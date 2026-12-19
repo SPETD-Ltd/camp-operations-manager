@@ -1121,3 +1121,82 @@ class MachineryRepairProgressEvent(Base):
     status_after: Mapped[str | None] = mapped_column(String(40))
     notes: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MachineryExternalServiceRecord(Base):
+    """Append-only evidence of servicing performed by an external provider."""
+
+    __tablename__ = "machinery_external_service_records"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_external_service_id_company"),
+        ForeignKeyConstraint(
+            ["machinery_asset_id", "company_id"],
+            ["machinery_assets.id", "machinery_assets.company_id"],
+            name="fk_machinery_external_service_asset_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_external_service_creator_membership",
+        ),
+        CheckConstraint(
+            "service_type IN ('scheduled_service', 'repair', 'inspection', 'warranty', 'recall', 'other')",
+            name="ck_machinery_external_service_type",
+        ),
+        CheckConstraint(
+            "provider_type IN ('dealer', 'workshop', 'manufacturer', 'mobile_mechanic', 'other')",
+            name="ck_machinery_external_service_provider_type",
+        ),
+        CheckConstraint("length(trim(provider_name)) > 0", name="ck_machinery_external_service_provider_name"),
+        CheckConstraint("length(trim(work_performed)) > 0", name="ck_machinery_external_service_work"),
+        CheckConstraint("service_cost IS NULL OR service_cost >= 0", name="ck_machinery_external_service_cost_nonnegative"),
+        CheckConstraint(
+            "service_completed_at IS NULL OR service_completed_at >= service_date",
+            name="ck_machinery_external_service_completion_order",
+        ),
+        CheckConstraint(
+            "meter_reading_value IS NULL OR meter_reading_value >= 0",
+            name="ck_machinery_external_service_meter_nonnegative",
+        ),
+        CheckConstraint(
+            "(meter_reading_value IS NULL AND meter_type IS NULL AND meter_unit IS NULL) OR "
+            "(meter_reading_value IS NOT NULL AND meter_type IN ('hour_meter', 'odometer') AND "
+            "((meter_type = 'hour_meter' AND meter_unit = 'hours') OR "
+            "(meter_type = 'odometer' AND meter_unit = 'km')))",
+            name="ck_machinery_external_service_meter_pair",
+        ),
+        CheckConstraint(
+            "currency_code IS NULL OR currency_code ~ '^[A-Z]{3}$'",
+            name="ck_machinery_external_service_currency",
+        ),
+        Index(
+            "ix_machinery_external_service_asset_date",
+            "company_id", "machinery_asset_id", "service_date", "created_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    service_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    provider_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    provider_contact_name: Mapped[str | None] = mapped_column(String(160))
+    provider_phone: Mapped[str | None] = mapped_column(String(50))
+    provider_email: Mapped[str | None] = mapped_column(String(254))
+    service_reference: Mapped[str | None] = mapped_column(String(120))
+    invoice_reference: Mapped[str | None] = mapped_column(String(120))
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    service_completed_at: Mapped[date | None] = mapped_column(Date)
+    meter_type: Mapped[str | None] = mapped_column(String(20))
+    meter_reading_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    meter_unit: Mapped[str | None] = mapped_column(String(20))
+    work_performed: Mapped[str] = mapped_column(Text, nullable=False)
+    findings: Mapped[str | None] = mapped_column(Text)
+    recommendations: Mapped[str | None] = mapped_column(Text)
+    follow_up_due_date: Mapped[date | None] = mapped_column(Date)
+    service_cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    currency_code: Mapped[str | None] = mapped_column(String(3))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

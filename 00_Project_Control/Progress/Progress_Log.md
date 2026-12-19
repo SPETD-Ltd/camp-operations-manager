@@ -1137,3 +1137,11 @@ A completed design does not automatically mean the software has been implemented
 - Added migration `7b2e9d4a61c8`; no sync-policy change.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_checklist_templates_are_versioned_and_snapshotted -q`: **1 passed, 230 deselected in 7.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `7b2e9d4a61c8` applied successfully.
+
+
+## Machinery external service and dealership records
+
+- Added append-only, company-scoped external service records for dealer, manufacturer, workshop and mobile-mechanic work.
+- Captures provider contacts, service/job and invoice references, service dates, meter evidence, work performed, findings, recommendations, follow-up dates and recorded costs with ISO currency codes.
+- Added asset-level external service history and a unified timeline combining completed internal maintenance with external provider records.
+- Added audit events and company/asset/creator database constraints. Payments and accounting integration remain out of scope.
