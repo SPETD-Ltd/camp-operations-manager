@@ -430,3 +430,14 @@ Continue machinery repair workflow development on a new branch stacked on `feat/
 ### Next feature
 
 Continue machinery repair close-out controls on a new branch stacked on `feat/machinery-repair-closeout-meter-reading-gate`. Prioritise attributable final inspection evidence and a clear, immutable close-out record without duplicating the existing completion-verification or meter-reading ledgers.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-handover-acknowledgement`
+- Base: `feat/machinery-repair-closeout-meter-reading-gate`
+- Scope: capture the receiving employee's independent acknowledgement when repaired machinery is handed back into operations.
+- Implementation: added `POST /repairs/{repair_id}/handover-acknowledgements`. Only repairs already returned to service can be acknowledged; the recipient must be an active company employee distinct from the employee who released the machinery; the timestamp cannot precede release. The repair row is locked to prevent duplicate acknowledgements, and the event is recorded in the existing append-only repair progress ledger with audit attribution. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify recipient attribution, progress history and duplicate rejection.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending local validation; target `feat/machinery-repair-closeout-meter-reading-gate`.
