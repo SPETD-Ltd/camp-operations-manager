@@ -1285,10 +1285,15 @@ def record_repair_labour(
         raise HTTPException(
             409, "The mechanic must have an assignment covering the recorded work time."
         )
+    work_ends_at = payload.worked_at + timedelta(minutes=payload.minutes_spent)
+    if assignment.unassigned_at is not None and work_ends_at > assignment.unassigned_at:
+        raise HTTPException(
+            409, "The recorded labour duration extends beyond the mechanic assignment."
+        )
     if repair.started_at and payload.worked_at < repair.started_at:
         raise HTTPException(422, "Labour time cannot precede the repair start time.")
-    if repair.completed_at and payload.worked_at > repair.completed_at:
-        raise HTTPException(422, "Labour time cannot follow the repair completion time.")
+    if repair.completed_at and work_ends_at > repair.completed_at:
+        raise HTTPException(422, "Labour duration cannot extend beyond repair completion.")
     entry = MachineryRepairLabourEntry(
         company_id=company_id, repair_id=repair.id, employee_id=employee.id,
         recorded_by_user_id=auth.user.id, worked_at=payload.worked_at,
