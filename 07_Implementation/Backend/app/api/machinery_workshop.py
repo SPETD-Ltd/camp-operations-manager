@@ -932,6 +932,52 @@ def transition_repair(
                     recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
                     recorded_at=payload.recorded_at, notes=payload.notes,
                 ))
+    breakdown_links = db.scalars(select(MachineryBreakdownRepair).where(
+        MachineryBreakdownRepair.company_id == company_id,
+        MachineryBreakdownRepair.repair_id == repair.id,
+    )).all()
+    for breakdown_link in breakdown_links:
+        breakdown = db.scalar(select(MachineryBreakdown).where(
+            MachineryBreakdown.id == breakdown_link.breakdown_id,
+            MachineryBreakdown.company_id == company_id,
+        ).with_for_update())
+        if breakdown is None:
+            continue
+        if payload.status == "returned_to_service":
+            previous_breakdown_status = breakdown.status
+            breakdown.status = "resolved"
+            breakdown.resolved_at = payload.recorded_at
+            breakdown.resolution_notes = payload.notes
+        elif payload.status == "cancelled":
+            active_attempt = db.scalar(
+                select(MachineryRepair.id)
+                .join(MachineryBreakdownRepair,
+                    (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+                    & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
+                .where(
+                    MachineryBreakdownRepair.company_id == company_id,
+                    MachineryBreakdownRepair.breakdown_id == breakdown.id,
+                    MachineryRepair.id != repair.id,
+                    MachineryRepair.status.notin_(("returned_to_service", "cancelled", "superseded")),
+                ).limit(1)
+            )
+            if active_attempt is None:
+                previous_breakdown_status = breakdown.status
+                breakdown.status = "assessed"
+                breakdown.resolved_at = None
+                breakdown.resolution_notes = None
+            else:
+                previous_breakdown_status = None
+        else:
+            previous_breakdown_status = None
+        if previous_breakdown_status is not None and previous_breakdown_status != breakdown.status:
+            db.add(MachineryBreakdownLifecycleEvent(
+                company_id=company_id, breakdown_id=breakdown.id,
+                previous_status=previous_breakdown_status, new_status=breakdown.status,
+                recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
+                recorded_at=payload.recorded_at,
+                notes=f"Repair {repair.repair_code} {payload.status}: {payload.notes}",
+            ))
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,
         MachineryRepairDefect.repair_id == repair.id,
