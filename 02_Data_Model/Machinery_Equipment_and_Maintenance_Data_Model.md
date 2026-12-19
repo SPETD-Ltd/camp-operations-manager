@@ -1327,7 +1327,7 @@ Closing a repair must not delete the original breakdown report.
 
 ### 22.6 Maintenance integrity
 
-Maintenance events must retain their dates, responsible persons and relevant parts or quantities.
+Maintenance events must retain their dates, responsible persons and relevant parts or quantities. Employee labour entries are append-only, identify the employee, work timestamp, duration and work performed, and remain linked to the exact maintenance event. Labour timestamps must fall within the event's execution window.
 
 Missing operating-hour readings must not be fabricated or silently estimated.
 
