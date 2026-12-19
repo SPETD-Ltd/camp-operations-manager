@@ -1108,3 +1108,17 @@ A completed design does not automatically mean the software has been implemented
 - Added migration `d4a7b91e2c63` and a focused API regression test covering successful capture, failed-item outcome validation and duplicate item codes.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_records_structured_checklist_evidence -q`: **1 passed, 228 deselected in 7.18s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `d4a7b91e2c63` applied successfully.
+
+
+## 2026-12-19 — Explicit machinery maintenance plan activation
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added a management-controlled activation endpoint for maintenance plans, with a mandatory reason and audit event.
+- Plans remain inactive when created. Activation is explicit and permitted only while the plan's machinery type or asset target remains active.
+- Retired plans cannot be reactivated; a replacement plan must be created instead.
+- Activation does not bypass the plan's effective dates when scheduling maintenance occurrences.
+- Added regression coverage for activation, duplicate activation, scheduling against an activated plan, retirement and rejected reactivation.
+- No schema migration or sync-policy change.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_requires_explicit_activation -q`: **1 passed, 229 deselected in 7.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433.

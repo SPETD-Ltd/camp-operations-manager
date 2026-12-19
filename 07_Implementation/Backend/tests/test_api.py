@@ -18747,6 +18747,85 @@ def test_machinery_maintenance_plan_creation_and_scope(api_context):
     assert [plan["id"] for plan in history.json()] == [response.json()["id"]]
 
 
+def test_machinery_maintenance_plan_requires_explicit_activation(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": "PLAN-ACTIVATE-01",
+            "name": "Maintenance Plan Activation Excavator",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+
+    created = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "ACTIVATE-250H",
+            "name": "Approved 250-hour service",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "operating_hours",
+            "interval_value": "250",
+            "effective_start_date": "2026-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+    plan_id = created.json()["id"]
+    assert created.json()["is_active"] is False
+
+    activated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/activate",
+        headers=headers,
+        json={"reason": "Management approved the service interval."},
+    )
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["is_active"] is True
+
+    repeated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/activate",
+        headers=headers,
+        json={"reason": "Duplicate activation attempt."},
+    )
+    assert repeated.status_code == 409
+
+    scheduled = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/maintenance-events",
+        headers=headers,
+        json={
+            "maintenance_plan_id": plan_id,
+            "due_meter_type": "hour_meter",
+            "due_meter_value": "1250",
+        },
+    )
+    assert scheduled.status_code == 201, scheduled.text
+    assert scheduled.json()["maintenance_plan_id"] == plan_id
+
+    retired = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/retire",
+        headers=headers,
+        json={
+            "effective_end_date": datetime.now(timezone.utc).date().isoformat(),
+            "reason": "Superseded by a revised service plan.",
+        },
+    )
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["is_active"] is False
+
+    reactivation = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan_id}/activate",
+        headers=headers,
+        json={"reason": "Attempt to reactivate a retired plan."},
+    )
+    assert reactivation.status_code == 409
+
+
 def test_machinery_maintenance_plan_retirement_preserves_history(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]

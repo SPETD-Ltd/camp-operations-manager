@@ -1622,7 +1622,7 @@ This keeps breakdown-level resolution aligned with all linked work orders and av
 
 ## Structured machinery inspection checklist evidence — 19 December 2026
 
-**Status:** Implemented; focused API validation pending.
+**Status:** Implemented; focused API validation passed (`test_machinery_inspection_records_structured_checklist_evidence`: 1 passed).
 
 Machinery inspections can now capture a structured checklist alongside the overall condition and outcome. Each submitted item stores a stable item code, a label snapshot, a result and optional notes. The item snapshot remains part of the inspection record, so later wording changes do not rewrite historical evidence.
 
