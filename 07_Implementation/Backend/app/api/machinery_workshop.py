@@ -312,6 +312,7 @@ def report_defect(
     _employee(db, company_id, payload.reported_by_employee_id)
     if payload.assigned_to_employee_id:
         _employee(db, company_id, payload.assigned_to_employee_id)
+    inspection = None
     if payload.inspection_id:
         inspection = db.scalar(select(MachineryInspection).where(
             MachineryInspection.id == payload.inspection_id,
@@ -320,6 +321,25 @@ def report_defect(
         ))
         if inspection is None:
             raise HTTPException(404, "Inspection not found for this asset.")
+    if payload.checklist_item_code is not None:
+        if inspection is None:
+            raise HTTPException(422, "A checklist item link requires an inspection.")
+        checklist_item = next(
+            (
+                item for item in (inspection.checklist_results or [])
+                if isinstance(item, dict)
+                and isinstance(item.get("item_code"), str)
+                and item["item_code"].casefold() == payload.checklist_item_code.casefold()
+            ),
+            None,
+        )
+        if checklist_item is None:
+            raise HTTPException(422, "Checklist item was not recorded on this inspection.")
+        if checklist_item.get("result") != "fail":
+            raise HTTPException(422, "A defect can only link to a failed checklist item.")
+        checklist_item_code = checklist_item["item_code"]
+    else:
+        checklist_item_code = None
     if payload.breakdown_id:
         breakdown = db.scalar(select(MachineryBreakdown).where(
             MachineryBreakdown.id == payload.breakdown_id,
@@ -328,9 +348,11 @@ def report_defect(
         ))
         if breakdown is None:
             raise HTTPException(404, "Breakdown not found for this asset.")
+    defect_data = payload.model_dump()
+    defect_data["checklist_item_code"] = checklist_item_code
     defect = MachineryDefect(
         company_id=company_id, machinery_asset_id=asset_id,
-        created_by_user_id=auth.user.id, **payload.model_dump(),
+        created_by_user_id=auth.user.id, **defect_data,
     )
     db.add(defect)
     try:
