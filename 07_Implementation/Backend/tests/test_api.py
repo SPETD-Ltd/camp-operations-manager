@@ -20949,3 +20949,65 @@ def test_machinery_meter_reading_can_be_voided_without_deleting_original(api_con
     assert voided_row["effective_value"] is None
     assert voided_row["correction_action"] == "voided"
     assert voided_row["correction_reason"] == "Reading entered against the wrong asset"
+
+
+
+def test_machinery_meter_usage_intervals_use_effective_readings_and_skip_voided_observations(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "METER-USE-001", "name": "Meter Usage Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    base = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings"
+    readings = []
+    for value, hours_ago in ((100, 3), (120, 2), (145, 1)):
+        response = client.post(
+            base, headers=headers,
+            json={"meter_type": "hour_meter", "reading_value": str(value), "unit": "hours",
+                  "reading_at": (now - timedelta(hours=hours_ago)).isoformat()},
+        )
+        assert response.status_code == 201, response.text
+        readings.append(response.json())
+
+    voided = client.post(
+        f"{base}/{readings[1]['id']}/correction", headers=headers,
+        json={"action": "voided", "reason": "Duplicate meter entry"},
+    )
+    assert voided.status_code == 201, voided.text
+
+    usage_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-usage/intervals"
+    summary = client.get(usage_url, headers=headers)
+    assert summary.status_code == 200, summary.text
+    intervals = summary.json()
+    assert len(intervals) == 1
+    assert intervals[0]["previous_reading_id"] == readings[0]["id"]
+    assert intervals[0]["reading_id"] == readings[2]["id"]
+    assert intervals[0]["start_value"] == "100.00"
+    assert intervals[0]["end_value"] == "145.00"
+    assert intervals[0]["usage"] == "45.00"
+    assert intervals[0]["unit"] == "hours"
+    assert intervals[0]["duration_seconds"] == 7200
+
+    filtered = client.get(
+        usage_url, headers=headers,
+        params={"meter_type": "hour_meter", "from_date": now.date().isoformat(),
+                "to_date": now.date().isoformat()},
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert len(filtered.json()) == 1
+
+    reversed_range = client.get(
+        usage_url, headers=headers,
+        params={"from_date": (now.date() + timedelta(days=1)).isoformat(),
+                "to_date": now.date().isoformat()},
+    )
+    assert reversed_range.status_code == 422, reversed_range.text
