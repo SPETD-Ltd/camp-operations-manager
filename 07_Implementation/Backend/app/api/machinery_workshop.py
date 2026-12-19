@@ -616,6 +616,8 @@ def transition_defect(
         raise HTTPException(422, "Defect repair planning requires a documented work scope and rationale.")
     if payload.status == "in_repair" and not (payload.notes or "").strip():
         raise HTTPException(422, "Defect repair commencement requires documented work-start evidence.")
+    if payload.status == "closed" and not (payload.notes or "").strip():
+        raise HTTPException(422, "Defect closure requires documented final review and disposition evidence.")
 
     linked_repairs = db.scalars(select(MachineryRepair).join(
         MachineryRepairDefect,
