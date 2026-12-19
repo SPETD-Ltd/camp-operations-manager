@@ -1369,3 +1369,17 @@ A completed design does not automatically mean the software has been implemented
 - Implementation: `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
 - Branch: `feat/machinery-maintenance-execution-summary`; base: `feat/machinery-maintenance-parts-issue-linkage`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery maintenance completion findings
+
+**Status:** Implemented and locally validated.
+
+- Added structured observation, recommendation and follow-up records against completed maintenance events.
+- Records are append-only, company-scoped and attributed to the recording user; event history is returned chronologically with bounded pagination.
+- Database constraints enforce allowed finding types and nonblank titles/descriptions. Company-scoped foreign keys protect event and recorder ownership.
+- Each addition emits an audit event. Findings remain distinct from formal defects and do not create work orders, change asset readiness, reopen maintenance or affect stock/labour records.
+- Regression coverage exercises creation, history, blank/type validation and rejection against an unfinished event.
+- **Validation:** `alembic upgrade heads` successfully applied migration `a91d6f4c2e80`. `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. The regression test verifies database-level UPDATE and DELETE rejection by the append-only trigger. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Implementation: `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
+- Branch: `feat/machinery-maintenance-completion-findings`; base: `feat/machinery-maintenance-execution-summary`.
