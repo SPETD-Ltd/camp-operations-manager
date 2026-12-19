@@ -21,6 +21,7 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceEventCreate,
     MachineryMaintenanceEventRead,
     MachineryMaintenancePlanCreate,
+    MachineryMaintenancePlanActivate,
     MachineryMaintenancePlanRead,
     MachineryMaintenancePlanRetire,
     MachineryMeterReadingCreate,
@@ -138,6 +139,75 @@ def create_maintenance_plan(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="A maintenance plan with this code already exists.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/maintenance-plans/{plan_id}/activate",
+    response_model=MachineryMaintenancePlanRead,
+)
+def activate_maintenance_plan(
+    company_id: UUID,
+    plan_id: UUID,
+    payload: MachineryMaintenancePlanActivate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    plan = db.scalar(
+        select(MachineryMaintenancePlan)
+        .where(
+            MachineryMaintenancePlan.id == plan_id,
+            MachineryMaintenancePlan.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Maintenance plan not found.")
+    if plan.is_active:
+        raise HTTPException(status_code=409, detail="Maintenance plan is already active.")
+    if plan.effective_end_date is not None:
+        raise HTTPException(status_code=409, detail="A retired maintenance plan cannot be activated.")
+
+    if plan.machinery_type_id is not None:
+        target_active = db.scalar(
+            select(MachineryType.id).where(
+                MachineryType.id == plan.machinery_type_id,
+                MachineryType.company_id == company_id,
+                MachineryType.is_active.is_(True),
+            )
+        )
+    else:
+        target_active = db.scalar(
+            select(MachineryAsset.id).where(
+                MachineryAsset.id == plan.machinery_asset_id,
+                MachineryAsset.company_id == company_id,
+                MachineryAsset.lifecycle_status == "active",
+            )
+        )
+    if target_active is None:
+        raise HTTPException(
+            status_code=409,
+            detail="The maintenance plan target is no longer active.",
+        )
+
+    plan.is_active = True
+    _audit(
+        db, auth, request, company_id, "machinery_maintenance_plan", plan.id,
+        "machinery_maintenance_plan.activated",
+        {
+            "plan_code": plan.plan_code,
+            "effective_start_date": plan.effective_start_date.isoformat(),
+            "reason": payload.reason,
+        },
+    )
+    try:
+        db.commit()
+        db.refresh(plan)
+        return plan
     except Exception:
         db.rollback()
         raise
