@@ -1597,7 +1597,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-20 — Machinery repair fuel issue attribution
 
-**Status:** Implemented; focused local validation and migration upgrade pending.
+**Status:** Implemented and locally validated.
 
 - Added optional repair-work-order linkage to existing machinery fuel issue records. The original asset-level fuel issue remains the inventory attribution record; linking it to a repair does not create another stock movement or duplicate fuel issue.
 - The nullable repair relationship is constrained by company and machinery asset through a composite foreign key. One fuel issue can be attributed to at most one repair because the linkage is stored on the unique fuel issue record.
@@ -1606,4 +1606,4 @@ A completed design does not automatically mean the software has been implemented
 - Migration `c61a8f3d2e90` adds nullable `repair_id`, the composite repair/company/asset foreign key and a repair-time index.
 - Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line` with successful linking, listing, duplicate-link rejection, closed-repair rejection, cross-asset rejection and summary reconciliation.
 - Branch: `feat/machinery-repair-fuel-issue-attribution`; base: `feat/machinery-repair-parts-return-attribution`.
-- **Validation:** Pending focused local API test and migration upgrade.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 7.11s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
