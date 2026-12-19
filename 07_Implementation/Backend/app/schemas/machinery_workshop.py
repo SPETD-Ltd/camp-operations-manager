@@ -781,6 +781,8 @@ class MachineryRepairExecutionPartSummaryItem(BaseModel):
     unit: str
     issue_count: int
     quantity_issued: Decimal
+    quantity_returned: Decimal
+    quantity_outstanding: Decimal
 
 
 class MachineryRepairExecutionSummaryRead(BaseModel):

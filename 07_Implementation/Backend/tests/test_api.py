@@ -21602,6 +21602,55 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     duplicate = client.post(base, headers=headers, json=payload)
     assert duplicate.status_code == 409, duplicate.text
 
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        receiver = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PART-RCV-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Stock",
+            last_name="Receiver",
+        )
+        db.add(receiver)
+        db.commit()
+        receiver_id = str(receiver.id)
+
+    inventory_base = f"/api/v1/companies/{company_id}/inventory"
+    stock_return = client.post(
+        f"{inventory_base}/stock-returns",
+        headers=headers,
+        json={
+            "return_code": f"PART-RET-{uuid.uuid4().hex[:8].upper()}",
+            "original_issue_id": issue_id,
+            "location_id": location_id,
+            "returned_at": (now + timedelta(minutes=5)).isoformat(),
+            "returned_by_employee_id": operator_id,
+            "received_by_employee_id": receiver_id,
+            "notes": "Unused filter returned from repair.",
+            "lines": [{
+                "original_issue_transaction_line_id": line_id,
+                "quantity_returned": "25.500",
+                "unit": "each",
+                "return_condition": "usable",
+            }],
+        },
+    )
+    assert stock_return.status_code == 201, stock_return.text
+    posted_return = client.post(
+        f"{inventory_base}/stock-returns/{stock_return.json()['id']}/post",
+        headers=headers,
+    )
+    assert posted_return.status_code == 200, posted_return.text
+
+    summary = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
+        headers=headers,
+    )
+    assert summary.status_code == 200, summary.text
+    parts_summary = summary.json()["parts_issued"][0]
+    assert parts_summary["quantity_issued"] == "185.500"
+    assert parts_summary["quantity_returned"] == "25.500"
+    assert parts_summary["quantity_outstanding"] == "160.000"
+
 
 
 
