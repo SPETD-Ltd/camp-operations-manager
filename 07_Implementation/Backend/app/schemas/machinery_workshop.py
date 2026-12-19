@@ -378,6 +378,8 @@ class MachineryRepairTransition(BaseModel):
     def readiness_rules(self):
         if self.status == "completed" and self.readiness_outcome is None:
             raise ValueError("A readiness outcome is required when completing repair work")
+        if self.status == "completed" and not (self.test_results or "").strip():
+            raise ValueError("Recorded test results are required when completing repair work")
         if self.readiness_outcome == "ready_with_restrictions":
             if not (self.restrictions or "").strip():
                 raise ValueError("Restrictions are required for restricted readiness")
