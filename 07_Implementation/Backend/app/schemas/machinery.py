@@ -482,3 +482,18 @@ class MachineryMeterReadingEffectiveRead(BaseModel):
     correction_action: Literal["original", "corrected", "voided"]
     correction_reason: str | None
     corrected_by_user_id: UUID | None
+
+
+class MachineryMeterUsageIntervalRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meter_type: Literal["hour_meter", "odometer", "other"]
+    previous_reading_id: UUID
+    reading_id: UUID
+    interval_start_at: datetime
+    interval_end_at: datetime
+    start_value: Decimal
+    end_value: Decimal
+    usage: Decimal
+    unit: str
+    duration_seconds: int

@@ -1730,3 +1730,19 @@ The original meter-reading endpoint continues to return the immutable observatio
 - No stored reading is overwritten, deleted or silently hidden.
 
 **Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/meter-readings/effective`; `MachineryMeterReadingEffectiveRead`; `app/api/machinery.py`; `app/schemas/machinery.py`.
+
+
+## Machinery meter usage interval reporting — 19 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+The asset-level meter usage report derives usage intervals from consecutive effective meter observations. It applies approved corrections and excludes voided observations while preserving their original records and correction history.
+
+- Reports the previous and current reading references, timestamps, effective values, usage delta, unit and elapsed seconds.
+- Supports hour-meter, odometer or other meter types, optional inclusive date bounds, and bounded pagination.
+- A date-filtered interval is included according to the date of its ending observation; the preceding valid observation may fall before the selected start date so the interval remains calculable.
+- Voided observations are skipped; intervals therefore span from the preceding valid observation to the next valid observation.
+- This is measured meter-register change only. It does not infer fuel consumed, productive hours, operator performance or machine availability.
+- No new table or migration; results are derived from meter readings and append-only correction records.
+
+**Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/meter-usage/intervals; MachineryMeterUsageIntervalRead; app/api/machinery.py; app/schemas/machinery.py.
