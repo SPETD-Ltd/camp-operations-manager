@@ -417,3 +417,16 @@ Continue machinery repair workflow development on a new branch stacked on `feat/
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` with missing-reading and regressive-reading rejection, persisted final readings across the rework cycle, and supplies final readings to the existing parts close-out completion test.
 - **Validation:** Pending focused local API test.
 - Draft PR: pending focused local validation; target `feat/machinery-repair-post-closeout-write-guard`.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-closeout-meter-reading-gate`
+- Base: `feat/machinery-repair-post-closeout-write-guard`
+- Implementation: repair completion for metered machinery now requires a nonnegative final meter reading. The value must not regress from the latest valid reading after corrections and voids are applied. Successful completion records an attributable meter observation at the completion timestamp; rework requires a fresh nondecreasing reading. Unmetered machinery rejects an unnecessary final reading. Existing close-out, labour, parts, readiness, test-evidence and independent verification controls remain active. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_completion_requires_recorded_test_results or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 247 deselected in 11.39s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#203 — Require final meter readings at machinery repair close-out](https://github.com/SPETD-Ltd/camp-operations-manager/pull/203), targeting `feat/machinery-repair-post-closeout-write-guard`; open, draft and unmerged.
+
+### Next feature
+
+Continue machinery repair close-out controls on a new branch stacked on `feat/machinery-repair-closeout-meter-reading-gate`. Prioritise attributable final inspection evidence and a clear, immutable close-out record without duplicating the existing completion-verification or meter-reading ledgers.
