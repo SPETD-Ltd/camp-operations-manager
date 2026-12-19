@@ -170,4 +170,7 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-repair-return-to-service-verification`
 - Base: `feat/machinery-repair-completion-verification`
 - Scope: require the latest independent completion verification to be approved before a completed repair can be returned to service; reject rework-required or missing/stale verification evidence.
+- Implementation: added a return-to-service gate using the latest attributable readiness-decision event; existing readiness and safety-restriction checks remain active.
+- Validation: pending focused local API test.
+- Draft PR: pending local validation.
 
