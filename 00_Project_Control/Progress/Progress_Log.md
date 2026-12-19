@@ -1181,7 +1181,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery fuel issue summary reporting
 
-**Status:** Implementation in progress; focused local validation pending.
+**Status:** Implemented; focused local API validation passed.
 
 - Added an asset-level, date-filterable summary of posted machinery fuel issues.
 - Reports issue count, total litres issued, and metered versus manually recorded issue counts.
@@ -1190,4 +1190,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/summary`; `MachineryFuelIssueSummaryRead`; machinery data model section 17.5.
 
-**Outstanding:** Run the focused machinery fuel issue API regression test locally, including summary date-range and classification assertions.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 233 deselected in 8.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
