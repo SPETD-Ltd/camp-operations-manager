@@ -1386,7 +1386,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery maintenance completion verification
 
-**Status:** Implementation complete; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 - Added independent supervisor decisions for completed maintenance: `accepted` or `rework_required`; rework decisions require a reason.
 - Each decision records the authenticated company member and timestamp. Decisions are append-only and returned in chronological history, allowing later re-verification without overwriting prior sign-off.
@@ -1395,4 +1395,5 @@ A completed design does not automatically mean the software has been implemented
 - Verification does not reopen or mutate completed maintenance, alter machinery readiness, clear safety restrictions, create repair work orders, or affect inventory/labour records.
 - Regression coverage checks acceptance, rework-note validation, chronological history, rejection of unfinished events, and database-level UPDATE/DELETE rejection.
 - Migration: `b62e4a1c9d70`; base: `feat/machinery-maintenance-completion-findings`.
+- **Validation:** `alembic upgrade heads` applied migration `b62e4a1c9d70`; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_verifications_are_append_only_and_scoped -q` — **1 passed, 242 deselected in 7.86s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Implementation: `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`.
