@@ -1621,6 +1621,7 @@ def create_machinery_fuel_issue(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
     _asset(db, company_id, asset_id)
     employee = _employee(db, company_id, payload.operator_employee_id)
     movement = db.execute(
@@ -1743,6 +1744,7 @@ def list_machinery_fuel_issues(
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
     _asset(db, company_id, asset_id, active=False)
     return db.scalars(
         select(MachineryFuelIssue).where(
