@@ -48,33 +48,42 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Paused for a user question. All requested local tests for the active feature stack through the current checkpoint are green. Resume here after answering the user's question; do not repeat the completed test.
+**State:** Machinery maintenance parts issue linkage is implemented and locally validated. The next feature should be selected and started on a new branch stacked on this feature.
 
-### Current feature just validated
+### Most recently completed feature
 
-- Branch: `feat/machinery-maintenance-effective-meter-due-status`
-- Base branch: `feat/machinery-maintenance-plan-event-generation`
-- Test worktree: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-effective-meter-due-status-test-20261219`
+- Branch: `feat/machinery-maintenance-parts-issue-linkage`
+- Base branch: `feat/machinery-maintenance-labour-records`
+- Test worktree: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-parts-issue-linkage-test-20261219`
+- Latest implementation commit before validation documentation: `704086ff870058a2c74142a34abc71f44958e181`.
+- Migration: `c84f1a7d9e20`; it depends on inventory/repair issue schema revision `8a6d3c2e9f41`.
+- The feature links exact posted non-fuel inventory issue lines to maintenance events, records quantity issued rather than assumed consumption, preserves the inventory ledger as authoritative, and prevents duplicate attribution across maintenance, repair and fuel workflows.
+- Validation command: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q`.
+- Result: **14 passed, 227 deselected in 21.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The feature migration was applied successfully to the test database before validation.
+- Focused attribution test: **1 passed, 240 deselected in 6.52s**.
+- Draft PR: create against `feat/machinery-maintenance-labour-records`; keep open, draft and unmerged.
+
+### Immediate next steps
+
+1. Record the green result in the Progress Log and this checkpoint.
+2. Create a draft PR targeting `feat/machinery-maintenance-labour-records`; keep it open and unmerged.
+3. Continue to the next feature on a new branch stacked on `feat/machinery-maintenance-parts-issue-linkage`, without re-auditing this green module.
+
+### Previous green checkpoint
+
+- Branch: `feat/machinery-maintenance-labour-records`
+- Base: `feat/machinery-maintenance-effective-meter-due-status`
 - Focused command:
-  `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_due_status_projects_calendar_and_meter_readings -q`
-- Result: **1 passed, 238 deselected in 7.75s**.
-- Database safety check passed: `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
-- Draft PR: [#173 — Effective-meter maintenance due-status projection](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173).
-- PR #173 targets `feat/machinery-maintenance-plan-event-generation`; it is open, draft and unmerged.
-- The Progress Log has been updated with the exact test result and PR link.
+  `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q`
+- Result: **1 passed, 239 deselected in 6.49s**.
+- Draft PR: [#174 — Add machinery maintenance labour records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/174), open, draft and unmerged.
+- Preceding due-status PR: [#173 — Effective-meter maintenance due-status projection](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), open, draft and unmerged.
 
-### Immediate resume instructions
+### Recent completed stack
 
-1. Answer the user's pending question first.
-2. Then resume development from the current green checkpoint. Do not rerun the current test or re-audit the feature.
-3. The next feature has not yet been selected or started. The assistant chooses it, checks the relevant project requirements/data model and existing implementation, then creates the next stacked feature branch based on `feat/machinery-maintenance-effective-meter-due-status`.
-4. Continue the same implementation → meaningful local test → Progress Log update → draft PR → next feature cycle.
-5. Keep all PRs unmerged until the January review/integration phase.
+- #171: Machinery fuel issue meter-interval reporting.
+- #172: Machinery maintenance plan event generation.
+- #173: Effective-meter maintenance due-status projection.
+- #174: Machinery maintenance labour records.
 
-### Recent completed stack at this checkpoint
-
-- #171: Machinery fuel issue meter-interval reporting, based on `feat/machinery-fuel-issue-project-summary`.
-- #172: Machinery maintenance plan event generation, based on `feat/machinery-fuel-issue-meter-interval-reporting`.
-- #173: Effective-meter maintenance due-status projection, based on `feat/machinery-maintenance-plan-event-generation`.
-
-For the detailed feature history and test evidence, read `00_Project_Control/Progress/Progress_Log.md`.
+All stacked PRs remain unmerged until the January 2027 review and integration phase.

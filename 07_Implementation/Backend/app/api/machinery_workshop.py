@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryFuelIssue, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -1838,6 +1838,11 @@ def record_repair_parts_issue(
         MachineryRepairPartIssue.stock_transaction_line_id == line.id,
     )) is not None:
         raise HTTPException(409, "This inventory issue line is already attributed to a machinery repair.")
+    if db.scalar(select(MachineryMaintenancePartIssue.id).where(
+        MachineryMaintenancePartIssue.company_id == company_id,
+        MachineryMaintenancePartIssue.stock_transaction_line_id == line.id,
+    )) is not None:
+        raise HTTPException(409, "This inventory issue line is already attributed to a maintenance event.")
 
     record = MachineryRepairPartIssue(
         company_id=company_id,

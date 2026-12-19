@@ -1818,3 +1818,16 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - No new table, migration, telematics assumption or inventory effect.
 
 **Implementation:** `GET /companies/{company_id}/machinery/maintenance-events`; `MachineryMeterReadingCorrection`; `app/api/machinery_maintenance.py`.
+
+
+
+## Machinery maintenance parts issue linkage — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Maintenance events can reference exact posted, non-fuel inventory stock issue lines through `MachineryMaintenancePartIssue`.
+- The attribution preserves the machinery asset, stock issue, stock transaction line, item, source location, project, receiving employee, issuing user, issue timestamp, issued quantity and unit.
+- A posted inventory issue line may be attributed to only one machinery record, whether a repair work order or maintenance event.
+- Fuel remains on the separate machinery fuel attribution workflow.
+- The quantity is the quantity issued from inventory, not proof of installation or consumption. Stock issue and return transactions remain authoritative; maintenance attribution creates no additional inventory movement.
+- API: `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/parts-issues`; migration `c84f1a7d9e20`.

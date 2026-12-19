@@ -8,6 +8,8 @@ Provides controlled execution workflows for scheduled machinery maintenance occu
 
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/labour-entries` records append-only employee labour against a started maintenance event.
 - `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/labour-entries` returns event labour history, optionally filtered by employee and paginated.
+- `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/parts-issues` attributes a posted inventory issue line to a maintenance event.
+- `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/parts-issues` returns the event's attributed stock issue lines with bounded pagination.
 
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/start` records a timezone-aware start timestamp. Scheduled, due, overdue and deferred events may be started.
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/defer` records a future deferral timestamp and mandatory reason for work that has not started.
@@ -17,7 +19,7 @@ Provides controlled execution workflows for scheduled machinery maintenance occu
 
 ## Integrity and permissions
 
-All mutations require `machinery.manage`; reads require `machinery.read`. Event rows are locked during state transitions. Completion requires an in-progress event, a company employee as performer, completion after start, and a next due date or meter threshold. A completion meter value is checked against the latest same-type reading and recorded as an append-only `service_report` meter observation in the same transaction. Next meter thresholds must exceed the performed reading. All mutations create audit events. Labour entries require a company employee, a timezone-aware work timestamp within the maintenance event's start/completion window, and a duration between 1 and 1,440 minutes. Entries are append-only; recording them does not create payroll costs or alter the event's completion state.
+All mutations require `machinery.manage`; reads require `machinery.read`. Event rows are locked during state transitions. Completion requires an in-progress event, a company employee as performer, completion after start, and a next due date or meter threshold. A completion meter value is checked against the latest same-type reading and recorded as an append-only `service_report` meter observation in the same transaction. Next meter thresholds must exceed the performed reading. All mutations create audit events. Labour entries require a company employee, a timezone-aware work timestamp within the maintenance event's start/completion window, and a duration between 1 and 1,440 minutes. Entries are append-only; recording them does not create payroll costs or alter the event's completion state. Maintenance parts attribution requires a posted non-fuel inventory issue line, preserves the exact stock issue, item, location, recipient and project references, and prevents one issue line from being attributed to multiple machinery records. The reported quantity is the quantity issued, not measured consumption; returns remain governed by the inventory return workflow.
 
 The labour-entry table is introduced by an additive migration. No sync-policy changes are introduced; production sync remains disabled.
 

@@ -90,7 +90,7 @@ from app.models import (
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
-    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
@@ -339,6 +339,7 @@ def api_context():
             db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
             db.commit()
 
+        delete_guarded(MachineryMaintenancePartIssue, "machinery_maintenance_part_issues")
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
         delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
@@ -21147,6 +21148,250 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
 
     duplicate = client.post(base, headers=headers, json=payload)
     assert duplicate.status_code == 409, duplicate.text
+
+
+
+
+
+
+def test_machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line(api_context):
+    from app.database import SessionLocal
+    from app.models import MachineryMaintenanceEvent, MachineryRepair
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    user_id = uuid.UUID(api_context["user_id"])
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "PART-LINK-001", "name": "Parts Link Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    with SessionLocal() as db:
+        event = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id),
+            machinery_asset_id=uuid.UUID(asset_id),
+            status="scheduled",
+            due_at=datetime.now(timezone.utc),
+            created_by_user_id=user_id,
+        )
+        db.add(event)
+        db.commit()
+        event_id = str(event.id)
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        operator = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"PART-OP-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Parts", last_name="Operator",
+        )
+        item = InventoryItem(
+            company_id=uuid.UUID(company_id),
+            item_code=f"FILTER-{uuid.uuid4().hex[:8].upper()}",
+            name="Hydraulic filter",
+            category="Parts",
+            stock_method="quantity",
+            base_unit="each",
+            created_by_user_id=user_id,
+        )
+        location = InventoryLocation(
+            company_id=uuid.UUID(company_id),
+            location_code=f"TANK-{uuid.uuid4().hex[:8].upper()}",
+            name="Workshop parts store",
+            location_type="storage_area",
+            created_by_user_id=user_id,
+        )
+        db.add_all([operator, item, location])
+        db.flush()
+        stock_request = InventoryStockRequest(
+            company_id=uuid.UUID(company_id),
+            request_code=f"PART-REQ-{uuid.uuid4().hex[:8].upper()}",
+            requested_by_employee_id=operator.id,
+            requested_at=now,
+            purpose="Parts issue for machinery operation",
+            status="draft",
+            created_by_user_id=user_id,
+        )
+        db.add(stock_request)
+        db.flush()
+        request_line = InventoryStockRequestLine(
+            company_id=uuid.UUID(company_id),
+            request_id=stock_request.id,
+            line_number=1,
+            item_id=item.id,
+            quantity_requested=Decimal("185.500"),
+            unit="each",
+        )
+        db.add(request_line)
+        issuer = User(
+            username=f"parts_issuer_{uuid.uuid4().hex[:12]}",
+            email=f"parts_issuer_{uuid.uuid4().hex[:12]}@example.invalid",
+            password_hash=hash_password("Test-Password-2026!"),
+            is_active=True,
+        )
+        db.add(issuer)
+        db.flush()
+        issuer_membership = CompanyMembership(
+            user_id=issuer.id,
+            company_id=uuid.UUID(company_id),
+            is_active=True,
+        )
+        db.add(issuer_membership)
+        db.commit()
+        issuer_id = issuer.id
+        request_id = str(stock_request.id)
+        request_line_id = str(request_line.id)
+        inventory_base = f"/api/v1/companies/{company_id}/inventory"
+        receipt = client.post(
+            f"{inventory_base}/goods-receipts",
+            headers=headers,
+            json={
+                "receipt_code": f"PART-RECEIPT-{uuid.uuid4().hex[:8].upper()}",
+                "location_id": str(location.id),
+                "received_at": now.isoformat(),
+                "received_by_employee_id": str(operator.id),
+                "supplier_name": "Parts supplier",
+                "lines": [{
+                    "item_id": str(item.id),
+                    "quantity_received": "500.000",
+                    "quantity_accepted": "500.000",
+                    "quantity_rejected": "0",
+                    "unit": "each",
+                }],
+            },
+        )
+        assert receipt.status_code == 201, receipt.text
+        posted_receipt = client.post(
+            f"{inventory_base}/goods-receipts/{receipt.json()['id']}/post",
+            headers=headers,
+        )
+        assert posted_receipt.status_code == 200, posted_receipt.text
+
+        request_base = f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}"
+        submitted = client.post(f"{request_base}/submit", headers=headers)
+        assert submitted.status_code == 200, submitted.text
+        decided = client.post(
+            f"{request_base}/decision",
+            headers=headers,
+            json={
+                "decision": "approved",
+                "line_approvals": [
+                    {"request_line_id": request_line_id, "quantity_approved": "185.500"}
+                ],
+            },
+        )
+        assert decided.status_code == 200, decided.text
+        reserved = client.post(
+            f"{inventory_base}/stock-reservations",
+            headers=headers,
+            json={
+                "reservation_code": f"PART-RES-{uuid.uuid4().hex[:8].upper()}",
+                "request_line_id": request_line_id,
+                "location_id": str(location.id),
+                "quantity_reserved": "185.500",
+                "reserved_at": now.isoformat(),
+                "unit": "each",
+            },
+        )
+        assert reserved.status_code == 201, reserved.text
+        reservation_id = reserved.json()["id"]
+
+        transaction = InventoryStockTransaction(
+            company_id=uuid.UUID(company_id),
+            transaction_code=f"PART-TXN-{uuid.uuid4().hex[:8].upper()}",
+            transaction_type="issue",
+            status="draft",
+            occurred_at=now,
+            created_by_user_id=user_id,
+        )
+        db.add(transaction)
+        db.flush()
+        line = InventoryStockTransactionLine(
+            company_id=uuid.UUID(company_id),
+            transaction_id=transaction.id,
+            line_number=1,
+            item_id=item.id,
+            movement_type="issue",
+            from_location_id=location.id,
+            quantity=Decimal("185.500"),
+            unit="each",
+            stock_request_line_id=request_line.id,
+            reservation_id=uuid.UUID(reservation_id),
+        )
+        db.add(line)
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = now
+        transaction.posted_by_user_id = user_id
+        db.flush()
+        stock_issue = InventoryStockIssue(
+            company_id=uuid.UUID(company_id),
+            issue_code=f"PART-ISS-{uuid.uuid4().hex[:8].upper()}",
+            request_id=stock_request.id,
+            location_id=location.id,
+            issued_at=now,
+            issued_to_employee_id=operator.id,
+            stock_transaction_id=transaction.id,
+            status="posted",
+            created_by_user_id=user_id,
+            issued_by_user_id=issuer_id,
+        )
+        db.add(stock_issue)
+        db.commit()
+        line_id = str(line.id)
+        operator_id = str(operator.id)
+        item_id = str(item.id)
+        location_id = str(location.id)
+        issue_id = str(stock_issue.id)
+
+    base = f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/parts-issues"
+    payload = {
+        "stock_transaction_line_id": line_id,
+        "notes": "Replacement hydraulic filter issued for scheduled maintenance.",
+    }
+    created = client.post(base, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["stock_issue_id"] == issue_id
+    assert record["stock_transaction_line_id"] == line_id
+    assert record["item_id"] == item_id
+    assert record["source_location_id"] == location_id
+    assert record["quantity"] == "185.500"
+    assert record["unit"] == "each"
+    assert record["issued_to_employee_id"] == operator_id
+    assert record["issued_by_user_id"] == str(issuer_id)
+    assert record["maintenance_event_id"] == event_id
+    assert record["machinery_asset_id"] == asset_id
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [record["id"]]
+
+    duplicate = client.post(base, headers=headers, json=payload)
+    assert duplicate.status_code == 409, duplicate.text
+
+    with SessionLocal() as db:
+        repair = MachineryRepair(
+            company_id=uuid.UUID(company_id),
+            machinery_asset_id=uuid.UUID(asset_id),
+            repair_code=f"PART-XREF-{uuid.uuid4().hex[:8].upper()}",
+            status="awaiting_parts",
+            priority="normal",
+            created_by_user_id=user_id,
+        )
+        db.add(repair)
+        db.commit()
+        repair_id = str(repair.id)
+    cross_attribution = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/parts-issues",
+        headers=headers,
+        json=payload,
+    )
+    assert cross_attribution.status_code == 409, cross_attribution.text
 
 
 
