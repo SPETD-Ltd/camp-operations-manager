@@ -892,8 +892,8 @@ def transition_repair(
             raise HTTPException(409, "Independent completion verification is required before return to service.")
         if not latest_verification.notes.startswith("completion_verification_outcome=approved\\n"):
             raise HTTPException(409, "The latest independent completion verification requires rework; return to service is blocked.")
-        if payload.recorded_at < latest_verification.recorded_at:
-            raise HTTPException(422, "Return-to-service time cannot precede independent completion verification.")
+        if payload.recorded_at <= latest_verification.recorded_at:
+            raise HTTPException(409, "Return-to-service must be recorded after independent completion verification.")
         if repair.readiness_outcome not in ("ready", "ready_with_restrictions"):
             raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
         repair.returned_to_service_at = payload.recorded_at
