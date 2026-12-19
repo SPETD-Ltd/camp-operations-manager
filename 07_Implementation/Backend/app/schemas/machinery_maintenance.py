@@ -292,6 +292,37 @@ class MachineryMaintenancePlanGenerationRead(BaseModel):
     results: list[MachineryMaintenancePlanGenerationItem]
 
 
+class MachineryMaintenanceVerificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verification_result: Literal["accepted", "rework_required"]
+    note: str | None = Field(default=None, min_length=1, max_length=4000)
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
+
+    @model_validator(mode="after")
+    def require_rework_reason(self):
+        if self.verification_result == "rework_required" and self.note is None:
+            raise ValueError("A note is required when rework is required")
+        return self
+
+
+class MachineryMaintenanceVerificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    maintenance_event_id: UUID
+    verification_result: str
+    note: str | None
+    verified_by_user_id: UUID
+    verified_at: datetime
+
+
 class MachineryMaintenanceFindingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

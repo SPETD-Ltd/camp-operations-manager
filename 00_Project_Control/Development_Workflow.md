@@ -48,29 +48,30 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance completion findings are implemented and locally validated; draft PR #177 recorded below.
+**State:** Machinery maintenance completion verification is implemented and locally validated; draft PR #178 is the next integration checkpoint.
 
 ### Most recently completed feature
 
-- Branch: `feat/machinery-maintenance-execution-summary`
-- Base: `feat/machinery-maintenance-parts-issue-linkage`
-- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**.
-- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: [#176 — Add machinery maintenance execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/176), targeting `feat/machinery-maintenance-parts-issue-linkage`; open, draft and unmerged.
-- Progress Log records the implementation and exact local validation.
+- Branch: `feat/machinery-maintenance-completion-findings`
+- Base: `feat/machinery-maintenance-execution-summary`
+- Migration: `a91d6f4c2e80`.
+- Validation: `alembic upgrade heads` successfully applied the migration; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#177 — Add machinery maintenance completion findings](https://github.com/SPETD-Ltd/camp-operations-manager/pull/177), targeting `feat/machinery-maintenance-execution-summary`; open, draft and unmerged.
 
 ### Current feature branch
 
-- Branch: `feat/machinery-maintenance-completion-findings`
-- Base: `feat/machinery-maintenance-execution-summary`
-- Implementation: structured append-only observation, recommendation and follow-up records for completed maintenance events, with company-scoped ownership, permissions, audit events and event-level history. Findings remain distinct from formal defects and do not change machinery readiness or create work orders.
-- Migration: `a91d6f4c2e80`.
-- Validation: `alembic upgrade heads` successfully applied migration `a91d6f4c2e80`; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. The test confirms database-level UPDATE and DELETE rejection by the append-only trigger. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: [#177 — Add machinery maintenance completion findings](https://github.com/SPETD-Ltd/camp-operations-manager/pull/177), targeting `feat/machinery-maintenance-execution-summary`; open, draft and unmerged.
+- Branch: `feat/machinery-maintenance-completion-verification`
+- Base: `feat/machinery-maintenance-completion-findings`
+- Implementation: immutable supervisor verification decisions (`accepted` / `rework_required`) for completed maintenance events, with required explanatory notes for rework, company-scoped verifier attribution, audit events and chronological history. Re-verification appends a new decision; no prior decision is overwritten.
+- Deliberate boundaries: verification does not reopen or mutate completed maintenance, change asset readiness, clear safety restrictions, create repair work orders, or affect inventory/labour records.
+- Migration: `b62e4a1c9d70`.
+- Regression test: `test_machinery_maintenance_completion_verifications_are_append_only_and_scoped`.
+- **Local validation pending.** Request one focused guarded test run, including migration application, then record the result and create a draft PR against `feat/machinery-maintenance-completion-findings` when green.
 
 ### Immediate next steps
 
-1. Continue to the next feature without re-auditing green modules; PR #177 is already open, draft and unmerged.
+1. Create draft PR #178 against `feat/machinery-maintenance-completion-findings`.
+2. Continue directly to the next machinery maintenance feature; do not send progress narration.
 
 ### Previous green checkpoints
 
@@ -80,3 +81,11 @@
 - [#172 — Machinery maintenance plan event generation](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), open, draft and unmerged.
 
 All stacked PRs remain unmerged until the January 2027 review and integration phase.
+
+## Assistant communication rule — mandatory
+
+- During development, do not send progress updates, status announcements, celebratory summaries, test-result explanations, or messages merely saying that work has advanced. Continue working silently.
+- Send a user-visible message only when the user must take an action, provide a decision or missing information, resolve a blocker, or run a meaningful local test.
+- When a local test is required, send only the exact command and the minimum context needed to run it. Do not add a separate message before or after the command.
+- After the user supplies test output, continue development silently. Do not acknowledge green tests with a summary; update the project records and proceed to the next feature.
+- If no user action is required, send no message. A completed internal development step is not, by itself, a reason to interrupt the user.

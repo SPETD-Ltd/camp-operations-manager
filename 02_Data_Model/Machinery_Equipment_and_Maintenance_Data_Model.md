@@ -1855,3 +1855,11 @@ A read-only maintenance-event execution summary combines recorded employee labou
 Maintenance completion records support a separate, append-only history of structured observations and recommendations. Each entry has a type (observation, recommendation or follow-up), title, description, company-scoped maintenance event, recording user and creation timestamp. Entries can only be added to completed maintenance events; history is readable with bounded pagination and each addition emits an audit event. These records are not formal machinery defects and do not create repair work orders, alter asset readiness, reopen completed maintenance or change inventory, labour or maintenance status. Historical evidence is corrected by adding a further entry rather than editing or deleting an existing one.
 
 **Implementation:** `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
+
+## Maintenance completion verification
+
+Completed maintenance occurrences may receive one or more independent supervisor verification decisions. Each decision is an immutable, company-scoped record with an outcome of `accepted` or `rework_required`, the authenticated verifier, timestamp and optional note. A rework-required decision must include an explanatory note. Decisions are retained as chronological history so a later inspection can record a subsequent outcome without rewriting an earlier decision.
+
+Verification is separate from the technician's completion record and from maintenance findings. It does not reopen or alter the completed maintenance event, change machinery operational readiness, clear a safety restriction, create a repair work order, or alter inventory and labour records. Only completed events may be verified; writing requires `machinery.manage` and history access requires `machinery.read`.
+
+**Implementation:** `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`; migration `b62e4a1c9d70`.
