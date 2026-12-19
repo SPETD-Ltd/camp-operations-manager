@@ -162,6 +162,12 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Base: `feat/machinery-repair-execution-summary`
 - Implementation: added `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`. Only completed repairs can be reviewed; the verifier must be an active company employee different from the employee who recorded completion. Outcomes are `approved` or `rework_required`. Verification is recorded as an attributable readiness-decision progress event, with company scope and chronology checks. No migration required.
 - Regression coverage added to `test_machinery_repair_completion_requires_recorded_test_results`.
-- **Validation:** Pending focused local API test.
-- Draft PR: pending local validation.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.47s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#187 — Add independent machinery repair completion verification](https://github.com/SPETD-Ltd/camp-operations-manager/pull/187), targeting `feat/machinery-repair-execution-summary`; open, draft and unmerged.
+
+### Next feature
+
+- Branch: `feat/machinery-repair-return-to-service-verification`
+- Base: `feat/machinery-repair-completion-verification`
+- Scope: require the latest independent completion verification to be approved before a completed repair can be returned to service; reject rework-required or missing/stale verification evidence.
 
