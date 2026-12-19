@@ -1714,3 +1714,19 @@ This captures structured inspection evidence without prematurely introducing a c
 - No original reading is deleted or overwritten; no telematics or automated meter-source assumptions are introduced.
 
 **Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; correction and history APIs in `app/api/machinery.py`.
+
+
+## Effective machinery meter reading history — 19 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+The original meter-reading endpoint continues to return the immutable observations as entered. A separate effective-history endpoint provides the operational interpretation after approved correction or void records have been applied.
+
+- Returns each original reading with both its recorded value and effective value.
+- Identifies each row as original, corrected or voided.
+- Corrected rows expose the correction reference, reason and authenticated correcting user.
+- Voided rows remain visible for traceability but have a null effective value and are not treated as valid meter observations.
+- Supports meter-type filtering and bounded pagination, while preserving company and asset scoping.
+- No stored reading is overwritten, deleted or silently hidden.
+
+**Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/meter-readings/effective`; `MachineryMeterReadingEffectiveRead`; `app/api/machinery.py`; `app/schemas/machinery.py`.
