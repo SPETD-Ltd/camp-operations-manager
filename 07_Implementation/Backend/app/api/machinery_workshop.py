@@ -850,6 +850,49 @@ def transition_repair(
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
+    if payload.status in ("completed", "cancelled"):
+        part_issues = db.scalars(
+            select(MachineryRepairPartIssue)
+            .where(
+                MachineryRepairPartIssue.company_id == company_id,
+                MachineryRepairPartIssue.repair_id == repair.id,
+            )
+            .order_by(MachineryRepairPartIssue.issued_at, MachineryRepairPartIssue.id)
+            .with_for_update()
+        ).all()
+        unresolved_parts = []
+        for part_issue in part_issues:
+            returned_quantity = db.scalar(
+                select(func.coalesce(func.sum(InventoryStockReturnLine.quantity_returned), 0))
+                .join(
+                    InventoryStockReturn,
+                    (InventoryStockReturn.id == InventoryStockReturnLine.return_id)
+                    & (InventoryStockReturn.company_id == InventoryStockReturnLine.company_id),
+                )
+                .where(
+                    InventoryStockReturnLine.company_id == company_id,
+                    InventoryStockReturnLine.original_issue_transaction_line_id == part_issue.stock_transaction_line_id,
+                    InventoryStockReturn.status.in_(("posted", "acknowledged")),
+                )
+            ) or Decimal("0")
+            disposition = db.scalar(select(MachineryRepairPartDisposition).where(
+                MachineryRepairPartDisposition.company_id == company_id,
+                MachineryRepairPartDisposition.part_issue_id == part_issue.id,
+            ))
+            disposed_quantity = Decimal("0")
+            if disposition is not None:
+                disposed_quantity = (
+                    disposition.installed_quantity
+                    + disposition.scrapped_quantity
+                    + disposition.retained_quantity
+                )
+            if returned_quantity + disposed_quantity != part_issue.quantity:
+                unresolved_parts.append(part_issue.id)
+        if unresolved_parts:
+            raise HTTPException(
+                409,
+                "Every repair parts issue must be fully accounted for by posted/acknowledged returns and a recorded disposition before completion or cancellation.",
+            )
     if payload.status == "completed":
         labour_entries = db.scalars(
             select(MachineryRepairLabourEntry)
