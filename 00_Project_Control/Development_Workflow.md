@@ -253,3 +253,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` with a second repair work order and verifies that the same mechanic cannot be assigned to both concurrently.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#194 — Prevent overlapping mechanic assignments](https://github.com/SPETD-Ltd/camp-operations-manager/pull/194), targeting `feat/machinery-repair-assignment-closeout`; open, draft and unmerged.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-mechanic-unassignment-reasons`
+- Base: `feat/machinery-repair-assignment-overlap-protection`
+- Scope: require an explicit reason when a mechanic is manually released from a repair assignment, and preserve that explanation in the audit record.
+- Implementation: the assignment-end request now requires a trimmed, nonblank reason (maximum 500 characters). The unassignment audit event records the reason alongside the employee, repair and effective end timestamp. Automatic assignment closure during terminal repair transitions also records the transition notes as its close-out reason.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to manually end a subsequent assignment and verify the reason is persisted in the audit log.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending focused local validation; target `feat/machinery-repair-assignment-overlap-protection`.
