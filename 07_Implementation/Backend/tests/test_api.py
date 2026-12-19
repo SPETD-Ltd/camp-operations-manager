@@ -20078,6 +20078,35 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "closed"
 
+    history_url = f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/lifecycle-events"
+    history = client.get(history_url, headers=headers)
+    assert history.status_code == 200, history.text
+    assert [(event["previous_status"], event["new_status"]) for event in history.json()] == [
+        ("open", "assessed"), ("assessed", "resolved"), ("resolved", "closed"),
+    ]
+    assert [event["notes"] for event in history.json()] == [
+        "Bracket inspected", "Mounting bracket secured and checked",
+        "Resolution evidence reviewed",
+    ]
+
+    from sqlalchemy import text
+    with SessionLocal() as db:
+        event_id = history.json()[0]["id"]
+        with pytest.raises(Exception):
+            db.execute(
+                text("UPDATE machinery_defect_lifecycle_events SET notes = 'tampered' WHERE id = :id"),
+                {"id": event_id},
+            )
+            db.flush()
+        db.rollback()
+        with pytest.raises(Exception):
+            db.execute(
+                text("DELETE FROM machinery_defect_lifecycle_events WHERE id = :id"),
+                {"id": event_id},
+            )
+            db.flush()
+        db.rollback()
+
     # A defect linked to an active repair must be resolved through that repair's
     # return-to-service workflow, not through a standalone defect transition.
     linked_defect = client.post(
