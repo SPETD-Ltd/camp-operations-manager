@@ -22708,7 +22708,7 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
 def test_machinery_repair_completion_requires_recorded_test_results(api_context):
     from datetime import datetime, timedelta, timezone
     from app.database import SessionLocal
-    from app.models import Employee
+    from app.models import Employee, MachineryMeterReading
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -22735,6 +22735,18 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         db.commit()
         employee_id = str(employee.id)
         verifier_id = str(reviewer.id)
+        db.add(MachineryMeterReading(
+            company_id=company_id,
+            machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            meter_type="hour_meter",
+            reading_value=Decimal("1250.00"),
+            unit="hours",
+            reading_at=datetime.now(timezone.utc) + timedelta(minutes=2, seconds=30),
+            source="manual",
+            recorded_by_user_id=api_context["user_id"],
+            notes="Baseline meter reading for repair close-out test.",
+        ))
+        db.commit()
 
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
@@ -22779,9 +22791,16 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "work_performed": "Replaced damaged hydraulic hose and checked connections",
         "readiness_outcome": "ready",
     }
+    missing_meter = client.post(base, headers, json={
+        **completion,
+        "test_results": "Hydraulic pressure test passed with no leaks.",
+    })
+    assert missing_meter.status_code == 409, missing_meter.text
+
     missing_review = client.post(
         base, headers=headers,
-        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks."},
+        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks.",
+              "final_meter_reading_value": "1251.00"},
     )
     assert missing_review.status_code == 409, missing_review.text
 
@@ -22794,7 +22813,8 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert rejected_review.status_code == 201, rejected_review.text
     rejected_completion = client.post(
         base, headers=headers,
-        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks."},
+        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks.",
+              "final_meter_reading_value": "1251.00"},
     )
     assert rejected_completion.status_code == 409, rejected_completion.text
 
@@ -22805,12 +22825,22 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "notes": "Labour record and completed work checked.",
     })
     assert approved_review.status_code == 201, approved_review.text
-    missing_tests = client.post(base, headers=headers, json=completion)
+    missing_tests = client.post(base, headers=headers, json={
+        **completion, "final_meter_reading_value": "1251.00",
+    })
     assert missing_tests.status_code == 422, missing_tests.text
+
+    regressive_meter = client.post(base, headers=headers, json={
+        **completion,
+        "test_results": "Hydraulic pressure test passed with no leaks.",
+        "final_meter_reading_value": "1249.99",
+    })
+    assert regressive_meter.status_code == 409, regressive_meter.text
 
     completed = client.post(
         base, headers=headers,
-        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks."},
+        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks.",
+              "final_meter_reading_value": "1251.00"},
     )
     assert completed.status_code == 200, completed.text
     assert completed.json()["status"] == "completed"
@@ -22929,6 +22959,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "work_performed": "Retightened mounting bracket and repeated pressure test.",
         "readiness_outcome": "ready",
         "test_results": "Second pressure test passed with no leaks.",
+        "final_meter_reading_value": "1252.00",
     })
     assert recommpletion.status_code == 200, recommpletion.text
 
