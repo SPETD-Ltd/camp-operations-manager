@@ -272,3 +272,21 @@ class MachineryMaintenancePlanRetire(BaseModel):
         if not value:
             raise ValueError("A retirement reason is required")
         return value
+
+
+class MachineryMaintenancePlanGenerationItem(BaseModel):
+    plan_id: UUID
+    machinery_asset_id: UUID
+    outcome: Literal["created", "skipped"]
+    event_id: UUID | None = None
+    due_at: datetime | None = None
+    due_meter_type: Literal["hour_meter", "odometer"] | None = None
+    due_meter_value: Decimal | None = None
+    reason: str | None = None
+
+
+class MachineryMaintenancePlanGenerationRead(BaseModel):
+    as_of_date: date
+    generated_count: int
+    skipped_count: int
+    results: list[MachineryMaintenancePlanGenerationItem]
