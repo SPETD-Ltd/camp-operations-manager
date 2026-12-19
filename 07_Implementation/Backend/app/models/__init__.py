@@ -34,7 +34,7 @@ from app.models.machinery import (
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
-    MachineryMaintenancePlan, MachineryMaintenanceEvent,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry,
     MachineryInspectionChecklistTemplate, MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
 )
@@ -134,6 +134,7 @@ __all__ = [
     "MachineryMeterReadingCorrection",
     "MachineryMaintenancePlan",
     "MachineryMaintenanceEvent",
+    "MachineryMaintenanceLabourEntry",
     "MachineryInspection",
     "MachineryBreakdown",
     "MachineryDefect",
