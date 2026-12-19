@@ -19752,10 +19752,13 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
                             first_name="Time", last_name="Mechanic")
         unassigned = Employee(company_id=company_id, employee_number="LABOUR-TIME-EMP-02",
                               first_name="Unassigned", last_name="Mechanic")
-        db.add_all([mechanic, unassigned])
+        reviewer = Employee(company_id=company_id, employee_number="LABOUR-TIME-EMP-03",
+                            first_name="Independent", last_name="Reviewer")
+        db.add_all([mechanic, unassigned, reviewer])
         db.commit()
         mechanic_id = str(mechanic.id)
         unassigned_id = str(unassigned.id)
+        reviewer_id = str(reviewer.id)
 
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
@@ -19784,7 +19787,45 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     assert recorded.status_code == 201, recorded.text
     assert recorded.json()["employee_id"] == mechanic_id
     assert recorded.json()["recorded_by_user_id"] == api_context["user_id"]
+
     assert recorded.json()["minutes_spent"] == 30
+
+    # Independent labour review is append-only, attributable and chronological.
+    approval_url = f"{labour_url}/{recorded.json()['id']}/approvals"
+    review_payload = {
+        "approved_by_employee_id": reviewer_id,
+        "outcome": "approved",
+        "decided_at": now.isoformat(),
+        "notes": "Work checked against the repair record and accepted.",
+    }
+    self_review = client.post(approval_url, headers=headers, json={
+        **review_payload, "approved_by_employee_id": mechanic_id,
+    })
+    assert self_review.status_code == 409, self_review.text
+    early_review = client.post(approval_url, headers=headers, json={
+        **review_payload, "decided_at": (now - timedelta(hours=2)).isoformat(),
+    })
+    assert early_review.status_code == 422, early_review.text
+    approved = client.post(approval_url, headers=headers, json=review_payload)
+    assert approved.status_code == 201, approved.text
+    assert approved.json()["labour_entry_id"] == recorded.json()["id"]
+    assert approved.json()["approved_by_employee_id"] == reviewer_id
+    assert approved.json()["recorded_by_user_id"] == api_context["user_id"]
+    assert approved.json()["outcome"] == "approved"
+    approvals = client.get(approval_url, headers=headers)
+    assert approvals.status_code == 200, approvals.text
+    assert len(approvals.json()) == 1
+    assert approvals.json()[0]["id"] == approved.json()["id"]
+    stale_review = client.post(approval_url, headers=headers, json=review_payload)
+    assert stale_review.status_code == 409, stale_review.text
+    later_rejection = client.post(approval_url, headers=headers, json={
+        **review_payload, "outcome": "rejected",
+        "decided_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Additional supporting detail is required.",
+    })
+    assert later_rejection.status_code == 201, later_rejection.text
+    approvals = client.get(approval_url, headers=headers)
+    assert [row["outcome"] for row in approvals.json()] == ["approved", "rejected"]
 
     # Labour evidence is append-only at the database boundary, not merely
     # because the API currently exposes no edit or delete route.
