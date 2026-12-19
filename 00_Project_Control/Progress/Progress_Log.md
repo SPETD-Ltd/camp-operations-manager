@@ -1439,3 +1439,26 @@ A completed design does not automatically mean the software has been implemented
 - Migration: `f3c8a1d6b920`, based on `e4b7c2d9a610`.
 - Branch: `feat/machinery-defect-lifecycle-history`; base: `feat/machinery-inspection-defect-item-linkage`.
 - **Validation:** `alembic upgrade heads` applied migration `f3c8a1d6b920`; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 243 deselected in 8.79s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery defect assignment history
+
+**Status:** Implemented and locally validated.
+
+- Added append-only, company-scoped assignment events preserving the previous and new responsible employees, recording employee, authenticated user, effective timestamp and mandatory notes.
+- Initial assignments supplied when a defect is reported are captured in history. A dedicated assignment endpoint supports reassignment and unassignment while updating the current defect assignee.
+- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and chronological timestamp enforcement prevent backdated or out-of-order history.
+- Database foreign keys protect defect, both assignees, recorder and authenticated company membership. A database trigger rejects UPDATE and DELETE.
+- Regression coverage checks initial assignment, reassignment, unassignment, invalid/no-op/backdated changes, attribution and database-level immutability.
+- Migration: `8d2f6a1c4b90`; base: `f3c8a1d6b920`.
+- Branch: `feat/machinery-defect-assignment-history`; base: `feat/machinery-defect-lifecycle-history`.
+- **Validation:** `alembic upgrade heads` completed successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q` — **1 passed, 244 deselected in 5.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+- Added append-only, company-scoped assignment events preserving the previous and new responsible employees, recording employee, authenticated user, effective timestamp and mandatory notes.
+- Initial assignments supplied when a defect is reported are captured in history. A dedicated assignment endpoint supports reassignment and unassignment while updating the current defect assignee.
+- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and chronological timestamp enforcement prevent backdated or out-of-order history.
+- Database foreign keys protect defect, both assignees, recorder and authenticated company membership. A database trigger rejects UPDATE and DELETE.
+- Regression coverage checks initial assignment, reassignment, unassignment, invalid/no-op/backdated changes, attribution and database-level immutability.
+- Migration: `8d2f6a1c4b90`; base: `f3c8a1d6b920`.
+- Branch: `feat/machinery-defect-assignment-history`; base: `feat/machinery-defect-lifecycle-history`.
+- **Validation pending:** `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q`.
