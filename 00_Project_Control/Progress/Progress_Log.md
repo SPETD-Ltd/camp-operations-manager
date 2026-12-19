@@ -1797,3 +1797,15 @@ A completed design does not automatically mean the software has been implemented
 - Repair completion for metered machinery requires a nonnegative final meter value. The API compares it with the latest valid company/asset/meter observation after applying corrections and excluding voided readings; a decrease is rejected. Successful completion appends an attributable meter observation at the completion timestamp. Rework requires a fresh nondecreasing final value. Unmetered machinery rejects unnecessary final values. Existing close-out controls remain active. No migration required.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_completion_requires_recorded_test_results or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 247 deselected in 11.39s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: #203, targeting `feat/machinery-repair-post-closeout-write-guard`; open, draft and unmerged.
+
+
+## 20 December 2026 — Machinery repair handover acknowledgement (implementation checkpoint)
+
+- Branch: `feat/machinery-repair-handover-acknowledgement`; base: `feat/machinery-repair-closeout-meter-reading-gate`.
+- Added an independent receiving-employee acknowledgement after machinery has been returned to service. The recipient must be an active company employee other than the release employee; acknowledgement cannot predate release. The repair row is locked and duplicate acknowledgement is rejected. The acknowledgement is preserved in the existing repair progress event ledger and audit log. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for recipient attribution, progress history and duplicate rejection.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#204](https://github.com/SPETD-Ltd/camp-operations-manager/pull/204), targeting `feat/machinery-repair-closeout-meter-reading-gate`; open, draft and unmerged.
+
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: #204, targeting `feat/machinery-repair-closeout-meter-reading-gate`; open, draft and unmerged.

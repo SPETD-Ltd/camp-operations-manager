@@ -22733,10 +22733,16 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
             employee_number=f"REPAIR-VERIFY-{uuid.uuid4().hex[:8].upper()}",
             first_name="Workshop", last_name="Supervisor",
         )
-        db.add_all([employee, reviewer])
+        operator = Employee(
+            company_id=company_id,
+            employee_number=f"REPAIR-RECEIVE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Equipment", last_name="Operator",
+        )
+        db.add_all([employee, reviewer, operator])
         db.commit()
         employee_id = str(employee.id)
         verifier_id = str(reviewer.id)
+        operator_id = str(operator.id)
         db.add(MachineryMeterReading(
             company_id=company_id,
             machinery_asset_id=uuid.UUID(asset.json()["id"]),
@@ -22978,6 +22984,25 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     })
     assert returned.status_code == 200, returned.text
     assert returned.json()["status"] == "returned_to_service"
+
+    handover_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements"
+    handover_payload = {
+        "acknowledged_by_employee_id": operator_id,
+        "acknowledged_at": (now + timedelta(minutes=13)).isoformat(),
+        "notes": "Received machine after release; controls and operating condition explained.",
+    }
+    handover = client.post(handover_url, headers=headers, json=handover_payload)
+    assert handover.status_code == 201, handover.text
+    assert handover.json()["recorded_by_employee_id"] == operator_id
+    assert handover.json()["status_after"] == "returned_to_service"
+    duplicate_handover = client.post(handover_url, headers=headers, json=handover_payload)
+    assert duplicate_handover.status_code == 409, duplicate_handover.text
+    progress = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/progress",
+        headers=headers,
+    )
+    assert progress.status_code == 200, progress.text
+    assert any(event["notes"].startswith("HANDOVER_ACKNOWLEDGED:") for event in progress.json())
 
 
 def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_context):

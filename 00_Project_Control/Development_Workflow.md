@@ -430,3 +430,25 @@ Continue machinery repair workflow development on a new branch stacked on `feat/
 ### Next feature
 
 Continue machinery repair close-out controls on a new branch stacked on `feat/machinery-repair-closeout-meter-reading-gate`. Prioritise attributable final inspection evidence and a clear, immutable close-out record without duplicating the existing completion-verification or meter-reading ledgers.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-handover-acknowledgement`
+- Base: `feat/machinery-repair-closeout-meter-reading-gate`
+- Scope: capture the receiving employee's independent acknowledgement when repaired machinery is handed back into operations.
+- Implementation: added `POST /repairs/{repair_id}/handover-acknowledgements`. Only repairs already returned to service can be acknowledged; the recipient must be an active company employee distinct from the employee who released the machinery; the timestamp cannot precede release. The repair row is locked to prevent duplicate acknowledgements, and the event is recorded in the existing append-only repair progress ledger with audit attribution. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify recipient attribution, progress history and duplicate rejection.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending local validation; target `feat/machinery-repair-closeout-meter-reading-gate`.
+
+
+### Current feature validation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-handover-acknowledgement`; base: `feat/machinery-repair-closeout-meter-reading-gate`.
+- Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` passed: **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#204 — Record independent repair handover acknowledgement](https://github.com/SPETD-Ltd/camp-operations-manager/pull/204), open, draft and unmerged.
+
+### Next feature
+
+Continue machinery repair close-out controls on `feat/machinery-repair-handover-acknowledgement`. Implement attributable final inspection evidence and a clear immutable close-out record, avoiding duplication of the existing completion-verification, meter-reading and handover-acknowledgement ledgers.

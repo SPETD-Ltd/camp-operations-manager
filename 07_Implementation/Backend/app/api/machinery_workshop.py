@@ -29,7 +29,7 @@ from app.schemas.machinery_workshop import (
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead, MachineryRepairPartDispositionCreate, MachineryRepairPartDispositionRead,
     MachineryRepairExecutionSummaryRead, MachineryRepairCompletionVerificationCreate,
-    MachineryRepairFuelIssueCreate,
+    MachineryRepairFuelIssueCreate, MachineryRepairHandoverAcknowledgementCreate,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1738,6 +1738,64 @@ def end_repair_assignment(
         db.commit()
         db.refresh(assignment)
         return assignment
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/repairs/{repair_id}/handover-acknowledgements",
+    response_model=MachineryRepairProgressEventRead,
+    status_code=201,
+)
+def acknowledge_repair_handover(
+    company_id: UUID, repair_id: UUID, payload: MachineryRepairHandoverAcknowledgementCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Record the receiving operator's independent acknowledgement of a released machine."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status != "returned_to_service":
+        raise HTTPException(409, "A repair must be returned to service before handover can be acknowledged.")
+    recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
+    if recipient.id == repair.returned_to_service_by_employee_id:
+        raise HTTPException(409, "The receiving employee must be different from the employee who released the machinery.")
+    if repair.returned_to_service_at is None or payload.acknowledged_at < repair.returned_to_service_at:
+        raise HTTPException(422, "Handover acknowledgement cannot precede return to service.")
+    marker = "HANDOVER_ACKNOWLEDGED:"
+    existing = db.scalar(select(MachineryRepairProgressEvent.id).where(
+        MachineryRepairProgressEvent.company_id == company_id,
+        MachineryRepairProgressEvent.repair_id == repair_id,
+        MachineryRepairProgressEvent.event_type == "other",
+        MachineryRepairProgressEvent.notes.startswith(marker),
+    ))
+    if existing is not None:
+        raise HTTPException(409, "Repair handover has already been acknowledged.")
+    event = MachineryRepairProgressEvent(
+        company_id=company_id,
+        repair_id=repair_id,
+        recorded_by_employee_id=recipient.id,
+        event_type="other",
+        recorded_at=payload.acknowledged_at,
+        status_after="returned_to_service",
+        notes=f"{marker} {payload.notes}",
+    )
+    db.add(event)
+    _audit(db, auth, request, company_id, "machinery_repair", repair.id,
+           "machinery_repair.handover_acknowledged", {
+               "acknowledged_by_employee_id": str(recipient.id),
+               "acknowledged_at": payload.acknowledged_at.isoformat(),
+           })
+    try:
+        db.commit()
+        db.refresh(event)
+        return event
     except Exception:
         db.rollback()
         raise

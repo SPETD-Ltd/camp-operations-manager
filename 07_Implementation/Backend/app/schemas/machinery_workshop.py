@@ -515,6 +515,21 @@ class MachineryRepairAssignmentEventRead(BaseModel):
     created_at: datetime
 
 
+class MachineryRepairHandoverAcknowledgementCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    acknowledged_by_employee_id: UUID
+    acknowledged_at: datetime
+    notes: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("acknowledged_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value): return _clean(value)
+
+
 class MachineryRepairProgressEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
