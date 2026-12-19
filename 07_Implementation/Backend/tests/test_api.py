@@ -21742,6 +21742,22 @@ def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(ap
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [record["id"]]
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    finding_id = record["id"]
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="machinery maintenance findings are append-only"):
+            db.execute(text(
+                "UPDATE machinery_maintenance_findings SET title = 'Changed' WHERE id = :id"
+            ), {"id": finding_id})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="machinery maintenance findings are append-only"):
+            db.execute(text(
+                "DELETE FROM machinery_maintenance_findings WHERE id = :id"
+            ), {"id": finding_id})
+        db.rollback()
+
     assert client.post(base, headers=headers, json={**payload, "description": "   "}).status_code == 422
     assert client.post(base, headers=headers, json={**payload, "finding_type": "defect"}).status_code == 422
 
