@@ -22793,7 +22793,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "work_performed": "Replaced damaged hydraulic hose and checked connections",
         "readiness_outcome": "ready",
     }
-    missing_meter = client.post(base, headers, json={
+    missing_meter = client.post(base, headers=headers, json={
         **completion,
         "test_results": "Hydraulic pressure test passed with no leaks.",
     })
