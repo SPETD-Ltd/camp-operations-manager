@@ -1309,4 +1309,4 @@ A completed design does not automatically mean the software has been implemented
 - Calendar due evaluation remains independent; original meter observations and maintenance event records are not rewritten.
 - Added focused regression coverage for a corrected latest reading followed by a voided later reading.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_due_status_projects_calendar_and_meter_readings -q` — **1 passed, 238 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: [pending creation] (stacked on `feat/machinery-maintenance-plan-event-generation`).
+- Draft PR: [#173](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), stacked on `feat/machinery-maintenance-plan-event-generation`; open, draft and unmerged.
