@@ -1868,3 +1868,15 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for closure after the formal restriction expires. No migration required.
 - Branch: feat/machinery-defect-accepted-risk-closeout-restriction-guard; base: feat/machinery-defect-closeout-active-repair-guard.
 - **Validation:** pending focused local API test.
+
+
+## 2026-12-20 — Require evidence when resolving machinery defects
+
+**Status:** Implemented; focused local validation pending.
+
+- Standalone transitions to `resolved` now require nonblank corrective-action or resolution evidence in the lifecycle notes. Empty and whitespace-only notes are rejected with HTTP 422 without changing defect state or appending an event.
+- Repair-driven resolution after return-to-service and acknowledged handover remains unchanged and retains its existing attributable evidence.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify that blank resolution notes are rejected before a valid documented resolution.
+- No migration required.
+- Branch: `feat/machinery-defect-resolution-evidence-required`; base: `feat/machinery-defect-accepted-risk-closeout-restriction-guard`.
+- **Validation:** Pending focused local API test.
