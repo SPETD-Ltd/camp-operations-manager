@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -39,6 +39,7 @@ from app.schemas.machinery import (
     MachineryMeterReadingCorrectionCreate,
     MachineryMeterReadingCorrectionRead,
     MachineryMeterReadingEffectiveRead,
+    MachineryMeterUsageIntervalRead,
     MachineryOperatorAssignmentCreate,
     MachineryOperatorAssignmentEnd,
     MachineryOperatorAssignmentRead,
@@ -1172,3 +1173,84 @@ def list_effective_machinery_meter_readings(
             corrected_by_user_id=correction.recorded_by_user_id if correction is not None else None,
         ))
     return projected[offset:offset + limit]
+
+
+
+@router.get(
+    "/assets/{asset_id}/meter-usage/intervals",
+    response_model=list[MachineryMeterUsageIntervalRead],
+)
+def list_machinery_meter_usage_intervals(
+    company_id: UUID,
+    asset_id: UUID,
+    meter_type: str | None = Query(default=None, pattern="^(hour_meter|odometer|other)$"),
+    from_date: date | None = None,
+    to_date: date | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date cannot be later than to_date.")
+
+    statement = select(MachineryMeterReading).where(
+        MachineryMeterReading.company_id == company_id,
+        MachineryMeterReading.machinery_asset_id == asset_id,
+    )
+    if meter_type is not None:
+        statement = statement.where(MachineryMeterReading.meter_type == meter_type)
+    readings = db.scalars(statement.order_by(
+        MachineryMeterReading.meter_type,
+        MachineryMeterReading.reading_at,
+        MachineryMeterReading.id,
+    )).all()
+    corrections = db.scalars(select(MachineryMeterReadingCorrection).where(
+        MachineryMeterReadingCorrection.company_id == company_id,
+        MachineryMeterReadingCorrection.original_reading_id.in_([item.id for item in readings]),
+    )).all() if readings else []
+    correction_by_reading = {item.original_reading_id: item for item in corrections}
+
+    previous_by_type = {}
+    intervals = []
+    for reading in readings:
+        correction = correction_by_reading.get(reading.id)
+        if correction is not None and correction.action == "voided":
+            continue
+        effective_value = (
+            correction.corrected_value
+            if correction is not None and correction.action == "corrected"
+            else reading.reading_value
+        )
+        previous = previous_by_type.get(reading.meter_type)
+        if previous is not None and reading.unit == previous["unit"]:
+            in_range = (
+                (from_date is None or reading.reading_at.date() >= from_date)
+                and (to_date is None or reading.reading_at.date() <= to_date)
+            )
+            if in_range:
+                intervals.append(MachineryMeterUsageIntervalRead(
+                    meter_type=reading.meter_type,
+                    previous_reading_id=previous["id"],
+                    reading_id=reading.id,
+                    interval_start_at=previous["reading_at"],
+                    interval_end_at=reading.reading_at,
+                    start_value=previous["value"],
+                    end_value=effective_value,
+                    usage=effective_value - previous["value"],
+                    unit=reading.unit,
+                    duration_seconds=int((reading.reading_at - previous["reading_at"]).total_seconds()),
+                ))
+        previous_by_type[reading.meter_type] = {
+            "id": reading.id,
+            "reading_at": reading.reading_at,
+            "value": effective_value,
+            "unit": reading.unit,
+        }
+    return intervals[offset:offset + limit]
