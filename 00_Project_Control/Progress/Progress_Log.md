@@ -1299,4 +1299,4 @@ A completed design does not automatically mean the software has been implemented
 - Calendar intervals derive from the plan effective start date or the latest completed event; meter intervals derive from the latest effective meter reading or the previous completion's next-due threshold. Corrected readings are honoured and voided readings excluded.
 - Generation skips assets without a reliable meter baseline, incompatible meter types, expired plan intervals, or an existing open event for the same plan and asset. Created events retain plan attribution and emit audit records.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_generation -q` — **2 passed, 237 deselected in 8.98s**.
-- Draft PR: pending.
+- Draft PR: [#172](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), stacked on `feat/machinery-fuel-issue-meter-interval-reporting`.
