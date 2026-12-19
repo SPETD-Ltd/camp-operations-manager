@@ -22799,7 +22799,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         json={
             "approved_by_employee_id": verifier_id,
             "outcome": "approved",
-            "decided_at": (now + timedelta(minutes=8, seconds=30)).isoformat(),
+            "decided_at": (now + timedelta(minutes=9, seconds=10)).isoformat(),
             "notes": "Corrective labour checked and accepted.",
         },
     )
@@ -22807,7 +22807,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
 
     recommpletion = client.post(return_url, headers=headers, json={
         "status": "completed", "recorded_by_employee_id": employee_id,
-        "recorded_at": (now + timedelta(minutes=9)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=10)).isoformat(),
         "notes": "Corrective work completed and retested.",
         "work_performed": "Retightened mounting bracket and repeated pressure test.",
         "readiness_outcome": "ready",
@@ -22817,13 +22817,13 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
 
     final_approval = client.post(verification_url, headers=headers, json={
         "verified_by_employee_id": verifier_id,
-        "verified_at": (now + timedelta(minutes=10)).isoformat(),
+        "verified_at": (now + timedelta(minutes=11)).isoformat(),
         "outcome": "approved", "notes": "Corrective work checked; final functional test passed.",
     })
     assert final_approval.status_code == 201, final_approval.text
     returned = client.post(return_url, headers=headers, json={
         "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
-        "recorded_at": (now + timedelta(minutes=11)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=12)).isoformat(),
         "notes": "Independent approval recorded; machine released.",
     })
     assert returned.status_code == 200, returned.text
