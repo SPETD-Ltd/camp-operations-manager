@@ -541,3 +541,16 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Implementation: blank or whitespace-only assessment notes are rejected with HTTP 422 before state or lifecycle history changes. No migration required.
 - Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
 - **Validation:** Pending focused local API test.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-defect-assessment-evidence-required`; base: `feat/machinery-defect-risk-acceptance-evidence-required`.
+- Defect transitions into `assessed` require nonblank inspection findings, including reassessment. Blank evidence is rejected before state/history mutation. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 14.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#213 — Require documented assessment findings for machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/213), targeting `feat/machinery-defect-risk-acceptance-evidence-required`; open, draft and unmerged.
+
+### Next feature
+
+- Continue defect lifecycle evidence controls on a new branch stacked on `feat/machinery-defect-assessment-evidence-required`.
+- Focus on requiring documented repair-planning rationale when a defect enters `repair_planned`, while preserving the linked repair work-order requirement.
