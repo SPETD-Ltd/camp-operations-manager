@@ -174,3 +174,17 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Validation: pending focused local API test.
 - Draft PR: pending local validation.
 
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-return-to-service-verification`
+- Base: `feat/machinery-repair-completion-verification`
+- Implementation: return-to-service now requires the latest independent completion verification to be approved. A later `rework_required` decision blocks release despite any earlier approval. Return-to-service must be recorded strictly after the approval timestamp; equal timestamps are rejected. Existing readiness and formal safety-restriction checks remain active. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 6.04s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-repair-completion-verification`.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-return-to-service-verification`.
+- Prioritise a focused repair close-out control that preserves independent verification and return-to-service evidence.
