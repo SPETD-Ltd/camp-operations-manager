@@ -98,6 +98,13 @@ def create_inspection_checklist_template(
         .order_by(MachineryInspectionChecklistTemplate.version.desc())
         .with_for_update()
     ).all()
+    if prior and any(
+        previous.inspection_type != payload.inspection_type
+        or previous.machinery_category_id != payload.machinery_category_id
+        or previous.machinery_type_id != payload.machinery_type_id
+        for previous in prior
+    ):
+        raise HTTPException(409, "A template code cannot be reused for a different scope or inspection type.")
     version = (prior[0].version + 1) if prior else 1
     for previous in prior:
         if previous.is_active:
