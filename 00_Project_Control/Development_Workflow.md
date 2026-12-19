@@ -479,3 +479,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Implementation: the defect assignment endpoint now rejects `accepted_risk` and `closed` statuses with HTTP 409 before employee resolution or assignment-history writes. Regression coverage exercises both terminal states after valid lifecycle transitions.
 - **Validation:** Pending focused local API test.
 - Draft PR: pending validation; target `feat/machinery-repair-defect-handover-resolution`.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-lifecycle-chronology-guard`; base: `feat/machinery-defect-terminal-assignment-guard`.
+- Scope: preserve strict chronology across the machinery defect lifecycle event stream.
+- Implementation: every defect transition now checks the latest company-scoped lifecycle event and rejects an event timestamp that is equal to or earlier than the latest recorded transition. The original defect report timestamp remains the lower bound. Assignment events remain a separate stream.
+- Regression coverage extends `test_machinery_defect_assignments_are_attributed_and_append_only` with a backdated lifecycle transition attempt.
+- **Validation:** Pending focused local API test.

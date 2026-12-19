@@ -1834,3 +1834,15 @@ A completed design does not automatically mean the software has been implemented
 - Defect assignment changes remain available during active investigation and repair, but reassignment and unassignment are rejected with HTTP 409 when status is `accepted_risk` or `closed`. Resolved defects are not permanently locked because the lifecycle supports reopening them to `in_repair`.
 - Regression coverage extends `test_machinery_defect_assignments_are_attributed_and_append_only` to transition a defect through accepted-risk and closed states and verify both assignment attempts are rejected.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Enforce chronological machinery defect lifecycle transitions
+
+**Status:** Implemented; focused local validation pending.
+
+- Defect lifecycle transitions now require a timestamp strictly later than the latest existing lifecycle event for that defect. Backdated and equal-timestamp transitions are rejected with HTTP 409.
+- The check is company-scoped and runs while the defect row is locked. The initial report timestamp remains the lower boundary; assignment events remain a separate chronology stream.
+- Regression coverage extends `test_machinery_defect_assignments_are_attributed_and_append_only` with a backdated transition rejection.
+- No migration required.
+- Branch: `feat/machinery-defect-lifecycle-chronology-guard`; base: `feat/machinery-defect-terminal-assignment-guard`.
+- **Validation:** Pending focused local API test.
