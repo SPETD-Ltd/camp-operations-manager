@@ -20478,7 +20478,8 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert record["source_location_id"] == location_id
     assert record["quantity_litres"] == "185.500"
     assert record["operator_employee_id"] == operator_id
-    assert record["meter_reading_value"] == "842.50"
+    assert record["issued_by_user_id"] == str(user_id)
+    assert record["meter_reading_value" == "842.50"
     assert record["measurement_method"] == "metered"
 
     listed = client.get(base, headers=headers)
