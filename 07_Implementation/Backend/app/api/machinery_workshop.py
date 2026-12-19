@@ -2388,6 +2388,85 @@ def list_repair_parts_issues(
 
 
 
+@router.post(
+    "/repairs/{repair_id}/fuel-issues",
+    response_model=MachineryFuelIssueRead,
+    status_code=200,
+)
+def record_repair_fuel_issue(
+    company_id: UUID, repair_id: UUID, payload: MachineryRepairFuelIssueCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Link an existing posted machine fuel issue to one repair work order."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status in ("returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A closed repair cannot receive fuel issue records.")
+    fuel_issue = db.scalar(select(MachineryFuelIssue).where(
+        MachineryFuelIssue.id == payload.fuel_issue_id,
+        MachineryFuelIssue.company_id == company_id,
+    ).with_for_update())
+    if fuel_issue is None:
+        raise HTTPException(404, "Machinery fuel issue not found.")
+    if fuel_issue.machinery_asset_id != repair.machinery_asset_id:
+        raise HTTPException(422, "The fuel issue and repair must belong to the same machinery asset.")
+    if fuel_issue.repair_id is not None:
+        raise HTTPException(409, "This fuel issue is already attributed to a repair work order.")
+    fuel_issue.repair_id = repair.id
+    try:
+        _audit(
+            db, auth, request, company_id,
+            "machinery_fuel_issue", fuel_issue.id,
+            "machinery.repair.fuel_issue_linked",
+            {"repair_id": str(repair.id), "machinery_asset_id": str(repair.machinery_asset_id),
+             "quantity_litres": str(fuel_issue.quantity_litres)},
+        )
+        db.commit()
+        db.refresh(fuel_issue)
+        return fuel_issue
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "The fuel issue could not be linked to this repair.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/repairs/{repair_id}/fuel-issues",
+    response_model=list[MachineryFuelIssueRead],
+)
+def list_repair_fuel_issues(
+    company_id: UUID, repair_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(select(MachineryFuelIssue).where(
+        MachineryFuelIssue.company_id == company_id,
+        MachineryFuelIssue.repair_id == repair.id,
+    ).order_by(
+        MachineryFuelIssue.issued_at.desc(),
+        MachineryFuelIssue.created_at.desc(),
+        MachineryFuelIssue.id.desc(),
+    ).offset(offset).limit(limit)).all()
+
+
 @router.get(
     "/repairs/{repair_id}/execution-summary",
     response_model=MachineryRepairExecutionSummaryRead,
@@ -2398,7 +2477,7 @@ def get_machinery_repair_execution_summary(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    """Read-only roll-up of repair labour, issued parts and posted returns."""
+    """Read-only roll-up of repair labour, issued parts, returns and fuel issues."""
     require_company_permission(db, auth, company_id, "machinery.read")
     require_company_permission(db, auth, company_id, "inventory.issues.read")
 
@@ -2484,6 +2563,27 @@ def get_machinery_repair_execution_summary(
         }
         for row in labour_rows
     ]
+    fuel_rows = db.execute(
+        select(
+            InventoryItem.id,
+            InventoryItem.item_code,
+            InventoryItem.name,
+            func.count(MachineryFuelIssue.id),
+            func.sum(MachineryFuelIssue.quantity_litres),
+        )
+        .join(
+            MachineryFuelIssue,
+            (MachineryFuelIssue.item_id == InventoryItem.id)
+            & (MachineryFuelIssue.company_id == InventoryItem.company_id),
+        )
+        .where(
+            MachineryFuelIssue.company_id == company_id,
+            MachineryFuelIssue.repair_id == repair.id,
+        )
+        .group_by(InventoryItem.id, InventoryItem.item_code, InventoryItem.name)
+        .order_by(InventoryItem.item_code, InventoryItem.id)
+    ).all()
+
     parts = [
         {
             "item_id": row[0],
@@ -2509,6 +2609,13 @@ def get_machinery_repair_execution_summary(
         "labour_by_employee": labour,
         "parts_issue_count": sum(item["issue_count"] for item in parts),
         "parts_issued": parts,
+        "fuel_issue_count": sum(row[3] for row in fuel_rows),
+        "total_fuel_litres_issued": sum((row[4] for row in fuel_rows), Decimal("0")),
+        "fuel_issued": [
+            {"item_id": row[0], "item_code": row[1], "item_name": row[2],
+             "issue_count": row[3], "total_litres_issued": row[4]}
+            for row in fuel_rows
+        ],
         "measure": "issued_quantity_not_consumption",
     }
 
