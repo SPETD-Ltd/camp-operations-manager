@@ -1950,3 +1950,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 14.13s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#215 — Require commencement evidence for machinery defect repairs](https://github.com/SPETD-Ltd/camp-operations-manager/pull/215), targeting `feat/machinery-defect-repair-planning-rationale`; open, draft and unmerged.
+
+
+## 20 December 2026 — Machinery defect closeout evidence requirement
+
+- Branch: `feat/machinery-defect-closeout-evidence-required`; base: `feat/machinery-defect-repair-commencement-evidence`.
+- Machinery defect transitions to `closed` now require nonblank final review and disposition evidence. Whitespace-only notes are rejected with HTTP 422 before state or lifecycle-history mutation. Existing closure eligibility, active-repair and safety-restriction guards remain unchanged. No migration required.
+- Regression: extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify rejection and preservation of the `resolved` state.
+- **Validation:** pending focused local API test.
