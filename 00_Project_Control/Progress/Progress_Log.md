@@ -1239,7 +1239,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery fuel issue operator summary reporting
 
-**Status:** Implemented; focused local API validation pending.
+**Status:** Completed — focused local API validation passed.
 
 - Added an asset-level report grouping recorded machinery fuel issues by the receiving operator.
 - Reports issue counts and litres issued per operator, metered/manual issue counts, and overall totals.
@@ -1247,4 +1247,4 @@ A completed design does not automatically mean the software has been implemented
 - Retains the explicit distinction between fuel issued and fuel consumed; no operator-efficiency or consumption inference is made.
 - Reuses the existing fuel attribution and inventory issue ledger. No new table, migration or sync-policy change.
 
-**Validation:** Focused local API validation pending.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 8.50s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
