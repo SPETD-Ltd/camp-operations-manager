@@ -1260,7 +1260,7 @@ A completed design does not automatically mean the software has been implemented
 - Supports inclusive date bounds and bounded pagination over project groups.
 - Reuses company-scoped project identity and existing inventory/fuel records. No migration, duplicate ledger movement, cost valuation or fuel-consumption inference.
 
-**Validation:** Focused local API validation pending.
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q` — **1 passed, 239 deselected in 6.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
 ## 2026-12-19 — Machinery fuel issue project summary reporting
@@ -1310,3 +1310,18 @@ A completed design does not automatically mean the software has been implemented
 - Added focused regression coverage for a corrected latest reading followed by a voided later reading.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_due_status_projects_calendar_and_meter_readings -q` — **1 passed, 238 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#173](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), stacked on `feat/machinery-maintenance-plan-event-generation`; open, draft and unmerged.
+
+
+## 2026-12-19 — Machinery maintenance labour records
+
+**Status:** Implemented and locally validated; focused API test passed.
+
+- Added append-only employee labour entries directly against machinery maintenance events, separate from repair work orders.
+- Each entry records the employee, recording user, timezone-aware work timestamp, duration and work description.
+- Enforced company-scoped employee/event relationships, a 1–1,440 minute duration, nonblank work descriptions, and timestamps within the maintenance execution window.
+- Added event-level labour history with optional employee filtering and bounded pagination, plus audit events.
+- No payroll cost calculation, repair work order creation or maintenance status changes are introduced.
+
+**Implementation:** `MachineryMaintenanceLabourEntry`; migration `6d3f8a2c1b90`; maintenance execution API and schemas.
+
+**Validation:** Focused local API validation pending.
