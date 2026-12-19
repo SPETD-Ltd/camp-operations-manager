@@ -612,6 +612,8 @@ def transition_defect(
         )
     if payload.status == "assessed" and not (payload.notes or "").strip():
         raise HTTPException(422, "Defect assessment requires documented inspection findings.")
+    if payload.status == "repair_planned" and not (payload.notes or "").strip():
+        raise HTTPException(422, "Defect repair planning requires a documented work scope and rationale.")
 
     linked_repairs = db.scalars(select(MachineryRepair).join(
         MachineryRepairDefect,
