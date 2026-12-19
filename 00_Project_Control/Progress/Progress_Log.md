@@ -3101,3 +3101,21 @@ A final authorization hardening pass was added after the initial handover comple
 - No production database, company data or production configuration was changed.
 
 **Next:** Await the user's explicit merge decision for PR #8. Once integrated, rebase/revalidate PR #9 against the corrected main branch. Then design OS credential-store adapters and encrypted backup/recovery before enabling any local GM production replica.
+
+
+## 19 December 2026 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented and locally validated; draft pull request pending.
+
+- Added company- and asset-scoped project summary reporting for machinery fuel issue attributions linked to posted inventory issue lines.
+- Reports issue counts and litres by project, metered/manual breakdowns, and an explicit unassigned-project group and totals. Date filtering and pagination are supported.
+- Preserves inventory as the sole stock-ledger authority. The report measures issued quantity only; it does not infer fuel consumption, cost allocation, or productivity.
+- Reuses the existing project attribution and inventory records. No migration or duplicate stock movement was introduced.
+
+**Validation:** Local guarded API test:
+`./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`
+**1 passed, 236 deselected in 8.29s.**
+
+**Workflow reminder:** GitHub Actions allowance is exhausted. Testing is local-only; no GitHub Actions or CI test runs are to be initiated, re-run, or requested. The Development Workflow document was updated to make this prohibition explicit and to avoid unnecessary workflow-triggering notifications.
+
+**Next:** Create the stacked draft PR against `feat/machinery-fuel-issue-operator-summary`, leave it open and unmerged, then continue to the next feature.
