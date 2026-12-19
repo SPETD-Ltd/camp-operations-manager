@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -1948,7 +1948,7 @@ def get_machinery_fuel_issue_summary(
     if to_date is not None:
         filters.append(
             MachineryFuelIssue.issued_at < datetime.combine(
-                to_date + __import__("datetime").timedelta(days=1),
+                to_date + timedelta(days=1),
                 time.min, tzinfo=timezone.utc,
             )
         )
