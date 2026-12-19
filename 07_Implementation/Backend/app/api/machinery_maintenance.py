@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -14,6 +14,7 @@ from app.models import (
     MachineryMaintenanceEvent,
     MachineryMaintenancePlan,
     MachineryMeterReading,
+    MachineryMeterReadingCorrection,
     MachineryType,
 )
 from app.request_context import get_client_ip
@@ -24,6 +25,7 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenancePlanActivate,
     MachineryMaintenancePlanRead,
     MachineryMaintenancePlanRetire,
+    MachineryMaintenancePlanGenerationRead,
     MachineryMeterReadingCreate,
     MachineryMeterReadingRead,
     MachineryMaintenanceDefer,
@@ -329,6 +331,189 @@ def list_maintenance_events(
         if event_status is None or event.status == event_status:
             projected.append(event)
     return projected
+
+
+
+@router.post(
+    "/maintenance-plans/generate-events",
+    response_model=MachineryMaintenancePlanGenerationRead,
+)
+def generate_maintenance_events_from_plans(
+    company_id: UUID,
+    request: Request,
+    as_of_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Create at most one open maintenance event per active plan/asset pair."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    effective_date = as_of_date or datetime.now(timezone.utc).date()
+    plans = db.scalars(
+        select(MachineryMaintenancePlan).where(
+            MachineryMaintenancePlan.company_id == company_id,
+            MachineryMaintenancePlan.is_active.is_(True),
+            MachineryMaintenancePlan.effective_start_date <= effective_date,
+            (MachineryMaintenancePlan.effective_end_date.is_(None))
+            | (MachineryMaintenancePlan.effective_end_date >= effective_date),
+        ).order_by(MachineryMaintenancePlan.id).with_for_update()
+    ).all()
+    results = []
+    pending_statuses = ("scheduled", "due", "overdue", "in_progress", "deferred")
+
+    for plan in plans:
+        if plan.machinery_asset_id is not None:
+            assets = db.scalars(select(MachineryAsset).where(
+                MachineryAsset.id == plan.machinery_asset_id,
+                MachineryAsset.company_id == company_id,
+                MachineryAsset.lifecycle_status == "active",
+            ).with_for_update()).all()
+        else:
+            assets = db.scalars(select(MachineryAsset).where(
+                MachineryAsset.company_id == company_id,
+                MachineryAsset.machinery_type_id == plan.machinery_type_id,
+                MachineryAsset.lifecycle_status == "active",
+            ).order_by(MachineryAsset.id).with_for_update()).all()
+
+        for asset in assets:
+            pending = db.scalar(select(MachineryMaintenanceEvent.id).where(
+                MachineryMaintenanceEvent.company_id == company_id,
+                MachineryMaintenanceEvent.machinery_asset_id == asset.id,
+                MachineryMaintenanceEvent.maintenance_plan_id == plan.id,
+                MachineryMaintenanceEvent.status.in_(pending_statuses),
+            ).with_for_update())
+            if pending is not None:
+                results.append({
+                    "plan_id": plan.id, "machinery_asset_id": asset.id,
+                    "outcome": "skipped", "reason": "An open maintenance event already exists for this plan and asset.",
+                })
+                continue
+
+            completed = db.scalar(select(MachineryMaintenanceEvent).where(
+                MachineryMaintenanceEvent.company_id == company_id,
+                MachineryMaintenanceEvent.machinery_asset_id == asset.id,
+                MachineryMaintenanceEvent.maintenance_plan_id == plan.id,
+                MachineryMaintenanceEvent.status == "completed",
+            ).order_by(
+                MachineryMaintenanceEvent.performed_at.desc(),
+                MachineryMaintenanceEvent.created_at.desc(),
+            ).limit(1))
+            due_at = None
+            due_meter_type = None
+            due_meter_value = None
+            reason = None
+
+            if plan.interval_type == "calendar_days":
+                interval_days = int(plan.interval_value)
+                if completed is not None:
+                    due_at = completed.next_due_at or (
+                        completed.performed_at + timedelta(days=interval_days)
+                        if completed.performed_at is not None else None
+                    )
+                else:
+                    first_due = plan.effective_start_date + timedelta(days=interval_days)
+                    due_at = datetime.combine(first_due, datetime.min.time(), tzinfo=timezone.utc)
+                if due_at is None:
+                    reason = "The last completed event has no completion timestamp for the next calendar interval."
+            else:
+                expected_meter_type = "hour_meter" if plan.interval_type == "operating_hours" else "odometer"
+                due_meter_type = expected_meter_type
+                machinery_type = db.scalar(select(MachineryType).where(
+                    MachineryType.id == asset.machinery_type_id,
+                    MachineryType.company_id == company_id,
+                ))
+                if machinery_type is None or machinery_type.meter_type != expected_meter_type:
+                    reason = "The plan interval does not match the asset's configured meter type."
+                elif completed is not None:
+                    if completed.next_due_meter_value is not None:
+                        due_meter_value = completed.next_due_meter_value
+                    elif completed.performed_meter_value is not None:
+                        due_meter_value = completed.performed_meter_value + plan.interval_value
+                    else:
+                        reason = "The last completed event has no meter reading for the next interval."
+                else:
+                    readings = db.scalars(select(MachineryMeterReading).where(
+                        MachineryMeterReading.company_id == company_id,
+                        MachineryMeterReading.machinery_asset_id == asset.id,
+                        MachineryMeterReading.meter_type == expected_meter_type,
+                    ).order_by(
+                        MachineryMeterReading.reading_at.desc(),
+                        MachineryMeterReading.id.desc(),
+                    )).all()
+                    corrections = {}
+                    if readings:
+                        correction_rows = db.scalars(select(MachineryMeterReadingCorrection).where(
+                            MachineryMeterReadingCorrection.company_id == company_id,
+                            MachineryMeterReadingCorrection.original_reading_id.in_([row.id for row in readings]),
+                        )).all()
+                        corrections = {row.original_reading_id: row for row in correction_rows}
+                    effective_reading = None
+                    for reading in readings:
+                        correction = corrections.get(reading.id)
+                        if correction is not None and correction.action == "voided":
+                            continue
+                        effective_reading = (
+                            correction.corrected_value if correction is not None else reading.reading_value
+                        )
+                        break
+                    if effective_reading is None:
+                        reason = "No effective meter reading is available to establish the first maintenance interval."
+                    else:
+                        due_meter_value = effective_reading + plan.interval_value
+
+            if reason is None and plan.effective_end_date is not None:
+                due_date = due_at.date() if due_at is not None else effective_date
+                if due_date > plan.effective_end_date:
+                    reason = "The calculated next due date falls after the plan's effective end date."
+
+            if reason is not None:
+                results.append({
+                    "plan_id": plan.id, "machinery_asset_id": asset.id,
+                    "outcome": "skipped", "reason": reason,
+                })
+                continue
+
+            event = MachineryMaintenanceEvent(
+                company_id=company_id,
+                machinery_asset_id=asset.id,
+                maintenance_plan_id=plan.id,
+                status="scheduled",
+                due_at=due_at,
+                due_meter_type=due_meter_type,
+                due_meter_value=due_meter_value,
+                created_by_user_id=auth.user.id,
+                notes=f"Generated from maintenance plan {plan.plan_code}.",
+            )
+            db.add(event)
+            db.flush()
+            _audit(
+                db, auth, request, company_id, "machinery_maintenance_event", event.id,
+                "machinery_maintenance_event.generated_from_plan",
+                {
+                    "maintenance_plan_id": str(plan.id),
+                    "machinery_asset_id": str(asset.id),
+                    "due_at": due_at.isoformat() if due_at else None,
+                    "due_meter_type": due_meter_type,
+                    "due_meter_value": str(due_meter_value) if due_meter_value is not None else None,
+                },
+            )
+            results.append({
+                "plan_id": plan.id, "machinery_asset_id": asset.id,
+                "outcome": "created", "event_id": event.id,
+                "due_at": due_at, "due_meter_type": due_meter_type,
+                "due_meter_value": due_meter_value,
+            })
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Maintenance event generation conflicted with another operation.")
+    return {
+        "as_of_date": effective_date,
+        "generated_count": sum(1 for item in results if item["outcome"] == "created"),
+        "skipped_count": sum(1 for item in results if item["outcome"] == "skipped"),
+        "results": results,
+    }
 
 
 @router.post(
