@@ -1633,7 +1633,7 @@ A completed design does not automatically mean the software has been implemented
 - A terminal transition is rejected when an active assignment has a future start timestamp, preventing an invalid assignment interval.
 - Regression coverage extends the repair cancellation close-out test to verify the assignment end timestamp.
 - Branch: `feat/machinery-repair-assignment-closeout`; base: `feat/machinery-repair-cancellation-closeout-evidence`.
-- **Validation:** Pending focused local API test.
+- **Validation:** Focused local API regression passed: 1 passed, 248 deselected.
 
 
 ## 2026-12-20 — Prevent overlapping mechanic assignments
