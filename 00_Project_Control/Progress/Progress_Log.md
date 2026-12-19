@@ -1570,7 +1570,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-20 — Machinery repair rework cycle
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 - A completed repair may be reopened to `in_progress` only when the latest independent completion verification has outcome `rework_required`.
 - Rework must start strictly after the rework decision timestamp. Attempts without a rework decision or at/before its timestamp are rejected.
@@ -1580,3 +1580,16 @@ A completed design does not automatically mean the software has been implemented
 - No database migration required.
 - Branch: `feat/machinery-repair-rework-cycle`; base: `feat/machinery-repair-return-to-service-verification`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Machinery repair parts return attribution
+
+**Status:** Implemented; focused local validation pending.
+
+- Extended the repair execution summary to reconcile each attributed posted inventory issue line with its linked stock returns.
+- Per item and unit, the summary now reports quantity issued, quantity returned and outstanding quantity. Draft returns are excluded; posted and acknowledged returns count. Existing issue counts and unit separation remain intact.
+- Returns are joined through the exact original inventory issue transaction-line identifier, preserving the inventory ledger as the source of truth. No repair-side stock movement or consumption assertion is created.
+- Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` to create and post a usable return and verify the net outstanding quantity.
+- No migration required.
+- Branch: `feat/machinery-repair-parts-return-attribution`; base: `feat/machinery-repair-rework-cycle`.
+- Validation: pending focused local API test.
