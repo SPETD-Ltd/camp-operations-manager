@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance completion verification is implemented; focused local validation is pending.
+**State:** Machinery maintenance completion verification is implemented and locally validated; draft PR #178 is the next integration checkpoint.
 
 ### Most recently completed feature
 
@@ -70,8 +70,8 @@
 
 ### Immediate next steps
 
-1. Ask for the focused local migration and API test milestone only; do not send progress narration.
-2. When green, record the exact result, create the stacked draft PR, and continue to the next feature.
+1. Create draft PR #178 against `feat/machinery-maintenance-completion-findings`.
+2. Continue directly to the next machinery maintenance feature; do not send progress narration.
 
 ### Previous green checkpoints
 
