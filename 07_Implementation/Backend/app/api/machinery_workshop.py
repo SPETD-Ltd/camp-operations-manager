@@ -2392,7 +2392,7 @@ def list_repair_parts_issues(
 @router.post(
     "/repairs/{repair_id}/fuel-issues",
     response_model=MachineryFuelIssueRead,
-    status_code=200,
+    status_code=201,
 )
 def record_repair_fuel_issue(
     company_id: UUID, repair_id: UUID, payload: MachineryRepairFuelIssueCreate,
