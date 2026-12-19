@@ -350,6 +350,8 @@ class MachineryRepairRead(BaseModel):
     test_results: str | None
     returned_to_service_at: datetime | None
     returned_to_service_by_employee_id: UUID | None
+    cancelled_at: datetime | None
+    cancelled_by_employee_id: UUID | None
 
 
 class MachineryRepairTransition(BaseModel):
