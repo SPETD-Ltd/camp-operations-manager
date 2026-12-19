@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryRepairPartDisposition, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -27,7 +27,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead, MachineryRepairLabourApprovalCreate, MachineryRepairLabourApprovalRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
-    MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
+    MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead, MachineryRepairPartDispositionCreate, MachineryRepairPartDispositionRead,
     MachineryRepairExecutionSummaryRead, MachineryRepairCompletionVerificationCreate,
     MachineryRepairFuelIssueCreate,
 )
