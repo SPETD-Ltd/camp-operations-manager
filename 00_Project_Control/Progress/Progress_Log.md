@@ -1770,3 +1770,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies that completion is blocked while an outstanding parts balance lacks disposition and succeeds once the disposition is recorded.
 - Branch: `feat/machinery-repair-parts-closeout-gate`; base: `feat/machinery-repair-parts-disposition`.
 - **Validation:** Pending focused local API test.
+
+
+## 20 December 2026 — Machinery repair post-closeout write guard (implementation checkpoint)
+
+- Branch: `feat/machinery-repair-post-closeout-write-guard`; base: `feat/machinery-repair-parts-closeout-gate`.
+- Prevents new repair labour entries, labour approval decisions, mechanic assignments, parts issue attributions, parts disposition records and repair fuel-issue links while a repair is completed, returned to service, cancelled or superseded. The existing controlled rework transition reopens the execution write path; immutable historical evidence is retained.
+- Regression coverage added to `test_machinery_repair_completion_requires_recorded_test_results` for post-completion labour approval and assignment rejection, alongside the existing successful rework cycle.
+- Validation: pending focused local API test.
