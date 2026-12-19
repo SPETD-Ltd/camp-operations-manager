@@ -63,3 +63,8 @@ Defects linked to a repair remain in `in_repair` when the repair is returned to 
 ## Defect assignment lifecycle guard
 
 The assignment endpoint `POST /defects/{defect_id}/assignment` supports initial assignment, reassignment and unassignment while a defect remains operationally active. Assignment changes are rejected with HTTP 409 once a defect is `accepted_risk` or `closed`. A defect in `resolved` status may still be reassigned if it is subsequently reopened through the lifecycle transition to `in_repair`; the guard follows the explicit accepted-risk and closed states rather than preventing legitimate corrective work.
+
+
+## Defect lifecycle event chronology
+
+Defect lifecycle transitions must be recorded strictly later than the latest existing lifecycle event for that defect. The API rejects backdated or equal-timestamp transitions with HTTP 409, preserving a single chronological sequence for assessment, repair planning, accepted-risk decisions, resolution and closure. The original report timestamp remains the lower boundary. Assignment history remains a separate event stream.
