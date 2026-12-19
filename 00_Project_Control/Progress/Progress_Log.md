@@ -1195,12 +1195,15 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery meter reading correction and voiding
 
-**Status:** Implementation in progress; focused local validation pending.
+**Status:** Completed — focused local API validation passed.
 
 - Added append-only correction/void records for immutable machinery meter observations.
 - A correction requires a reason and records the authenticated user. The original reading is preserved.
 - Effective meter history is checked for non-decreasing values and unique timestamps before a correction is accepted.
 - Added a separate correction-history endpoint and regression tests for valid correction, monotonicity rejection, duplicate correction and voiding.
+- Updated API test teardown to remove dependent correction records before their original meter readings, preserving the production foreign-key restriction.
 - No telematics integration or automatic meter inference is introduced.
 
 **Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; `app/api/machinery.py`; `app/schemas/machinery.py`.
+
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_reading -q`: **3 passed, 233 deselected in 9.60s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`; migration `9c3e7a1b5d20` applied successfully.
