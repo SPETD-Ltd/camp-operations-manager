@@ -6,6 +6,9 @@ Provides controlled execution workflows for scheduled machinery maintenance occu
 
 ## Endpoints
 
+- `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/labour-entries` records append-only employee labour against a started maintenance event.
+- `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/labour-entries` returns event labour history, optionally filtered by employee and paginated.
+
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/start` records a timezone-aware start timestamp. Scheduled, due, overdue and deferred events may be started.
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/defer` records a future deferral timestamp and mandatory reason for work that has not started.
 - `POST /companies/{company_id}/machinery/maintenance-events/{event_id}/complete` records completion time, performing employee, optional service meter reading, next due date and/or next meter threshold, reference and notes.
@@ -14,10 +17,10 @@ Provides controlled execution workflows for scheduled machinery maintenance occu
 
 ## Integrity and permissions
 
-All mutations require `machinery.manage`; meter history requires `machinery.read`. Event rows are locked during state transitions. Completion requires an in-progress event, a company employee as performer, completion after start, and a next due date or meter threshold. A completion meter value is checked against the latest same-type reading and recorded as an append-only `service_report` meter observation in the same transaction. Next meter thresholds must exceed the performed reading. All mutations create audit events.
+All mutations require `machinery.manage`; reads require `machinery.read`. Event rows are locked during state transitions. Completion requires an in-progress event, a company employee as performer, completion after start, and a next due date or meter threshold. A completion meter value is checked against the latest same-type reading and recorded as an append-only `service_report` meter observation in the same transaction. Next meter thresholds must exceed the performed reading. All mutations create audit events. Labour entries require a company employee, a timezone-aware work timestamp within the maintenance event's start/completion window, and a duration between 1 and 1,440 minutes. Entries are append-only; recording them does not create payroll costs or alter the event's completion state.
 
 No migration or sync-policy changes are introduced. Production sync remains disabled.
 
 ## Current boundaries
 
-Due status is projected at read time without mutating stored workflow state: an event is due when its calendar or meter threshold is reached, and overdue when the calendar deadline has passed or the meter reading exceeds its threshold. Deferred events remain deferred until their deferral time. Inspections, defects and repair workflows remain separate future slices. Meter readings are append-only and cannot move backwards in value or recorded time.
+Due status is projected at read time without mutating stored workflow state: an event is due when its calendar or meter threshold is reached, and overdue when the calendar deadline has passed or the meter reading exceeds its threshold. Deferred events remain deferred until their deferral time. Inspection, defect and repair records remain separate from preventive maintenance execution. Maintenance labour is recorded against the maintenance event and does not create a repair work order. Meter readings are append-only and cannot move backwards in value or recorded time.
