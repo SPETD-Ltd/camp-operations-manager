@@ -29,7 +29,7 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_machinery_defect_checklist_item_code",
         "machinery_defects",
-        "checklist_item_code IS NULL OR (length(checklist_item_code) BETWEEN 1 AND 60 AND checklist_item_code ~ '^[A-Za-z0-9][A-Za-z0-9_.-]*$')",
+        "checklist_item_code IS NULL OR length(trim(checklist_item_code)) BETWEEN 1 AND 60",
     )
 
 
