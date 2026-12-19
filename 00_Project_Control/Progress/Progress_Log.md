@@ -1290,3 +1290,13 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
 
 **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 7.98s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Local guarded testing only.
+
+
+### Machinery Maintenance Plan Event Generation
+- Branch: `feat/machinery-maintenance-plan-event-generation`
+- Base: `feat/machinery-fuel-issue-meter-interval-reporting`
+- Added an explicit, permission-controlled operation to generate scheduled maintenance events from active plans, for individual assets or all active assets of a machinery type.
+- Calendar intervals derive from the plan effective start date or the latest completed event; meter intervals derive from the latest effective meter reading or the previous completion's next-due threshold. Corrected readings are honoured and voided readings excluded.
+- Generation skips assets without a reliable meter baseline, incompatible meter types, expired plan intervals, or an existing open event for the same plan and asset. Created events retain plan attribution and emit audit records.
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_generation -q` — **2 passed, 237 deselected in 8.98s**.
+- Draft PR: pending.
