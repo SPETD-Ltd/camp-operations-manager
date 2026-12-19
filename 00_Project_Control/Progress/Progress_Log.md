@@ -1620,7 +1620,8 @@ A completed design does not automatically mean the software has been implemented
 - Migration `d7a4c9e1b620` backfills existing cancelled repairs from their append-only status-change progress events and aborts rather than fabricating evidence if a legacy cancelled repair has no matching event.
 - Regression coverage verifies the recorded cancellation timestamp and employee and confirms cancelled work orders cannot be reopened.
 - Branch: `feat/machinery-repair-cancellation-closeout-evidence`; base: `feat/machinery-repair-fuel-issue-attribution`.
-- **Validation:** Pending focused local API test and migration upgrade.
+- **Validation:** Migration upgrade succeeded; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 8.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#195 — Add append-only machinery repair assignment history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/195), targeting `feat/machinery-repair-assignment-overlap-protection`; open, draft and unmerged.
 
 
 ## 2026-12-20 — Machinery repair mechanic assignment close-out
@@ -1649,7 +1650,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-20 — Machinery repair mechanic assignment history
 
-**Status:** Implemented; focused local validation and migration upgrade pending.
+**Status:** Implemented and locally validated.
 
 - Added an immutable, company-scoped event ledger for repair mechanic assignment and release. New events capture the repair, assignment, employee, event type, event timestamp and acting company user.
 - Assignment creation, explicit assignment ending and automatic terminal repair close-out now write append-only events in the same transaction as the assignment change.
