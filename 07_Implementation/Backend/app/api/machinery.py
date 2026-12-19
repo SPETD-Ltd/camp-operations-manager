@@ -38,6 +38,7 @@ from app.schemas.machinery import (
     MachineryMeterReadingRead,
     MachineryMeterReadingCorrectionCreate,
     MachineryMeterReadingCorrectionRead,
+    MachineryMeterReadingEffectiveRead,
     MachineryOperatorAssignmentCreate,
     MachineryOperatorAssignmentEnd,
     MachineryOperatorAssignmentRead,
@@ -1104,3 +1105,70 @@ def list_machinery_meter_readings(
         statement.order_by(MachineryMeterReading.reading_at.desc(), MachineryMeterReading.id.desc())
         .offset(offset).limit(limit)
     ).all()
+
+
+@router.get(
+    "/assets/{asset_id}/meter-readings/effective",
+    response_model=list[MachineryMeterReadingEffectiveRead],
+)
+def list_effective_machinery_meter_readings(
+    company_id: UUID,
+    asset_id: UUID,
+    meter_type: str | None = Query(default=None, pattern="^(hour_meter|odometer|other)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+
+    statement = select(MachineryMeterReading).where(
+        MachineryMeterReading.company_id == company_id,
+        MachineryMeterReading.machinery_asset_id == asset_id,
+    )
+    if meter_type is not None:
+        statement = statement.where(MachineryMeterReading.meter_type == meter_type)
+    readings = db.scalars(
+        statement.order_by(MachineryMeterReading.reading_at.desc(), MachineryMeterReading.id.desc())
+    ).all()
+    corrections = db.scalars(
+        select(MachineryMeterReadingCorrection).where(
+            MachineryMeterReadingCorrection.company_id == company_id,
+            MachineryMeterReadingCorrection.original_reading_id.in_([item.id for item in readings]),
+        )
+    ).all() if readings else []
+    correction_by_reading = {item.original_reading_id: item for item in corrections}
+
+    projected = []
+    for reading in readings:
+        correction = correction_by_reading.get(reading.id)
+        action = correction.action if correction is not None else "original"
+        effective_value = (
+            None if action == "voided"
+            else correction.corrected_value if action == "corrected"
+            else reading.reading_value
+        )
+        projected.append(MachineryMeterReadingEffectiveRead(
+            id=reading.id,
+            company_id=reading.company_id,
+            machinery_asset_id=reading.machinery_asset_id,
+            meter_type=reading.meter_type,
+            original_value=reading.reading_value,
+            effective_value=effective_value,
+            unit=reading.unit,
+            reading_at=reading.reading_at,
+            source=reading.source,
+            recorded_by_user_id=reading.recorded_by_user_id,
+            notes=reading.notes,
+            created_at=reading.created_at,
+            correction_id=correction.id if correction is not None else None,
+            correction_action=action,
+            correction_reason=correction.reason if correction is not None else None,
+            corrected_by_user_id=correction.recorded_by_user_id if correction is not None else None,
+        ))
+    return projected[offset:offset + limit]

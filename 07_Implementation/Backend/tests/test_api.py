@@ -20890,6 +20890,20 @@ def test_machinery_meter_reading_corrections_preserve_history_and_monotonicity(a
     assert len(history.json()) == 1
     assert history.json()[0]["reason"] == "Verified against dashboard photograph"
 
+    effective = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/effective",
+        headers=headers,
+    )
+    assert effective.status_code == 200, effective.text
+    effective_by_id = {item["id"]: item for item in effective.json()}
+    corrected_row = effective_by_id[first.json()["id"]]
+    assert corrected_row["original_value"] == "100.00"
+    assert corrected_row["effective_value"] == "110.00"
+    assert corrected_row["correction_action"] == "corrected"
+    assert corrected_row["correction_reason"] == "Verified against dashboard photograph"
+    assert effective_by_id[second.json()["id"]]["effective_value"] == "120.00"
+
+
 
 def test_machinery_meter_reading_can_be_voided_without_deleting_original(api_context):
     from datetime import datetime, timezone
@@ -20924,3 +20938,14 @@ def test_machinery_meter_reading_can_be_voided_without_deleting_original(api_con
     )
     assert original.status_code == 200, original.text
     assert any(item["id"] == reading.json()["id"] for item in original.json())
+
+    effective = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/effective",
+        headers=headers,
+    )
+    assert effective.status_code == 200, effective.text
+    voided_row = next(item for item in effective.json() if item["id"] == reading.json()["id"])
+    assert voided_row["original_value"] == "100.00"
+    assert voided_row["effective_value"] is None
+    assert voided_row["correction_action"] == "voided"
+    assert voided_row["correction_reason"] == "Reading entered against the wrong asset"

@@ -461,3 +461,24 @@ class MachineryMeterReadingCorrectionRead(BaseModel):
     reason: str
     recorded_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryMeterReadingEffectiveRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    meter_type: str
+    original_value: Decimal
+    effective_value: Decimal | None
+    unit: str
+    reading_at: datetime
+    source: str
+    recorded_by_user_id: UUID
+    notes: str | None
+    created_at: datetime
+    correction_id: UUID | None
+    correction_action: Literal["original", "corrected", "voided"]
+    correction_reason: str | None
+    corrected_by_user_id: UUID | None
