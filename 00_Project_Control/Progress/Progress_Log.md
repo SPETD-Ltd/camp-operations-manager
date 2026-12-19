@@ -1857,3 +1857,14 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-defect-closeout-active-repair-guard`; base: `feat/machinery-defect-lifecycle-chronology-guard`.
 - **Validation:** pending focused local API test.
+
+
+## 2026-12-20 — Preserve formal restrictions through safety-related accepted-risk closeout
+
+**Status:** Implemented; focused local validation pending.
+
+- Closing a safety-related defect in accepted-risk status now requires a current formal operational restriction targeting the same machine at the recorded closeout time.
+- Expired or cleared restrictions no longer permit accepted-risk closure. Non-safety accepted-risk defects are unaffected.
+- Added regression coverage for closure after the formal restriction expires. No migration required.
+- Branch: feat/machinery-defect-accepted-risk-closeout-restriction-guard; base: feat/machinery-defect-closeout-active-repair-guard.
+- **Validation:** pending focused local API test.

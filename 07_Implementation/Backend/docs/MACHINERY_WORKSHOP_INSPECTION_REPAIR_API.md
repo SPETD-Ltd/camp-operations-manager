@@ -73,3 +73,8 @@ Defect lifecycle transitions must be recorded strictly later than the latest exi
 ## Defect closure and active repair work orders
 
 A defect cannot transition to `closed` while any linked repair work order remains active. This applies to both resolved and formally accepted-risk defects. The repair must first reach a terminal disposition (returned to service, cancelled or superseded), preventing defect closure from hiding unfinished workshop work.
+
+
+## Safety-related accepted-risk defect closeout
+
+A safety-related defect accepted as risk may be closed only while a current formal operational restriction still applies to the same machine at the recorded closure time. If the restriction has expired or been cleared, closure is rejected until a current restriction is established. Non-safety accepted-risk defects are unaffected.

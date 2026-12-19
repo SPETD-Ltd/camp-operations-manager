@@ -663,6 +663,22 @@ def transition_defect(
         raise HTTPException(
             409, "A defect cannot be closed while it has an active linked repair work order."
         )
+    if payload.status == "closed" and defect.status == "accepted_risk" and defect.safety_related:
+        restriction = db.scalar(
+            select(SafetyOperationalRestriction)
+            .join(SafetyRestrictionTarget, (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id) & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id))
+            .where(
+                SafetyOperationalRestriction.company_id == company_id,
+                SafetyOperationalRestriction.status.in_(("active", "review_pending")),
+                SafetyOperationalRestriction.imposed_at <= payload.recorded_at,
+                SafetyOperationalRestriction.expires_at.is_(None) | (SafetyOperationalRestriction.expires_at > payload.recorded_at),
+                SafetyRestrictionTarget.company_id == company_id,
+                SafetyRestrictionTarget.target_type == "machine",
+                SafetyRestrictionTarget.machinery_asset_id == defect.machinery_asset_id,
+            ).with_for_update(of=SafetyOperationalRestriction)
+        )
+        if restriction is None:
+            raise HTTPException(409, "A safety-related accepted-risk defect cannot be closed without a current formal restriction on the machine.")
 
     previous = defect.status
     defect.status = payload.status
