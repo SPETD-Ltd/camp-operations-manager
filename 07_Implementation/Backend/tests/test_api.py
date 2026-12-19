@@ -19607,7 +19607,14 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
                             first_name="Overview", last_name="Operator")
         db.add(employee)
         db.commit()
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc).isoformat()
     breakdown = client.post(
