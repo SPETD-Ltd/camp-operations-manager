@@ -20639,7 +20639,6 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
 
     # Add a manual issue between two metered observations. The interval must
     # include all fuel issued after the prior observation through the new one.
-    from app.models import InventoryStockTransactionLine, MachineryFuelIssue
     with SessionLocal() as db:
         original_line = db.get(InventoryStockTransactionLine, uuid.UUID(line_id))
         assert original_line is not None
