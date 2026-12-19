@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
-    Employee, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
+    Employee, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -24,7 +24,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
-    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1608,3 +1608,148 @@ def list_combined_service_history(
     )
     entries.sort(key=lambda item: (item["service_date"], item["record_id"]), reverse=True)
     return entries[offset:offset + limit]
+
+
+@router.post(
+    "/assets/{asset_id}/fuel-issues",
+    response_model=MachineryFuelIssueRead,
+    status_code=201,
+)
+def create_machinery_fuel_issue(
+    company_id: UUID, asset_id: UUID, payload: MachineryFuelIssueCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    employee = _employee(db, company_id, payload.operator_employee_id)
+    movement = db.execute(
+        select(
+            InventoryStockTransactionLine,
+            InventoryStockTransaction,
+            InventoryStockIssue,
+            InventoryItem,
+            InventoryLocation,
+            InventoryStockRequest,
+        )
+        .join(
+            InventoryStockTransaction,
+            (InventoryStockTransaction.id == InventoryStockTransactionLine.transaction_id)
+            & (InventoryStockTransaction.company_id == InventoryStockTransactionLine.company_id),
+        )
+        .join(
+            InventoryStockIssue,
+            (InventoryStockIssue.stock_transaction_id == InventoryStockTransaction.id)
+            & (InventoryStockIssue.company_id == InventoryStockTransaction.company_id),
+        )
+        .join(
+            InventoryItem,
+            (InventoryItem.id == InventoryStockTransactionLine.item_id)
+            & (InventoryItem.company_id == InventoryStockTransactionLine.company_id),
+        )
+        .join(
+            InventoryLocation,
+            (InventoryLocation.id == InventoryStockIssue.location_id)
+            & (InventoryLocation.company_id == InventoryStockIssue.company_id),
+        )
+        .join(
+            InventoryStockRequest,
+            (InventoryStockRequest.id == InventoryStockIssue.request_id)
+            & (InventoryStockRequest.company_id == InventoryStockIssue.company_id),
+        )
+        .where(
+            InventoryStockTransactionLine.id == payload.stock_transaction_line_id,
+            InventoryStockTransactionLine.company_id == company_id,
+            InventoryStockTransactionLine.movement_type == "issue",
+            InventoryStockTransaction.status == "posted",
+            InventoryStockTransaction.transaction_type == "issue",
+            InventoryStockIssue.status.in_(("posted", "acknowledged")),
+        )
+        .with_for_update(of=InventoryStockTransactionLine)
+    ).first()
+    if movement is None:
+        raise HTTPException(404, "Posted inventory stock issue line not found.")
+    line, transaction, stock_issue, item, location, stock_request = movement
+    if stock_issue.issued_to_employee_id != employee.id:
+        raise HTTPException(422, "The recorded machinery operator must be the employee receiving this fuel issue.")
+    if item.category.strip().casefold() != "fuel" or item.base_unit.strip().casefold() != "litre" or line.unit.strip().casefold() != "litre":
+        raise HTTPException(422, "The linked inventory item must be categorised as Fuel and issued in litres.")
+    if line.from_location_id != stock_issue.location_id or line.quantity <= 0:
+        raise HTTPException(409, "The inventory movement does not match its stock issue source location.")
+    if db.scalar(select(MachineryFuelIssue.id).where(
+        MachineryFuelIssue.company_id == company_id,
+        MachineryFuelIssue.stock_transaction_line_id == line.id,
+    )) is not None:
+        raise HTTPException(409, "This inventory issue line is already attributed to a machinery fuel issue.")
+
+    record = MachineryFuelIssue(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        stock_issue_id=stock_issue.id,
+        stock_transaction_line_id=line.id,
+        item_id=item.id,
+        source_location_id=location.id,
+        camp_id=location.site_id,
+        project_id=stock_request.project_id,
+        operator_employee_id=employee.id,
+        issued_at=stock_issue.issued_at,
+        quantity_litres=line.quantity,
+        meter_type=payload.meter_type,
+        meter_reading_value=payload.meter_reading_value,
+        measurement_method=payload.measurement_method,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_fuel_issue", record.id,
+            "machinery.fuel.issue_recorded",
+            {
+                "asset_id": str(asset_id),
+                "stock_issue_id": str(stock_issue.id),
+                "stock_transaction_line_id": str(line.id),
+                "item_id": str(item.id),
+                "quantity_litres": str(line.quantity),
+                "operator_employee_id": str(employee.id),
+                "camp_id": str(location.site_id) if location.site_id else None,
+                "project_id": str(stock_request.project_id) if stock_request.project_id else None,
+                "measurement_method": record.measurement_method,
+            },
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "The fuel issue attribution conflicts with an existing record or company relationship.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/fuel-issues",
+    response_model=list[MachineryFuelIssueRead],
+)
+def list_machinery_fuel_issues(
+    company_id: UUID, asset_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    return db.scalars(
+        select(MachineryFuelIssue).where(
+            MachineryFuelIssue.company_id == company_id,
+            MachineryFuelIssue.machinery_asset_id == asset_id,
+        ).order_by(
+            MachineryFuelIssue.issued_at.desc(),
+            MachineryFuelIssue.created_at.desc(),
+            MachineryFuelIssue.id.desc(),
+        ).offset(offset).limit(limit)
+    ).all()
