@@ -1235,3 +1235,16 @@ A completed design does not automatically mean the software has been implemented
 - Reuses existing readings and append-only correction records. No migration or sync-policy change.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_usage_intervals -q`: **1 passed, 236 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue operator summary reporting
+
+**Status:** Completed — focused local API validation passed.
+
+- Added an asset-level report grouping recorded machinery fuel issues by the receiving operator.
+- Reports issue counts and litres issued per operator, metered/manual issue counts, and overall totals.
+- Supports inclusive date bounds and bounded pagination over operator groups.
+- Retains the explicit distinction between fuel issued and fuel consumed; no operator-efficiency or consumption inference is made.
+- Reuses the existing fuel attribution and inventory issue ledger. No new table, migration or sync-policy change.
+
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 8.50s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.

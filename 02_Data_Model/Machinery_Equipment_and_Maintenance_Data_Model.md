@@ -1746,3 +1746,14 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - No new table or migration; results are derived from meter readings and append-only correction records.
 
 **Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/meter-usage/intervals; MachineryMeterUsageIntervalRead; app/api/machinery.py; app/schemas/machinery.py.
+
+
+## Machinery fuel issue operator summary reporting — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouped by the employee recorded as receiving each posted fuel issue.
+- Reports issue count and litres issued per operator, with metered/manual issue counts and overall totals.
+- Supports inclusive date bounds and bounded pagination over operator groups.
+- Historical employee identity is displayed from the company-scoped employee record; the report does not infer fuel consumption, operator efficiency or responsibility beyond the recorded issue attribution.
+- Reuses existing machinery fuel attribution and inventory issue records. No new table, migration, inventory movement or sync-policy change.

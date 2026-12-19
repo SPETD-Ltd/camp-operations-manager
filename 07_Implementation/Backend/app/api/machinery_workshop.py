@@ -25,7 +25,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
-    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -1973,5 +1973,93 @@ def get_machinery_fuel_issue_summary(
         "total_litres_issued": row[1],
         "metered_issue_count": row[2],
         "manual_issue_count": row[3],
+        "measure": "issued_quantity_not_consumption",
+    }
+
+
+@router.get(
+    "/assets/{asset_id}/fuel-issues/operators/summary",
+    response_model=MachineryFuelIssueOperatorSummaryRead,
+)
+def get_machinery_fuel_issue_operator_summary(
+    company_id: UUID, asset_id: UUID,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Summarise recorded fuel issues by receiving operator, not fuel consumption."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    _asset(db, company_id, asset_id, active=False)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(422, "from_date must be on or before to_date.")
+
+    filters = [
+        MachineryFuelIssue.company_id == company_id,
+        MachineryFuelIssue.machinery_asset_id == asset_id,
+    ]
+    if from_date is not None:
+        filters.append(MachineryFuelIssue.issued_at >= datetime.combine(
+            from_date, time.min, tzinfo=timezone.utc
+        ))
+    if to_date is not None:
+        filters.append(MachineryFuelIssue.issued_at < datetime.combine(
+            to_date + timedelta(days=1), time.min, tzinfo=timezone.utc
+        ))
+
+    totals = db.execute(select(
+        func.count(MachineryFuelIssue.id),
+        func.coalesce(func.sum(MachineryFuelIssue.quantity_litres), 0),
+        func.count(func.distinct(MachineryFuelIssue.operator_employee_id)),
+    ).where(*filters)).one()
+
+    rows = db.execute(
+        select(
+            Employee.id,
+            Employee.employee_number,
+            Employee.first_name,
+            Employee.last_name,
+            func.count(MachineryFuelIssue.id),
+            func.coalesce(func.sum(MachineryFuelIssue.quantity_litres), 0),
+            func.coalesce(func.sum(case(
+                (MachineryFuelIssue.measurement_method == "metered", 1), else_=0
+            )), 0),
+            func.coalesce(func.sum(case(
+                (MachineryFuelIssue.measurement_method == "manual", 1), else_=0
+            )), 0),
+        )
+        .join(Employee, (Employee.id == MachineryFuelIssue.operator_employee_id)
+              & (Employee.company_id == MachineryFuelIssue.company_id))
+        .where(*filters)
+        .group_by(Employee.id, Employee.employee_number, Employee.first_name, Employee.last_name)
+        .order_by(func.sum(MachineryFuelIssue.quantity_litres).desc(), Employee.employee_number.asc())
+        .offset(offset).limit(limit)
+    ).all()
+
+    return {
+        "machinery_asset_id": asset_id,
+        "from_date": from_date,
+        "to_date": to_date,
+        "issue_count": totals[0],
+        "total_litres_issued": totals[1],
+        "operator_count": totals[2],
+        "operators": [
+            {
+                "operator_employee_id": row[0],
+                "employee_number": row[1],
+                "first_name": row[2],
+                "last_name": row[3],
+                "issue_count": row[4],
+                "total_litres_issued": row[5],
+                "metered_issue_count": row[6],
+                "manual_issue_count": row[7],
+            }
+            for row in rows
+        ],
+        "limit": limit,
+        "offset": offset,
         "measure": "issued_quantity_not_consumption",
     }
