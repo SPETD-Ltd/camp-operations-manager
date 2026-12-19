@@ -1104,6 +1104,52 @@ class MachineryBreakdown(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+class MachineryBreakdownLifecycleEvent(Base):
+    """Append-only, attributed status history for a reported machinery breakdown."""
+
+    __tablename__ = "machinery_breakdown_lifecycle_events"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_breakdown_event_id_company"),
+        ForeignKeyConstraint(
+            ["breakdown_id", "company_id"],
+            ["machinery_breakdowns.id", "machinery_breakdowns.company_id"],
+            name="fk_machinery_breakdown_event_breakdown_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_machinery_breakdown_event_recorder_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_breakdown_event_creator_membership",
+        ),
+        CheckConstraint(
+            "previous_status IS DISTINCT FROM new_status",
+            name="ck_machinery_breakdown_event_status_changed",
+        ),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_machinery_breakdown_event_notes"),
+        Index(
+            "ix_machinery_breakdown_event_time",
+            "company_id", "breakdown_id", "recorded_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    breakdown_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(30))
+    new_status: Mapped[str] = mapped_column(String(30), nullable=False)
+    recorded_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class MachineryDefect(TimestampMixin, Base):
     """Persistent defect observation, retained after repair or acceptance."""
 
