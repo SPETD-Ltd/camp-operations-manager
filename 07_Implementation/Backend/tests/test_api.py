@@ -23409,7 +23409,14 @@ def test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expi
     defect = client.post(f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects", headers=headers, json={"reported_by_employee_id": employee_id, "reported_at": now.isoformat(), "category": "safety", "severity": "high", "safety_related": True, "operation_restricted": True, "description": "Safety guard is damaged and requires isolation.", "immediate_action": "Machine isolated pending formal risk control."})
     assert defect.status_code == 201, defect.text
     url = f"/api/v1/companies/{company_id}/machinery/defects/{defect.json()['id']}/transition"
-    accepted = client.post(url, headers=headers, json={"status": "accepted_risk", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(seconds=10)).isoformat(), "notes": "Risk accepted while the formal restriction remains in force."})
+    missing_rationale = client.post(url, headers=headers, json={"status": "accepted_risk", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(seconds=5)).isoformat(), "notes": "   "})
+    assert missing_rationale.status_code == 422, missing_rationale.text
+    unchanged = client.get(f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects", headers=headers)
+    assert unchanged.status_code == 200, unchanged.text
+    assert next(item for item in unchanged.json() if item["id"] == defect.json()["id"])["status"] == "open"
+
+    accepted = client.post(url, headers=headers, json={"status": "accepted_risk", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(seconds=10)).isoformat(), "notes": "Risk accepted while the formal restriction remains in force, with the machine isolated pending reassessment."})
     assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "accepted_risk"
     closed = client.post(url, headers=headers, json={"status": "closed", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(minutes=2)).isoformat(), "notes": "Attempted closure after restriction expiry."})
     assert closed.status_code == 409, closed.text
