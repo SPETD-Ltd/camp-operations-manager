@@ -833,6 +833,9 @@ class MachineryInspectionChecklistTemplate(TimestampMixin, Base):
         CheckConstraint("(machinery_category_id IS NOT NULL) <> (machinery_type_id IS NOT NULL)", name="ck_machinery_inspection_template_single_scope"),
         CheckConstraint("jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 100", name="ck_machinery_inspection_template_items"),
         CheckConstraint("version >= 1", name="ck_machinery_inspection_template_version"),
+        CheckConstraint("template_code = upper(template_code)", name="ck_machinery_inspection_template_code_upper"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_machinery_inspection_template_name_nonempty"),
+        CheckConstraint("inspection_type IN ('pre_start', 'transfer', 'post_breakdown', 'post_repair', 'periodic', 'condition', 'other')", name="ck_machinery_inspection_template_type"),
         Index("ix_machinery_inspection_template_scope", "company_id", "machinery_category_id", "machinery_type_id", "inspection_type", "is_active"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
