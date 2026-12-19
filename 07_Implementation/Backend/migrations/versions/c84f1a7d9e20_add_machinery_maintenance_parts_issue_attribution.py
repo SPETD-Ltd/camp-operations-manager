@@ -13,7 +13,7 @@ import sqlalchemy as sa
 revision: str = "c84f1a7d9e20"
 down_revision: Union[str, Sequence[str], None] = "6d3f8a2c1b90"
 branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = "8a6d3c2e9f41"
 
 
 def upgrade() -> None:
