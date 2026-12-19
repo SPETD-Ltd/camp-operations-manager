@@ -815,6 +815,90 @@ class MachineryMaintenanceLabourEntry(Base):
     )
 
 
+
+class MachineryMaintenancePartIssue(Base):
+    """Maintenance parts attribution linked to an immutable posted inventory issue line."""
+
+    __tablename__ = "machinery_maintenance_part_issues"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_maintenance_part_issue_id_company"),
+        UniqueConstraint("stock_transaction_line_id", name="uq_machinery_maintenance_part_issue_stock_line"),
+        ForeignKeyConstraint(
+            ["maintenance_event_id", "company_id", "machinery_asset_id"],
+            ["machinery_maintenance_events.id", "machinery_maintenance_events.company_id", "machinery_maintenance_events.machinery_asset_id"],
+            name="fk_machinery_maintenance_part_issue_event_asset_company",
+        ),
+        ForeignKeyConstraint(
+            ["stock_issue_id", "company_id"],
+            ["inventory_stock_issues.id", "inventory_stock_issues.company_id"],
+            name="fk_machinery_maintenance_part_issue_stock_issue_company",
+        ),
+        ForeignKeyConstraint(
+            ["stock_transaction_line_id", "company_id"],
+            ["inventory_stock_transaction_lines.id", "inventory_stock_transaction_lines.company_id"],
+            name="fk_machinery_maintenance_part_issue_stock_line_company",
+        ),
+        ForeignKeyConstraint(
+            ["item_id", "company_id"],
+            ["inventory_items.id", "inventory_items.company_id"],
+            name="fk_machinery_maintenance_part_issue_item_company",
+        ),
+        ForeignKeyConstraint(
+            ["source_location_id", "company_id"],
+            ["inventory_locations.id", "inventory_locations.company_id"],
+            name="fk_machinery_maintenance_part_issue_location_company",
+        ),
+        ForeignKeyConstraint(
+            ["issued_to_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_machinery_maintenance_part_issue_recipient_company",
+        ),
+        ForeignKeyConstraint(
+            ["issued_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_maintenance_part_issue_issuer_membership",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "company_id"],
+            ["projects.id", "projects.company_id"],
+            name="fk_machinery_maintenance_part_issue_project_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_maintenance_part_issue_creator_membership",
+        ),
+        CheckConstraint("quantity > 0", name="ck_machinery_maintenance_part_issue_quantity_positive"),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_machinery_maintenance_part_issue_unit_nonempty"),
+        Index(
+            "ix_machinery_maintenance_part_issue_event_time",
+            "company_id", "maintenance_event_id", "issued_at",
+        ),
+        Index(
+            "ix_machinery_maintenance_part_issue_asset_time",
+            "company_id", "machinery_asset_id", "issued_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    maintenance_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_issue_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    stock_transaction_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    source_location_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    issued_to_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class MachineryMeterReading(Base):
     """Append-only hour-meter, odometer or other machine meter observation."""
 
