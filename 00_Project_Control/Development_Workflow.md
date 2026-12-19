@@ -556,10 +556,14 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Focus on requiring documented repair-planning rationale when a defect enters `repair_planned`, while preserving the linked repair work-order requirement.
 
 
-### Current feature implementation checkpoint — 20 December 2026
+### Most recently completed feature — 20 December 2026
 
 - Branch: `feat/machinery-defect-repair-planning-rationale`; base: `feat/machinery-defect-assessment-evidence-required`.
-- Scope: require documented work scope and rationale whenever a defect enters `repair_planned`, while retaining the existing linked repair work-order requirement.
-- Implementation: empty or whitespace-only planning notes are rejected with HTTP 422 before defect state or lifecycle history changes.
-- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` and verifies the defect remains assessed after rejection.
-- **Validation:** Pending focused local API test.
+- Defect transitions into `repair_planned` now require nonblank work-scope and planning-rationale notes. Blank or whitespace-only notes are rejected with HTTP 422 before state or lifecycle-history mutation. The linked repair work-order requirement remains in force. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 13.13s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#214 — Require documented repair-planning rationale for machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/214), targeting `feat/machinery-defect-assessment-evidence-required`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-repair-planning-rationale`.
+- Require documented commencement evidence when a defect transitions into `in_repair`, while preserving the active linked repair work-order requirement and existing repair-driven transitions.
