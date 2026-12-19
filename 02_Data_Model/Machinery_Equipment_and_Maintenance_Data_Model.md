@@ -1863,3 +1863,10 @@ Completed maintenance occurrences may receive one or more independent supervisor
 Verification is separate from the technician's completion record and from maintenance findings. It does not reopen or alter the completed maintenance event, change machinery operational readiness, clear a safety restriction, create a repair work order, or alter inventory and labour records. Only completed events may be verified; writing requires `machinery.manage` and history access requires `machinery.read`.
 
 **Implementation:** `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`; migration `b62e4a1c9d70`.
+
+
+## Machinery breakdown lifecycle history
+
+Breakdown reports retain an append-only status history from initial reporting through repair planning, assessment, resolution or cancellation. Each event records the previous and new status, effective timestamp, authenticated user, optional responsible employee and explanatory notes. Initial reports are attributed to the reporting employee; repair-work-order creation is attributed to the authenticated user because the repair-creation request does not nominate an employee actor; subsequent repair-driven transitions carry the recording employee. The history is company-scoped, chronologically ordered and protected against database UPDATE and DELETE. Repair cancellation is not treated as proof of rectification: when no other active repair remains, the breakdown returns to assessment rather than being marked resolved.
+
+**Implementation:** `MachineryBreakdownLifecycleEvent`; `GET /companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events`; migration `4c9e7a1d6b30`.
