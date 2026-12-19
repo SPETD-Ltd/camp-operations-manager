@@ -21421,7 +21421,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
                 "to_date": now.date().isoformat(), "limit": 1, "offset": 1},
     )
     assert filtered_intervals.status_code == 200, filtered_intervals.text
-    assert len(filtered_intervals.json()) == 1
+    assert len(filtered_intervals.json()) == 1, f"now={now!r}; intervals={interval_rows!r}; filtered={filtered_intervals.json()!r}"
     assert filtered_intervals.json()[0]["interval_status"] == "non_increasing_meter"
 
     invalid_interval_range = client.get(
