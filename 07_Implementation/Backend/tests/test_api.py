@@ -19003,6 +19003,75 @@ def test_machinery_maintenance_event_scheduling_and_meter_type(api_context):
     assert len(listed.json()) == 1
 
 
+def test_machinery_maintenance_plan_generation_is_idempotent_for_type_assets(api_context):
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    assets = []
+    for code in ("PLAN-GEN-01", "PLAN-GEN-02"):
+        response = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets",
+            headers=headers,
+            json={
+                "asset_code": code,
+                "name": f"Maintenance generation {code}",
+                "machinery_type_id": machinery_type["id"],
+            },
+        )
+        assert response.status_code == 201, response.text
+        assets.append(response.json())
+
+    effective_start = date.today() - timedelta(days=45)
+    plan = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans",
+        headers=headers,
+        json={
+            "plan_code": "GEN-30D",
+            "name": "Generated 30-day service",
+            "machinery_type_id": machinery_type["id"],
+            "maintenance_type": "service",
+            "interval_type": "calendar_days",
+            "interval_value": "30",
+            "effective_start_date": effective_start.isoformat(),
+        },
+    )
+    assert plan.status_code == 201, plan.text
+    activated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/{plan.json()['id']}/activate",
+        headers=headers,
+        json={"reason": "Approved recurring service schedule."},
+    )
+    assert activated.status_code == 200, activated.text
+
+    generated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/generate-events",
+        headers=headers,
+        params={"as_of_date": date.today().isoformat()},
+    )
+    assert generated.status_code == 200, generated.text
+    body = generated.json()
+    assert body["generated_count"] == 2
+    assert body["skipped_count"] == 0
+    assert {row["machinery_asset_id"] for row in body["results"]} == {
+        asset["id"] for asset in assets
+    }
+    assert all(row["outcome"] == "created" for row in body["results"])
+    expected_due = datetime.combine(
+        effective_start + timedelta(days=30), datetime.min.time(), tzinfo=timezone.utc
+    )
+    assert all(datetime.fromisoformat(row["due_at"]) == expected_due for row in body["results"])
+
+    repeated = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-plans/generate-events",
+        headers=headers,
+        params={"as_of_date": date.today().isoformat()},
+    )
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["generated_count"] == 0
+    assert repeated.json()["skipped_count"] == 2
+    assert all(row["outcome"] == "skipped" for row in repeated.json()["results"])
+
+
 def test_machinery_maintenance_event_requires_due_trigger(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
