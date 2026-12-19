@@ -390,7 +390,7 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 - **Validation:** Pending focused local API test.
 
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 248 deselected in 9.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The regression follows the valid `awaiting_parts → in_progress` transition path; completion is blocked until the outstanding issued quantity has a recorded disposition, then succeeds after exact reconciliation. No migration required.
-- Draft PR: pending creation; target `feat/machinery-repair-parts-disposition`.
+- Draft PR: [#201](https://github.com/SPETD-Ltd/camp-operations-manager/pull/201), open and unmerged; target `feat/machinery-repair-parts-disposition`.
 
 
 ### Current feature implementation checkpoint — 20 December 2026
