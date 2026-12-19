@@ -1584,3 +1584,37 @@ class MachineryMaintenanceFinding(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MachineryMaintenanceFindingDefectLink(Base):
+    """Explicit, immutable relationship between a maintenance finding and a formal defect."""
+
+    __tablename__ = "machinery_maintenance_finding_defect_links"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_maintenance_finding_defect_link_id_company"),
+        UniqueConstraint("finding_id", "defect_id", "company_id", name="uq_maintenance_finding_defect_link_pair"),
+        ForeignKeyConstraint(
+            ["finding_id", "company_id"],
+            ["machinery_maintenance_findings.id", "machinery_maintenance_findings.company_id"],
+            name="fk_maintenance_finding_defect_link_finding_company",
+        ),
+        ForeignKeyConstraint(
+            ["defect_id", "company_id"],
+            ["machinery_defects.id", "machinery_defects.company_id"],
+            name="fk_maintenance_finding_defect_link_defect_company",
+        ),
+        ForeignKeyConstraint(
+            ["linked_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_maintenance_finding_defect_link_user_membership",
+        ),
+        Index("ix_maintenance_finding_defect_link_finding", "company_id", "finding_id", "linked_at"),
+        Index("ix_maintenance_finding_defect_link_defect", "company_id", "defect_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    defect_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    linked_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
