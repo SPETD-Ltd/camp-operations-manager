@@ -290,3 +290,32 @@ class MachineryMaintenancePlanGenerationRead(BaseModel):
     generated_count: int
     skipped_count: int
     results: list[MachineryMaintenancePlanGenerationItem]
+
+
+class MachineryMaintenanceFindingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_type: Literal["observation", "recommendation", "follow_up"]
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("title", "description")
+    @classmethod
+    def clean_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Finding title and description cannot be blank")
+        return value
+
+
+class MachineryMaintenanceFindingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    maintenance_event_id: UUID
+    finding_type: str
+    title: str
+    description: str
+    recorded_by_user_id: UUID
+    created_at: datetime
