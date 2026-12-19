@@ -19307,6 +19307,29 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     )
     assert reading.status_code == 201, reading.text
 
+    corrected = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{reading.json()['id']}/correction",
+        headers=headers,
+        json={"action": "corrected", "corrected_value": "499",
+              "reason": "Verified against the machine hour-meter photograph"},
+    )
+    assert corrected.status_code == 201, corrected.text
+
+    later_reading = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings",
+        headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "600", "unit": "hours",
+              "reading_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat(),
+              "source": "manual"},
+    )
+    assert later_reading.status_code == 201, later_reading.text
+    voided = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/{later_reading.json()['id']}/correction",
+        headers=headers,
+        json={"action": "voided", "reason": "Reading was recorded against the wrong machine"},
+    )
+    assert voided.status_code == 201, voided.text
+
     overdue = client.get(
         f"/api/v1/companies/{company_id}/machinery/maintenance-events",
         headers=headers,
@@ -19314,7 +19337,7 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
     )
     assert overdue.status_code == 200, overdue.text
     assert {item["id"] for item in overdue.json()} == {
-        calendar_event.json()["id"], meter_event.json()["id"]
+        calendar_event.json()["id"]
     }
 
 
