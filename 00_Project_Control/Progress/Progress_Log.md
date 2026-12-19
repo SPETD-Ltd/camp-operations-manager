@@ -1248,3 +1248,16 @@ A completed design does not automatically mean the software has been implemented
 - Reuses the existing fuel attribution and inventory issue ledger. No new table, migration or sync-policy change.
 
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 236 deselected in 8.50s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-19 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded machinery fuel issues by the project attached to the source inventory stock request.
+- Reports issue counts and litres issued per project, metered/manual issue counts and overall totals.
+- Keeps unassigned project issues visible as a separate null-project group; project totals count only identified projects.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Reuses company-scoped project identity and existing inventory/fuel records. No migration, duplicate ledger movement, cost valuation or fuel-consumption inference.
+
+**Validation:** Focused local API validation pending.
