@@ -317,6 +317,7 @@ class MachineryRepairCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     repair_code: str = Field(min_length=1, max_length=60)
     breakdown_id: UUID | None = None
+    breakdown_ids: list[UUID] = Field(default_factory=list, max_length=100)
     defect_ids: list[UUID] = Field(default_factory=list, max_length=100)
     priority: Literal["low", "normal", "high", "critical"] = "normal"
     diagnosis: str | None = Field(default=None, max_length=5000)
