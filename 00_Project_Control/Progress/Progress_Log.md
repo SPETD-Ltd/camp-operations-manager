@@ -1682,3 +1682,16 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-repair-labour-overlap-protection`; base: `feat/machinery-repair-labour-interval-boundaries`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Prevent overlapping machinery repair labour entries
+
+**Status:** Implemented and locally validated.
+
+- Labour entry creation now rejects any interval that overlaps another recorded labour interval for the same company employee, including entries recorded against different repair work orders.
+- The employee row is locked before checking existing labour intervals, serialising concurrent entry attempts for the same mechanic. Adjacent intervals remain valid; overlapping intervals return HTTP 409.
+- Existing labour duration limits bound the overlap lookup window, and interval comparisons use the complete recorded duration rather than start timestamps alone.
+- Regression coverage verifies that a duplicate overlapping interval is rejected without adding another labour record.
+- No migration required.
+- Branch: `feat/machinery-repair-labour-overlap-protection`; base: `feat/machinery-repair-labour-interval-boundaries`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 9.67s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
