@@ -1353,4 +1353,19 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends the posted inventory issue attribution test to verify the combined labour/parts roll-up.
 - Implementation: `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
 - Branch: `feat/machinery-maintenance-execution-summary`; base: `feat/machinery-maintenance-parts-issue-linkage`.
-- Validation: pending.
+
+
+## 2026-12-19 — Machinery maintenance execution summary
+
+**Status:** Implemented and locally validated.
+
+- Added a read-only maintenance-event execution summary combining recorded labour and linked inventory parts issues.
+- Labour is grouped by employee with entry counts and recorded minutes.
+- Parts are grouped by inventory item and unit with issue counts and quantities issued. Different units are never added together.
+- The response identifies parts quantities as issued, not installed or consumed.
+- Requires both machinery-read and inventory-issue-read permissions; company-scoped joins retain tenant boundaries.
+- No cost valuation, payroll calculation, stock movement, maintenance status change, migration or sync-policy change.
+- Regression coverage extends the posted inventory issue attribution test to verify the combined labour/parts roll-up.
+- Implementation: `GET /companies/{company_id}/machinery/maintenance-events/{event_id}/execution-summary`; `MaintenanceExecutionSummaryRead`; `app/api/machinery_maintenance_parts.py`; `app/schemas/machinery_maintenance_parts.py`.
+- Branch: `feat/machinery-maintenance-execution-summary`; base: `feat/machinery-maintenance-parts-issue-linkage`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
