@@ -20967,7 +20967,7 @@ def test_machinery_external_service_records_join_internal_service_history(api_co
 
 def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context):
     from app.database import SessionLocal
-    from app.models import Project
+    from app.models import MachineryRepair, Project
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20981,6 +20981,17 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     )
     assert asset.status_code == 201, asset.text
     asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        repair = MachineryRepair(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset_id),
+            repair_code=f"FUEL-REPAIR-{uuid.uuid4().hex[:8].upper()}",
+            status="awaiting_parts", priority="normal",
+            created_by_user_id=user_id,
+        )
+        db.add(repair)
+        db.commit()
+        repair_id = str(repair.id)
 
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
@@ -21179,6 +21190,31 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert record["issued_by_user_id"] == str(issuer_id)
     assert record["meter_reading_value"] == "842.50"
     assert record["measurement_method"] == "metered"
+
+    # Link the immutable asset-level fuel attribution to one repair work order.
+    repair_fuel_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/fuel-issues"
+    linked = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["repair_id"] == repair_id
+    assert linked.json()["quantity_litres"] == "185.500"
+    listed_repair_fuel = client.get(repair_fuel_url, headers=headers)
+    assert listed_repair_fuel.status_code == 200, listed_repair_fuel.text
+    assert [row["id"] for row in listed_repair_fuel.json()] == [record["id"]]
+
+    duplicate_link = client.post(repair_fuel_url, headers=headers, json={"fuel_issue_id": record["id"]})
+    assert duplicate_link.status_code == 409, duplicate_link.text
+
+    execution = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
+        headers=headers,
+    )
+    assert execution.status_code == 200, execution.text
+    execution_data = execution.json()
+    assert execution_data["fuel_issue_count"] == 1
+    assert execution_data["total_fuel_litres_issued"] == "185.500"
+    assert execution_data["fuel_issued"][0]["item_id"] == item_id
+    assert execution_data["fuel_issued"][0]["total_litres_issued"] == "185.500"
+    assert execution_data["measure"] == "issued_quantity_not_consumption"
 
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200, listed.text
