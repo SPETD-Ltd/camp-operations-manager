@@ -91,7 +91,7 @@ from app.models import (
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
-    MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
+    MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
@@ -344,6 +344,7 @@ def api_context():
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
         delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
+        delete_guarded(MachineryBreakdownLifecycleEvent, "machinery_breakdown_lifecycle_events")
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
         delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
@@ -19480,6 +19481,96 @@ def test_machinery_breakdown_report_creates_repair_work_order(api_context):
     )
     assert reports.status_code == 200
     assert reports.json()[0]["status"] == "repair_created"
+
+
+
+def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "BREAKDOWN-HISTORY-001", "name": "Breakdown History Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    with SessionLocal() as db:
+        employee = Employee(company_id=api_context["company"]["id"],
+                             employee_number="BREAKDOWN-HISTORY-EMP-01",
+                             first_name="History", last_name="Operator")
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    reported_at = datetime.now(timezone.utc)
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/breakdowns",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id,
+              "reported_at": reported_at.isoformat(),
+              "description": "Engine stopped and requires workshop repair",
+              "machine_stopped": True, "safety_concern": False},
+    )
+    assert breakdown.status_code == 201, breakdown.text
+    breakdown_id = breakdown.json()["id"]
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/repairs",
+        headers=headers,
+        json={"repair_code": "BREAKDOWN-HISTORY-REPAIR-001",
+              "breakdown_id": breakdown_id, "priority": "high"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+
+    for next_status, extra in [
+        ("assessed", {}),
+        ("in_progress", {"work_performed": "Repaired engine fuel supply"}),
+        ("completed", {"readiness_outcome": "ready", "test_results": "Engine load test passed"}),
+        ("returned_to_service", {}),
+    ]:
+        transition = client.post(
+            f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
+            headers=headers,
+            json={"status": next_status, "recorded_by_employee_id": employee_id,
+                  "recorded_at": datetime.now(timezone.utc).isoformat(),
+                  "notes": f"Repair moved to {next_status}", **extra},
+        )
+        assert transition.status_code == 200, transition.text
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
+        headers=headers,
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert [event["new_status"] for event in events] == ["reported", "repair_created", "resolved"]
+    assert events[0]["previous_status"] is None
+    assert events[0]["recorded_by_employee_id"] == employee_id
+    assert events[1]["recorded_by_employee_id"] is None
+    assert events[1]["created_by_user_id"] == api_context["user_id"]
+    assert events[2]["recorded_by_employee_id"] == employee_id
+    assert events[2]["notes"] == "Repair moved to returned_to_service"
+
+    with SessionLocal() as db:
+        event_id = events[0]["id"]
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "UPDATE machinery_breakdown_lifecycle_events SET notes = 'tampered' WHERE id = :id"
+            ), {"id": event_id})
+            db.commit()
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "DELETE FROM machinery_breakdown_lifecycle_events WHERE id = :id"
+            ), {"id": event_id})
+            db.commit()
+        db.rollback()
 
 
 def test_machinery_operational_overview_summarises_workshop_backlog(api_context):
