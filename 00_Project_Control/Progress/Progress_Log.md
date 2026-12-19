@@ -1481,4 +1481,5 @@ A completed design does not automatically mean the software has been implemented
 - Added API regression coverage for multi-breakdown association, duplicate input de-duplication, both read directions, and lifecycle resolution for each linked breakdown.
 - Migration: `7e2c9a4b1d60`, based on `4c9e7a1d6b30`.
 - Branch: `feat/machinery-breakdown-repair-linkage`; base: `feat/machinery-breakdown-lifecycle-history`.
-- **Validation pending.**
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_links_multiple_breakdowns_and_preserves_each_history -q` — **1 passed, 246 deselected in 8.41s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#184 — Add many-to-many machinery breakdown repair linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/184), targeting `feat/machinery-breakdown-lifecycle-history`; open, draft and unmerged.
