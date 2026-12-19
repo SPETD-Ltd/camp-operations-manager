@@ -1855,3 +1855,13 @@ A read-only maintenance-event execution summary combines recorded employee labou
 Maintenance completion records support a separate, append-only history of structured observations and recommendations. Each entry has a type (observation, recommendation or follow-up), title, description, company-scoped maintenance event, recording user and creation timestamp. Entries can only be added to completed maintenance events; history is readable with bounded pagination and each addition emits an audit event. These records are not formal machinery defects and do not create repair work orders, alter asset readiness, reopen completed maintenance or change inventory, labour or maintenance status. Historical evidence is corrected by adding a further entry rather than editing or deleting an existing one.
 
 **Implementation:** `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
+
+
+## 2026-12-19 — Maintenance finding to formal defect linkage
+
+A maintenance completion finding may be explicitly linked to an existing formal machinery defect when workshop personnel determine that the observation requires defect management. The link preserves the distinction between an informal maintenance observation/recommendation and a formal defect record.
+
+- A finding can be linked only to a defect for the same company and the same machinery asset as its maintenance event.
+- Linking never creates a defect automatically, changes defect severity/status, imposes an operational restriction, or changes machinery readiness.
+- Link creation is permission-controlled, attributed to the linking user, audited and append-only. Duplicate links are rejected.
+- The finding history and defect lifecycle remain independently authoritative.
