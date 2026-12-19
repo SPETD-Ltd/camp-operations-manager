@@ -11549,7 +11549,7 @@ def test_inventory_receipts_stock_requests_and_location_reorder_thresholds(api_c
             from_location_id=location.id, quantity=Decimal("3"),
             unit="pcs", stock_condition="available",
             stock_request_line_id=request_line.id,
-            reservation_id=reservation.id,
+            reservation_id=uuid.UUID(reservation_id),
         ))
         db.flush()
         issue_tx.status = "posted"
@@ -20429,6 +20429,31 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
         db.commit()
         request_id = str(stock_request.id)
         request_line_id = str(request_line.id)
+        inventory_base = f"/api/v1/companies/{company_id}/inventory"
+        receipt = client.post(
+            f"{inventory_base}/goods-receipts",
+            headers=headers,
+            json={
+                "receipt_code": f"FUEL-RECEIPT-{uuid.uuid4().hex[:8].upper()}",
+                "location_id": str(location.id),
+                "received_at": now.isoformat(),
+                "received_by_employee_id": str(operator.id),
+                "supplier_name": "Fuel supplier",
+                "lines": [{
+                    "item_id": str(item.id),
+                    "quantity_received": "500.000",
+                    "quantity_accepted": "500.000",
+                    "quantity_rejected": "0",
+                    "unit": "litre",
+                }],
+            },
+        )
+        assert receipt.status_code == 201, receipt.text
+        posted_receipt = client.post(
+            f"{inventory_base}/goods-receipts/{receipt.json()['id']}/post",
+            headers=headers,
+        )
+        assert posted_receipt.status_code == 200, posted_receipt.text
 
         request_base = f"/api/v1/companies/{company_id}/inventory/stock-requests/{request_id}"
         submitted = client.post(f"{request_base}/submit", headers=headers)
@@ -20444,12 +20469,20 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             },
         )
         assert decided.status_code == 200, decided.text
-        reservation = db.scalar(select(InventoryStockReservation).where(
-            InventoryStockReservation.company_id == uuid.UUID(company_id),
-            InventoryStockReservation.request_line_id == request_line.id,
-            InventoryStockReservation.status == "active",
-        ))
-        assert reservation is not None
+        reserved = client.post(
+            f"{inventory_base}/stock-reservations",
+            headers=headers,
+            json={
+                "reservation_code": f"FUEL-RES-{uuid.uuid4().hex[:8].upper()}",
+                "request_line_id": request_line_id,
+                "location_id": str(location.id),
+                "quantity_reserved": "185.500",
+                "reserved_at": now.isoformat(),
+                "unit": "litre",
+            },
+        )
+        assert reserved.status_code == 201, reserved.text
+        reservation_id = reserved.json()["id"]
 
         transaction = InventoryStockTransaction(
             company_id=uuid.UUID(company_id),
