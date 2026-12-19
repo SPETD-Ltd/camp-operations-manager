@@ -22682,3 +22682,85 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     })
     assert returned.status_code == 200, returned.text
     assert returned.json()["status"] == "returned_to_service"
+
+
+
+def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={
+            "asset_code": f"CANCEL-TEST-{uuid.uuid4().hex[:8].upper()}",
+            "name": "Cancellation Close-out Test Loader",
+            "machinery_type_id": machinery_type["id"],
+        },
+    )
+    assert asset.status_code == 201, asset.text
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"CANCEL-TEST-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop",
+            last_name="Coordinator",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers,
+        json={"repair_code": f"CANCEL-TEST-{uuid.uuid4().hex[:8].upper()}"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+    transition_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
+    now = datetime.now(timezone.utc)
+
+    assessed = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "assessed",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": (now + timedelta(minutes=1)).isoformat(),
+            "notes": "Inspection completed; repair is not proceeding.",
+        },
+    )
+    assert assessed.status_code == 200, assessed.text
+
+    cancelled_at = now + timedelta(minutes=2)
+    cancelled = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "cancelled",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": cancelled_at.isoformat(),
+            "notes": "Work order cancelled after duplicate report was confirmed.",
+        },
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    assert datetime.fromisoformat(cancelled.json()["cancelled_at"].replace("Z", "+00:00")) == cancelled_at
+    assert cancelled.json()["cancelled_by_employee_id"] == employee_id
+
+    reopened = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "assessed",
+            "recorded_by_employee_id": employee_id,
+            "recorded_at": (now + timedelta(minutes=3)).isoformat(),
+            "notes": "A cancelled work order cannot be reopened.",
+        },
+    )
+    assert reopened.status_code == 409, reopened.text
