@@ -1,7 +1,7 @@
 """add machinery maintenance labour entries
 
 Revision ID: 6d3f8a2c1b90
-Revises: 7b2e9d4a61c8
+Revises: 47edcc2309de
 Create Date: 2026-12-19
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision: str = "6d3f8a2c1b90"
-down_revision: Union[str, Sequence[str], None] = "7b2e9d4a61c8"
+down_revision: Union[str, Sequence[str], None] = "47edcc2309de"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
