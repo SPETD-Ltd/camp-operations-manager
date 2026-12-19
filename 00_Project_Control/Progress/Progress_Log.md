@@ -1383,3 +1383,16 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `alembic upgrade heads` successfully applied migration `a91d6f4c2e80`. `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. The regression test verifies database-level UPDATE and DELETE rejection by the append-only trigger. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Implementation: `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
 - Branch: `feat/machinery-maintenance-completion-findings`; base: `feat/machinery-maintenance-execution-summary`.
+
+## 2026-12-19 — Machinery maintenance completion verification
+
+**Status:** Implementation complete; focused local validation pending.
+
+- Added independent supervisor decisions for completed maintenance: `accepted` or `rework_required`; rework decisions require a reason.
+- Each decision records the authenticated company member and timestamp. Decisions are append-only and returned in chronological history, allowing later re-verification without overwriting prior sign-off.
+- Company-scoped composite foreign keys protect both maintenance-event and verifier ownership. Database constraints enforce valid outcomes and the mandatory rework note.
+- Write access requires `machinery.manage`; history access requires `machinery.read`. Each new decision emits a maintenance audit event.
+- Verification does not reopen or mutate completed maintenance, alter machinery readiness, clear safety restrictions, create repair work orders, or affect inventory/labour records.
+- Regression coverage checks acceptance, rework-note validation, chronological history, rejection of unfinished events, and database-level UPDATE/DELETE rejection.
+- Migration: `b62e4a1c9d70`; base: `feat/machinery-maintenance-completion-findings`.
+- Implementation: `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`.
