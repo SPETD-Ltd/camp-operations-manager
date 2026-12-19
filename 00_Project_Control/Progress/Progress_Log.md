@@ -1880,3 +1880,15 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-defect-resolution-evidence-required`; base: `feat/machinery-defect-accepted-risk-closeout-restriction-guard`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Require documented rationale for machinery defect risk acceptance
+
+**Status:** Implemented; focused local validation pending.
+
+- Transitions to `accepted_risk` now require nonblank rationale in the lifecycle notes. Missing or whitespace-only rationale is rejected with HTTP 422 before defect state or lifecycle history changes.
+- Existing formal operational restriction requirements for safety-related accepted-risk defects remain active.
+- Regression coverage verifies rejection and unchanged lifecycle history before a valid documented acceptance.
+- No migration required.
+- Branch: `feat/machinery-defect-risk-acceptance-rationale`; base: `feat/machinery-defect-resolution-evidence-required`.
+- **Validation:** Pending focused local API test.
