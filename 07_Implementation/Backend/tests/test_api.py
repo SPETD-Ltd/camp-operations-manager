@@ -21697,3 +21697,64 @@ def test_machinery_maintenance_labour_entries_are_attributable_and_time_bounded(
         json={**payload, "worked_at": (now + timedelta(hours=1)).isoformat()},
     )
     assert future_work.status_code == 422
+
+
+def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryMaintenanceEvent
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets", headers=headers,
+        json={"asset_code": "MAINT-FIND-001", "name": "Findings Test Loader", "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        mechanic = Employee(company_id=uuid.UUID(company_id),
+            employee_number=f"MAINT-FIND-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Maintenance", last_name="Mechanic")
+        db.add(mechanic)
+        db.flush()
+        event = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            status="completed", due_at=now - timedelta(days=1), started_at=now - timedelta(hours=2),
+            performed_at=now - timedelta(hours=1), performed_by_employee_id=mechanic.id,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(event)
+        db.commit()
+        event_id = str(event.id)
+
+    base = f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/findings"
+    payload = {"finding_type": "recommendation", "title": "Monitor hydraulic hose",
+        "description": "Hose shows early surface cracking; inspect again at the next service."}
+    created = client.post(base, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["maintenance_event_id"] == event_id
+    assert record["finding_type"] == "recommendation"
+    assert record["recorded_by_user_id"] == api_context["user_id"]
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [record["id"]]
+    assert client.post(base, headers=headers, json={**payload, "description": "   "}).status_code == 422
+    assert client.post(base, headers=headers, json={**payload, "finding_type": "defect"}).status_code == 422
+
+    with SessionLocal() as db:
+        unfinished = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            status="in_progress", due_at=now, started_at=now,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(unfinished)
+        db.commit()
+        unfinished_id = str(unfinished.id)
+    rejected = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{unfinished_id}/findings",
+        headers=headers, json=payload,
+    )
+    assert rejected.status_code == 409
