@@ -1,3 +1,5 @@
+from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -29,9 +31,9 @@ class MaintenancePartIssueRead(BaseModel):
     project_id: UUID | None
     issued_to_employee_id: UUID
     issued_by_user_id: UUID
-    issued_at: object
-    quantity: object
+    issued_at: datetime
+    quantity: Decimal
     unit: str
     notes: str | None
     created_by_user_id: UUID
-    created_at: object
+    created_at: datetime
