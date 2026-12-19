@@ -86,6 +86,12 @@ class MachineryInspectionChecklistItem(BaseModel):
     def clean_notes(cls, value):
         return value.strip() if value is not None else value
 
+    @model_validator(mode="after")
+    def failed_item_requires_notes(self):
+        if self.result == "fail" and not (self.notes or "").strip():
+            raise ValueError("A failed checklist item requires explanatory notes")
+        return self
+
 
 class MachineryInspectionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
