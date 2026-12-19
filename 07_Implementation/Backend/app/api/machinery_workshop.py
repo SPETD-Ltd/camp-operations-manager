@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import (
     Employee, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent, MachineryFuelIssue, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -24,7 +24,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
-    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead,\n    MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1754,5 +1754,162 @@ def list_machinery_fuel_issues(
             MachineryFuelIssue.issued_at.desc(),
             MachineryFuelIssue.created_at.desc(),
             MachineryFuelIssue.id.desc(),
+        ).offset(offset).limit(limit)
+    ).all()
+
+
+@router.post(
+    "/repairs/{repair_id}/parts-issues",
+    response_model=MachineryRepairPartIssueRead,
+    status_code=201,
+)
+def record_repair_parts_issue(
+    company_id: UUID, repair_id: UUID, payload: MachineryRepairPartIssueCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status in ("returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A closed repair cannot receive parts issue records.")
+
+    movement = db.execute(
+        select(
+            InventoryStockTransactionLine,
+            InventoryStockIssue,
+            InventoryItem,
+            InventoryLocation,
+            InventoryStockRequest,
+        )
+        .join(
+            InventoryStockTransaction,
+            (InventoryStockTransaction.id == InventoryStockTransactionLine.transaction_id)
+            & (InventoryStockTransaction.company_id == InventoryStockTransactionLine.company_id),
+        )
+        .join(
+            InventoryStockIssue,
+            (InventoryStockIssue.stock_transaction_id == InventoryStockTransaction.id)
+            & (InventoryStockIssue.company_id == InventoryStockTransaction.company_id),
+        )
+        .join(
+            InventoryItem,
+            (InventoryItem.id == InventoryStockTransactionLine.item_id)
+            & (InventoryItem.company_id == InventoryStockTransactionLine.company_id),
+        )
+        .join(
+            InventoryLocation,
+            (InventoryLocation.id == InventoryStockIssue.location_id)
+            & (InventoryLocation.company_id == InventoryStockIssue.company_id),
+        )
+        .join(
+            InventoryStockRequest,
+            (InventoryStockRequest.id == InventoryStockIssue.request_id)
+            & (InventoryStockRequest.company_id == InventoryStockIssue.company_id),
+        )
+        .where(
+            InventoryStockTransactionLine.id == payload.stock_transaction_line_id,
+            InventoryStockTransactionLine.company_id == company_id,
+            InventoryStockTransactionLine.movement_type == "issue",
+            InventoryStockTransaction.status == "posted",
+            InventoryStockTransaction.transaction_type == "issue",
+            InventoryStockIssue.status.in_(("posted", "acknowledged")),
+        )
+        .with_for_update(of=InventoryStockTransactionLine)
+    ).first()
+    if movement is None:
+        raise HTTPException(404, "Posted inventory stock issue line not found.")
+    line, stock_issue, item, location, stock_request = movement
+    if item.category.strip().casefold() == "fuel":
+        raise HTTPException(422, "Fuel issues must be attributed through the machinery fuel issue workflow.")
+    if item.base_unit.strip().casefold() != line.unit.strip().casefold():
+        raise HTTPException(422, "The inventory issue unit must match the item's base unit.")
+    if line.from_location_id != stock_issue.location_id or line.quantity <= 0:
+        raise HTTPException(409, "The inventory movement does not match its stock issue source location.")
+    if db.scalar(select(MachineryRepairPartIssue.id).where(
+        MachineryRepairPartIssue.company_id == company_id,
+        MachineryRepairPartIssue.stock_transaction_line_id == line.id,
+    )) is not None:
+        raise HTTPException(409, "This inventory issue line is already attributed to a machinery repair.")
+
+    record = MachineryRepairPartIssue(
+        company_id=company_id,
+        repair_id=repair.id,
+        machinery_asset_id=repair.machinery_asset_id,
+        stock_issue_id=stock_issue.id,
+        stock_transaction_line_id=line.id,
+        item_id=item.id,
+        source_location_id=location.id,
+        project_id=stock_request.project_id,
+        issued_to_employee_id=stock_issue.issued_to_employee_id,
+        issued_by_user_id=stock_issue.issued_by_user_id,
+        issued_at=stock_issue.issued_at,
+        quantity=line.quantity,
+        unit=line.unit,
+        notes=payload.notes,
+        created_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_repair_part_issue", record.id,
+            "machinery_repair.parts_issued",
+            {
+                "repair_id": str(repair.id),
+                "machinery_asset_id": str(repair.machinery_asset_id),
+                "stock_issue_id": str(stock_issue.id),
+                "stock_transaction_line_id": str(line.id),
+                "item_id": str(item.id),
+                "quantity": str(line.quantity),
+                "unit": line.unit,
+                "issued_to_employee_id": str(stock_issue.issued_to_employee_id),
+                "project_id": str(stock_request.project_id) if stock_request.project_id else None,
+            },
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "The repair parts attribution conflicts with an existing record or company relationship.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/repairs/{repair_id}/parts-issues",
+    response_model=list[MachineryRepairPartIssueRead],
+)
+def list_repair_parts_issues(
+    company_id: UUID, repair_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(
+        select(MachineryRepairPartIssue).where(
+            MachineryRepairPartIssue.company_id == company_id,
+            MachineryRepairPartIssue.repair_id == repair.id,
+        ).order_by(
+            MachineryRepairPartIssue.issued_at.desc(),
+            MachineryRepairPartIssue.created_at.desc(),
+            MachineryRepairPartIssue.id.desc(),
         ).offset(offset).limit(limit)
     ).all()
