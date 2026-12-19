@@ -364,6 +364,7 @@ class MachineryRepairTransition(BaseModel):
     work_performed: str | None = Field(default=None, max_length=5000)
     time_spent_minutes: int | None = Field(default=None, ge=0)
     test_results: str | None = Field(default=None, max_length=5000)
+    final_meter_reading_value: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
     readiness_outcome: Literal["ready", "ready_with_restrictions", "further_work", "testing_required", "not_ready"] | None = None
     restrictions: str | None = Field(default=None, max_length=3000)
     safety_restriction_id: UUID | None = None
