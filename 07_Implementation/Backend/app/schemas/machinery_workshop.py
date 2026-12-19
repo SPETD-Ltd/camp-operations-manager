@@ -451,10 +451,19 @@ class MachineryRepairAssignmentCreate(BaseModel):
 class MachineryRepairAssignmentEnd(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unassigned_at: datetime
+    reason: str = Field(min_length=1, max_length=500)
 
     @field_validator("unassigned_at")
     @classmethod
     def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value):
+        cleaned = _clean(value)
+        if not cleaned:
+            raise ValueError("An unassignment reason is required.")
+        return cleaned
 
 
 class MachineryRepairAssignmentRead(BaseModel):
