@@ -365,3 +365,49 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 ### Next feature
 
 Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-gate`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
+
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-parts-disposition`
+- Base: `feat/machinery-repair-labour-approval-gate`
+- Scope: close the accountability gap between posted stock issues, usable returns and the parts actually dealt with during a repair.
+- Implementation: added a one-time, attributable disposition record for each repair-attributed parts issue. It records installed, scrapped and retained quantities, with an active company employee and acting user, timestamp and nonblank notes. The quantities must exactly reconcile to the issued quantity less posted/acknowledged inventory returns. The API locks the repair and issue rows, rejects duplicate or closed-repair dispositions, and exposes a paginated repair-level read endpoint. Disposition records are append-only at the database boundary. These records do not create or alter inventory movements.
+- Migration: `b2d7e4a91c60`, based on `a8c4e2d9f610`.
+- Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` to verify returned-quantity reconciliation, under-accounting rejection, duplicate rejection, attribution, listing and database UPDATE/DELETE protection.
+- **Validation:** Pending migration upgrade and focused local API test.
+- Draft PR: pending local validation; target `feat/machinery-repair-labour-approval-gate`.
+
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-parts-disposition`
+- Base: `feat/machinery-repair-labour-approval-gate`
+- Implementation: append-only, company-scoped disposition records split each repair-attributed inventory issue's non-returned balance into installed, scrapped and retained quantities. Exact reconciliation against posted/acknowledged returns is required; records carry active employee/user attribution and do not alter inventory movements.
+- Migration: `b2d7e4a91c60`, applied successfully.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 248 deselected in 9.28s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#200 — Add machinery repair parts disposition records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/200), targeting `feat/machinery-repair-labour-approval-gate`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-repair-parts-closeout-gate`
+- Base: `feat/machinery-repair-parts-disposition`
+- Scope: prevent repair completion or cancellation while any attributed parts issue has an outstanding quantity that has not been reconciled through posted/acknowledged returns or an append-only disposition record. Preserve the inventory ledger as the source of truth and keep return-to-service safeguards intact.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-parts-disposition`
+- Base: `feat/machinery-repair-labour-approval-gate`
+- Implementation: append-only, company-scoped disposition records split each repair-attributed inventory issue's non-returned balance into installed, scrapped and retained quantities. Exact reconciliation against posted/acknowledged returns is required; records carry active employee/user attribution and do not alter inventory movements.
+- Migration: `b2d7e4a91c60`, applied successfully.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 248 deselected in 9.28s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#200 — Add machinery repair parts disposition records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/200), targeting `feat/machinery-repair-labour-approval-gate`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-repair-parts-closeout-gate`
+- Base: `feat/machinery-repair-parts-disposition`
+- Scope: prevent repair completion or cancellation while any attributed parts issue has an outstanding quantity that has not been reconciled through posted/acknowledged returns or an append-only disposition record. Preserve the inventory ledger as the source of truth and keep return-to-service safeguards intact.

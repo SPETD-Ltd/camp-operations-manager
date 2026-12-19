@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryFuelIssue,
+    MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryRepairPartDisposition, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -342,6 +342,7 @@ def api_context():
 
         delete_guarded(MachineryMaintenancePartIssue, "machinery_maintenance_part_issues")
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
+        delete_guarded(MachineryRepairPartDisposition, "machinery_repair_part_dispositions")
         delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         delete_guarded(MachineryBreakdownLifecycleEvent, "machinery_breakdown_lifecycle_events")
@@ -21815,6 +21816,74 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     assert parts_summary["quantity_issued"] == "185.500"
     assert parts_summary["quantity_returned"] == "25.500"
     assert parts_summary["quantity_outstanding"] == "160.000"
+
+    disposition_url = (
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/parts-issues/"
+        f"{record['id']}/disposition"
+    )
+    incomplete_disposition = client.post(
+        disposition_url, headers=headers,
+        json={
+            "recorded_by_employee_id": operator_id,
+            "recorded_at": (now + timedelta(minutes=6)).isoformat(),
+            "installed_quantity": "130.000",
+            "scrapped_quantity": "10.000",
+            "retained_quantity": "19.999",
+            "notes": "Initial count does not account for all outstanding parts.",
+        },
+    )
+    assert incomplete_disposition.status_code == 409, incomplete_disposition.text
+
+    disposition = client.post(
+        disposition_url, headers=headers,
+        json={
+            "recorded_by_employee_id": operator_id,
+            "recorded_at": (now + timedelta(minutes=7)).isoformat(),
+            "installed_quantity": "130.000",
+            "scrapped_quantity": "10.000",
+            "retained_quantity": "20.000",
+            "notes": "Filter installed; damaged packaging contents scrapped; spare quantity retained for follow-up.",
+        },
+    )
+    assert disposition.status_code == 201, disposition.text
+    assert disposition.json()["part_issue_id"] == record["id"]
+    assert disposition.json()["recorded_by_employee_id"] == operator_id
+    assert disposition.json()["recorded_by_user_id"] == str(user_id)
+    assert disposition.json()["installed_quantity"] == "130.000"
+    assert disposition.json()["scrapped_quantity"] == "10.000"
+    assert disposition.json()["retained_quantity"] == "20.000"
+
+    duplicate_disposition = client.post(
+        disposition_url, headers=headers,
+        json={
+            "recorded_by_employee_id": operator_id,
+            "recorded_at": (now + timedelta(minutes=8)).isoformat(),
+            "installed_quantity": "160.000",
+            "notes": "Duplicate disposition must be rejected.",
+        },
+    )
+    assert duplicate_disposition.status_code == 409, duplicate_disposition.text
+
+    dispositions = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/parts-dispositions",
+        headers=headers,
+    )
+    assert dispositions.status_code == 200, dispositions.text
+    assert [item["id"] for item in dispositions.json()] == [disposition.json()["id"]]
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="Machinery repair part dispositions are append-only"):
+            db.execute(text(
+                "UPDATE machinery_repair_part_dispositions SET notes = 'Tampered' WHERE id = :id"
+            ), {"id": disposition.json()["id"]})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="Machinery repair part dispositions are append-only"):
+            db.execute(text(
+                "DELETE FROM machinery_repair_part_dispositions WHERE id = :id"
+            ), {"id": disposition.json()["id"]})
+        db.rollback()
 
 
 

@@ -738,6 +738,47 @@ class MachineryRepairPartIssueRead(BaseModel):
     created_at: datetime
 
 
+class MachineryRepairPartDispositionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recorded_by_employee_id: UUID
+    recorded_at: datetime
+    installed_quantity: Decimal = Field(default=Decimal("0"), ge=0, max_digits=16, decimal_places=3)
+    scrapped_quantity: Decimal = Field(default=Decimal("0"), ge=0, max_digits=16, decimal_places=3)
+    retained_quantity: Decimal = Field(default=Decimal("0"), ge=0, max_digits=16, decimal_places=3)
+    notes: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("recorded_at")
+    @classmethod
+    def timestamp_aware(cls, value):
+        return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return _clean(value)
+
+    @model_validator(mode="after")
+    def positive_total(self):
+        if self.installed_quantity + self.scrapped_quantity + self.retained_quantity <= 0:
+            raise ValueError("At least one disposition quantity must be greater than zero")
+        return self
+
+
+class MachineryRepairPartDispositionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    part_issue_id: UUID
+    recorded_by_employee_id: UUID
+    recorded_by_user_id: UUID
+    recorded_at: datetime
+    installed_quantity: Decimal
+    scrapped_quantity: Decimal
+    retained_quantity: Decimal
+    notes: str
+    created_at: datetime
+
+
 class MachineryFuelIssueSummaryRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
     machinery_asset_id: UUID
