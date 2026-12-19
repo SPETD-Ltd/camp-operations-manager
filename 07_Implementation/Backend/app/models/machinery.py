@@ -820,6 +820,34 @@ class MachineryMeterReading(Base):
     )
 
 
+class MachineryInspectionChecklistTemplate(TimestampMixin, Base):
+    """Immutable company-owned version of a machinery inspection checklist."""
+
+    __tablename__ = "machinery_inspection_checklist_templates"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "version", name="uq_machinery_inspection_template_id_company_version"),
+        UniqueConstraint("company_id", "template_code", "version", name="uq_machinery_inspection_template_code_version"),
+        ForeignKeyConstraint(["machinery_category_id", "company_id"], ["machinery_categories.id", "machinery_categories.company_id"], name="fk_machinery_inspection_template_category_company"),
+        ForeignKeyConstraint(["machinery_type_id", "company_id"], ["machinery_types.id", "machinery_types.company_id"], name="fk_machinery_inspection_template_type_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_inspection_template_creator_membership"),
+        CheckConstraint("(machinery_category_id IS NOT NULL) <> (machinery_type_id IS NOT NULL)", name="ck_machinery_inspection_template_single_scope"),
+        CheckConstraint("jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 100", name="ck_machinery_inspection_template_items"),
+        CheckConstraint("version >= 1", name="ck_machinery_inspection_template_version"),
+        Index("ix_machinery_inspection_template_scope", "company_id", "machinery_category_id", "machinery_type_id", "inspection_type", "is_active"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    template_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    inspection_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    machinery_category_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    machinery_type_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    items: Mapped[list] = mapped_column(JSONB, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class MachineryInspection(TimestampMixin, Base):
     """A dated condition/operational inspection of one machinery asset."""
 
