@@ -554,3 +554,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue defect lifecycle evidence controls on a new branch stacked on `feat/machinery-defect-assessment-evidence-required`.
 - Focus on requiring documented repair-planning rationale when a defect enters `repair_planned`, while preserving the linked repair work-order requirement.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-repair-planning-rationale`; base: `feat/machinery-defect-assessment-evidence-required`.
+- Scope: require documented work scope and rationale whenever a defect enters `repair_planned`, while retaining the existing linked repair work-order requirement.
+- Implementation: empty or whitespace-only planning notes are rejected with HTTP 422 before defect state or lifecycle history changes.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` and verifies the defect remains assessed after rejection.
+- **Validation:** Pending focused local API test.
