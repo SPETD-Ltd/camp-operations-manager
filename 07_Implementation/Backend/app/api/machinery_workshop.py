@@ -1,3 +1,4 @@
+from datetime import date, datetime, time, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -24,7 +25,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
-    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -1914,3 +1915,63 @@ def list_repair_parts_issues(
             MachineryRepairPartIssue.id.desc(),
         ).offset(offset).limit(limit)
     ).all()
+
+
+@router.get(
+    "/assets/{asset_id}/fuel-issues/summary",
+    response_model=MachineryFuelIssueSummaryRead,
+)
+def get_machinery_fuel_issue_summary(
+    company_id: UUID, asset_id: UUID,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Summarise fuel issued to a machine, without treating issues as measured consumption."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    _asset(db, company_id, asset_id, active=False)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(422, "from_date must be on or before to_date.")
+
+    filters = [
+        MachineryFuelIssue.company_id == company_id,
+        MachineryFuelIssue.machinery_asset_id == asset_id,
+    ]
+    if from_date is not None:
+        filters.append(
+            MachineryFuelIssue.issued_at >= datetime.combine(
+                from_date, time.min, tzinfo=timezone.utc
+            )
+        )
+    if to_date is not None:
+        filters.append(
+            MachineryFuelIssue.issued_at < datetime.combine(
+                to_date + __import__("datetime").timedelta(days=1),
+                time.min, tzinfo=timezone.utc,
+            )
+        )
+
+    row = db.execute(
+        select(
+            func.count(MachineryFuelIssue.id),
+            func.coalesce(func.sum(MachineryFuelIssue.quantity_litres), 0),
+            func.coalesce(func.sum(case(
+                (MachineryFuelIssue.measurement_method == "metered", 1), else_=0
+            )), 0),
+            func.coalesce(func.sum(case(
+                (MachineryFuelIssue.measurement_method == "manual", 1), else_=0
+            )), 0),
+        ).where(*filters)
+    ).one()
+    return {
+        "machinery_asset_id": asset_id,
+        "from_date": from_date,
+        "to_date": to_date,
+        "issue_count": row[0],
+        "total_litres_issued": row[1],
+        "metered_issue_count": row[2],
+        "manual_issue_count": row[3],
+        "measure": "issued_quantity_not_consumption",
+    }
