@@ -1659,3 +1659,14 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify assignment and close-out events, actor attribution, chronology and database rejection of UPDATE/DELETE.
 - Branch: `feat/machinery-repair-assignment-history`; base: `feat/machinery-repair-assignment-overlap-protection`.
 - **Validation:** Pending focused local API test and migration upgrade.
+
+
+## 2026-12-20 — Enforce complete repair labour assignment intervals
+
+**Status:** Implemented; focused local validation pending.
+
+- Labour entries now calculate their full time interval from `worked_at` and `minutes_spent`, and must fit within the mechanic's assignment window. A valid start timestamp alone is no longer sufficient if the recorded duration continues beyond assignment release.
+- Labour duration must also finish no later than repair completion. Entries ending exactly at the assignment or repair boundary remain valid.
+- Regression coverage verifies an entry ending exactly at assignment release and rejects an entry whose duration crosses that boundary.
+- Branch: `feat/machinery-repair-labour-interval-boundaries`; base: `feat/machinery-repair-assignment-history`.
+- **Validation:** Pending focused local API test.
