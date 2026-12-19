@@ -1757,3 +1757,16 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` with reconciliation, under-accounting and duplicate rejection, attribution, history read and direct database UPDATE/DELETE rejection.
 - Branch: `feat/machinery-repair-parts-disposition`; base: `feat/machinery-repair-labour-approval-gate`.
 - **Validation:** Pending migration upgrade and focused local API test.
+
+
+## 2026-12-20 — Machinery repair parts close-out gate
+
+**Status:** Implemented; focused local validation pending.
+
+- Repair completion and cancellation now require each repair-attributed stock issue to be fully reconciled by posted/acknowledged stock returns plus its append-only disposition record.
+- The reconciliation is exact: missing disposition, under-accounting, over-accounting or later returns that invalidate a prior disposition prevent terminal close-out with HTTP 409.
+- Repair and part-issue rows are locked during the check. Existing repair status, labour approval, independent verification, readiness and safety gates remain in force.
+- No migration or inventory movement is added; the inventory ledger remains authoritative.
+- Regression coverage verifies that completion is blocked while an outstanding parts balance lacks disposition and succeeds once the disposition is recorded.
+- Branch: `feat/machinery-repair-parts-closeout-gate`; base: `feat/machinery-repair-parts-disposition`.
+- **Validation:** Pending focused local API test.
