@@ -1207,3 +1207,15 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** `MachineryMeterReadingCorrection`; migration `9c3e7a1b5d20`; `app/api/machinery.py`; `app/schemas/machinery.py`.
 
 **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_reading -q`: **3 passed, 233 deselected in 9.60s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`; migration `9c3e7a1b5d20` applied successfully.
+
+
+## 2026-12-19 — Effective machinery meter reading history
+
+**Status:** Implemented; focused local validation pending.
+
+- Added a separate effective-history endpoint that combines immutable original meter observations with their append-only correction/void records.
+- Returns original and effective values, correction state, reason, correction reference and authenticated correcting user.
+- Voided observations remain visible for audit traceability but have no effective value; corrected observations expose the corrected value without rewriting the original.
+- Added meter-type filtering and bounded pagination, retaining company/asset scoping.
+- Extended API tests to verify both corrected and voided projections.
+- No migration or sync-policy change.
