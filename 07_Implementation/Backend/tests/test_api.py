@@ -22362,3 +22362,66 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
         )
         assert record.status_code == 200, record.text
         assert [event["new_status"] for event in record.json()] == ["reported", "repair_created", "resolved"]
+
+
+def test_machinery_repair_completion_requires_recorded_test_results(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}",
+              "name": "Repair Test Evidence Loader", "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop", last_name="Mechanic",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers, json={"repair_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}"},
+    )
+    assert repair.status_code == 201, repair.text
+    repair_id = repair.json()["id"]
+    base = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
+    now = datetime.now(timezone.utc)
+
+    for status_value, minute in (("assessed", 1), ("in_progress", 2)):
+        response = client.post(
+            base, headers=headers,
+            json={"status": status_value, "recorded_by_employee_id": employee_id,
+                  "recorded_at": (now + timedelta(minutes=minute)).isoformat(),
+                  "notes": f"Repair {status_value}"},
+        )
+        assert response.status_code == 200, response.text
+
+    completion = {
+        "status": "completed",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": (now + timedelta(minutes=3)).isoformat(),
+        "notes": "Repair work completed",
+        "work_performed": "Replaced damaged hydraulic hose and checked connections",
+        "readiness_outcome": "ready",
+    }
+    missing_tests = client.post(base, headers=headers, json=completion)
+    assert missing_tests.status_code == 422, missing_tests.text
+
+    completed = client.post(
+        base, headers=headers,
+        json={**completion, "test_results": "Hydraulic pressure test passed with no leaks."},
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["test_results"] == "Hydraulic pressure test passed with no leaks."
