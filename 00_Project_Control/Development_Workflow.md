@@ -190,12 +190,20 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Prioritise a focused repair close-out control that preserves independent verification and return-to-service evidence.
 
 
-### Current feature implementation checkpoint — 20 December 2026
+### Most recently completed feature — 20 December 2026
 
 - Branch: `feat/machinery-repair-rework-cycle`
 - Base: `feat/machinery-repair-return-to-service-verification`
-- Scope: support a controlled repair rework cycle after an independent verifier records `rework_required`.
-- Implementation: a completed repair can return to `in_progress` only after the latest independent verification explicitly requires rework, and only at a timestamp later than that decision. Reopening clears the current completion timestamp, readiness outcome, restrictions and test results while preserving prior completion and verification events in the append-only progress history. A fresh completion and independent approval are required before return to service.
-- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for premature reopen rejection, valid reopen, cleared completion evidence, recommpletion, fresh approval and release.
-- Validation: pending focused local API test.
+- Implementation: a completed repair can return to `in_progress` only after the latest independent verification explicitly requires rework, and only at a timestamp later than that decision. Reopening clears current completion/readiness evidence while preserving prior completion and verification events. Fresh completion and independent approval are required before return to service.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#189 — Add controlled machinery repair rework cycle](https://github.com/SPETD-Ltd/camp-operations-manager/pull/189), targeting `feat/machinery-repair-return-to-service-verification`; open, draft and unmerged.
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-parts-return-attribution`
+- Base: `feat/machinery-repair-rework-cycle`
+- Scope: reconcile controlled inventory stock returns against the exact posted issue lines attributed to machinery repair work orders.
+- Implementation: the repair execution summary reports issued, returned and outstanding quantities per item and unit. Only posted or acknowledged stock returns are counted, linked through the original issue transaction line; draft returns do not reduce outstanding quantities. The summary continues to distinguish stock issued/returned from actual consumption.
+- Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` to post a usable stock return against the linked issue line and verify the outstanding balance.
+- Validation: pending focused local API test.
+- Draft PR: pending validation; target `feat/machinery-repair-rework-cycle`.
