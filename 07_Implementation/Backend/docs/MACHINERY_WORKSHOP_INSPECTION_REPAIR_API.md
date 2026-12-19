@@ -83,3 +83,8 @@ A safety-related defect accepted as risk may be closed only while a current form
 ## Defect resolution evidence
 
 A standalone transition to `resolved` requires nonblank notes describing the corrective action or resolution evidence. The API rejects empty or whitespace-only notes with HTTP 422 before changing defect state or appending a lifecycle event. Defects resolved through the linked repair and handover workflow continue to use that workflow's recorded evidence.
+
+
+## Defect risk acceptance
+
+Transitions to `accepted_risk` require nonblank rationale in the lifecycle event notes. For safety-related defects, the existing formal operational restriction requirements also apply. The rationale is retained in the append-only defect lifecycle history and exposed as the defect's resolution/risk notes.
