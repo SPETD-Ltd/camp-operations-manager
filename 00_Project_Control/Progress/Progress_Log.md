@@ -1824,4 +1824,5 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-repair-defect-handover-resolution`; base: `feat/machinery-repair-final-inspection-gate`.
 - Linked defects remain `in_repair` after return-to-service and resolve only after acknowledged handover. Multi-repair defects wait for every linked repair to become terminal and every returned repair to receive acknowledgement. Resolution records the receiving employee and acknowledgement timestamp.
 - Focused regression extends `test_machinery_repair_completion_requires_recorded_test_results`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 12.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation against `feat/machinery-repair-final-inspection-gate`.
