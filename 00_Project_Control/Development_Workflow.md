@@ -69,8 +69,8 @@
 
 ### Immediate next steps
 
-1. Continue machinery workflow development with independent repair completion verification, building on repair test evidence and the new execution summary.
-2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-repair-execution-summary`.
+1. Continue machinery workflow development with repair return-to-service verification controls, using independent completion verification as the evidence source.
+2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-repair-completion-verification`.
 
 
 
@@ -140,12 +140,28 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 
 
-### Current feature implementation checkpoint
+### Most recently completed feature
 
 - Branch: `feat/machinery-repair-execution-summary`
 - Base: `feat/machinery-repair-clearance-safety-controls`
-- Implementation: added `GET /companies/{company_id}/machinery/repairs/{repair_id}/execution-summary`, grouping labour by employee and parts by item/unit. The response reports repair status and lifecycle timestamps, total recorded labour minutes, issued parts quantities, and the explicit measure `issued_quantity_not_consumption`.
-- Regression coverage extends the repair labour and posted inventory parts attribution tests.
+- Implementation: read-only repair execution summary grouping labour by employee and posted inventory parts by item/unit; explicitly distinguishes issued quantity from consumption.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_labour_entries_are_attributable_and_assignment_scoped or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 246 deselected in 15.43s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#186 — Add machinery repair execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/186), targeting `feat/machinery-repair-clearance-safety-controls`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-repair-completion-verification`
+- Base: `feat/machinery-repair-execution-summary`
+- Scope: record an independent employee's approval or rework-required outcome after repair completion, with attributable, chronological progress evidence.
+
+
+
+### Current feature implementation checkpoint
+
+- Branch: `feat/machinery-repair-completion-verification`
+- Base: `feat/machinery-repair-execution-summary`
+- Implementation: added `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`. Only completed repairs can be reviewed; the verifier must be an active company employee different from the employee who recorded completion. Outcomes are `approved` or `rework_required`. Verification is recorded as an attributable readiness-decision progress event, with company scope and chronology checks. No migration required.
+- Regression coverage added to `test_machinery_repair_completion_requires_recorded_test_results`.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending local validation.
 
