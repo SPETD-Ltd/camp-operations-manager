@@ -27,6 +27,7 @@ from app.schemas.machinery_workshop import (
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
+    MachineryRepairExecutionSummaryRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -2235,6 +2236,113 @@ def list_repair_parts_issues(
             MachineryRepairPartIssue.id.desc(),
         ).offset(offset).limit(limit)
     ).all()
+
+
+
+@router.get(
+    "/repairs/{repair_id}/execution-summary",
+    response_model=MachineryRepairExecutionSummaryRead,
+)
+def get_machinery_repair_execution_summary(
+    company_id: UUID,
+    repair_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Read-only roll-up of recorded repair labour and inventory parts issued."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+
+    labour_rows = db.execute(
+        select(
+            Employee.id,
+            Employee.employee_number,
+            Employee.first_name,
+            Employee.last_name,
+            func.count(MachineryRepairLabourEntry.id),
+            func.coalesce(func.sum(MachineryRepairLabourEntry.minutes_spent), 0),
+        )
+        .join(
+            MachineryRepairLabourEntry,
+            (MachineryRepairLabourEntry.employee_id == Employee.id)
+            & (MachineryRepairLabourEntry.company_id == Employee.company_id),
+        )
+        .where(
+            MachineryRepairLabourEntry.company_id == company_id,
+            MachineryRepairLabourEntry.repair_id == repair.id,
+        )
+        .group_by(Employee.id, Employee.employee_number, Employee.first_name, Employee.last_name)
+        .order_by(Employee.employee_number, Employee.id)
+    ).all()
+
+    parts_rows = db.execute(
+        select(
+            InventoryItem.id,
+            InventoryItem.item_code,
+            InventoryItem.name,
+            MachineryRepairPartIssue.unit,
+            func.count(MachineryRepairPartIssue.id),
+            func.sum(MachineryRepairPartIssue.quantity),
+        )
+        .join(
+            MachineryRepairPartIssue,
+            (MachineryRepairPartIssue.item_id == InventoryItem.id)
+            & (MachineryRepairPartIssue.company_id == InventoryItem.company_id),
+        )
+        .where(
+            MachineryRepairPartIssue.company_id == company_id,
+            MachineryRepairPartIssue.repair_id == repair.id,
+        )
+        .group_by(
+            InventoryItem.id, InventoryItem.item_code, InventoryItem.name,
+            MachineryRepairPartIssue.unit,
+        )
+        .order_by(InventoryItem.item_code, MachineryRepairPartIssue.unit, InventoryItem.id)
+    ).all()
+
+    labour = [
+        {
+            "employee_id": row[0],
+            "employee_number": row[1],
+            "first_name": row[2],
+            "last_name": row[3],
+            "entry_count": row[4],
+            "total_minutes": row[5],
+        }
+        for row in labour_rows
+    ]
+    parts = [
+        {
+            "item_id": row[0],
+            "item_code": row[1],
+            "item_name": row[2],
+            "unit": row[3],
+            "issue_count": row[4],
+            "quantity_issued": row[5],
+        }
+        for row in parts_rows
+    ]
+    return {
+        "repair_id": repair.id,
+        "machinery_asset_id": repair.machinery_asset_id,
+        "status": repair.status,
+        "started_at": repair.started_at,
+        "completed_at": repair.completed_at,
+        "returned_to_service_at": repair.returned_to_service_at,
+        "labour_entry_count": sum(item["entry_count"] for item in labour),
+        "total_labour_minutes": sum(item["total_minutes"] for item in labour),
+        "labour_by_employee": labour,
+        "parts_issue_count": sum(item["issue_count"] for item in parts),
+        "parts_issued": parts,
+        "measure": "issued_quantity_not_consumption",
+    }
 
 
 @router.get(
