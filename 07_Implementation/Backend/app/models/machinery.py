@@ -1156,6 +1156,11 @@ class MachineryFuelIssue(Base):
             name="fk_machinery_fuel_issue_location_company",
         ),
         ForeignKeyConstraint(
+            ["issued_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_fuel_issue_issuer_membership",
+        ),
+        ForeignKeyConstraint(
             ["operator_employee_id", "company_id"],
             ["employees.id", "employees.company_id"],
             name="fk_machinery_fuel_issue_operator_company",
@@ -1200,6 +1205,7 @@ class MachineryFuelIssue(Base):
     camp_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     operator_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    issued_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     quantity_litres: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False)
     meter_type: Mapped[str | None] = mapped_column(String(20))
