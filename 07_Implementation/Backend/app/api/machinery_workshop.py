@@ -2623,6 +2623,146 @@ def list_repair_parts_issues(
 
 
 @router.post(
+    "/repairs/{repair_id}/parts-issues/{part_issue_id}/disposition",
+    response_model=MachineryRepairPartDispositionRead,
+    status_code=201,
+)
+def record_repair_part_disposition(
+    company_id: UUID, repair_id: UUID, part_issue_id: UUID,
+    payload: MachineryRepairPartDispositionCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Record a one-time, attributable accounting of every non-returned issued part."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status in ("returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A closed repair cannot receive parts disposition records.")
+    part_issue = db.scalar(select(MachineryRepairPartIssue).where(
+        MachineryRepairPartIssue.id == part_issue_id,
+        MachineryRepairPartIssue.repair_id == repair.id,
+        MachineryRepairPartIssue.company_id == company_id,
+    ).with_for_update())
+    if part_issue is None:
+        raise HTTPException(404, "Repair parts issue record not found.")
+    if db.scalar(select(MachineryRepairPartDisposition.id).where(
+        MachineryRepairPartDisposition.company_id == company_id,
+        MachineryRepairPartDisposition.part_issue_id == part_issue.id,
+    )) is not None:
+        raise HTTPException(409, "This repair parts issue already has a disposition record.")
+    employee = _employee(db, company_id, payload.recorded_by_employee_id)
+    if payload.recorded_at < part_issue.issued_at:
+        raise HTTPException(422, "Parts disposition cannot predate the original stock issue.")
+
+    returned_quantity = db.scalar(
+        select(func.coalesce(func.sum(InventoryStockReturnLine.quantity_returned), 0))
+        .join(
+            InventoryStockReturn,
+            (InventoryStockReturn.id == InventoryStockReturnLine.return_id)
+            & (InventoryStockReturn.company_id == InventoryStockReturnLine.company_id),
+        )
+        .where(
+            InventoryStockReturnLine.company_id == company_id,
+            InventoryStockReturnLine.original_issue_transaction_line_id == part_issue.stock_transaction_line_id,
+            InventoryStockReturn.status.in_(("posted", "acknowledged")),
+        )
+    ) or Decimal("0")
+    outstanding = part_issue.quantity - returned_quantity
+    disposition_total = (
+        payload.installed_quantity + payload.scrapped_quantity + payload.retained_quantity
+    )
+    if outstanding <= 0:
+        raise HTTPException(409, "All issued parts have already been returned; no disposition is required.")
+    if disposition_total != outstanding:
+        raise HTTPException(
+            409,
+            f"Disposition quantities must account for the full outstanding issue quantity ({outstanding} {part_issue.unit}).",
+        )
+
+    record = MachineryRepairPartDisposition(
+        company_id=company_id,
+        part_issue_id=part_issue.id,
+        recorded_by_employee_id=employee.id,
+        recorded_by_user_id=auth.user.id,
+        recorded_at=payload.recorded_at,
+        installed_quantity=payload.installed_quantity,
+        scrapped_quantity=payload.scrapped_quantity,
+        retained_quantity=payload.retained_quantity,
+        notes=payload.notes,
+    )
+    db.add(record)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_repair_part_disposition", record.id,
+            "machinery_repair.parts_disposition_recorded",
+            {
+                "repair_id": str(repair.id),
+                "part_issue_id": str(part_issue.id),
+                "recorded_by_employee_id": str(employee.id),
+                "recorded_at": payload.recorded_at.isoformat(),
+                "installed_quantity": str(payload.installed_quantity),
+                "scrapped_quantity": str(payload.scrapped_quantity),
+                "retained_quantity": str(payload.retained_quantity),
+                "returned_quantity": str(returned_quantity),
+                "unit": part_issue.unit,
+            },
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "The parts disposition conflicts with an existing record or company relationship.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/repairs/{repair_id}/parts-dispositions",
+    response_model=list[MachineryRepairPartDispositionRead],
+)
+def list_repair_part_dispositions(
+    company_id: UUID, repair_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    require_company_permission(db, auth, company_id, "inventory.issues.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(
+        select(MachineryRepairPartDisposition)
+        .join(
+            MachineryRepairPartIssue,
+            (MachineryRepairPartIssue.id == MachineryRepairPartDisposition.part_issue_id)
+            & (MachineryRepairPartIssue.company_id == MachineryRepairPartDisposition.company_id),
+        )
+        .where(
+            MachineryRepairPartDisposition.company_id == company_id,
+            MachineryRepairPartIssue.repair_id == repair.id,
+        )
+        .order_by(
+            MachineryRepairPartDisposition.recorded_at.desc(),
+            MachineryRepairPartDisposition.created_at.desc(),
+            MachineryRepairPartDisposition.id.desc(),
+        ).offset(offset).limit(limit)
+    ).all()
+
+
+@router.post(
     "/repairs/{repair_id}/fuel-issues",
     response_model=MachineryFuelIssueRead,
     status_code=201,
