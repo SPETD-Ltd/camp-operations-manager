@@ -219,3 +219,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Migration: `c61a8f3d2e90`, adding the nullable repair link, composite foreign key and lookup index.
 - Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line`, including valid linkage, duplicate rejection, closed-repair rejection, cross-asset rejection and execution-summary totals.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 7.11s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The focused test exercises the new linkage and summary as well as the existing fuel interval date filters.
+
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-cancellation-closeout-evidence`
+- Base: `feat/machinery-repair-fuel-issue-attribution`
+- Scope: make repair cancellation an explicitly evidenced terminal close-out, parallel to the existing independently verified return-to-service outcome.
+- Implementation: add `cancelled_at` and `cancelled_by_employee_id` to repair work orders and API reads. Cancellation transitions populate both fields from the recorded event and responsible active employee. Database constraints require both fields for cancelled repairs, forbid them on other statuses, enforce same-company employee attribution and prevent cancellation before repair start. Existing cancelled records are backfilled from their append-only cancellation progress events; migration fails safely if any legacy cancelled repair lacks that evidence.
+- Regression coverage verifies cancellation metadata, actor attribution and rejection of attempts to reopen a cancelled work order.
+- Migration: `d7a4c9e1b620`, based on `c61a8f3d2e90`.
+- Draft PR: pending focused local validation.

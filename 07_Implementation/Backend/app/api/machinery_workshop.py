@@ -897,6 +897,9 @@ def transition_repair(
         repair.completed_at = payload.recorded_at
         repair.readiness_outcome = payload.readiness_outcome
         repair.restrictions = payload.restrictions.strip() if payload.restrictions else None
+    if payload.status == "cancelled":
+        repair.cancelled_at = payload.recorded_at
+        repair.cancelled_by_employee_id = employee.id
     if payload.status == "returned_to_service":
         verification_events = db.scalars(
             select(MachineryRepairProgressEvent)

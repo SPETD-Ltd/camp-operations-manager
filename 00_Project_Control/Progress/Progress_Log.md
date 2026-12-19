@@ -1607,3 +1607,16 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line` with successful linking, listing, duplicate-link rejection, closed-repair rejection, cross-asset rejection and summary reconciliation.
 - Branch: `feat/machinery-repair-fuel-issue-attribution`; base: `feat/machinery-repair-parts-return-attribution`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 7.11s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+
+## 2026-12-20 — Machinery repair cancellation close-out evidence
+
+**Status:** Implemented; focused local validation pending.
+
+- Added explicit `cancelled_at` and `cancelled_by_employee_id` fields to repair work orders and API responses. The cancellation transition records the event timestamp and active employee who authorised the cancellation.
+- Database constraints require complete cancellation evidence for cancelled repairs, prohibit cancellation metadata on non-cancelled repairs, enforce same-company employee attribution and ensure cancellation does not precede repair start.
+- Migration `d7a4c9e1b620` backfills existing cancelled repairs from their append-only status-change progress events and aborts rather than fabricating evidence if a legacy cancelled repair has no matching event.
+- Regression coverage verifies the recorded cancellation timestamp and employee and confirms cancelled work orders cannot be reopened.
+- Branch: `feat/machinery-repair-cancellation-closeout-evidence`; base: `feat/machinery-repair-fuel-issue-attribution`.
+- **Validation:** Pending focused local API test and migration upgrade.

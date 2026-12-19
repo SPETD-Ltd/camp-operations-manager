@@ -1207,6 +1207,7 @@ class MachineryRepair(TimestampMixin, Base):
         ForeignKeyConstraint(["breakdown_id", "company_id", "machinery_asset_id"], ["machinery_breakdowns.id", "machinery_breakdowns.company_id", "machinery_breakdowns.machinery_asset_id"], name="fk_machinery_repair_breakdown_asset_company"),
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_repair_creator_membership"),
         ForeignKeyConstraint(["returned_to_service_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_machinery_repair_return_employee_company"),
+        ForeignKeyConstraint(["cancelled_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_machinery_repair_cancel_employee_company"),
         CheckConstraint("repair_code = upper(repair_code)", name="ck_machinery_repair_code_upper"),
         CheckConstraint("priority IN ('low', 'normal', 'high', 'critical')", name="ck_machinery_repair_priority"),
         CheckConstraint("status IN ('reported', 'assessed', 'awaiting_parts', 'awaiting_external_assistance', 'in_progress', 'testing', 'completed', 'returned_to_service', 'cancelled', 'superseded')", name="ck_machinery_repair_status"),
@@ -1215,6 +1216,8 @@ class MachineryRepair(TimestampMixin, Base):
         CheckConstraint("status NOT IN ('in_progress', 'testing', 'completed', 'returned_to_service') OR started_at IS NOT NULL", name="ck_machinery_repair_started_timestamp"),
         CheckConstraint("status NOT IN ('completed', 'returned_to_service') OR completed_at IS NOT NULL", name="ck_machinery_repair_completed_timestamp"),
         CheckConstraint("status <> 'returned_to_service' OR (returned_to_service_at IS NOT NULL AND returned_to_service_by_employee_id IS NOT NULL AND readiness_outcome IN ('ready', 'ready_with_restrictions'))", name="ck_machinery_repair_return_to_service_evidence"),
+        CheckConstraint("(status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_by_employee_id IS NOT NULL) OR (status <> 'cancelled' AND cancelled_at IS NULL AND cancelled_by_employee_id IS NULL)", name="ck_machinery_repair_cancellation_evidence"),
+        CheckConstraint("cancelled_at IS NULL OR started_at IS NULL OR cancelled_at >= started_at", name="ck_machinery_repair_cancellation_after_start"),
         CheckConstraint("readiness_outcome IS NULL OR readiness_outcome IN ('ready', 'ready_with_restrictions', 'further_work', 'testing_required', 'not_ready')", name="ck_machinery_repair_readiness_outcome"),
         CheckConstraint("readiness_outcome <> 'ready_with_restrictions' OR (restrictions IS NOT NULL AND length(trim(restrictions)) > 0)", name="ck_machinery_repair_readiness_restrictions"),
         CheckConstraint("completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at", name="ck_machinery_repair_completion_after_start"),
@@ -1240,6 +1243,8 @@ class MachineryRepair(TimestampMixin, Base):
     test_results: Mapped[str | None] = mapped_column(Text)
     returned_to_service_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     returned_to_service_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
