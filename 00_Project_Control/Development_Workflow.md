@@ -470,3 +470,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Resolution uses the existing defect lifecycle ledger and records the receiving employee and acknowledgement timestamp. Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 12.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: pending creation against `feat/machinery-repair-final-inspection-gate`.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-terminal-assignment-guard`; base: `feat/machinery-repair-defect-handover-resolution`.
+- Scope: prevent reassignment or unassignment after a defect is formally accepted as risk or closed, while preserving assignment changes during active investigation, repair and legitimate resolved-to-repair reopening.
+- Implementation: the defect assignment endpoint now rejects `accepted_risk` and `closed` statuses with HTTP 409 before employee resolution or assignment-history writes. Regression coverage exercises both terminal states after valid lifecycle transitions.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending validation; target `feat/machinery-repair-defect-handover-resolution`.
