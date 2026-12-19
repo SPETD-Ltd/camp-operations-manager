@@ -1308,5 +1308,5 @@ A completed design does not automatically mean the software has been implemented
 - Updated maintenance due-status projection to evaluate the latest effective meter observation, applying approved corrections and skipping voided readings in favour of the latest earlier valid observation.
 - Calendar due evaluation remains independent; original meter observations and maintenance event records are not rewritten.
 - Added focused regression coverage for a corrected latest reading followed by a voided later reading.
-- Validation: pending focused local test.
-- Draft PR: pending.
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_due_status_projects_calendar_and_meter_readings -q` — **1 passed, 238 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [pending creation] (stacked on `feat/machinery-maintenance-plan-event-generation`).
