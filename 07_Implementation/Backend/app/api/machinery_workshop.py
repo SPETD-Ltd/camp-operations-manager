@@ -869,6 +869,26 @@ def transition_repair(
         repair.readiness_outcome = payload.readiness_outcome
         repair.restrictions = payload.restrictions.strip() if payload.restrictions else None
     if payload.status == "returned_to_service":
+        latest_verification = db.scalar(
+            select(MachineryRepairProgressEvent)
+            .where(
+                MachineryRepairProgressEvent.company_id == company_id,
+                MachineryRepairProgressEvent.repair_id == repair.id,
+                MachineryRepairProgressEvent.event_type == "readiness_decision",
+                MachineryRepairProgressEvent.notes.like("completion_verification_outcome=%"),
+            )
+            .order_by(
+                MachineryRepairProgressEvent.recorded_at.desc(),
+                MachineryRepairProgressEvent.id.desc(),
+            )
+            .limit(1)
+        )
+        if latest_verification is None:
+            raise HTTPException(409, "Independent completion verification is required before return to service.")
+        if not latest_verification.notes.startswith("completion_verification_outcome=approved\\n"):
+            raise HTTPException(409, "The latest independent completion verification requires rework; return to service is blocked.")
+        if payload.recorded_at < latest_verification.recorded_at:
+            raise HTTPException(422, "Return-to-service time cannot precede independent completion verification.")
         if repair.readiness_outcome not in ("ready", "ready_with_restrictions"):
             raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
         repair.returned_to_service_at = payload.recorded_at
