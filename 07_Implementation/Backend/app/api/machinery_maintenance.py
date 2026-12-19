@@ -13,6 +13,8 @@ from app.models import (
     MachineryAsset,
     MachineryMaintenanceEvent,
     MachineryMaintenanceFinding,
+    MachineryMaintenanceFindingDefectLink,
+    MachineryDefect,
     MachineryMaintenancePlan,
     MachineryMeterReading,
     MachineryMeterReadingCorrection,
@@ -35,6 +37,8 @@ from app.schemas.machinery_maintenance import (
     MachineryMaintenanceStart,
     MachineryMaintenanceFindingCreate,
     MachineryMaintenanceFindingRead,
+    MachineryMaintenanceFindingDefectLinkCreate,
+    MachineryMaintenanceFindingDefectLinkRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -921,3 +925,88 @@ def list_maintenance_findings(
         MachineryMaintenanceFinding.maintenance_event_id == event_id,
     ).order_by(MachineryMaintenanceFinding.created_at.asc(), MachineryMaintenanceFinding.id.asc())
       .offset(offset).limit(limit)).all()
+
+
+@router.post(
+    "/maintenance-findings/{finding_id}/defect-links",
+    response_model=MachineryMaintenanceFindingDefectLinkRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def link_maintenance_finding_to_defect(
+    company_id: UUID, finding_id: UUID, payload: MachineryMaintenanceFindingDefectLinkCreate,
+    request: Request, db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    finding = db.scalar(select(MachineryMaintenanceFinding).where(
+        MachineryMaintenanceFinding.id == finding_id,
+        MachineryMaintenanceFinding.company_id == company_id,
+    ))
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Maintenance finding not found.")
+    event = _get_event(db, company_id, finding.maintenance_event_id)
+    defect = db.scalar(select(MachineryDefect).where(
+        MachineryDefect.id == payload.defect_id,
+        MachineryDefect.company_id == company_id,
+        MachineryDefect.machinery_asset_id == event.machinery_asset_id,
+    ))
+    if defect is None:
+        raise HTTPException(status_code=404, detail="Defect not found for the maintenance event's machinery asset.")
+    link = MachineryMaintenanceFindingDefectLink(
+        company_id=company_id, finding_id=finding.id, defect_id=defect.id,
+        linked_by_user_id=auth.user.id,
+    )
+    db.add(link)
+    try:
+        db.flush()
+        _audit_execution(db, auth, request, company_id, event, "machinery_maintenance_finding.defect_linked", {
+            "finding_id": str(finding.id), "defect_id": str(defect.id),
+        })
+        db.commit()
+        db.refresh(link)
+        return {
+            "id": link.id, "company_id": link.company_id, "finding_id": link.finding_id,
+            "defect_id": link.defect_id, "linked_by_user_id": link.linked_by_user_id,
+            "linked_at": link.linked_at, "defect": defect,
+        }
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This finding is already linked to that defect.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/maintenance-findings/{finding_id}/defect-links",
+    response_model=list[MachineryMaintenanceFindingDefectLinkRead],
+)
+def list_maintenance_finding_defect_links(
+    company_id: UUID, finding_id: UUID, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    finding_exists = db.scalar(select(MachineryMaintenanceFinding.id).where(
+        MachineryMaintenanceFinding.id == finding_id,
+        MachineryMaintenanceFinding.company_id == company_id,
+    ))
+    if finding_exists is None:
+        raise HTTPException(status_code=404, detail="Maintenance finding not found.")
+    rows = db.execute(
+        select(MachineryMaintenanceFindingDefectLink, MachineryDefect)
+        .join(MachineryDefect, (
+            MachineryDefect.id == MachineryMaintenanceFindingDefectLink.defect_id
+        ) & (MachineryDefect.company_id == MachineryMaintenanceFindingDefectLink.company_id))
+        .where(
+            MachineryMaintenanceFindingDefectLink.company_id == company_id,
+            MachineryMaintenanceFindingDefectLink.finding_id == finding_id,
+        )
+        .order_by(MachineryMaintenanceFindingDefectLink.linked_at, MachineryMaintenanceFindingDefectLink.id)
+    ).all()
+    return [
+        {
+            "id": link.id, "company_id": link.company_id, "finding_id": link.finding_id,
+            "defect_id": link.defect_id, "linked_by_user_id": link.linked_by_user_id,
+            "linked_at": link.linked_at, "defect": defect,
+        }
+        for link, defect in rows
+    ]
