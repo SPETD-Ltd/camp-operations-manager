@@ -11,6 +11,13 @@
 - Keep user-facing messages short. Avoid narrating implementation. After the user supplies a successful test result, continue the development workflow without a post-test explanation.
 - If the user pauses to ask a question, preserve the exact checkpoint and answer the question before resuming development.
 
+## Tool availability constraint through 1 January 2027
+
+- The Desktop Commander allowance is exhausted and remains at **0 until 1 January 2027**.
+- Do not attempt to use Desktop Commander, inspect the user's local machine through it, or plan work that depends on it before the allowance resets.
+- Continue development using GitHub and the user's locally run commands/results. The user can provide local file contents or test output when needed.
+- Reassess Desktop Commander availability on or after 1 January 2027 before relying on it for the January review phase.
+
 ## Feature branch and pull-request sequence
 
 1. Work on one focused feature branch at a time, stacked on the immediately preceding feature branch.
