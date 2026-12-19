@@ -1778,3 +1778,10 @@ A completed design does not automatically mean the software has been implemented
 - Prevents new repair labour entries, labour approval decisions, mechanic assignments, parts issue attributions, parts disposition records and repair fuel-issue links while a repair is completed, returned to service, cancelled or superseded. The existing controlled rework transition reopens the execution write path; immutable historical evidence is retained.
 - Regression coverage added to `test_machinery_repair_completion_requires_recorded_test_results` for post-completion labour approval and assignment rejection, alongside the existing successful rework cycle.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected**; database safety check passed.
+
+
+## Next queued feature — 20 December 2026
+
+- Branch created: `feat/machinery-repair-closeout-meter-reading-gate`.
+- Base: `feat/machinery-repair-post-closeout-write-guard`.
+- Scope: require and validate a final machinery meter reading at repair completion, preserving independent verification and post-closeout write controls.
