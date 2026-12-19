@@ -1084,7 +1084,7 @@ Fuel attribution does not automatically calculate operator efficiency. Consumpti
 
 Future digital pump integration may provide metered issue evidence, but this workflow does not depend on a connected pump.
 
-### 17.5 External machine data
+### 17.6 External machine data
 
 Future integration with manufacturer systems, including John Deere and Tigercat telematics, may provide:
 
