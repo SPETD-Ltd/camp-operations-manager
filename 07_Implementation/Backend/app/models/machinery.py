@@ -1538,6 +1538,55 @@ class MachineryRepairPartIssue(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class MachineryRepairPartDisposition(Base):
+    """Immutable close-out accounting for a repair-attributed stock issue."""
+
+    __tablename__ = "machinery_repair_part_dispositions"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_repair_part_disposition_id_company"),
+        UniqueConstraint("part_issue_id", name="uq_machinery_repair_part_disposition_issue"),
+        ForeignKeyConstraint(
+            ["part_issue_id", "company_id"],
+            ["machinery_repair_part_issues.id", "machinery_repair_part_issues.company_id"],
+            name="fk_machinery_repair_part_disposition_issue_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_machinery_repair_part_disposition_employee_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_repair_part_disposition_actor_membership",
+        ),
+        CheckConstraint("installed_quantity >= 0", name="ck_machinery_repair_part_disposition_installed_nonnegative"),
+        CheckConstraint("scrapped_quantity >= 0", name="ck_machinery_repair_part_disposition_scrapped_nonnegative"),
+        CheckConstraint("retained_quantity >= 0", name="ck_machinery_repair_part_disposition_retained_nonnegative"),
+        CheckConstraint(
+            "installed_quantity + scrapped_quantity + retained_quantity > 0",
+            name="ck_machinery_repair_part_disposition_positive_total",
+        ),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_machinery_repair_part_disposition_notes"),
+        Index(
+            "ix_machinery_repair_part_disposition_employee_time",
+            "company_id", "recorded_by_employee_id", "recorded_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    part_issue_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    installed_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False, server_default="0")
+    scrapped_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False, server_default="0")
+    retained_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), nullable=False, server_default="0")
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class MachineryFuelIssue(Base):
     """Machinery fuel attribution linked to an immutable posted inventory issue line."""
 
