@@ -17,6 +17,7 @@ from app.models import (
     InventoryStockTransactionLine,
     MachineryFuelIssue,
     MachineryMaintenanceEvent,
+    MachineryMaintenanceLabourEntry,
     MachineryMaintenancePartIssue,
     MachineryRepairPartIssue,
 )
