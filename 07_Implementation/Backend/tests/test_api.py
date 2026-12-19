@@ -347,6 +347,7 @@ def api_context():
         delete_guarded(MachineryBreakdownLifecycleEvent, "machinery_breakdown_lifecycle_events")
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
         delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
+        delete_guarded(MachineryRepairAssignmentEvent, "machinery_repair_assignment_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
