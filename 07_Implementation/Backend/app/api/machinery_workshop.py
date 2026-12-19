@@ -1349,8 +1349,8 @@ def record_repair_labour(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("returned_to_service", "cancelled", "superseded"):
-        raise HTTPException(409, "A closed repair cannot receive labour entries.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new labour entries.")
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.employee_id,
         Employee.company_id == company_id,
@@ -1431,8 +1431,8 @@ def record_repair_labour_approval(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("cancelled", "superseded"):
-        raise HTTPException(409, "A cancelled or superseded repair cannot receive labour approval.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new labour approval events.")
     entry = db.scalar(select(MachineryRepairLabourEntry).where(
         MachineryRepairLabourEntry.id == labour_entry_id,
         MachineryRepairLabourEntry.company_id == company_id,
@@ -1549,8 +1549,8 @@ def assign_repair_mechanic(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("returned_to_service", "cancelled", "superseded"):
-        raise HTTPException(409, "A closed repair cannot receive a mechanic assignment.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new mechanic assignments.")
     employee = db.scalar(select(Employee).where(
         Employee.id == payload.employee_id, Employee.company_id == company_id,
         Employee.is_active.is_(True),
@@ -2520,8 +2520,8 @@ def record_repair_parts_issue(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("returned_to_service", "cancelled", "superseded"):
-        raise HTTPException(409, "A closed repair cannot receive parts issue records.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new parts issue records.")
 
     movement = db.execute(
         select(
@@ -2684,8 +2684,8 @@ def record_repair_part_disposition(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("returned_to_service", "cancelled", "superseded"):
-        raise HTTPException(409, "A closed repair cannot receive parts disposition records.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new parts disposition records.")
     part_issue = db.scalar(select(MachineryRepairPartIssue).where(
         MachineryRepairPartIssue.id == part_issue_id,
         MachineryRepairPartIssue.repair_id == repair.id,
@@ -2824,8 +2824,8 @@ def record_repair_fuel_issue(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
-    if repair.status in ("returned_to_service", "cancelled", "superseded"):
-        raise HTTPException(409, "A closed repair cannot receive fuel issue records.")
+    if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
+        raise HTTPException(409, "A completed or closed repair cannot receive new fuel issue records.")
     fuel_issue = db.scalar(select(MachineryFuelIssue).where(
         MachineryFuelIssue.id == payload.fuel_issue_id,
         MachineryFuelIssue.company_id == company_id,
