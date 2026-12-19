@@ -1495,6 +1495,11 @@ class MachineryFuelIssue(Base):
             name="fk_machinery_fuel_issue_asset_company",
         ),
         ForeignKeyConstraint(
+            ["repair_id", "company_id", "machinery_asset_id"],
+            ["machinery_repairs.id", "machinery_repairs.company_id", "machinery_repairs.machinery_asset_id"],
+            name="fk_machinery_fuel_issue_repair_asset_company",
+        ),
+        ForeignKeyConstraint(
             ["stock_issue_id", "company_id"],
             ["inventory_stock_issues.id", "inventory_stock_issues.company_id"],
             name="fk_machinery_fuel_issue_stock_issue_company",
@@ -1551,12 +1556,14 @@ class MachineryFuelIssue(Base):
             name="ck_machinery_fuel_issue_measurement_method",
         ),
         Index("ix_machinery_fuel_issue_asset_time", "company_id", "machinery_asset_id", "issued_at"),
+        Index("ix_machinery_fuel_issue_repair_time", "company_id", "repair_id", "issued_at"),
         Index("ix_machinery_fuel_issue_operator_time", "company_id", "operator_employee_id", "issued_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
     machinery_asset_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    repair_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     stock_issue_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     stock_transaction_line_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     item_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
