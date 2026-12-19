@@ -1524,7 +1524,8 @@ A completed design does not automatically mean the software has been implemented
 - Added API regression coverage for same-mechanic rejection and successful independent approval.
 - Implementation: `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`.
 - Branch: `feat/machinery-repair-completion-verification`; base: `feat/machinery-repair-execution-summary`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#194 — Prevent overlapping mechanic assignments](https://github.com/SPETD-Ltd/camp-operations-manager/pull/194), targeting `feat/machinery-repair-assignment-closeout`; open, draft and unmerged.
 
 ## 2026-12-20 — Independent machinery repair completion verification
 
@@ -1636,7 +1637,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-20 — Prevent overlapping mechanic assignments
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 - Mechanic assignment creation now serializes assignment attempts by locking the active employee row.
 - Company-scoped assignment history is checked before a new assignment is created. An existing assignment with no end time, or an end time at/after the proposed start, blocks overlapping assignment to another repair work order with HTTP 409.
