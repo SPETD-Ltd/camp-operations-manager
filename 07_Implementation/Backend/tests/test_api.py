@@ -21848,6 +21848,7 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
         "work_performed": "Hydraulic filter replaced and inspected.",
         "readiness_outcome": "ready",
         "test_results": "Functional test passed.",
+        "final_meter_reading_value": "850.00",
     })
     assert blocked_completion.status_code == 409, blocked_completion.text
 
@@ -21888,6 +21889,7 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
         "work_performed": "Hydraulic filter replaced and inspected.",
         "readiness_outcome": "ready",
         "test_results": "Functional test passed.",
+        "final_meter_reading_value": "851.00",
     })
     assert completed.status_code == 200, completed.text
     assert completed.json()["status"] == "completed"
