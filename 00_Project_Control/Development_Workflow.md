@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance completion findings are implemented and locally validated; draft PR recorded below.
+**State:** Machinery maintenance finding-to-defect linkage is implemented; focused local validation is pending.
 
 ### Most recently completed feature
 
@@ -59,19 +59,26 @@
 - Draft PR: [#176 — Add machinery maintenance execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/176), targeting `feat/machinery-maintenance-parts-issue-linkage`; open, draft and unmerged.
 - Progress Log records the implementation and exact local validation.
 
-### Current feature branch
+### Most recently completed feature
 
 - Branch: `feat/machinery-maintenance-completion-findings`
 - Base: `feat/machinery-maintenance-execution-summary`
-- Implementation: structured append-only observation, recommendation and follow-up records for completed maintenance events, with company-scoped ownership, permissions, audit events and event-level history. Findings remain distinct from formal defects and do not change machinery readiness or create work orders.
-- Migration: `a91d6f4c2e80`.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 9.36s**. Migration `a91d6f4c2e80` upgraded successfully; database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: pending creation, targeting `feat/machinery-maintenance-execution-summary`.
+- Draft PR: [#177 — Add machinery maintenance completion findings](https://github.com/SPETD-Ltd/camp-operations-manager/pull/177), targeting `feat/machinery-maintenance-execution-summary`; open, draft and unmerged.
+
+### Current feature branch
+
+- Branch: `feat/machinery-maintenance-finding-defect-linkage`
+- Base: `feat/machinery-maintenance-completion-findings`
+- Implementation: explicitly link a structured maintenance completion finding to an existing formal defect for the same company and machinery asset. No automatic defect creation or machinery readiness change.
+- Migration: `b4e8c1d7a620`.
+- Focused local validation: pending
 
 ### Immediate next steps
 
-1. Create the draft PR targeting `feat/machinery-maintenance-execution-summary`; keep it open and unmerged.
-2. Continue to the next feature without re-auditing green modules.
+1. Run one focused guarded local API test for `machinery_maintenance_finding_can_link_only_same_asset_defects`.
+2. After green validation, record the exact result and create a draft PR targeting `feat/machinery-maintenance-completion-findings`.
+3. Continue to the next feature without re-auditing green modules.
 
 ### Previous green checkpoints
 
