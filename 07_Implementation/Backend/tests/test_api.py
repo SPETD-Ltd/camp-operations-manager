@@ -19377,6 +19377,13 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc).isoformat()
     inspection = client.post(
@@ -20369,6 +20376,20 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         repair_ids.append(created.json()["id"])
 
     def repair_transition(repair_id, status, second, readiness=None):
+        if status == "returned_to_service":
+            inspection = client.post(
+                f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+                headers=headers,
+                json={
+                    "inspector_employee_id": inspector_id,
+                    "inspection_type": "post_repair",
+                    "inspected_at": (now + timedelta(seconds=second - 1)).isoformat(),
+                    "machine_condition": "good",
+                    "outcome": "ready",
+                    "summary": "Independent post-repair inspection completed",
+                },
+            )
+            assert inspection.status_code == 201, inspection.text
         payload = {
             "status": status,
             "recorded_by_employee_id": employee_id,
