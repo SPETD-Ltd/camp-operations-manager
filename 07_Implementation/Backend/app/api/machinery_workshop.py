@@ -28,6 +28,7 @@ from app.schemas.machinery_workshop import (
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
     MachineryRepairExecutionSummaryRead, MachineryRepairCompletionVerificationCreate,
+    MachineryRepairFuelIssueCreate,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
