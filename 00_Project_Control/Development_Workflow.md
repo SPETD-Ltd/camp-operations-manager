@@ -80,3 +80,11 @@
 - [#172 — Machinery maintenance plan event generation](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), open, draft and unmerged.
 
 All stacked PRs remain unmerged until the January 2027 review and integration phase.
+
+## Assistant communication rule — mandatory
+
+- During development, do not send progress updates, status announcements, celebratory summaries, test-result explanations, or messages merely saying that work has advanced. Continue working silently.
+- Send a user-visible message only when the user must take an action, provide a decision or missing information, resolve a blocker, or run a meaningful local test.
+- When a local test is required, send only the exact command and the minimum context needed to run it. Do not add a separate message before or after the command.
+- After the user supplies test output, continue development silently. Do not acknowledge green tests with a summary; update the project records and proceed to the next feature.
+- If no user action is required, send no message. A completed internal development step is not, by itself, a reason to interrupt the user.
