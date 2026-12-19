@@ -31,7 +31,7 @@ from app.models.safety import (
 )
 from app.models.machinery import (
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
-    MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
+    MachineryAsset, MachineryBreakdownRepair, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
@@ -124,6 +124,7 @@ __all__ = [
     "MachineryType",
     "MachineryTypeAuthorisationRequirement",
     "MachineryAsset",
+    "MachineryBreakdownRepair",
     "MachineryLifecycleEvent",
     "MachineryOwnershipPeriod",
     "MachineryLocationEvent",
