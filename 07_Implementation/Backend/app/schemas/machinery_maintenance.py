@@ -245,6 +245,20 @@ class MachineryMaintenanceStart(BaseModel):
         return value
 
 
+class MachineryMaintenancePlanActivate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("An activation reason is required")
+        return value
+
+
 class MachineryMaintenancePlanRetire(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
