@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance execution summary is complete and locally validated. The next feature is structured maintenance completion findings and follow-up records.
+**State:** Machinery maintenance completion findings are implemented; focused local validation is pending.
 
 ### Most recently completed feature
 
@@ -63,16 +63,15 @@
 
 - Branch: `feat/machinery-maintenance-completion-findings`
 - Base: `feat/machinery-maintenance-execution-summary`
-- Feature direction: add structured, append-only findings and follow-up recommendations to maintenance completion records, with company-scoped ownership, permissions, audit events and event-level history. Keep findings distinct from formally raised defects and do not automatically change machinery readiness or create work orders.
-- Implementation and focused local validation: pending.
+- Implementation: structured append-only observation, recommendation and follow-up records for completed maintenance events, with company-scoped ownership, permissions, audit events and event-level history. Findings remain distinct from formal defects and do not change machinery readiness or create work orders.
+- Migration: `a91d6f4c2e80`.
+- Focused local validation: pending.
 
 ### Immediate next steps
 
-1. Implement structured maintenance completion findings/follow-up records, tests and data-model documentation.
-2. Update the Progress Log and handover checkpoint.
-3. Request one focused guarded local API test.
-4. After green validation, create a draft PR targeting `feat/machinery-maintenance-execution-summary`; keep it open and unmerged.
-5. Continue to the next feature without re-auditing green modules.
+1. Run one focused guarded local API test for `machinery_maintenance_completion_findings_are_append_only_and_scoped`.
+2. After green validation, record the exact result, create a draft PR targeting `feat/machinery-maintenance-execution-summary`, and keep it open and unmerged.
+3. Continue to the next feature without re-auditing green modules.
 
 ### Previous green checkpoints
 
