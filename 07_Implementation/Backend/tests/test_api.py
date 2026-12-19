@@ -19777,14 +19777,26 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     payload = {
         "employee_id": mechanic_id,
         "worked_at": (now - timedelta(hours=1)).isoformat(),
-        "minutes_spent": 90,
+        "minutes_spent": 30,
         "work_description": "Removed hydraulic pump and inspected seals",
     }
     recorded = client.post(labour_url, headers=headers, json=payload)
     assert recorded.status_code == 201, recorded.text
     assert recorded.json()["employee_id"] == mechanic_id
     assert recorded.json()["recorded_by_user_id"] == api_context["user_id"]
-    assert recorded.json()["minutes_spent"] == 90
+    assert recorded.json()["minutes_spent"] == 30
+
+    ended_at = now - timedelta(minutes=30)
+    ended = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments/{assignment.json()['id']}/end",
+        headers=headers, json={"unassigned_at": ended_at.isoformat()},
+    )
+    assert ended.status_code == 200, ended.text
+
+    duration_crosses_assignment_end = client.post(
+        labour_url, headers=headers, json={**payload, "minutes_spent": 90},
+    )
+    assert duration_crosses_assignment_end.status_code == 409
 
     history = client.get(labour_url, headers=headers)
     assert history.status_code == 200
@@ -19803,7 +19815,7 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     summary_data = summary.json()
     assert summary_data["repair_id"] == repair_id
     assert summary_data["labour_entry_count"] == 1
-    assert summary_data["total_labour_minutes"] == 90
+    assert summary_data["total_labour_minutes"] == 30
     assert summary_data["labour_by_employee"][0]["employee_id"] == mechanic_id
     assert summary_data["parts_issue_count"] == 0
     assert summary_data["parts_issued"] == []
