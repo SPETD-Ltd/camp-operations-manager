@@ -1552,3 +1552,35 @@ class MachineryExternalServiceRecord(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MachineryMaintenanceFinding(Base):
+    """Append-only observation or follow-up note attached to completed maintenance."""
+
+    __tablename__ = "machinery_maintenance_findings"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_maintenance_finding_id_company"),
+        ForeignKeyConstraint(
+            ["maintenance_event_id", "company_id"],
+            ["machinery_maintenance_events.id", "machinery_maintenance_events.company_id"],
+            name="fk_machinery_maintenance_finding_event_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_maintenance_finding_recorder_membership",
+        ),
+        CheckConstraint("finding_type IN ('observation', 'recommendation', 'follow_up')", name="ck_machinery_maintenance_finding_type"),
+        CheckConstraint("length(trim(title)) > 0", name="ck_machinery_maintenance_finding_title"),
+        CheckConstraint("length(trim(description)) > 0", name="ck_machinery_maintenance_finding_description"),
+        Index("ix_machinery_maintenance_finding_event_time", "company_id", "maintenance_event_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    maintenance_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    finding_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
