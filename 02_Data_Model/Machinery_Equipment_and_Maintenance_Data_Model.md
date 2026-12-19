@@ -1059,7 +1059,32 @@ Fuel consumption must not automatically be treated as a measure of operator effi
 
 Work type, ground conditions, machine condition, idle time and operating circumstances must be considered.
 
-### 17.5 External machine data
+
+### 17.5 Machinery fuel issue attribution
+
+Fuel is issued through the existing inventory stock-request and stock-issue workflow. The machinery record attributes a posted inventory issue line to a machine and its operator; it does not create a second stock movement or stock balance.
+
+Each attribution records or derives:
+
+- Machinery asset.
+- Posted inventory stock issue and exact stock transaction line.
+- Fuel inventory item, which must use the `Fuel` category and `litre` base unit.
+- Quantity in litres, copied from the immutable posted inventory movement.
+- Issue date/time, source stock location and camp/site where the location is camp-linked.
+- Operator, which must match the employee receiving the stock issue.
+- Issuing user, derived from the posted inventory stock issue.
+- Project, derived from the originating stock request where one is specified.
+- Optional machine hour-meter or odometer reading.
+- Measurement method: metered or manual.
+- Recording user and audit evidence.
+
+A stock transaction line may be attributed to only one machinery fuel issue. The original inventory issue remains authoritative for stock quantity and inventory valuation; the machinery record is an operational attribution layer.
+
+Fuel attribution does not automatically calculate operator efficiency. Consumption analysis must account for machine type, operating conditions, idle time, work performed and the quality of meter evidence. Actual measured values and manually recorded values must remain distinguishable.
+
+Future digital pump integration may provide metered issue evidence, but this workflow does not depend on a connected pump.
+
+### 17.6 External machine data
 
 Future integration with manufacturer systems, including John Deere and Tigercat telematics, may provide:
 
@@ -1651,3 +1676,6 @@ This captures structured inspection evidence without prematurely introducing a c
 - No global default checklist is assumed; category/type templates must be explicitly configured by the company.
 
 **Implementation:** `MachineryInspectionChecklistTemplate`; `MachineryInspection.checklist_template_id` and `checklist_template_version`; migration `7b2e9d4a61c8`; API `app/api/machinery_workshop.py`; test `test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted`.
+
+
+**Implementation references:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; API `POST/GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues`.

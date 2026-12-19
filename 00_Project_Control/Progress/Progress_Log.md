@@ -1145,3 +1145,19 @@ A completed design does not automatically mean the software has been implemented
 - Captures provider contacts, service/job and invoice references, service dates, meter evidence, work performed, findings, recommendations, follow-up dates and recorded costs with ISO currency codes.
 - Added asset-level external service history and a unified timeline combining completed internal maintenance with external provider records.
 - Added audit events and company/asset/creator database constraints. Payments and accounting integration remain out of scope.
+
+
+## 2026-12-19 — Machinery fuel issue attribution
+
+**Status:** Implemented; focused local API validation passed.
+
+- Added a company-scoped machinery fuel attribution record linked to an exact posted inventory stock transaction line and its stock issue.
+- Fuel quantity, item, issue timestamp, source location, camp/site and project are derived from the authoritative inventory issue records; the operator must match the employee receiving the issue.
+- Restricted eligible stock lines to inventory items categorised as `Fuel` and measured in litres.
+- Captures optional hour-meter/odometer readings and distinguishes metered from manual issue recording.
+- Added append-only attribution, unique stock-line linkage, company-scoped foreign keys, audit events and asset-level history endpoints.
+- No duplicate stock transaction or stock balance is created. Future pump integration is not required for this workflow.
+
+**Implementation:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.5.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 232 deselected in 7.84s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `4d8b6a2c91ef` had been applied successfully.
