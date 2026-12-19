@@ -20593,6 +20593,29 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert bounded_summary.status_code == 200, bounded_summary.text
     assert bounded_summary.json()["total_litres_issued"] == "185.500"
 
+
+    operator_summary = client.get(
+        f"{base}/operators/summary", headers=headers,
+        params={"from_date": now.date().isoformat(), "to_date": now.date().isoformat()},
+    )
+    assert operator_summary.status_code == 200, operator_summary.text
+    operator_report = operator_summary.json()
+    assert operator_report["issue_count"] == 1
+    assert operator_report["total_litres_issued"] == "185.500"
+    assert operator_report["operator_count"] == 1
+    assert operator_report["operators"][0]["operator_employee_id"] == operator_id
+    assert operator_report["operators"][0]["employee_number"].startswith("FUEL-OP-")
+    assert operator_report["operators"][0]["total_litres_issued"] == "185.500"
+    assert operator_report["operators"][0]["metered_issue_count"] == 1
+    assert operator_report["measure"] == "issued_quantity_not_consumption"
+
+    empty_operator_range = client.get(
+        f"{base}/operators/summary", headers=headers,
+        params={"from_date": (now.date() + timedelta(days=1)).isoformat()},
+    )
+    assert empty_operator_range.status_code == 200, empty_operator_range.text
+    assert empty_operator_range.json()["operator_count"] == 0
+
     invalid_range = client.get(
         f"{base}/summary",
         headers=headers,
