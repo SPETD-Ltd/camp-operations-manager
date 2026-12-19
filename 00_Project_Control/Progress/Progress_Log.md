@@ -1826,3 +1826,11 @@ A completed design does not automatically mean the software has been implemented
 - Focused regression extends `test_machinery_repair_completion_requires_recorded_test_results`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 12.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: pending creation against `feat/machinery-repair-final-inspection-gate`.
+
+
+## 20 December 2026 — Machinery defect terminal assignment guard (implementation checkpoint)
+
+- Branch: `feat/machinery-defect-terminal-assignment-guard`; base: `feat/machinery-repair-defect-handover-resolution`.
+- Defect assignment changes remain available during active investigation and repair, but reassignment and unassignment are rejected with HTTP 409 when status is `accepted_risk` or `closed`. Resolved defects are not permanently locked because the lifecycle supports reopening them to `in_repair`.
+- Regression coverage extends `test_machinery_defect_assignments_are_attributed_and_append_only` to transition a defect through accepted-risk and closed states and verify both assignment attempts are rejected.
+- **Validation:** Pending focused local API test.
