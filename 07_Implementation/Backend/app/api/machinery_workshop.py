@@ -10,7 +10,7 @@ from app.database import get_db
 from app.models import (
     Employee, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryMaintenanceEvent, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -24,6 +24,7 @@ from app.schemas.machinery_workshop import (
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
+    MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1474,3 +1475,136 @@ def list_operational_status_history(
         .offset(offset)
         .limit(limit)
     ).all()
+
+
+@router.post(
+    "/assets/{asset_id}/external-services",
+    response_model=MachineryExternalServiceRecordRead,
+    status_code=201,
+)
+def create_external_service_record(
+    company_id: UUID, asset_id: UUID, payload: MachineryExternalServiceRecordCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    _asset(db, company_id, asset_id)
+    record = MachineryExternalServiceRecord(
+        company_id=company_id,
+        machinery_asset_id=asset_id,
+        created_by_user_id=auth.user.id,
+        meter_unit=(
+            "hours" if payload.meter_type == "hour_meter"
+            else "km" if payload.meter_type == "odometer" else None
+        ),
+        **payload.model_dump(),
+    )
+    db.add(record)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_external_service_record", record.id,
+            "machinery.external_service.recorded",
+            {
+                "asset_id": str(asset_id),
+                "service_type": record.service_type,
+                "provider_type": record.provider_type,
+                "provider_name": record.provider_name,
+                "service_date": record.service_date.isoformat(),
+                "service_reference": record.service_reference,
+                "invoice_reference": record.invoice_reference,
+                "service_cost": str(record.service_cost) if record.service_cost is not None else None,
+                "currency_code": record.currency_code,
+            },
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError:
+        _integrity_conflict(db, "External service record conflicts with invalid company or asset data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/assets/{asset_id}/external-services",
+    response_model=list[MachineryExternalServiceRecordRead],
+)
+def list_external_service_records(
+    company_id: UUID, asset_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    return db.scalars(
+        select(MachineryExternalServiceRecord).where(
+            MachineryExternalServiceRecord.company_id == company_id,
+            MachineryExternalServiceRecord.machinery_asset_id == asset_id,
+        ).order_by(
+            MachineryExternalServiceRecord.service_date.desc(),
+            MachineryExternalServiceRecord.created_at.desc(),
+            MachineryExternalServiceRecord.id.desc(),
+        ).offset(offset).limit(limit)
+    ).all()
+
+
+@router.get("/assets/{asset_id}/service-history", response_model=list[dict])
+def list_combined_service_history(
+    company_id: UUID, asset_id: UUID,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return completed internal maintenance and external provider work in one timeline."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    _asset(db, company_id, asset_id, active=False)
+    internal = db.scalars(
+        select(MachineryMaintenanceEvent).where(
+            MachineryMaintenanceEvent.company_id == company_id,
+            MachineryMaintenanceEvent.machinery_asset_id == asset_id,
+            MachineryMaintenanceEvent.status == "completed",
+        )
+    ).all()
+    external = db.scalars(
+        select(MachineryExternalServiceRecord).where(
+            MachineryExternalServiceRecord.company_id == company_id,
+            MachineryExternalServiceRecord.machinery_asset_id == asset_id,
+        )
+    ).all()
+    entries = [
+        {
+            "record_id": str(event.id), "source": "internal",
+            "service_date": (event.performed_at or event.started_at or event.created_at).date().isoformat(),
+            "service_type": "scheduled_service",
+            "provider_name": "Internal workshop",
+            "work_performed": event.notes,
+            "reference": event.maintenance_reference,
+            "meter_type": event.due_meter_type,
+            "meter_reading_value": str(event.performed_meter_value) if event.performed_meter_value is not None else None,
+            "service_cost": None, "currency_code": None,
+        }
+        for event in internal
+    ]
+    entries.extend(
+        {
+            "record_id": str(record.id), "source": "external",
+            "service_date": record.service_date.isoformat(),
+            "service_type": record.service_type,
+            "provider_name": record.provider_name,
+            "work_performed": record.work_performed,
+            "reference": record.service_reference,
+            "meter_type": record.meter_type,
+            "meter_reading_value": str(record.meter_reading_value) if record.meter_reading_value is not None else None,
+            "service_cost": str(record.service_cost) if record.service_cost is not None else None,
+            "currency_code": record.currency_code,
+        }
+        for record in external
+    )
+    entries.sort(key=lambda item: (item["service_date"], item["record_id"]), reverse=True)
+    return entries[offset:offset + limit]
