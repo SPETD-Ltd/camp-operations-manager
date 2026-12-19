@@ -242,3 +242,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify that cancellation closes the active mechanic assignment at the exact cancellation timestamp.
 - **Validation:** Pending focused local API test.
 - Draft PR: pending focused local validation; target `feat/machinery-repair-cancellation-closeout-evidence`.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-assignment-overlap-protection`
+- Base: `feat/machinery-repair-assignment-closeout`
+- Scope: prevent one mechanic from being assigned to multiple repair work orders over overlapping time periods.
+- Implementation: assignment creation locks the active employee row to serialize competing assignment attempts, then checks the employee's company-scoped assignment history. An assignment whose end is absent or at/after the proposed start blocks the new assignment with HTTP 409. Previously ended assignments remain reusable after their end timestamp.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` with a second repair work order and verifies that the same mechanic cannot be assigned to both concurrently.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#194 — Prevent overlapping mechanic assignments](https://github.com/SPETD-Ltd/camp-operations-manager/pull/194), targeting `feat/machinery-repair-assignment-closeout`; open, draft and unmerged.

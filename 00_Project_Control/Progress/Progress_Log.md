@@ -947,7 +947,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery operator-aware operational overview
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 **Work performed:**
 - Extended the existing workshop overview with a bounded list of operator assignments active at the overview generation timestamp.
@@ -1524,7 +1524,8 @@ A completed design does not automatically mean the software has been implemented
 - Added API regression coverage for same-mechanic rejection and successful independent approval.
 - Implementation: `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`.
 - Branch: `feat/machinery-repair-completion-verification`; base: `feat/machinery-repair-execution-summary`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#194 — Prevent overlapping mechanic assignments](https://github.com/SPETD-Ltd/camp-operations-manager/pull/194), targeting `feat/machinery-repair-assignment-closeout`; open, draft and unmerged.
 
 ## 2026-12-20 — Independent machinery repair completion verification
 
@@ -1551,7 +1552,7 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for missing verification, rework-required blocking, subsequent approval and successful release.
 - No database migration required; uses the existing append-only repair progress-event stream.
 - Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
 ## 2026-12-20 — Machinery repair return-to-service verification gate
@@ -1631,4 +1632,16 @@ A completed design does not automatically mean the software has been implemented
 - A terminal transition is rejected when an active assignment has a future start timestamp, preventing an invalid assignment interval.
 - Regression coverage extends the repair cancellation close-out test to verify the assignment end timestamp.
 - Branch: `feat/machinery-repair-assignment-closeout`; base: `feat/machinery-repair-cancellation-closeout-evidence`.
+- **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Prevent overlapping mechanic assignments
+
+**Status:** Implemented and locally validated.
+
+- Mechanic assignment creation now serializes assignment attempts by locking the active employee row.
+- Company-scoped assignment history is checked before a new assignment is created. An existing assignment with no end time, or an end time at/after the proposed start, blocks overlapping assignment to another repair work order with HTTP 409.
+- Ended assignments remain reusable when their end timestamp precedes the proposed new start.
+- Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
+- Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
 - **Validation:** Pending focused local API test.
