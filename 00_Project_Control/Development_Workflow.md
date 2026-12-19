@@ -306,3 +306,13 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 ### Current next-step checkpoint
 
 Continue machinery repair labour controls on a new feature branch stacked on `feat/machinery-repair-labour-overlap-protection`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-approval`
+- Base: `feat/machinery-repair-labour-overlap-protection`
+- Scope: enforce the append-only contract of machinery repair labour evidence at the PostgreSQL boundary.
+- Implementation: migration `f4c8a2d6e190` adds a database trigger rejecting UPDATE and DELETE operations on repair labour entries. Test fixture cleanup explicitly disables user triggers for this protected evidence table, matching existing guarded-history cleanup.
+- Regression coverage extends the focused repair labour API test with direct SQL attempts to alter and delete a recorded entry.
+- **Validation:** Pending focused local API test and migration upgrade.
