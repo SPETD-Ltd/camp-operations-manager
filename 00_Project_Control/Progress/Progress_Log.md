@@ -1695,3 +1695,14 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-repair-labour-overlap-protection`; base: `feat/machinery-repair-labour-interval-boundaries`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 9.67s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Protect machinery repair labour evidence from mutation
+
+**Status:** Implemented; focused local validation pending.
+
+- Added migration `f4c8a2d6e190` to reject direct database UPDATE and DELETE operations on `machinery_repair_labour_entries`, enforcing the model's append-only evidence contract below the API layer.
+- Extended the focused repair labour API test to attempt both mutations through SQL and assert database rejection.
+- Updated test fixture cleanup to disable user triggers while removing the protected labour rows, consistent with existing append-only event-history cleanup.
+- Branch: `feat/machinery-repair-labour-approval`; base: `feat/machinery-repair-labour-overlap-protection`.
+- **Validation:** Pending focused local API test and migration upgrade.
