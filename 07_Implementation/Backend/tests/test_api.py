@@ -20051,3 +20051,67 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     assert record["status"] == "assessed"
     assert record["resolved_at"] is None
     assert record["resolution_notes"] is None
+
+
+def test_machinery_inspection_records_structured_checklist_evidence(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "INSPECT-CHECKLIST-001", "name": "Checklist Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+
+    with SessionLocal() as db:
+        inspector = Employee(
+            company_id=company_id, employee_number="INSPECT-CHECKLIST-EMP-01",
+            first_name="Workshop", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
+        inspector_id = str(inspector.id)
+
+    endpoint = (
+        f"/api/v1/companies/{company_id}/machinery/assets/"
+        f"{asset.json()['id']}/inspections"
+    )
+    payload = {
+        "inspector_employee_id": inspector_id,
+        "inspection_type": "pre_start",
+        "inspected_at": datetime.now(timezone.utc).isoformat(),
+        "machine_condition": "minor_defects",
+        "outcome": "further_attention",
+        "summary": "Pre-start checks identified a loose mirror.",
+        "checklist_results": [
+            {"item_code": "engine.oil", "label": "Engine oil level",
+             "result": "pass", "notes": "Within operating range."},
+            {"item_code": "mirrors", "label": "Mirrors and visibility",
+             "result": "fail", "notes": "Left mirror bracket loose."},
+            {"item_code": "horn", "label": "Horn operation",
+             "result": "not_checked"},
+        ],
+    }
+    created = client.post(endpoint, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    saved = created.json()["checklist_results"]
+    assert len(saved) == 3
+    assert [item["result"] for item in saved] == ["pass", "fail", "not_checked"]
+    assert saved[1]["notes"] == "Left mirror bracket loose."
+
+    invalid = {**payload, "outcome": "ready"}
+    rejected = client.post(endpoint, headers=headers, json=invalid)
+    assert rejected.status_code == 422, rejected.text
+
+    duplicate = {**payload, "checklist_results": [
+        {"item_code": "ENGINE.OIL", "label": "Engine oil", "result": "pass"},
+        {"item_code": "engine.oil", "label": "Oil level", "result": "pass"},
+    ]}
+    rejected_duplicate = client.post(endpoint, headers=headers, json=duplicate)
+    assert rejected_duplicate.status_code == 422, rejected_duplicate.text

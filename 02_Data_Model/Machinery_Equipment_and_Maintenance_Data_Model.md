@@ -1618,3 +1618,21 @@ A machinery breakdown may have multiple repair work orders linked to it. Closing
 This keeps breakdown-level resolution aligned with all linked work orders and avoids treating a partial repair close-out as full restoration. Existing relationships and status constraints are reused; no migration or sync-policy change is introduced.
 
 **Implementation:** `app/api/machinery_workshop.py`; test `test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal`.
+
+
+## Structured machinery inspection checklist evidence — 19 December 2026
+
+**Status:** Implemented; focused API validation pending.
+
+Machinery inspections can now capture a structured checklist alongside the overall condition and outcome. Each submitted item stores a stable item code, a label snapshot, a result and optional notes. The item snapshot remains part of the inspection record, so later wording changes do not rewrite historical evidence.
+
+- Supported results: `pass`, `fail`, `not_applicable` and `not_checked`.
+- Up to 100 checklist items may be recorded on one inspection.
+- Item codes must be unique within an inspection, case-insensitively.
+- A failed item cannot be submitted with an overall outcome of `ready` or `ready_with_restrictions`; the inspection must record an attention or not-ready outcome.
+- Checklist details are returned with the inspection and included in the inspection audit event as item/failure counts.
+- Existing inspections receive an empty checklist by migration and remain readable.
+
+This captures structured inspection evidence without prematurely introducing a company-managed template editor or assuming every machinery category has the same checklist. Template libraries, versioning and category-specific defaults remain a later workflow.
+
+**Implementation:** `MachineryInspection.checklist_results` JSONB field; `MachineryInspectionChecklistItem` request/read schema; migration `d4a7b91e2c63`; test `test_machinery_inspection_records_structured_checklist_evidence`.

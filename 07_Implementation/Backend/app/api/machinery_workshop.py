@@ -86,6 +86,8 @@ def create_inspection(
                "machinery_inspection.recorded", {
                    "asset_id": str(asset_id), "inspection_type": inspection.inspection_type,
                    "outcome": inspection.outcome, "machine_condition": inspection.machine_condition,
+                   "checklist_item_count": len(inspection.checklist_results or []),
+                   "failed_checklist_item_count": sum(1 for item in (inspection.checklist_results or []) if item.get("result") == "fail"),
                })
         db.commit()
         db.refresh(inspection)

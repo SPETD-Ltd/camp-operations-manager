@@ -18,6 +18,23 @@ def _clean(value: str) -> str:
     return value
 
 
+class MachineryInspectionChecklistItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_code: str = Field(min_length=1, max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+    label: str = Field(min_length=1, max_length=200)
+    result: Literal["pass", "fail", "not_applicable", "not_checked"]
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value): return _clean(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return value.strip() if value is not None else value
+
+
 class MachineryInspectionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     inspector_employee_id: UUID
@@ -30,15 +47,21 @@ class MachineryInspectionCreate(BaseModel):
     summary: str | None = Field(default=None, max_length=5000)
     recommended_action: str | None = Field(default=None, max_length=5000)
     restrictions: str | None = Field(default=None, max_length=5000)
+    checklist_results: list[MachineryInspectionChecklistItem] = Field(default_factory=list, max_length=100)
 
     @field_validator("inspected_at")
     @classmethod
     def timestamp_aware(cls, value): return _aware(value)
 
     @model_validator(mode="after")
-    def restrictions_required(self):
+    def inspection_evidence_consistent(self):
         if self.outcome == "ready_with_restrictions" and not (self.restrictions or "").strip():
             raise ValueError("Restrictions are required for restricted readiness")
+        codes = [item.item_code.casefold() for item in self.checklist_results]
+        if len(codes) != len(set(codes)):
+            raise ValueError("Checklist item codes must be unique within an inspection")
+        if any(item.result == "fail" for item in self.checklist_results) and self.outcome in ("ready", "ready_with_restrictions"):
+            raise ValueError("A failed checklist item requires an attention or not-ready inspection outcome")
         return self
 
 
@@ -57,6 +80,7 @@ class MachineryInspectionRead(BaseModel):
     summary: str | None
     recommended_action: str | None
     restrictions: str | None
+    checklist_results: list[MachineryInspectionChecklistItem]
 
 
 class MachineryBreakdownCreate(BaseModel):
