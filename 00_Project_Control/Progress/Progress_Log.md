@@ -1789,3 +1789,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` with missing-reading and regressive-reading rejection, persisted final readings across the rework cycle, and supplies final readings to the existing parts close-out completion test.
 - **Validation:** Pending focused local API test.
 - Draft PR: pending focused local validation; target `feat/machinery-repair-post-closeout-write-guard`.
+
+
+## 20 December 2026 — Machinery repair close-out meter reading gate (validated)
+
+- Branch: `feat/machinery-repair-closeout-meter-reading-gate`; base: `feat/machinery-repair-post-closeout-write-guard`.
+- Repair completion for metered machinery requires a nonnegative final meter value. The API compares it with the latest valid company/asset/meter observation after applying corrections and excluding voided readings; a decrease is rejected. Successful completion appends an attributable meter observation at the completion timestamp. Rework requires a fresh nondecreasing final value. Unmetered machinery rejects unnecessary final values. Existing close-out controls remain active. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_completion_requires_recorded_test_results or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 247 deselected in 11.39s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: #203, targeting `feat/machinery-repair-post-closeout-write-guard`; open, draft and unmerged.
