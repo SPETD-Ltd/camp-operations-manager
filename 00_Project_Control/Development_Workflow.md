@@ -48,35 +48,35 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance execution summary is complete and locally validated. The next feature is ready to begin.
+**State:** Machinery maintenance execution summary is complete and locally validated. The next feature is structured maintenance completion findings and follow-up records.
 
 ### Most recently completed feature
 
-- Branch: `feat/machinery-maintenance-parts-issue-linkage`
-- Base branch: `feat/machinery-maintenance-labour-records`
-- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q` — **14 passed, 227 deselected in 21.66s**.
-- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `c84f1a7d9e20` was applied successfully before validation.
-- Focused attribution test: **1 passed, 240 deselected in 6.52s**.
-- Progress Log updated with the implementation and validation details.
-- Draft PR: [#175 — Add machinery maintenance parts issue linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/175), targeting `feat/machinery-maintenance-labour-records`; open, draft and unmerged.
+- Branch: `feat/machinery-maintenance-execution-summary`
+- Base: `feat/machinery-maintenance-parts-issue-linkage`
+- Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**.
+- Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#176 — Add machinery maintenance execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/176), targeting `feat/machinery-maintenance-parts-issue-linkage`; open, draft and unmerged.
+- Progress Log records the implementation and exact local validation.
 
 ### Current feature branch
 
-- Branch: `feat/machinery-maintenance-execution-summary`
-- Base: `feat/machinery-maintenance-parts-issue-linkage`
-- Worktree to create: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-execution-summary-test-20261219`
-- Feature direction: add a read-only maintenance-event execution summary combining recorded labour and linked parts issues. Preserve source records as authoritative; report labour duration and parts issued by item/unit without inventing consumption, valuation or payroll cost.
-- Implementation: read-only event execution summary groups recorded labour by employee and parts by item/unit; source records remain authoritative. No cost, consumption, stock movement, migration or sync-policy inference.
-- Focused local validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 240 deselected in 5.92s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
-- Draft PR: pending creation, targeting `feat/machinery-maintenance-parts-issue-linkage`.
+- Branch: `feat/machinery-maintenance-completion-findings`
+- Base: `feat/machinery-maintenance-execution-summary`
+- Feature direction: add structured, append-only findings and follow-up recommendations to maintenance completion records, with company-scoped ownership, permissions, audit events and event-level history. Keep findings distinct from formally raised defects and do not automatically change machinery readiness or create work orders.
+- Implementation and focused local validation: pending.
 
 ### Immediate next steps
 
-1. Create a draft PR targeting `feat/machinery-maintenance-parts-issue-linkage`; keep it open and unmerged.
-2. Continue to the next feature without re-auditing green modules.
+1. Implement structured maintenance completion findings/follow-up records, tests and data-model documentation.
+2. Update the Progress Log and handover checkpoint.
+3. Request one focused guarded local API test.
+4. After green validation, create a draft PR targeting `feat/machinery-maintenance-execution-summary`; keep it open and unmerged.
+5. Continue to the next feature without re-auditing green modules.
 
 ### Previous green checkpoints
 
+- [#175 — Add machinery maintenance parts issue linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/175), open, draft and unmerged; **14 passed, 227 deselected in 21.66s**.
 - [#174 — Add machinery maintenance labour records](https://github.com/SPETD-Ltd/camp-operations-manager/pull/174), open, draft and unmerged; **1 passed, 239 deselected in 6.49s**.
 - [#173 — Effective-meter maintenance due-status projection](https://github.com/SPETD-Ltd/camp-operations-manager/pull/173), open, draft and unmerged.
 - [#172 — Machinery maintenance plan event generation](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), open, draft and unmerged.
