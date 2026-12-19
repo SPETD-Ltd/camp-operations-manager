@@ -764,6 +764,7 @@ def transition_repair(
         defect = db.scalar(select(MachineryDefect).where(
             MachineryDefect.id == link.defect_id, MachineryDefect.company_id == company_id
         ).with_for_update())
+        previous_defect_status = defect.status if defect else None
         if defect and payload.status == "in_progress":
             defect.status = "in_repair"
         elif defect and payload.status in ("returned_to_service", "cancelled"):
@@ -805,6 +806,17 @@ def transition_repair(
                 defect.status = "resolved"
                 defect.resolved_at = payload.recorded_at
                 defect.resolution_notes = payload.notes
+        if defect and defect.status != previous_defect_status:
+            db.add(MachineryDefectLifecycleEvent(
+                company_id=company_id,
+                defect_id=defect.id,
+                recorded_by_employee_id=employee.id,
+                created_by_user_id=auth.user.id,
+                previous_status=previous_defect_status,
+                new_status=defect.status,
+                recorded_at=payload.recorded_at,
+                notes=f"Updated through repair {repair.repair_code}: {payload.notes}",
+            ))
     _audit(db, auth, request, company_id, "machinery_repair", repair.id,
            "machinery_repair.status_changed", {
                "previous_status": previous, "new_status": payload.status,
