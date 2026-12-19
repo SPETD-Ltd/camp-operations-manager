@@ -218,6 +218,19 @@ class MachineryDefectCreate(BaseModel):
         return self
 
 
+class MachineryDefectLifecycleEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    defect_id: UUID
+    recorded_by_employee_id: UUID
+    previous_status: str
+    new_status: str
+    recorded_at: datetime
+    notes: str
+    created_at: datetime
+
+
 class MachineryDefectTransition(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["assessed", "repair_planned", "in_repair", "resolved", "accepted_risk", "closed"]
