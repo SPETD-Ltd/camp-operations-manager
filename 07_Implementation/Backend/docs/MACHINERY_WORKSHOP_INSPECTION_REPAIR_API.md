@@ -78,3 +78,8 @@ A defect cannot transition to `closed` while any linked repair work order remain
 ## Safety-related accepted-risk defect closeout
 
 A safety-related defect accepted as risk may be closed only while a current formal operational restriction still applies to the same machine at the recorded closure time. If the restriction has expired or been cleared, closure is rejected until a current restriction is established. Non-safety accepted-risk defects are unaffected.
+
+
+## Defect resolution evidence
+
+A standalone transition to `resolved` requires nonblank notes describing the corrective action or resolution evidence. The API rejects empty or whitespace-only notes with HTTP 422 before changing defect state or appending a lifecycle event. Defects resolved through the linked repair and handover workflow continue to use that workflow's recorded evidence.

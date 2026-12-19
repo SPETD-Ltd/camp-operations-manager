@@ -506,3 +506,11 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Scope: preserve formal machine restrictions through closure of safety-related accepted-risk defects. Closure requires a current restriction at the recorded closeout time.
 - Regression: test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expires.
 - Validation: pending focused local API test.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-resolution-evidence-required`; base: `feat/machinery-defect-accepted-risk-closeout-restriction-guard`.
+- Standalone machinery defect resolution now requires nonblank corrective-action or resolution evidence in the lifecycle notes. Empty and whitespace-only evidence is rejected with HTTP 422 before the defect state or lifecycle history is changed. Repair-driven resolution after acknowledged handover remains unchanged.
+- Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
+- **Validation:** Pending focused local API test.

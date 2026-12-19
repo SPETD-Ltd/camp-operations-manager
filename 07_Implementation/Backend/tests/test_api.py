@@ -19377,6 +19377,13 @@ def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
         db.add(employee)
         db.commit()
         employee_id = str(employee.id)
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc).isoformat()
     inspection = client.post(
@@ -19600,7 +19607,14 @@ def test_machinery_operational_overview_summarises_workshop_backlog(api_context)
                             first_name="Overview", last_name="Operator")
         db.add(employee)
         db.commit()
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc).isoformat()
     breakdown = client.post(
@@ -20232,9 +20246,14 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
             company_id=company_id, employee_number="DEFECT-LIFE-EMP-01",
             first_name="Defect", last_name="Technician",
         )
-        db.add(employee)
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add_all([employee, inspector])
         db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc)
     reported_at = now.isoformat()
@@ -20267,6 +20286,9 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assessed = transition("assessed", now + timedelta(seconds=2), "Bracket inspected")
     assert assessed.status_code == 200, assessed.text
     assert assessed.json()["status"] == "assessed"
+
+    missing_resolution_evidence = transition("resolved", now + timedelta(seconds=3), "   ")
+    assert missing_resolution_evidence.status_code == 422, missing_resolution_evidence.text
 
     resolved = transition("resolved", now + timedelta(seconds=3), "Mounting bracket secured and checked")
     assert resolved.status_code == 200, resolved.text
@@ -20366,6 +20388,31 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         repair_ids.append(created.json()["id"])
 
     def repair_transition(repair_id, status, second, readiness=None):
+        if status == "returned_to_service":
+            inspection = client.post(
+                f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/inspections",
+                headers=headers,
+                json={
+                    "inspector_employee_id": inspector_id,
+                    "inspection_type": "post_repair",
+                    "inspected_at": (now + timedelta(seconds=second - 0.5)).isoformat(),
+                    "machine_condition": "good",
+                    "outcome": "ready",
+                    "summary": "Independent post-repair inspection completed",
+                },
+            )
+            assert inspection.status_code == 201, inspection.text
+            verification = client.post(
+                f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+                headers=headers,
+                json={
+                    "verified_by_employee_id": inspector_id,
+                    "verified_at": (now + timedelta(seconds=second - 0.25)).isoformat(),
+                    "outcome": "approved",
+                    "notes": "Independent completion review approved the repair.",
+                },
+            )
+            assert verification.status_code == 201, verification.text
         payload = {
             "status": status,
             "recorded_by_employee_id": employee_id,
@@ -20374,10 +20421,25 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         }
         if readiness is not None:
             payload["readiness_outcome"] = readiness
-        return client.post(
+        if status == "completed":
+            payload["test_results"] = "Post-repair operational test completed successfully"
+            payload["final_meter_reading_value"] = 0
+        response = client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers, json=payload,
         )
+        if status == "returned_to_service" and response.status_code == 200:
+            acknowledgement = client.post(
+                f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/handover-acknowledgements",
+                headers=headers,
+                json={
+                    "acknowledged_by_employee_id": inspector_id,
+                    "acknowledged_at": (now + timedelta(seconds=second + 0.5)).isoformat(),
+                    "notes": "Receiving operator independently acknowledged machine handover.",
+                },
+            )
+            assert acknowledgement.status_code == 201, acknowledgement.text
+        return response
 
     assert repair_transition(repair_ids[0], "assessed", 9).status_code == 200
     assert repair_transition(repair_ids[0], "in_progress", 10).status_code == 200
