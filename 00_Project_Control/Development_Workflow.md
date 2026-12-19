@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Draft PRs #179–#183 remain open, draft and unmerged. PR #183, `feat/machinery-breakdown-lifecycle-history`, is locally validated against #182. Current branch `feat/machinery-breakdown-repair-linkage` is stacked on #183; implementation is pending.
+**State:** Draft PRs #179–#184 remain open, draft and unmerged. PR #184, `feat/machinery-breakdown-repair-linkage`, is locally validated against #183. Continue with the next focused machinery feature on a new branch stacked on `feat/machinery-breakdown-repair-linkage`.
 
 ### Most recently completed feature
 
@@ -69,8 +69,8 @@
 
 ### Immediate next steps
 
-1. Implement and locally validate explicit company-scoped breakdown-to-repair linkage, preserving multiple repair attempts and lifecycle context.
-2. On green validation, record the exact result and create a draft PR targeting `feat/machinery-breakdown-lifecycle-history`; then continue to the next focused machinery feature.
+1. Continue machinery workflow development with repair close-out safety/readiness controls, building on the breakdown lifecycle and many-to-many repair linkage.
+2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-breakdown-repair-linkage`.
 
 
 
