@@ -20444,6 +20444,12 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             },
         )
         assert decided.status_code == 200, decided.text
+        reservation = db.scalar(select(InventoryStockReservation).where(
+            InventoryStockReservation.company_id == uuid.UUID(company_id),
+            InventoryStockReservation.request_line_id == request_line.id,
+            InventoryStockReservation.status == "active",
+        ))
+        assert reservation is not None
 
         transaction = InventoryStockTransaction(
             company_id=uuid.UUID(company_id),
@@ -20465,6 +20471,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             quantity=Decimal("185.500"),
             unit="litre",
             stock_request_line_id=request_line.id,
+            reservation_id=reservation.id,
         )
         db.add(line)
         db.flush()
