@@ -12,6 +12,7 @@ from app.models import (
     Employee,
     MachineryAsset,
     MachineryMaintenanceEvent,
+    MachineryMaintenanceFinding,
     MachineryMaintenancePlan,
     MachineryMeterReading,
     MachineryMeterReadingCorrection,
