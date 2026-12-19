@@ -1149,7 +1149,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery fuel issue attribution
 
-**Status:** Implementation in progress; local validation pending.
+**Status:** Implemented; focused local API validation passed.
 
 - Added a company-scoped machinery fuel attribution record linked to an exact posted inventory stock transaction line and its stock issue.
 - Fuel quantity, item, issue timestamp, source location, camp/site and project are derived from the authoritative inventory issue records; the operator must match the employee receiving the issue.
@@ -1160,4 +1160,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `MachineryFuelIssue`; migration `4d8b6a2c91ef`; `app/api/machinery_workshop.py`; `app/schemas/machinery_workshop.py`; machinery data model section 17.5.
 
-**Outstanding:** Focused API regression test, migration application and local validation.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q`: **1 passed, 232 deselected in 7.84s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `4d8b6a2c91ef` had been applied successfully.
