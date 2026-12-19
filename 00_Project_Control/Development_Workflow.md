@@ -497,3 +497,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Implementation: the defect transition endpoint rejects `closed` when an active linked repair exists, regardless of whether the defect is resolved or accepted-risk. Terminal repair dispositions remain eligible.
 - Regression test: `test_machinery_defect_cannot_close_while_linked_repair_is_active`.
 - **Validation:** pending focused local API test.
+
+
+### Current feature — 20 December 2026
+
+- Branch: feat/machinery-defect-accepted-risk-closeout-restriction-guard
+- Base: feat/machinery-defect-closeout-active-repair-guard
+- Scope: preserve formal machine restrictions through closure of safety-related accepted-risk defects. Closure requires a current restriction at the recorded closeout time.
+- Regression: test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expires.
+- Validation: pending focused local API test.
