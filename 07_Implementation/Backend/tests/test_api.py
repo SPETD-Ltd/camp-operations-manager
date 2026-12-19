@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry,
+    MachineryRepairLabourEntry, MachineryFuelIssue,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -339,6 +339,7 @@ def api_context():
             db.execute(text(f"ALTER TABLE {table_name} ENABLE TRIGGER USER"))
             db.commit()
 
+        delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
@@ -20362,3 +20363,132 @@ def test_machinery_external_service_records_join_internal_service_history(api_co
     invalid_currency = {**payload, "currency_code": "sbd"}
     rejected = client.post(f"{base}/external-services", headers=headers, json=invalid_currency)
     assert rejected.status_code == 422, rejected.text
+
+
+def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context):
+    from app.database import SessionLocal
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    user_id = uuid.UUID(api_context["user_id"])
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "FUEL-LINK-001", "name": "Fuel Link Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        operator = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"FUEL-OP-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Fuel", last_name="Operator",
+        )
+        item = InventoryItem(
+            company_id=uuid.UUID(company_id),
+            item_code=f"DIESEL-{uuid.uuid4().hex[:8].upper()}",
+            name="Diesel",
+            category="Fuel",
+            stock_method="volume",
+            base_unit="litre",
+            created_by_user_id=user_id,
+        )
+        location = InventoryLocation(
+            company_id=uuid.UUID(company_id),
+            location_code=f"TANK-{uuid.uuid4().hex[:8].upper()}",
+            name="Main diesel tank",
+            location_type="storage_area",
+            created_by_user_id=user_id,
+        )
+        db.add_all([operator, item, location])
+        db.flush()
+        stock_request = InventoryStockRequest(
+            company_id=uuid.UUID(company_id),
+            request_code=f"FUEL-REQ-{uuid.uuid4().hex[:8].upper()}",
+            requested_by_employee_id=operator.id,
+            requested_at=now,
+            purpose="Fuel issue for machinery operation",
+            status="approved",
+            created_by_user_id=user_id,
+            approved_by_user_id=user_id,
+            approved_at=now,
+        )
+        db.add(stock_request)
+        transaction = InventoryStockTransaction(
+            company_id=uuid.UUID(company_id),
+            transaction_code=f"FUEL-TXN-{uuid.uuid4().hex[:8].upper()}",
+            transaction_type="issue",
+            status="posted",
+            occurred_at=now,
+            created_by_user_id=user_id,
+            posted_at=now,
+            posted_by_user_id=user_id,
+        )
+        db.add(transaction)
+        db.flush()
+        stock_issue = InventoryStockIssue(
+            company_id=uuid.UUID(company_id),
+            issue_code=f"FUEL-ISS-{uuid.uuid4().hex[:8].upper()}",
+            request_id=stock_request.id,
+            location_id=location.id,
+            issued_at=now,
+            issued_to_employee_id=operator.id,
+            stock_transaction_id=transaction.id,
+            status="posted",
+            created_by_user_id=user_id,
+            issued_by_user_id=user_id,
+        )
+        line = InventoryStockTransactionLine(
+            company_id=uuid.UUID(company_id),
+            transaction_id=transaction.id,
+            line_number=1,
+            item_id=item.id,
+            movement_type="issue",
+            from_location_id=location.id,
+            quantity=Decimal("185.500"),
+            unit="litre",
+        )
+        db.add_all([stock_issue, line])
+        db.commit()
+        line_id = str(line.id)
+        operator_id = str(operator.id)
+        item_id = str(item.id)
+        location_id = str(location.id)
+        issue_id = str(stock_issue.id)
+
+    base = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/fuel-issues"
+    payload = {
+        "stock_transaction_line_id": line_id,
+        "operator_employee_id": operator_id,
+        "meter_type": "hour_meter",
+        "meter_reading_value": "842.5",
+        "measurement_method": "metered",
+        "notes": "Pump meter reading recorded at issue.",
+    }
+    created = client.post(base, headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["stock_issue_id"] == issue_id
+    assert record["stock_transaction_line_id"] == line_id
+    assert record["item_id"] == item_id
+    assert record["source_location_id"] == location_id
+    assert record["quantity_litres"] == "185.500"
+    assert record["operator_employee_id"] == operator_id
+    assert record["meter_reading_value"] == "842.50"
+    assert record["measurement_method"] == "metered"
+
+    listed = client.get(base, headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()] == [record["id"]]
+
+    duplicate = client.post(base, headers=headers, json=payload)
+    assert duplicate.status_code == 409, duplicate.text
+
+    invalid_meter = {**payload, "meter_reading_value": None}
+    rejected = client.post(base, headers=headers, json=invalid_meter)
+    assert rejected.status_code == 422, rejected.text
+
