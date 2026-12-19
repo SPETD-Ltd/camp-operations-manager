@@ -2134,7 +2134,7 @@ def list_machinery_fuel_issue_meter_intervals(
                 "unit": unit,
                 "litres_issued": litres_issued,
                 "litres_issued_per_meter_unit": (
-                    litres_issued / meter_delta if increasing else None
+                    round(litres_issued / meter_delta, 3) if increasing else None
                 ),
                 "interval_status": "valid" if increasing else "non_increasing_meter",
                 "measure": "issued_quantity_per_meter_interval_not_consumption",
