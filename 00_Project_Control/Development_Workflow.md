@@ -146,6 +146,6 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Base: `feat/machinery-repair-clearance-safety-controls`
 - Implementation: added `GET /companies/{company_id}/machinery/repairs/{repair_id}/execution-summary`, grouping labour by employee and parts by item/unit. The response reports repair status and lifecycle timestamps, total recorded labour minutes, issued parts quantities, and the explicit measure `issued_quantity_not_consumption`.
 - Regression coverage extends the repair labour and posted inventory parts attribution tests.
-- **Validation:** Pending focused local API test.
-- Draft PR: pending local validation.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_labour_entries_are_attributable_and_assignment_scoped or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 246 deselected in 15.43s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#186 — Add machinery repair execution summary](https://github.com/SPETD-Ltd/camp-operations-manager/pull/186), targeting `feat/machinery-repair-clearance-safety-controls`; open, draft and unmerged.
 
