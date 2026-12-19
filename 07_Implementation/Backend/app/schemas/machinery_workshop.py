@@ -188,6 +188,20 @@ class MachineryBreakdownRead(BaseModel):
     resolution_notes: str | None
 
 
+class MachineryBreakdownLifecycleEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    breakdown_id: UUID
+    previous_status: str | None
+    new_status: str
+    recorded_by_employee_id: UUID | None
+    created_by_user_id: UUID
+    recorded_at: datetime
+    notes: str
+    created_at: datetime
+
+
 class MachineryDefectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reported_by_employee_id: UUID
