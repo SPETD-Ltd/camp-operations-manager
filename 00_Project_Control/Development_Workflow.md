@@ -604,3 +604,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-closeout-evidence-required`.
 - Next, strengthen the terminal defect workflow with a focused control that ensures closed defects cannot be reopened or mutated through alternate lifecycle/assignment paths.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-independent-closeout-review`; base: `feat/machinery-defect-closeout-evidence-required`.
+- Scope: require an independent employee to perform final machinery defect closeout review.
+- Implementation: a defect cannot transition to `closed` when the closing employee is the original reporter or current assignee. The closeout event remains attributable to the independent reviewer in the append-only lifecycle history. Existing evidence, linked-repair, chronology and safety-restriction guards remain active. No migration required.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to reject same-person closeout without changing state, then accept closeout by a different employee and verify reviewer attribution.
+- **Validation:** Pending focused local API test.
