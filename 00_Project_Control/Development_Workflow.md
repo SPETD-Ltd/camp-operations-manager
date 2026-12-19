@@ -488,3 +488,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Implementation: every defect transition now checks the latest company-scoped lifecycle event and rejects an event timestamp that is equal to or earlier than the latest recorded transition. The original defect report timestamp remains the lower bound. Assignment events remain a separate stream.
 - Regression coverage extends `test_machinery_defect_assignments_are_attributed_and_append_only` with a backdated lifecycle transition attempt.
 - **Validation:** Pending focused local API test.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-closeout-active-repair-guard`; base: `feat/machinery-defect-lifecycle-chronology-guard`.
+- Scope: prevent defect closure while any linked repair work order remains active.
+- Implementation: the defect transition endpoint rejects `closed` when an active linked repair exists, regardless of whether the defect is resolved or accepted-risk. Terminal repair dispositions remain eligible.
+- Regression test: `test_machinery_defect_cannot_close_while_linked_repair_is_active`.
+- **Validation:** pending focused local API test.
