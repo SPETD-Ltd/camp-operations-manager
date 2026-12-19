@@ -92,7 +92,7 @@ from app.models import (
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
-    MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
