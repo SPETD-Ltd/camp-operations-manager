@@ -19794,6 +19794,20 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     assert filtered.status_code == 200
     assert len(filtered.json()) == 1
 
+    summary = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
+        headers=headers,
+    )
+    assert summary.status_code == 200, summary.text
+    summary_data = summary.json()
+    assert summary_data["repair_id"] == repair_id
+    assert summary_data["labour_entry_count"] == 1
+    assert summary_data["total_labour_minutes"] == 90
+    assert summary_data["labour_by_employee"][0]["employee_id"] == mechanic_id
+    assert summary_data["parts_issue_count"] == 0
+    assert summary_data["parts_issued"] == []
+    assert summary_data["measure"] == "issued_quantity_not_consumption"
+
     wrong_mechanic = client.post(
         labour_url, headers=headers,
         json={**payload, "employee_id": unassigned_id},
@@ -21169,6 +21183,21 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     listed = client.get(base, headers=headers)
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()] == [record["id"]]
+
+    summary = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/execution-summary",
+        headers=headers,
+    )
+    assert summary.status_code == 200, summary.text
+    summary_data = summary.json()
+    assert summary_data["repair_id"] == repair_id
+    assert summary_data["labour_entry_count"] == 0
+    assert summary_data["total_labour_minutes"] == 0
+    assert summary_data["parts_issue_count"] == 1
+    assert summary_data["parts_issued"][0]["item_id"] == item_id
+    assert summary_data["parts_issued"][0]["unit"] == "each"
+    assert summary_data["parts_issued"][0]["quantity_issued"] == "185.500"
+    assert summary_data["measure"] == "issued_quantity_not_consumption"
 
     summary = client.get(f"{base}/summary", headers=headers)
     assert summary.status_code == 200, summary.text
