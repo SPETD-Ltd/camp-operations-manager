@@ -22725,6 +22725,13 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     transition_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
     now = datetime.now(timezone.utc)
 
+    assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments",
+        headers=headers,
+        json={"employee_id": employee_id, "assigned_at": now.isoformat(), "role": "lead mechanic"},
+    )
+    assert assignment.status_code == 201, assignment.text
+
     assessed = client.post(
         transition_url,
         headers=headers,
@@ -22752,6 +22759,12 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     assert cancelled.json()["status"] == "cancelled"
     assert datetime.fromisoformat(cancelled.json()["cancelled_at"].replace("Z", "+00:00")) == cancelled_at
     assert cancelled.json()["cancelled_by_employee_id"] == employee_id
+    assignments = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignments",
+        headers=headers,
+    )
+    assert assignments.status_code == 200, assignments.text
+    assert assignments.json()[0]["unassigned_at"] == cancelled_at.isoformat().replace("+00:00", "Z") or datetime.fromisoformat(assignments.json()[0]["unassigned_at"].replace("Z", "+00:00")) == cancelled_at
 
     reopened = client.post(
         transition_url,
