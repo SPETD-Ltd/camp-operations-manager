@@ -69,8 +69,8 @@
 
 ### Immediate next steps
 
-1. Continue machinery workflow development with repair close-out safety/readiness controls, building on the breakdown lifecycle and many-to-many repair linkage.
-2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-breakdown-repair-linkage`.
+1. Continue machinery workflow development with operational release controls, building on repair completion evidence and machine safety restrictions.
+2. Keep the next feature focused, with meaningful API regression coverage; stack its draft PR on `feat/machinery-repair-clearance-safety-controls`.
 
 
 
@@ -90,11 +90,19 @@
 - **Validation:** `alembic upgrade heads` applied migration `4c9e7a1d6b30`; `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q` — **1 passed, 245 deselected in 9.30s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#183 — Add append-only machinery breakdown lifecycle history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/183), targeting `feat/machinery-defect-assignment-history`; open, draft and unmerged.
 
-### Current feature
+### Most recently completed feature
 
 - Branch: `feat/machinery-breakdown-repair-linkage`
 - Base: `feat/machinery-breakdown-lifecycle-history`
-- Scope: link breakdowns to repair work orders with explicit many-to-many linkage, preserving multiple repair attempts and preventing repair cancellation from silently losing breakdown context; add company-scoped validation and a focused API test.
+- Implementation: company-scoped many-to-many linkage between machinery breakdowns and repair work orders, with legacy singular-link backfill, bidirectional read endpoints, and close-out reconciliation against all active repair attempts.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_links_multiple_breakdowns_and_preserves_each_history -q` — **1 passed, 246 deselected in 8.41s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#184 — Add many-to-many machinery breakdown repair linkage](https://github.com/SPETD-Ltd/camp-operations-manager/pull/184), targeting `feat/machinery-breakdown-lifecycle-history`; open, draft and unmerged.
+
+### Current feature
+
+- Branch: `feat/machinery-repair-clearance-safety-controls`
+- Base: `feat/machinery-breakdown-repair-linkage`
+- Scope: require recorded test evidence before a repair can be completed, retaining the existing readiness-outcome requirement.
 
 ### Previous green checkpoints
 
@@ -112,3 +120,13 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - When a local test is required, send only the exact command and the minimum context needed to run it. Do not add a separate message before or after the command.
 - After the user supplies test output, continue development silently. Do not acknowledge green tests with a summary; update the project records and proceed to the next feature.
 - If no user action is required, send no message. A completed internal development step is not, by itself, a reason to interrupt the user.
+
+
+### Most recently completed feature
+
+- Branch: `feat/machinery-repair-clearance-safety-controls`
+- Base: `feat/machinery-breakdown-repair-linkage`
+- Implementation: repair completion now requires nonblank recorded test results as well as a readiness outcome. The API rejects completion without test evidence and accepts completion when the evidence is supplied. No migration required.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.46s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-breakdown-repair-linkage`.
+
