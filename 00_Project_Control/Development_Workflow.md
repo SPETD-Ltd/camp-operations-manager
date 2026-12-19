@@ -379,3 +379,12 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 - **Validation:** Pending migration upgrade and focused local API test.
 - Draft PR: pending local validation; target `feat/machinery-repair-labour-approval-gate`.
 
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-parts-closeout-gate`
+- Base: `feat/machinery-repair-parts-disposition`
+- Implementation: repair completion and cancellation now require every repair-attributed stock issue to reconcile exactly to posted/acknowledged stock returns plus its append-only installed/scrapped/retained disposition. The repair row lock and issue-row locks serialize close-out against repair issue/disposition writes. Inventory remains the authoritative movement ledger; no new stock movements or migration are introduced.
+- Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line`: completion is rejected while a 160.000-unit balance remains undispositioned after a 25.500-unit return, then succeeds after the disposition accounts for the balance.
+- **Validation:** Pending focused local API test.
