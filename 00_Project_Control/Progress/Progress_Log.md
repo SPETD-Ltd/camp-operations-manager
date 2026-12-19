@@ -1454,11 +1454,17 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-defect-assignment-history`; base: `feat/machinery-defect-lifecycle-history`.
 - **Validation:** `alembic upgrade heads` completed successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q` — **1 passed, 244 deselected in 5.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
-- Added append-only, company-scoped assignment events preserving the previous and new responsible employees, recording employee, authenticated user, effective timestamp and mandatory notes.
-- Initial assignments supplied when a defect is reported are captured in history. A dedicated assignment endpoint supports reassignment and unassignment while updating the current defect assignee.
-- Added paginated assignment history and audit events. Same-company active employee validation, no-op rejection and chronological timestamp enforcement prevent backdated or out-of-order history.
-- Database foreign keys protect defect, both assignees, recorder and authenticated company membership. A database trigger rejects UPDATE and DELETE.
-- Regression coverage checks initial assignment, reassignment, unassignment, invalid/no-op/backdated changes, attribution and database-level immutability.
-- Migration: `8d2f6a1c4b90`; base: `f3c8a1d6b920`.
-- Branch: `feat/machinery-defect-assignment-history`; base: `feat/machinery-defect-lifecycle-history`.
-- **Validation pending:** `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_assignments_are_attributed_and_append_only -q`.
+
+
+## 2026-12-19 — Machinery breakdown lifecycle history
+
+**Status:** Implemented; focused local migration and API validation pending.
+
+- Added append-only, company-scoped `machinery_breakdown_lifecycle_events` with previous/new status, effective timestamp, authenticated user, optional employee attribution and explanatory notes.
+- Initial breakdown reports create the first lifecycle event. Creating a linked repair records the transition to `repair_created`; repair return-to-service records resolution; cancellation returns an otherwise unserviced breakdown to assessment rather than falsely resolving it.
+- Added a paginated chronological read endpoint. Repair-driven transitions are checked against the latest recorded breakdown event to reject out-of-order history.
+- Database foreign keys enforce company ownership and a trigger rejects UPDATE and DELETE.
+- Regression coverage verifies initial reporting, repair creation, repair-driven resolution, attribution and database-level immutability. Test teardown explicitly removes immutable events before parent breakdowns.
+- Migration: `4c9e7a1d6b30`; base: `8d2f6a1c4b90`.
+- Branch: `feat/machinery-breakdown-lifecycle-history`; base: `feat/machinery-defect-assignment-history`.
+- **Validation pending:** `alembic upgrade heads`, then `./scripts/run_tests.sh tests/test_api.py -k machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only -q`.
