@@ -21775,3 +21775,80 @@ def test_machinery_maintenance_completion_findings_are_append_only_and_scoped(ap
         headers=headers, json=payload,
     )
     assert rejected.status_code == 409
+
+
+
+def test_machinery_maintenance_completion_verifications_are_append_only_and_scoped(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryMaintenanceEvent
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets", headers=headers,
+        json={"asset_code": "MAINT-VERIFY-001", "name": "Verification Test Loader", "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        mechanic = Employee(
+            company_id=uuid.UUID(company_id),
+            employee_number=f"MAINT-VERIFY-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Maintenance", last_name="Mechanic",
+        )
+        db.add(mechanic)
+        db.flush()
+        completed = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            status="completed", due_at=now - timedelta(days=1),
+            started_at=now - timedelta(hours=2), performed_at=now - timedelta(hours=1),
+            performed_by_employee_id=mechanic.id,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        unfinished = MachineryMaintenanceEvent(
+            company_id=uuid.UUID(company_id), machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            status="in_progress", due_at=now, started_at=now,
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add_all([completed, unfinished])
+        db.commit()
+        event_id, unfinished_id = str(completed.id), str(unfinished.id)
+
+    base = f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/verifications"
+    missing_reason = client.post(base, headers=headers, json={"verification_result": "rework_required"})
+    assert missing_reason.status_code == 422
+    accepted = client.post(base, headers=headers, json={"verification_result": "accepted"})
+    assert accepted.status_code == 201, accepted.text
+    record = accepted.json()
+    assert record["maintenance_event_id"] == event_id
+    assert record["verified_by_user_id"] == api_context["user_id"]
+    rework = client.post(base, headers=headers, json={
+        "verification_result": "rework_required",
+        "note": "The hydraulic hose clamp needs to be replaced before acceptance.",
+    })
+    assert rework.status_code == 201, rework.text
+    history = client.get(base, headers=headers)
+    assert history.status_code == 200
+    assert [item["verification_result"] for item in history.json()] == ["accepted", "rework_required"]
+
+    unfinished_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{unfinished_id}/verifications",
+        headers=headers, json={"verification_result": "accepted"},
+    )
+    assert unfinished_response.status_code == 409
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="machinery maintenance verifications are append-only"):
+            db.execute(text(
+                "UPDATE machinery_maintenance_verifications SET note = 'Changed' WHERE id = :id"
+            ), {"id": record["id"]})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="machinery maintenance verifications are append-only"):
+            db.execute(text(
+                "DELETE FROM machinery_maintenance_verifications WHERE id = :id"
+            ), {"id": record["id"]})
+        db.rollback()
