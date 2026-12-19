@@ -20372,6 +20372,11 @@ def test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted(
             "machine_condition": "good",
             "outcome": "ready",
             "checklist_template_id": second.json()["id"],
+            "checklist_results": [
+                {"item_code": "engine.oil", "label": "Engine oil level and leaks", "result": "pass"},
+                {"item_code": "hydraulics", "label": "Hydraulic hoses and connections", "result": "pass"},
+                {"item_code": "seatbelt", "label": "Seatbelt condition", "result": "not_applicable", "notes": "Not fitted to this model."},
+            ],
         },
     )
     assert inspection.status_code == 201, inspection.text
@@ -20381,8 +20386,54 @@ def test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted(
     assert [item["item_code"] for item in saved["checklist_results"]] == [
         "engine.oil", "hydraulics", "seatbelt"
     ]
-    assert all(item["result"] == "not_checked" for item in saved["checklist_results"])
+    assert [item["result"] for item in saved["checklist_results"]] == ["pass", "pass", "not_applicable"]
     assert saved["checklist_results"][0]["label"] == "Engine oil level and leaks"
+
+    valid_checklist = {
+        "inspector_employee_id": inspector_id,
+        "inspection_type": "pre_start",
+        "inspected_at": datetime.now(timezone.utc).isoformat(),
+        "machine_condition": "good",
+        "outcome": "ready",
+        "checklist_template_id": second.json()["id"],
+        "checklist_results": [
+            {"item_code": "engine.oil", "label": "Engine oil level and leaks", "result": "pass"},
+            {"item_code": "hydraulics", "label": "Hydraulic hoses and connections", "result": "pass"},
+            {"item_code": "seatbelt", "label": "Seatbelt condition", "result": "not_applicable", "notes": "Not fitted to this model."},
+        ],
+    }
+    invalid_result_sets = [
+        valid_checklist["checklist_results"][:-1],
+        valid_checklist["checklist_results"] + [
+            {"item_code": "extra", "label": "Unexpected item", "result": "pass"}
+        ],
+        [
+            {**valid_checklist["checklist_results"][0], "label": "Altered label"},
+            *valid_checklist["checklist_results"][1:],
+        ],
+        [
+            *valid_checklist["checklist_results"][:2],
+            {"item_code": "seatbelt", "label": "Seatbelt condition", "result": "not_checked"},
+        ],
+    ]
+    for invalid_results in invalid_result_sets:
+        rejected = client.post(
+            f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
+            headers=headers,
+            json={**valid_checklist, "checklist_results": invalid_results},
+        )
+        assert rejected.status_code == 422, rejected.text
+
+    failed_without_notes = [
+        {"item_code": "engine.oil", "label": "Engine oil level and leaks", "result": "fail"},
+        *valid_checklist["checklist_results"][1:],
+    ]
+    rejected = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
+        headers=headers,
+        json={**valid_checklist, "outcome": "further_attention", "checklist_results": failed_without_notes},
+    )
+    assert rejected.status_code == 422, rejected.text
 
     wrong_type = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",

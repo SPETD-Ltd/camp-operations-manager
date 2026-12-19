@@ -1397,3 +1397,16 @@ A completed design does not automatically mean the software has been implemented
 - Migration: `b62e4a1c9d70`; base: `feat/machinery-maintenance-completion-findings`.
 - **Validation:** `alembic upgrade heads` applied migration `b62e4a1c9d70`; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_verifications_are_append_only_and_scoped -q` — **1 passed, 242 deselected in 7.86s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Implementation: `MachineryMaintenanceVerification`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/verifications`.
+
+
+## 2026-12-19 — Machinery inspection checklist completion rules
+
+**Status:** Implemented and locally validated.
+
+- Template-backed inspections now require a submitted result for every item in the active, applicable checklist template. The API rejects empty, incomplete, unknown, and altered-label submissions; duplicate item codes are rejected by request validation.
+- Submitted template results are stored in template order with the original item code and label. `not_checked` is not accepted as a completed response; `pass`, `fail`, and `not_applicable` remain available.
+- Failed checklist items require explanatory notes. Existing validation continues to prevent a failed item from being recorded alongside a ready or ready-with-restrictions inspection outcome.
+- Manual checklist submissions remain available when no template is selected. No migration was required.
+- Regression coverage verifies successful completed template submission and rejects missing items, extra items, label tampering, unchecked items, and failed items without notes.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_inspection_checklist_templates_are_versioned_and_snapshotted or machinery_inspection_records_structured_checklist_evidence' -q` — **2 passed, 241 deselected in 12.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Branch: `feat/machinery-inspection-checklist-completion-rules`; base: `feat/machinery-maintenance-completion-verification`.

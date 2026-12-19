@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance completion verification is implemented and locally validated; draft PR #178 is the next integration checkpoint.
+**State:** Machinery inspection checklist completion rules are implemented and locally validated on `feat/machinery-inspection-checklist-completion-rules`, stacked on `feat/machinery-maintenance-completion-verification`. Draft PR #179 is the current checkpoint; continue directly with the next machinery feature without progress narration.
 
 ### Most recently completed feature
 
@@ -58,20 +58,19 @@
 - Validation: `alembic upgrade heads` successfully applied the migration; `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 8.17s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#177 — Add machinery maintenance completion findings](https://github.com/SPETD-Ltd/camp-operations-manager/pull/177), targeting `feat/machinery-maintenance-execution-summary`; open, draft and unmerged.
 
-### Current feature branch
+### Most recently completed feature
 
-- Branch: `feat/machinery-maintenance-completion-verification`
-- Base: `feat/machinery-maintenance-completion-findings`
-- Implementation: immutable supervisor verification decisions (`accepted` / `rework_required`) for completed maintenance events, with required explanatory notes for rework, company-scoped verifier attribution, audit events and chronological history. Re-verification appends a new decision; no prior decision is overwritten.
-- Deliberate boundaries: verification does not reopen or mutate completed maintenance, change asset readiness, clear safety restrictions, create repair work orders, or affect inventory/labour records.
-- Migration: `b62e4a1c9d70`.
-- Regression test: `test_machinery_maintenance_completion_verifications_are_append_only_and_scoped`.
-- **Local validation pending.** Request one focused guarded test run, including migration application, then record the result and create a draft PR against `feat/machinery-maintenance-completion-findings` when green.
+- Branch: `feat/machinery-inspection-checklist-completion-rules`
+- Base: `feat/machinery-maintenance-completion-verification`
+- Implementation: template-backed inspections now require an explicit result for every item in the selected active template version. Missing or unknown codes, label changes, and `not_checked` results are rejected. Failed checklist items require explanatory notes, and existing readiness/outcome validation remains in force.
+- Regression test: `test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted`, with companion structured-evidence coverage.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_inspection_checklist_templates_are_versioned_and_snapshotted or machinery_inspection_records_structured_checklist_evidence' -q` — **2 passed, 241 deselected in 12.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. No migration required.
+- Draft PR: #179, targeting `feat/machinery-maintenance-completion-verification`; open, draft and unmerged.
 
 ### Immediate next steps
 
-1. Create draft PR #178 against `feat/machinery-maintenance-completion-findings`.
-2. Continue directly to the next machinery maintenance feature; do not send progress narration.
+1. Continue directly to the next focused machinery feature, stacked on `feat/machinery-inspection-checklist-completion-rules`.
+2. Keep all stacked PRs open, draft and unmerged until January 2027 review.
 
 ### Previous green checkpoints
 
