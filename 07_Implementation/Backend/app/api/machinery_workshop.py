@@ -475,6 +475,18 @@ def assign_defect(
     recorder = _employee(db, company_id, payload.recorded_by_employee_id)
     if payload.recorded_at < defect.reported_at:
         raise HTTPException(422, "Defect assignment cannot precede the defect report.")
+    latest_assignment_at = db.scalar(
+        select(MachineryDefectAssignmentEvent.recorded_at).where(
+            MachineryDefectAssignmentEvent.company_id == company_id,
+            MachineryDefectAssignmentEvent.defect_id == defect_id,
+        ).order_by(
+            MachineryDefectAssignmentEvent.recorded_at.desc(),
+            MachineryDefectAssignmentEvent.created_at.desc(),
+            MachineryDefectAssignmentEvent.id.desc(),
+        ).limit(1)
+    )
+    if latest_assignment_at is not None and payload.recorded_at < latest_assignment_at:
+        raise HTTPException(422, "Defect assignment events cannot be backdated before the latest assignment.")
     if payload.new_assignee_employee_id is not None:
         _employee(db, company_id, payload.new_assignee_employee_id)
     previous = defect.assigned_to_employee_id
