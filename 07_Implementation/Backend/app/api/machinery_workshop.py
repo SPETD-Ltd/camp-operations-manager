@@ -876,6 +876,7 @@ def transition_repair(
                     "employee_id": str(assignment.employee_id),
                     "unassigned_at": payload.recorded_at.isoformat(),
                     "closeout_status": payload.status,
+                    "reason": payload.notes,
                 },
             )
     if repair.status == "completed" and payload.status == "in_progress":
@@ -1428,6 +1429,7 @@ def end_repair_assignment(
            "machinery_repair.mechanic_unassigned", {
                "repair_id": str(repair_id), "employee_id": str(assignment.employee_id),
                "unassigned_at": payload.unassigned_at.isoformat(),
+               "reason": payload.reason,
            })
     try:
         db.commit()
