@@ -17,6 +17,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_machinery_maintenance_event_id_company_asset",
+        "machinery_maintenance_events",
+        ["id", "company_id", "machinery_asset_id"],
+    )
     op.create_table(
         "machinery_maintenance_part_issues",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -104,3 +109,4 @@ def downgrade() -> None:
     op.drop_index("ix_machinery_maintenance_part_issue_asset_time", table_name="machinery_maintenance_part_issues")
     op.drop_index("ix_machinery_maintenance_part_issue_event_time", table_name="machinery_maintenance_part_issues")
     op.drop_table("machinery_maintenance_part_issues")
+    op.drop_constraint("uq_machinery_maintenance_event_id_company_asset", "machinery_maintenance_events", type_="unique")
