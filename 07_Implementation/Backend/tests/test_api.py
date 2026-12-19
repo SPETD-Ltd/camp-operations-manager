@@ -22321,6 +22321,19 @@ def test_machinery_repair_links_multiple_breakdowns_and_preserves_each_history(a
     )
     assert repair.status_code == 201, repair.text
     repair_id = repair.json()["id"]
+    linked_breakdowns = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/breakdowns",
+        headers=headers,
+    )
+    assert linked_breakdowns.status_code == 200, linked_breakdowns.text
+    assert {item["id"] for item in linked_breakdowns.json()} == set(breakdown_ids)
+    for breakdown_id in breakdown_ids:
+        linked_repairs = client.get(
+            f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/repairs",
+            headers=headers,
+        )
+        assert linked_repairs.status_code == 200, linked_repairs.text
+        assert [item["id"] for item in linked_repairs.json()] == [repair_id]
     with SessionLocal() as db:
         links = db.query(MachineryBreakdownRepair).filter_by(
             company_id=company_id, repair_id=repair_id
