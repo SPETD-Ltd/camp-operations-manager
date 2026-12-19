@@ -1692,6 +1692,7 @@ def create_machinery_fuel_issue(
         camp_id=location.site_id,
         project_id=stock_request.project_id,
         operator_employee_id=employee.id,
+        issued_by_user_id=stock_issue.issued_by_user_id,
         issued_at=stock_issue.issued_at,
         quantity_litres=line.quantity,
         meter_type=payload.meter_type,
