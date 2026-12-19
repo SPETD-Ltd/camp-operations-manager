@@ -10,7 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
-    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryRepair, MachineryRepairDefect,
+    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -691,15 +691,19 @@ def create_repair(
 ):
     require_company_permission(db, auth, company_id, "machinery.manage")
     _asset(db, company_id, asset_id)
-    if payload.breakdown_id:
-        breakdown = db.scalar(select(MachineryBreakdown).where(
-            MachineryBreakdown.id == payload.breakdown_id,
+    requested_breakdown_ids = list(dict.fromkeys(
+        ([payload.breakdown_id] if payload.breakdown_id else []) + payload.breakdown_ids
+    ))
+    breakdowns = []
+    if requested_breakdown_ids:
+        breakdowns = db.scalars(select(MachineryBreakdown).where(
+            MachineryBreakdown.id.in_(requested_breakdown_ids),
             MachineryBreakdown.company_id == company_id,
             MachineryBreakdown.machinery_asset_id == asset_id,
-        ).with_for_update())
-        if breakdown is None:
-            raise HTTPException(404, "Breakdown not found for this asset.")
-        if breakdown.status in ("resolved", "cancelled"):
+        ).with_for_update()).all()
+        if len(breakdowns) != len(requested_breakdown_ids):
+            raise HTTPException(404, "One or more breakdowns were not found for this asset.")
+        if any(b.status in ("resolved", "cancelled") for b in breakdowns):
             raise HTTPException(409, "A resolved or cancelled breakdown cannot create a repair.")
     defects = []
     if payload.defect_ids:
@@ -714,7 +718,7 @@ def create_repair(
             raise HTTPException(409, "Resolved, closed or accepted-risk defects cannot be added to a new repair.")
     repair = MachineryRepair(
         company_id=company_id, machinery_asset_id=asset_id,
-        created_by_user_id=auth.user.id, **payload.model_dump(exclude={"defect_ids"}),
+        created_by_user_id=auth.user.id, **payload.model_dump(exclude={"defect_ids", "breakdown_ids"}),
     )
     db.add(repair)
     try:
@@ -725,19 +729,24 @@ def create_repair(
                 defect_id=defect.id, machinery_asset_id=asset_id,
             ))
             defect.status = "repair_planned"
-        if payload.breakdown_id and breakdown.status != "repair_created":
-            previous_breakdown_status = breakdown.status
-            breakdown.status = "repair_created"
-            db.add(MachineryBreakdownLifecycleEvent(
+        for breakdown in breakdowns:
+            db.add(MachineryBreakdownRepair(
                 company_id=company_id, breakdown_id=breakdown.id,
-                previous_status=previous_breakdown_status, new_status=breakdown.status,
-                recorded_by_employee_id=None, created_by_user_id=auth.user.id,
-                recorded_at=repair.created_at,
-                notes=f"Repair work order {repair.repair_code} created.",
+                repair_id=repair.id, machinery_asset_id=asset_id,
             ))
+            if breakdown.status != "repair_created":
+                previous_breakdown_status = breakdown.status
+                breakdown.status = "repair_created"
+                db.add(MachineryBreakdownLifecycleEvent(
+                    company_id=company_id, breakdown_id=breakdown.id,
+                    previous_status=previous_breakdown_status, new_status=breakdown.status,
+                    recorded_by_employee_id=None, created_by_user_id=auth.user.id,
+                    recorded_at=repair.created_at,
+                    notes=f"Repair work order {repair.repair_code} created.",
+                ))
         _audit(db, auth, request, company_id, "machinery_repair", repair.id,
                "machinery_repair.created", {
-                   "asset_id": str(asset_id), "breakdown_id": str(payload.breakdown_id) if payload.breakdown_id else None,
+                   "asset_id": str(asset_id), "breakdown_ids": [str(b.id) for b in breakdowns],
                    "defect_ids": [str(d.id) for d in defects], "priority": repair.priority,
                })
         db.commit()
