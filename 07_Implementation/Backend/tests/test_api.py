@@ -20692,7 +20692,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert first_interval["end_meter_reading"] == "852.50"
     assert first_interval["meter_delta"] == "10.00"
     assert first_interval["litres_issued"] == "75.000"
-    assert first_interval["litres_issued_per_meter_unit"] == "7.500"
+    assert first_interval["litres_issued_per_meter_unit"] == "7.5"
     assert first_interval["interval_status"] == "valid"
     assert first_interval["measure"] == "issued_quantity_per_meter_interval_not_consumption"
     assert interval_rows[1]["meter_delta"] is None
