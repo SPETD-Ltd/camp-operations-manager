@@ -1084,6 +1084,8 @@ Fuel attribution does not automatically calculate operator efficiency. Consumpti
 
 Future digital pump integration may provide metered issue evidence, but this workflow does not depend on a connected pump.
 
+The asset-level fuel issue summary reports the count of posted fuel issues, total litres issued and the split between metered and manually recorded issues for an optional date range. It explicitly labels this quantity as fuel issued, not fuel consumed. A stock issue or refill quantity must not be presented as measured engine consumption without appropriate evidence and operating-period reconciliation.
+
 ### 17.6 External machine data
 
 Future integration with manufacturer systems, including John Deere and Tigercat telematics, may provide:
