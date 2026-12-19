@@ -567,3 +567,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-repair-planning-rationale`.
 - Require documented commencement evidence when a defect transitions into `in_repair`, while preserving the active linked repair work-order requirement and existing repair-driven transitions.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-repair-commencement-evidence`; base: `feat/machinery-defect-repair-planning-rationale`.
+- Scope: require documented commencement evidence when a machinery defect enters `in_repair`.
+- Implementation: blank or whitespace-only commencement notes are rejected with HTTP 422 before defect state or lifecycle history changes. The existing requirement for a linked repair work order in `in_progress` or `testing` remains active.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify rejection and unchanged `repair_planned` state.
+- **Validation:** Pending focused local API test.
