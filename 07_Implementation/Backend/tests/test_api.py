@@ -20295,3 +20295,69 @@ def test_machinery_inspection_records_structured_checklist_evidence(api_context)
     ]}
     rejected_duplicate = client.post(endpoint, headers=headers, json=duplicate)
     assert rejected_duplicate.status_code == 422, rejected_duplicate.text
+
+
+
+def test_machinery_external_service_records_join_internal_service_history(api_context):
+    from datetime import date
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "EXT-SERVICE-001", "name": "External Service Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    base = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}"
+    payload = {
+        "service_type": "scheduled_service",
+        "provider_type": "dealer",
+        "provider_name": "Island Machinery & Equipment",
+        "provider_contact_name": "Service Desk",
+        "provider_phone": "+677 30000",
+        "service_reference": "JOB-2026-104",
+        "invoice_reference": "INV-2026-881",
+        "service_date": date.today().isoformat(),
+        "service_completed_at": date.today().isoformat(),
+        "meter_type": "hour_meter",
+        "meter_reading_value": "1250.50",
+        "work_performed": "Completed 1,000-hour service; replaced engine oil and filters.",
+        "findings": "Minor seepage at hydraulic hose coupling.",
+        "recommendations": "Monitor hose coupling during weekly inspection.",
+        "follow_up_due_date": date.today().isoformat(),
+        "service_cost": "4850.00",
+        "currency_code": "SBD",
+        "notes": "Dealer service report retained with invoice.",
+    }
+    created = client.post(f"{base}/external-services", headers=headers, json=payload)
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["provider_name"] == payload["provider_name"]
+    assert record["meter_unit"] == "hours"
+    assert record["service_cost"] == "4850.00"
+    assert record["currency_code"] == "SBD"
+
+    listed = client.get(f"{base}/external-services", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [record["id"]]
+
+    history = client.get(f"{base}/service-history", headers=headers)
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 1
+    assert history.json()[0]["source"] == "external"
+    assert history.json()[0]["provider_name"] == "Island Machinery & Equipment"
+
+    invalid_meter = {**payload, "meter_reading_value": None}
+    rejected = client.post(f"{base}/external-services", headers=headers, json=invalid_meter)
+    assert rejected.status_code == 422, rejected.text
+
+    invalid_cost = {**payload, "service_cost": "-1.00"}
+    rejected = client.post(f"{base}/external-services", headers=headers, json=invalid_cost)
+    assert rejected.status_code == 422, rejected.text
+
+    invalid_currency = {**payload, "currency_code": "sbd"}
+    rejected = client.post(f"{base}/external-services", headers=headers, json=invalid_currency)
+    assert rejected.status_code == 422, rejected.text
