@@ -869,6 +869,31 @@ def transition_repair(
         repair.readiness_outcome = payload.readiness_outcome
         repair.restrictions = payload.restrictions.strip() if payload.restrictions else None
     if payload.status == "returned_to_service":
+        verification_events = db.scalars(
+            select(MachineryRepairProgressEvent)
+            .where(
+                MachineryRepairProgressEvent.company_id == company_id,
+                MachineryRepairProgressEvent.repair_id == repair.id,
+                MachineryRepairProgressEvent.event_type == "readiness_decision",
+            )
+            .order_by(
+                MachineryRepairProgressEvent.recorded_at.desc(),
+                MachineryRepairProgressEvent.id.desc(),
+            )
+        ).all()
+        latest_verification = next(
+            (
+                event for event in verification_events
+                if event.notes and event.notes.startswith("completion_verification_outcome=")
+            ),
+            None,
+        )
+        if latest_verification is None:
+            raise HTTPException(409, "Independent completion verification is required before return to service.")
+        if not latest_verification.notes.startswith("completion_verification_outcome=approved\\n"):
+            raise HTTPException(409, "The latest independent completion verification requires rework; return to service is blocked.")
+        if payload.recorded_at <= latest_verification.recorded_at:
+            raise HTTPException(409, "Return-to-service must be recorded after independent completion verification.")
         if repair.readiness_outcome not in ("ready", "ready_with_restrictions"):
             raise HTTPException(409, "Repair readiness evidence does not permit return to service.")
         repair.returned_to_service_at = payload.recorded_at
@@ -1118,19 +1143,24 @@ def verify_repair_completion(
         raise HTTPException(409, "The completion verifier must be a different employee from the completing mechanic.")
     if payload.verified_at < repair.completed_at:
         raise HTTPException(422, "Verification cannot precede repair completion.")
-    latest_verification = db.scalar(
+    verification_events = db.scalars(
         select(MachineryRepairProgressEvent)
         .where(
             MachineryRepairProgressEvent.company_id == company_id,
             MachineryRepairProgressEvent.repair_id == repair.id,
             MachineryRepairProgressEvent.event_type == "readiness_decision",
-            MachineryRepairProgressEvent.notes.like("completion_verification_outcome=%"),
         )
         .order_by(
             MachineryRepairProgressEvent.recorded_at.desc(),
             MachineryRepairProgressEvent.id.desc(),
         )
-        .limit(1)
+    ).all()
+    latest_verification = next(
+        (
+            event for event in verification_events
+            if event.notes and event.notes.startswith("completion_verification_outcome=")
+        ),
+        None,
     )
     if latest_verification and payload.verified_at < latest_verification.recorded_at:
         raise HTTPException(422, "Verification cannot precede the latest recorded verification.")
