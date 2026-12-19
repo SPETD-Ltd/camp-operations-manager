@@ -22494,3 +22494,38 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert verification.json()["recorded_by_employee_id"] == verifier_id
     assert verification.json()["event_type"] == "readiness_decision"
     assert verification.json()["notes"].startswith("completion_verification_outcome=approved")
+
+    return_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
+    premature_return = client.post(return_url, headers=headers, json={
+        "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
+        "recorded_at": (now + timedelta(minutes=4)).isoformat(),
+        "notes": "Attempt before independent verification.",
+    })
+    assert premature_return.status_code == 409, premature_return.text
+
+    rework = client.post(verification_url, headers=headers, json={
+        "verified_by_employee_id": verifier_id,
+        "verified_at": (now + timedelta(minutes=5)).isoformat(),
+        "outcome": "rework_required", "notes": "Retighten the mounting bracket and retest.",
+    })
+    assert rework.status_code == 201, rework.text
+    blocked_return = client.post(return_url, headers=headers, json={
+        "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
+        "recorded_at": (now + timedelta(minutes=6)).isoformat(),
+        "notes": "Latest verification requires rework.",
+    })
+    assert blocked_return.status_code == 409, blocked_return.text
+
+    final_approval = client.post(verification_url, headers=headers, json={
+        "verified_by_employee_id": verifier_id,
+        "verified_at": (now + timedelta(minutes=7)).isoformat(),
+        "outcome": "approved", "notes": "Corrective work checked; final functional test passed.",
+    })
+    assert final_approval.status_code == 201, final_approval.text
+    returned = client.post(return_url, headers=headers, json={
+        "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
+        "recorded_at": (now + timedelta(minutes=8)).isoformat(),
+        "notes": "Independent approval recorded; machine released.",
+    })
+    assert returned.status_code == 200, returned.text
+    assert returned.json()["status"] == "returned_to_service"
