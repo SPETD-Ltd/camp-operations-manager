@@ -798,3 +798,22 @@ class MachineryRepairExecutionSummaryRead(BaseModel):
     parts_issue_count: int
     parts_issued: list[MachineryRepairExecutionPartSummaryItem]
     measure: str
+
+
+class MachineryRepairCompletionVerificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verified_by_employee_id: UUID
+    verified_at: datetime
+    outcome: Literal["approved", "rework_required"]
+    notes: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("verified_at")
+    @classmethod
+    def timestamp_aware(cls, value):
+        return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value):
+        return _clean(value)

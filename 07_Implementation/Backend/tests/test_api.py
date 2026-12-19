@@ -22454,3 +22454,43 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     assert completed.status_code == 200, completed.text
     assert completed.json()["status"] == "completed"
     assert completed.json()["test_results"] == "Hydraulic pressure test passed with no leaks."
+
+    with SessionLocal() as db:
+        verifier = Employee(
+            company_id=company_id,
+            employee_number=f"REPAIR-VERIFY-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop", last_name="Supervisor",
+        )
+        db.add(verifier)
+        db.commit()
+        verifier_id = str(verifier.id)
+
+    verification_url = (
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications"
+    )
+    same_mechanic = client.post(
+        verification_url,
+        headers=headers,
+        json={
+            "verified_by_employee_id": employee_id,
+            "verified_at": (now + timedelta(minutes=4)).isoformat(),
+            "outcome": "approved",
+            "notes": "The completing mechanic cannot independently verify this work.",
+        },
+    )
+    assert same_mechanic.status_code == 409, same_mechanic.text
+
+    verification = client.post(
+        verification_url,
+        headers=headers,
+        json={
+            "verified_by_employee_id": verifier_id,
+            "verified_at": (now + timedelta(minutes=4)).isoformat(),
+            "outcome": "approved",
+            "notes": "Independent pressure test and visual inspection passed.",
+        },
+    )
+    assert verification.status_code == 201, verification.text
+    assert verification.json()["recorded_by_employee_id"] == verifier_id
+    assert verification.json()["event_type"] == "readiness_decision"
+    assert verification.json()["notes"].startswith("completion_verification_outcome=approved")

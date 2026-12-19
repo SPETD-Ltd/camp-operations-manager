@@ -27,7 +27,7 @@ from app.schemas.machinery_workshop import (
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
-    MachineryRepairExecutionSummaryRead,
+    MachineryRepairExecutionSummaryRead, MachineryRepairCompletionVerificationCreate,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -1075,6 +1075,98 @@ def transition_repair(
     response_model=MachineryRepairLabourEntryRead,
     status_code=201,
 )
+
+@router.post(
+    "/repairs/{repair_id}/completion-verifications",
+    response_model=MachineryRepairProgressEventRead,
+    status_code=201,
+)
+def verify_repair_completion(
+    company_id: UUID, repair_id: UUID,
+    payload: MachineryRepairCompletionVerificationCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Record independent, attributable review of completed repair work."""
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status != "completed" or repair.completed_at is None:
+        raise HTTPException(409, "Only a completed repair can be independently verified.")
+    verifier = _employee(db, company_id, payload.verified_by_employee_id)
+    completion_event = db.scalar(
+        select(MachineryRepairProgressEvent)
+        .where(
+            MachineryRepairProgressEvent.company_id == company_id,
+            MachineryRepairProgressEvent.repair_id == repair.id,
+            MachineryRepairProgressEvent.event_type == "status_change",
+            MachineryRepairProgressEvent.status_after == "completed",
+        )
+        .order_by(
+            MachineryRepairProgressEvent.recorded_at.desc(),
+            MachineryRepairProgressEvent.id.desc(),
+        )
+        .limit(1)
+    )
+    if completion_event is None:
+        raise HTTPException(409, "The repair completion event is missing; independent verification cannot be recorded.")
+    if completion_event.recorded_by_employee_id == verifier.id:
+        raise HTTPException(409, "The completion verifier must be a different employee from the completing mechanic.")
+    if payload.verified_at < repair.completed_at:
+        raise HTTPException(422, "Verification cannot precede repair completion.")
+    latest_verification = db.scalar(
+        select(MachineryRepairProgressEvent)
+        .where(
+            MachineryRepairProgressEvent.company_id == company_id,
+            MachineryRepairProgressEvent.repair_id == repair.id,
+            MachineryRepairProgressEvent.event_type == "readiness_decision",
+            MachineryRepairProgressEvent.notes.like("completion_verification_outcome=%"),
+        )
+        .order_by(
+            MachineryRepairProgressEvent.recorded_at.desc(),
+            MachineryRepairProgressEvent.id.desc(),
+        )
+        .limit(1)
+    )
+    if latest_verification and payload.verified_at < latest_verification.recorded_at:
+        raise HTTPException(422, "Verification cannot precede the latest recorded verification.")
+    event = MachineryRepairProgressEvent(
+        company_id=company_id,
+        repair_id=repair.id,
+        recorded_by_employee_id=verifier.id,
+        event_type="readiness_decision",
+        recorded_at=payload.verified_at,
+        status_after="completed",
+        notes=f"completion_verification_outcome={payload.outcome}\\n{payload.notes}",
+    )
+    db.add(event)
+    try:
+        db.flush()
+        _audit(
+            db, auth, request, company_id,
+            "machinery_repair_completion_verification", event.id,
+            "machinery_repair.completion_verified",
+            {
+                "repair_id": str(repair.id),
+                "verifier_employee_id": str(verifier.id),
+                "outcome": payload.outcome,
+                "verified_at": payload.verified_at.isoformat(),
+            },
+        )
+        db.commit()
+        db.refresh(event)
+        return event
+    except IntegrityError:
+        _integrity_conflict(db, "Repair completion verification references invalid company data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
 def record_repair_labour(
     company_id: UUID, repair_id: UUID, payload: MachineryRepairLabourEntryCreate,
     request: Request, db: Session = Depends(get_db),

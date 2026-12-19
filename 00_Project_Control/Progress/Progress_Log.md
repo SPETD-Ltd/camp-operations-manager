@@ -1510,3 +1510,33 @@ A completed design does not automatically mean the software has been implemented
 - Implementation: `GET /companies/{company_id}/machinery/repairs/{repair_id}/execution-summary`; `MachineryRepairExecutionSummaryRead`.
 - Branch: `feat/machinery-repair-execution-summary`; base: `feat/machinery-repair-clearance-safety-controls`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_labour_entries_are_attributable_and_assignment_scoped or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 246 deselected in 15.43s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Independent machinery repair completion verification
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an attributable completion-verification endpoint for completed machinery repairs.
+- Verification must be recorded by an active company employee other than the employee who recorded the completion transition.
+- Records an outcome of `approved` or `rework_required`, verifier identity, verification timestamp and explanatory notes as a repair progress event.
+- Enforces company scope, completion state and chronological ordering against completion and previous verification events.
+- Uses the existing repair progress-event model; no database migration required.
+- Added API regression coverage for same-mechanic rejection and successful independent approval.
+- Implementation: `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`.
+- Branch: `feat/machinery-repair-completion-verification`; base: `feat/machinery-repair-execution-summary`.
+- **Validation:** Pending focused local API test.
+
+## 2026-12-20 — Independent machinery repair completion verification
+
+**Status:** Implemented and locally validated.
+
+- Added an attributable completion-verification endpoint for completed machinery repairs.
+- Verification must be recorded by an active company employee other than the employee who recorded the completion transition.
+- Records an outcome of `approved` or `rework_required`, verifier identity, verification timestamp and explanatory notes as a repair progress event.
+- Enforces company scope, completion state and chronological ordering against completion and previous verification events.
+- Uses the existing repair progress-event model; no database migration required.
+- Added API regression coverage for same-mechanic rejection and successful independent approval.
+- Implementation: `POST /companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications`.
+- Branch: `feat/machinery-repair-completion-verification`; base: `feat/machinery-repair-execution-summary`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.47s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#187 — Add independent machinery repair completion verification](https://github.com/SPETD-Ltd/camp-operations-manager/pull/187), targeting `feat/machinery-repair-execution-summary`; open, draft and unmerged.
