@@ -1260,7 +1260,7 @@ A completed design does not automatically mean the software has been implemented
 - Supports inclusive date bounds and bounded pagination over project groups.
 - Reuses company-scoped project identity and existing inventory/fuel records. No migration, duplicate ledger movement, cost valuation or fuel-consumption inference.
 
-**Validation:** Focused local API validation pending.
+**Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_labour_entries_are_attributable_and_time_bounded -q` — **1 passed, 239 deselected in 6.49s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
 ## 2026-12-19 — Machinery fuel issue project summary reporting
@@ -1314,7 +1314,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-19 — Machinery maintenance labour records
 
-**Status:** Implemented; focused local API validation pending.
+**Status:** Implemented and locally validated; focused API test passed.
 
 - Added append-only employee labour entries directly against machinery maintenance events, separate from repair work orders.
 - Each entry records the employee, recording user, timezone-aware work timestamp, duration and work description.
