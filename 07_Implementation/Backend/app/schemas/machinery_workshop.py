@@ -566,6 +566,7 @@ class MachineryFuelIssueRead(BaseModel):
     camp_id: UUID | None
     project_id: UUID | None
     operator_employee_id: UUID
+    issued_by_user_id: UUID
     issued_at: datetime
     quantity_litres: Decimal
     meter_type: str | None
