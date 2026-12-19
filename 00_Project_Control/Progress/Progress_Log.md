@@ -1234,4 +1234,4 @@ A completed design does not automatically mean the software has been implemented
 - Explicitly limits the result to measured meter-register change; it does not infer fuel consumption, productive hours, operator performance or availability.
 - Reuses existing readings and append-only correction records. No migration or sync-policy change.
 
-**Validation:** Focused local API validation pending.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_meter_usage_intervals -q`: **1 passed, 236 deselected in 7.75s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
