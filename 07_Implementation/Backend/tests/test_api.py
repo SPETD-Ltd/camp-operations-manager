@@ -20894,6 +20894,63 @@ def test_machinery_defect_assignments_are_attributed_and_append_only(api_context
             )
         db.rollback()
 
+    transition_url = (
+        f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/transition"
+    )
+    accepted = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "accepted_risk",
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=4)).isoformat(),
+            "notes": "Operations formally accepts the documented non-safety risk.",
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    accepted_assignment = assign(
+        first_assignee_id, 5, "Attempt to reassign an accepted risk."
+    )
+    assert accepted_assignment.status_code == 409, accepted_assignment.text
+
+    reassessed = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "assessed",
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=6)).isoformat(),
+            "notes": "Risk acceptance reviewed and withdrawn.",
+        },
+    )
+    assert reassessed.status_code == 200, reassessed.text
+    resolved = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "resolved",
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=7)).isoformat(),
+            "notes": "Corrective work completed.",
+        },
+    )
+    assert resolved.status_code == 200, resolved.text
+    closed = client.post(
+        transition_url,
+        headers=headers,
+        json={
+            "status": "closed",
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now + timedelta(seconds=8)).isoformat(),
+            "notes": "Defect record formally closed.",
+        },
+    )
+    assert closed.status_code == 200, closed.text
+    closed_assignment = assign(
+        first_assignee_id, 9, "Attempt to reassign a closed defect."
+    )
+    assert closed_assignment.status_code == 409, closed_assignment.text
+
 
 def test_machinery_defects_link_only_to_failed_items_on_their_inspection(api_context):
     from datetime import datetime, timezone

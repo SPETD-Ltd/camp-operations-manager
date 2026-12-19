@@ -58,3 +58,8 @@ A repair cannot be returned to service until a `post_repair` inspection for the 
 ## Defect resolution after repair handover
 
 Defects linked to a repair remain in `in_repair` when the repair is returned to service. They are resolved only after the receiving employee acknowledges handover. Where a defect is linked to multiple repair work orders, all linked repairs must be terminal and every returned-to-service repair must have its own handover acknowledgement before the defect is resolved. Resolution is recorded in the existing defect lifecycle event ledger with the receiving employee and acknowledgement timestamp.
+
+
+## Defect assignment lifecycle guard
+
+The assignment endpoint `POST /defects/{defect_id}/assignment` supports initial assignment, reassignment and unassignment while a defect remains operationally active. Assignment changes are rejected with HTTP 409 once a defect is `accepted_risk` or `closed`. A defect in `resolved` status may still be reassigned if it is subsequently reopened through the lifecycle transition to `in_repair`; the guard follows the explicit accepted-risk and closed states rather than preventing legitimate corrective work.

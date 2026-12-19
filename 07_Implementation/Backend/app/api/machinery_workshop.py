@@ -505,6 +505,10 @@ def assign_defect(
     ).with_for_update())
     if defect is None:
         raise HTTPException(404, "Machinery defect not found.")
+    if defect.status in {"accepted_risk", "closed"}:
+        raise HTTPException(
+            409, "A defect accepted as risk or closed cannot be reassigned."
+        )
     recorder = _employee(db, company_id, payload.recorded_by_employee_id)
     if payload.recorded_at < defect.reported_at:
         raise HTTPException(422, "Defect assignment cannot precede the defect report.")
