@@ -844,7 +844,7 @@ def transition_repair(
         "awaiting_external_assistance": {"in_progress", "awaiting_parts", "cancelled"},
         "in_progress": {"awaiting_parts", "awaiting_external_assistance", "testing", "completed", "cancelled"},
         "testing": {"in_progress", "completed", "cancelled"},
-        "completed": {"returned_to_service"},
+        "completed": {"in_progress", "returned_to_service"},
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
@@ -852,8 +852,35 @@ def transition_repair(
         raise HTTPException(422, "Repair event cannot precede its start time.")
     if repair.completed_at and payload.status == "returned_to_service" and payload.recorded_at < repair.completed_at:
         raise HTTPException(422, "Return-to-service time cannot precede repair completion.")
+    if repair.status == "completed" and payload.status == "in_progress":
+        verification_events = db.scalars(
+            select(MachineryRepairProgressEvent)
+            .where(
+                MachineryRepairProgressEvent.company_id == company_id,
+                MachineryRepairProgressEvent.repair_id == repair.id,
+                MachineryRepairProgressEvent.event_type == "readiness_decision",
+            )
+            .order_by(
+                MachineryRepairProgressEvent.recorded_at.desc(),
+                MachineryRepairProgressEvent.id.desc(),
+            )
+        ).all()
+        latest_verification = next(
+            (event for event in verification_events
+             if event.notes and event.notes.startswith("completion_verification_outcome=")),
+            None,
+        )
+        if latest_verification is None or not latest_verification.notes.startswith("completion_verification_outcome=rework_required\\n"):
+            raise HTTPException(409, "A completed repair can only be reopened after an independent rework-required decision.")
+        if payload.recorded_at <= latest_verification.recorded_at:
+            raise HTTPException(409, "Rework must be started after the independent rework decision.")
     previous = repair.status
     repair.status = payload.status
+    if previous == "completed" and payload.status == "in_progress":
+        repair.completed_at = None
+        repair.readiness_outcome = None
+        repair.restrictions = None
+        repair.test_results = None
     if payload.status == "in_progress" and repair.started_at is None:
         repair.started_at = payload.recorded_at
     if payload.diagnosis is not None:
