@@ -94,7 +94,7 @@ from app.models import (
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
-    MachineryDefectLifecycleEvent,
+    MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
     InventoryItem, InventoryLocation, InventoryStockTransaction,
@@ -345,6 +345,7 @@ def api_context():
         delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
+        delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
@@ -20545,6 +20546,144 @@ def test_machinery_inspection_records_structured_checklist_evidence(api_context)
     assert rejected_duplicate.status_code == 422, rejected_duplicate.text
 
 
+
+
+def test_machinery_defect_assignments_are_attributed_and_append_only(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"DEFECT-ASG-{uuid.uuid4().hex[:8].upper()}",
+              "name": "Defect Assignment Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex[:8].upper()
+        reporter = Employee(
+            company_id=company_id, employee_number=f"DA-R-{suffix}",
+            first_name="Defect", last_name="Reporter",
+        )
+        first_assignee = Employee(
+            company_id=company_id, employee_number=f"DA-A-{suffix}",
+            first_name="First", last_name="Assignee",
+        )
+        second_assignee = Employee(
+            company_id=company_id, employee_number=f"DA-B-{suffix}",
+            first_name="Second", last_name="Assignee",
+        )
+        db.add_all([reporter, first_assignee, second_assignee])
+        db.commit()
+        reporter_id = str(reporter.id)
+        first_assignee_id = str(first_assignee.id)
+        second_assignee_id = str(second_assignee.id)
+
+    now = datetime.now(timezone.utc)
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+        json={
+            "reported_by_employee_id": reporter_id,
+            "assigned_to_employee_id": first_assignee_id,
+            "reported_at": now.isoformat(),
+            "category": "mechanical",
+            "severity": "high",
+            "description": "Hydraulic pump mounting requires corrective work.",
+        },
+    )
+    assert defect.status_code == 201, defect.text
+    defect_id = defect.json()["id"]
+    assert defect.json()["assigned_to_employee_id"] == first_assignee_id
+
+    assignment_url = (
+        f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/assignment"
+    )
+    history_url = (
+        f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/assignment-events"
+    )
+
+    def assign(new_assignee, seconds, notes):
+        return client.post(
+            assignment_url,
+            headers=headers,
+            json={
+                "new_assignee_employee_id": new_assignee,
+                "recorded_by_employee_id": reporter_id,
+                "recorded_at": (now + timedelta(seconds=seconds)).isoformat(),
+                "notes": notes,
+            },
+        )
+
+    reassigned = assign(second_assignee_id, 1, "Transferred to the hydraulic technician.")
+    assert reassigned.status_code == 200, reassigned.text
+    assert reassigned.json()["assigned_to_employee_id"] == second_assignee_id
+
+    unassigned = assign(None, 2, "Assignment removed pending roster confirmation.")
+    assert unassigned.status_code == 200, unassigned.text
+    assert unassigned.json()["assigned_to_employee_id"] is None
+
+    no_change = assign(None, 3, "No change should be rejected.")
+    assert no_change.status_code == 409, no_change.text
+
+    backdated = client.post(
+        assignment_url,
+        headers=headers,
+        json={
+            "new_assignee_employee_id": first_assignee_id,
+            "recorded_by_employee_id": reporter_id,
+            "recorded_at": (now - timedelta(seconds=1)).isoformat(),
+            "notes": "Backdated assignment attempt.",
+        },
+    )
+    assert backdated.status_code == 422, backdated.text
+
+    invalid_employee = assign(str(uuid.uuid4()), 4, "Unknown employee attempt.")
+    assert invalid_employee.status_code == 404, invalid_employee.text
+
+    history = client.get(history_url, headers=headers)
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert [
+        (event["previous_assignee_employee_id"], event["new_assignee_employee_id"])
+        for event in events
+    ] == [
+        (None, first_assignee_id),
+        (first_assignee_id, second_assignee_id),
+        (second_assignee_id, None),
+    ]
+    assert [event["notes"] for event in events] == [
+        "Initial assignment recorded when the defect was reported.",
+        "Transferred to the hydraulic technician.",
+        "Assignment removed pending roster confirmation.",
+    ]
+    assert all(event["recorded_by_employee_id"] == reporter_id for event in events)
+    assert all(event["created_by_user_id"] == api_context["user_id"] for event in events)
+
+    with SessionLocal() as db:
+        event_id = events[0]["id"]
+        with pytest.raises(Exception):
+            db.execute(
+                text(
+                    "UPDATE machinery_defect_assignment_events "
+                    "SET notes = 'tampered' WHERE id = :id"
+                ),
+                {"id": event_id},
+            )
+        db.rollback()
+        with pytest.raises(Exception):
+            db.execute(
+                text("DELETE FROM machinery_defect_assignment_events WHERE id = :id"),
+                {"id": event_id},
+            )
+        db.rollback()
 
 
 def test_machinery_defects_link_only_to_failed_items_on_their_inspection(api_context):
