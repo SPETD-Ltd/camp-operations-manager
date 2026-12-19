@@ -1261,3 +1261,15 @@ A completed design does not automatically mean the software has been implemented
 - Reuses company-scoped project identity and existing inventory/fuel records. No migration, duplicate ledger movement, cost valuation or fuel-consumption inference.
 
 **Validation:** Focused local API validation pending.
+
+
+## 2026-12-19 — Machinery fuel issue project summary reporting
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an asset-level report grouping recorded fuel issues by their inventory-derived project allocation.
+- Reports issue counts, litres issued and metered/manual issue counts by project, alongside overall totals.
+- Keeps fuel issues without a project allocation visible in an explicit unassigned group and separately totals them.
+- Supports inclusive date bounds and bounded pagination over project groups.
+- Explicitly reports fuel issued, not fuel consumed; no project cost allocation or productivity inference.
+- Reuses existing machinery fuel issue and project records. No new table, migration, inventory movement or sync-policy change.
