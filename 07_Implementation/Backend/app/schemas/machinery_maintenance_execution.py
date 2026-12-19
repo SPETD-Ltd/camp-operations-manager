@@ -70,3 +70,42 @@ class MaintenanceComplete(BaseModel):
             if self.next_due_meter_value <= self.performed_meter_value:
                 raise ValueError("Next meter threshold must exceed the performed reading")
         return self
+
+
+
+class MaintenanceLabourEntryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_id: UUID
+    worked_at: datetime
+    minutes_spent: int = Field(ge=1, le=1440)
+    work_description: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("worked_at")
+    @classmethod
+    def timezone_required(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Work timestamp must include a timezone")
+        return value
+
+    @field_validator("work_description")
+    @classmethod
+    def clean_description(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Work description cannot be blank")
+        return value
+
+
+class MaintenanceLabourEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    maintenance_event_id: UUID
+    employee_id: UUID
+    recorded_by_user_id: UUID
+    worked_at: datetime
+    minutes_spent: int
+    work_description: str
+    created_at: datetime
