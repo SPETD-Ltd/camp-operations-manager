@@ -20641,17 +20641,28 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     # include all fuel issued after the prior observation through the new one.
     with SessionLocal() as db:
         original_line = db.get(InventoryStockTransactionLine, uuid.UUID(line_id))
-        assert original_line is not None
+        original_issue = db.get(InventoryStockIssue, uuid.UUID(issue_id))
+        assert original_line is not None and original_issue is not None
         interval_rows = [
             (2, Decimal("15.000"), now + timedelta(minutes=30), None, None, "manual"),
             (3, Decimal("60.000"), now + timedelta(hours=1), "hour_meter", Decimal("852.50"), "metered"),
             (4, Decimal("20.000"), now + timedelta(hours=2), "hour_meter", Decimal("852.50"), "metered"),
         ]
         for line_number, quantity, issued_at, meter_kind, meter_value, method in interval_rows:
+            interval_transaction = InventoryStockTransaction(
+                company_id=uuid.UUID(company_id),
+                transaction_code=f"FUEL-INTERVAL-{uuid.uuid4().hex[:8].upper()}",
+                transaction_type="issue",
+                status="draft",
+                occurred_at=issued_at,
+                created_by_user_id=user_id,
+            )
+            db.add(interval_transaction)
+            db.flush()
             movement_line = InventoryStockTransactionLine(
                 company_id=uuid.UUID(company_id),
-                transaction_id=original_line.transaction_id,
-                line_number=line_number,
+                transaction_id=interval_transaction.id,
+                line_number=1,
                 item_id=original_line.item_id,
                 movement_type="issue",
                 from_location_id=original_line.from_location_id,
@@ -20661,10 +20672,28 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             )
             db.add(movement_line)
             db.flush()
+            interval_transaction.status = "posted"
+            interval_transaction.posted_at = issued_at
+            interval_transaction.posted_by_user_id = user_id
+            db.flush()
+            interval_issue = InventoryStockIssue(
+                company_id=uuid.UUID(company_id),
+                issue_code=f"FUEL-INTERVAL-ISS-{uuid.uuid4().hex[:8].upper()}",
+                request_id=original_issue.request_id,
+                location_id=original_issue.location_id,
+                issued_at=issued_at,
+                issued_to_employee_id=original_issue.issued_to_employee_id,
+                stock_transaction_id=interval_transaction.id,
+                status="posted",
+                created_by_user_id=user_id,
+                issued_by_user_id=issuer_id,
+            )
+            db.add(interval_issue)
+            db.flush()
             db.add(MachineryFuelIssue(
                 company_id=uuid.UUID(company_id),
                 machinery_asset_id=uuid.UUID(asset_id),
-                stock_issue_id=uuid.UUID(issue_id),
+                stock_issue_id=interval_issue.id,
                 stock_transaction_line_id=movement_line.id,
                 item_id=uuid.UUID(item_id),
                 source_location_id=uuid.UUID(location_id),
