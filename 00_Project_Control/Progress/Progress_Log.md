@@ -1325,3 +1325,18 @@ A completed design does not automatically mean the software has been implemented
 **Implementation:** `MachineryMaintenanceLabourEntry`; migration `6d3f8a2c1b90`; maintenance execution API and schemas.
 
 **Validation:** Focused local API validation pending.
+
+
+
+## 2026-12-19 — Machinery maintenance parts issue linkage
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added event-level parts attribution linked to exact posted inventory stock issue lines.
+- Preserves item, source location, project, receiving employee, issuing user, issue timestamp, quantity and unit from the authoritative inventory records.
+- Rejects draft/unposted movements, fuel issues, unit mismatches, invalid source locations, cancelled maintenance events and issue lines already attributed to another machinery record.
+- Adds bounded event-level parts history and audit events.
+- The quantity is explicitly reported as issued quantity, not consumption. Inventory issue and return transactions remain the sole stock ledger; no duplicate stock movement or consumption inference is created.
+- Migration: `c84f1a7d9e20`; base: `feat/machinery-maintenance-labour-records`.
+
+**Validation:** Focused local API validation pending.
