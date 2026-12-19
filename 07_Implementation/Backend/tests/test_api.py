@@ -20246,9 +20246,14 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
             company_id=company_id, employee_number="DEFECT-LIFE-EMP-01",
             first_name="Defect", last_name="Technician",
         )
-        db.add(employee)
+        inspector = Employee(
+            company_id=company_id, employee_number="DEFECT-LIFE-INSPECTOR-01",
+            first_name="Independent", last_name="Inspector",
+        )
+        db.add_all([employee, inspector])
         db.commit()
         employee_id = str(employee.id)
+        inspector_id = str(inspector.id)
 
     now = datetime.now(timezone.utc)
     reported_at = now.isoformat()
