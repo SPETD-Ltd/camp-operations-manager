@@ -928,7 +928,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery operator assignment operations
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 **Work performed:**
 - Added current and historical operator-assignment listing, assignment creation and assignment ending using the existing MachineryOperatorAssignment table.
@@ -1579,4 +1579,4 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage exercises premature reopen rejection, valid rework reopening, evidence reset, recommpletion, fresh approval and final release.
 - No database migration required.
 - Branch: `feat/machinery-repair-rework-cycle`; base: `feat/machinery-repair-return-to-service-verification`.
-- Validation: pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
