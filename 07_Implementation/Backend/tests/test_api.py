@@ -20449,13 +20449,28 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             company_id=uuid.UUID(company_id),
             transaction_code=f"FUEL-TXN-{uuid.uuid4().hex[:8].upper()}",
             transaction_type="issue",
-            status="posted",
+            status="draft",
             occurred_at=now,
             created_by_user_id=user_id,
-            posted_at=now,
-            posted_by_user_id=user_id,
         )
         db.add(transaction)
+        db.flush()
+        line = InventoryStockTransactionLine(
+            company_id=uuid.UUID(company_id),
+            transaction_id=transaction.id,
+            line_number=1,
+            item_id=item.id,
+            movement_type="issue",
+            from_location_id=location.id,
+            quantity=Decimal("185.500"),
+            unit="litre",
+            stock_request_line_id=request_line.id,
+        )
+        db.add(line)
+        db.flush()
+        transaction.status = "posted"
+        transaction.posted_at = now
+        transaction.posted_by_user_id = user_id
         db.flush()
         stock_issue = InventoryStockIssue(
             company_id=uuid.UUID(company_id),
@@ -20469,17 +20484,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             created_by_user_id=user_id,
             issued_by_user_id=user_id,
         )
-        line = InventoryStockTransactionLine(
-            company_id=uuid.UUID(company_id),
-            transaction_id=transaction.id,
-            line_number=1,
-            item_id=item.id,
-            movement_type="issue",
-            from_location_id=location.id,
-            quantity=Decimal("185.500"),
-            unit="litre",
-        )
-        db.add_all([stock_issue, line])
+        db.add(stock_issue)
         db.commit()
         line_id = str(line.id)
         operator_id = str(operator.id)
