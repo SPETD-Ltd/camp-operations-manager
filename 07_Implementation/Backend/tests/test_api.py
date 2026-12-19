@@ -90,7 +90,7 @@ from app.models import (
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
-    MachineryMaintenancePlan, MachineryMaintenanceEvent,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
@@ -350,6 +350,7 @@ def api_context():
         db.execute(delete(MachineryDefect).where(MachineryDefect.company_id == company_id))
         db.execute(delete(MachineryBreakdown).where(MachineryBreakdown.company_id == company_id))
         db.execute(delete(MachineryInspection).where(MachineryInspection.company_id == company_id))
+        db.execute(delete(MachineryMaintenanceLabourEntry).where(MachineryMaintenanceLabourEntry.company_id == company_id))
         db.execute(delete(MachineryMaintenanceEvent).where(MachineryMaintenanceEvent.company_id == company_id))
         db.execute(delete(MachineryMaintenancePlan).where(MachineryMaintenancePlan.company_id == company_id))
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
@@ -21335,3 +21336,88 @@ def test_machinery_meter_usage_intervals_use_effective_readings_and_skip_voided_
                 "to_date": now.date().isoformat()},
     )
     assert reversed_range.status_code == 422, reversed_range.text
+
+
+def test_machinery_maintenance_labour_entries_are_attributable_and_time_bounded(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee, MachineryMaintenanceEvent
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "MAINT-LABOUR-001", "name": "Maintenance Labour Test Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        mechanic = Employee(
+            company_id=company_id,
+            employee_number=f"MAINT-LABOUR-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Maintenance", last_name="Mechanic",
+        )
+        db.add(mechanic)
+        db.flush()
+        event = MachineryMaintenanceEvent(
+            company_id=company_id,
+            machinery_asset_id=uuid.UUID(asset.json()["id"]),
+            status="in_progress",
+            due_at=now,
+            started_at=now - timedelta(hours=3),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(event)
+        db.commit()
+        mechanic_id = str(mechanic.id)
+        event_id = str(event.id)
+
+    labour_url = (
+        f"/api/v1/companies/{company_id}/machinery/maintenance-events/{event_id}/labour-entries"
+    )
+    payload = {
+        "employee_id": mechanic_id,
+        "worked_at": (now - timedelta(hours=1)).isoformat(),
+        "minutes_spent": 75,
+        "work_description": "Changed engine oil and replaced oil filter",
+    }
+    recorded = client.post(labour_url, headers=headers, json=payload)
+    assert recorded.status_code == 201, recorded.text
+    assert recorded.json()["employee_id"] == mechanic_id
+    assert recorded.json()["recorded_by_user_id"] == api_context["user_id"]
+    assert recorded.json()["minutes_spent"] == 75
+
+    history = client.get(labour_url, headers=headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["work_description"] == payload["work_description"]
+
+    filtered = client.get(labour_url, headers=headers, params={"employee_id": mechanic_id})
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1
+
+    invalid_duration = client.post(
+        labour_url, headers=headers, json={**payload, "minutes_spent": 0},
+    )
+    assert invalid_duration.status_code == 422
+
+    blank_description = client.post(
+        labour_url, headers=headers, json={**payload, "work_description": "   "},
+    )
+    assert blank_description.status_code == 422
+
+    before_start = client.post(
+        labour_url, headers=headers,
+        json={**payload, "worked_at": (now - timedelta(hours=4)).isoformat()},
+    )
+    assert before_start.status_code == 422
+
+    future_work = client.post(
+        labour_url, headers=headers,
+        json={**payload, "worked_at": (now + timedelta(hours=1)).isoformat()},
+    )
+    assert future_work.status_code == 422
