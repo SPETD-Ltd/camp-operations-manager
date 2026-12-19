@@ -1804,7 +1804,8 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-repair-handover-acknowledgement`; base: `feat/machinery-repair-closeout-meter-reading-gate`.
 - Added an independent receiving-employee acknowledgement after machinery has been returned to service. The recipient must be an active company employee other than the release employee; acknowledgement cannot predate release. The repair row is locked and duplicate acknowledgement is rejected. The acknowledgement is preserved in the existing repair progress event ledger and audit log. No migration required.
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for recipient attribution, progress history and duplicate rejection.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#204](https://github.com/SPETD-Ltd/camp-operations-manager/pull/204), targeting `feat/machinery-repair-closeout-meter-reading-gate`; open, draft and unmerged.
 
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: #204, targeting `feat/machinery-repair-closeout-meter-reading-gate`; open, draft and unmerged.
