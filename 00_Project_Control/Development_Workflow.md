@@ -207,3 +207,16 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` to post a usable stock return against the linked issue line and verify the outstanding balance.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 10.05s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#190 — Reconcile machinery repair parts returns](https://github.com/SPETD-Ltd/camp-operations-manager/pull/190), targeting `feat/machinery-repair-rework-cycle`; open, draft and unmerged.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-fuel-issue-attribution`
+- Base: `feat/machinery-repair-parts-return-attribution`
+- Scope: attribute existing posted machinery fuel issues to repair work orders and include those issues in the repair execution summary.
+- Implementation: added nullable, company-and-asset-constrained `repair_id` linkage to `machinery_fuel_issues`; a repair endpoint links an existing asset-level fuel attribution to one open repair, with company/asset validation, closed-repair rejection, duplicate-link prevention and audit evidence. Added a paginated repair fuel-issues read endpoint.
+- Execution summary now reports repair-linked fuel issue count and litres by inventory item, separately from parts and labour. It continues to label all quantities as issued, not consumed.
+- Migration: `c61a8f3d2e90`, adding the nullable repair link, composite foreign key and lookup index.
+- Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line`, including valid linkage, duplicate rejection, closed-repair rejection, cross-asset rejection and execution-summary totals.
+- **Validation:** Pending focused local API test and migration upgrade.
+- Draft PR: pending validation; target `feat/machinery-repair-parts-return-attribution`.
