@@ -2816,7 +2816,9 @@ def list_machinery_fuel_issue_meter_intervals(
     for kind, anchors in anchors_by_type.items():
         unit = "hours" if kind == "hour_meter" else "km"
         for (start_index, previous), (end_index, current) in zip(anchors, anchors[1:]):
-            interval_date = current.issued_at.date()
+            # Date filters follow the UTC reporting-day convention used by the
+            # other fuel issue reports, independent of the database session timezone.
+            interval_date = current.issued_at.astimezone(timezone.utc).date()
             if from_date is not None and interval_date < from_date:
                 continue
             if to_date is not None and interval_date > to_date:
