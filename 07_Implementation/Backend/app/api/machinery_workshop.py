@@ -192,13 +192,22 @@ def create_inspection(
         )
         if not applicable:
             raise HTTPException(409, "Checklist template does not apply to this asset and inspection type.")
-        if payload.checklist_results:
-            raise HTTPException(422, "Provide either a checklist template or manual checklist results, not both.")
-        checklist_results = [
-            {"item_code": item["item_code"], "label": item["label"],
-             "result": "not_checked", "notes": None}
-            for item in template.items
-        ]
+        template_items = {item["item_code"].casefold(): item for item in template.items}
+        submitted_items = {item.item_code.casefold(): item for item in payload.checklist_results}
+        if not submitted_items:
+            raise HTTPException(422, "A completed result is required for every checklist template item.")
+        unknown_codes = set(submitted_items) - set(template_items)
+        missing_codes = set(template_items) - set(submitted_items)
+        if unknown_codes or missing_codes:
+            raise HTTPException(422, "Checklist results must contain every template item exactly once and no unknown items.")
+        checklist_results = []
+        for item_code, template_item in template_items.items():
+            submitted = submitted_items[item_code]
+            if submitted.label != template_item["label"]:
+                raise HTTPException(422, "Checklist item labels must match the selected template version.")
+            if submitted.result == "not_checked":
+                raise HTTPException(422, "Template checklist items must be checked or marked not applicable.")
+            checklist_results.append(submitted.model_dump())
     else:
         checklist_results = [item.model_dump() for item in payload.checklist_results]
 
