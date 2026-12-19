@@ -20433,7 +20433,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             request_id=stock_request.id,
             line_number=1,
             item_id=item.id,
-            quantity_requested=Decimal("185.500"),
+            quantity_requested=Decimal("280.500"),
             unit="litre",
         )
         db.add(request_line)
@@ -20490,7 +20490,7 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
             json={
                 "decision": "approved",
                 "line_approvals": [
-                    {"request_line_id": request_line_id, "quantity_approved": "185.500"}
+                    {"request_line_id": request_line_id, "quantity_approved": "280.500"}
                 ],
             },
         )
