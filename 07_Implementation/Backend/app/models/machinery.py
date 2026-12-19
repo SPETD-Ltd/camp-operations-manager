@@ -1286,6 +1286,31 @@ class MachineryRepairAssignment(TimestampMixin, Base):
     role: Mapped[str | None] = mapped_column(String(80))
     notes: Mapped[str | None] = mapped_column(Text)
 
+ 
+class MachineryRepairAssignmentEvent(Base):
+    """Immutable, attributable history of mechanic assignment and release events."""
+
+    __tablename__ = "machinery_repair_assignment_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["repair_id", "company_id"], ["machinery_repairs.id", "machinery_repairs.company_id"], name="fk_machinery_repair_assignment_event_repair_company"),
+        ForeignKeyConstraint(["assignment_id", "company_id"], ["machinery_repair_assignments.id", "machinery_repair_assignments.company_id"], name="fk_machinery_repair_assignment_event_assignment_company"),
+        ForeignKeyConstraint(["employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_machinery_repair_assignment_event_employee_company"),
+        ForeignKeyConstraint(["recorded_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_repair_assignment_event_actor_membership"),
+        CheckConstraint("event_type IN ('assigned', 'unassigned')", name="ck_machinery_repair_assignment_event_type"),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_machinery_repair_assignment_event_notes"),
+        Index("ix_machinery_repair_assignment_event_time", "company_id", "repair_id", "recorded_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    repair_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
 
 class MachineryRepairLabourEntry(Base):
     """Append-only, attributable mechanic time recorded against a repair work order."""
