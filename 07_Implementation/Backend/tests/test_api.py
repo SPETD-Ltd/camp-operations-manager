@@ -21229,10 +21229,12 @@ def test_machinery_fuel_issue_attribution_uses_posted_inventory_line(api_context
     assert summary_data["repair_id"] == repair_id
     assert summary_data["labour_entry_count"] == 0
     assert summary_data["total_labour_minutes"] == 0
-    assert summary_data["parts_issue_count"] == 1
-    assert summary_data["parts_issued"][0]["item_id"] == item_id
-    assert summary_data["parts_issued"][0]["unit"] == "each"
-    assert summary_data["parts_issued"][0]["quantity_issued"] == "185.500"
+    assert summary_data["parts_issue_count"] == 0
+    assert summary_data["parts_issued"] == []
+    assert summary_data["fuel_issue_count"] == 1
+    assert summary_data["total_fuel_litres_issued"] == "185.500"
+    assert summary_data["fuel_issued"][0]["item_id"] == item_id
+    assert summary_data["fuel_issued"][0]["total_litres_issued"] == "185.500"
     assert summary_data["measure"] == "issued_quantity_not_consumption"
 
     summary = client.get(f"{base}/summary", headers=headers)
