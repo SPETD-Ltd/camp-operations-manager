@@ -265,3 +265,18 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify assigned/unassigned events, actor attribution, event immutability and terminal close-out linkage.
 - **Validation:** Pending focused local API test and migration upgrade.
 - Draft PR: pending local validation; target `feat/machinery-repair-assignment-overlap-protection`.
+
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-assignment-history`
+- Base: `feat/machinery-repair-assignment-overlap-protection`
+- Implementation: company-scoped append-only mechanic assignment history for assignment, explicit release and terminal repair close-out; chronological paginated read endpoint; legacy assignment backfill without fabricated historical actors.
+- Migration: `e6b2c9a4d710`, based on `d7a4c9e1b620`.
+- **Validation:** migration upgrade succeeded; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 8.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#195 — Add append-only machinery repair assignment history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/195), targeting `feat/machinery-repair-assignment-overlap-protection`; open, draft and unmerged.
+
+### Current next-step checkpoint
+
+Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-assignment-history`. Keep the feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
