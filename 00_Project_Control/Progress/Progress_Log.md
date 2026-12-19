@@ -1669,4 +1669,5 @@ A completed design does not automatically mean the software has been implemented
 - Labour duration must also finish no later than repair completion. Entries ending exactly at the assignment or repair boundary remain valid.
 - Regression coverage verifies an entry ending exactly at assignment release and rejects an entry whose duration crosses that boundary.
 - Branch: `feat/machinery-repair-labour-interval-boundaries`; base: `feat/machinery-repair-assignment-history`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 6.22s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
