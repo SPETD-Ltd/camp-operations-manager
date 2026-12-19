@@ -1960,3 +1960,11 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 12.94s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#216 — Require final review evidence before closing machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/216), targeting `feat/machinery-defect-repair-commencement-evidence`; open, draft and unmerged.
 
+
+
+## 20 December 2026 — Independent machinery defect closeout review
+
+- Branch: `feat/machinery-defect-independent-closeout-review`; base: `feat/machinery-defect-closeout-evidence-required`.
+- Machinery defects cannot be closed by the original reporter or current assignee. An independent employee must record final review; the reviewer identity is preserved in append-only lifecycle history. Existing closeout evidence and eligibility controls remain active. No migration required.
+- Regression: extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify same-person rejection, unchanged `resolved` state, successful independent closeout and reviewer attribution.
+- **Validation:** Pending focused local API test.
