@@ -21835,21 +21835,15 @@ def test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line(api
     assert incomplete_disposition.status_code == 409, incomplete_disposition.text
 
     transition_url = f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition"
-    assessed = client.post(transition_url, headers=headers, json={
-        "status": "assessed", "recorded_by_employee_id": operator_id,
-        "recorded_at": (now + timedelta(minutes=8)).isoformat(),
-        "notes": "Parts and repair scope assessed.",
-    })
-    assert assessed.status_code == 200, assessed.text
     started = client.post(transition_url, headers=headers, json={
         "status": "in_progress", "recorded_by_employee_id": operator_id,
-        "recorded_at": (now + timedelta(minutes=9)).isoformat(),
-        "notes": "Repair work started.",
+        "recorded_at": (now + timedelta(minutes=8)).isoformat(),
+        "notes": "Repair work started after parts became available.",
     })
     assert started.status_code == 200, started.text
     blocked_completion = client.post(transition_url, headers=headers, json={
         "status": "completed", "recorded_by_employee_id": operator_id,
-        "recorded_at": (now + timedelta(minutes=10)).isoformat(),
+        "recorded_at": (now + timedelta(minutes=9)).isoformat(),
         "notes": "Attempted close-out before parts disposition.",
         "work_performed": "Hydraulic filter replaced and inspected.",
         "readiness_outcome": "ready",
