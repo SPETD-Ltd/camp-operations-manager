@@ -20309,6 +20309,16 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert resolved.json()["resolved_at"] is not None
     assert resolved.json()["resolution_notes"] == "Mounting bracket secured and checked"
 
+    missing_closeout_evidence = transition("closed", now + timedelta(seconds=4), "   ")
+    assert missing_closeout_evidence.status_code == 422, missing_closeout_evidence.text
+    unchanged_after_missing_closeout = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert unchanged_after_missing_closeout.status_code == 200, unchanged_after_missing_closeout.text
+    assert any(item["id"] == defect_id and item["status"] == "resolved"
+               for item in unchanged_after_missing_closeout.json())
+
     closed = transition("closed", now + timedelta(seconds=4), "Resolution evidence reviewed")
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "closed"
