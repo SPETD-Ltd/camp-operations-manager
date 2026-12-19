@@ -253,3 +253,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` with a second repair work order and verifies that the same mechanic cannot be assigned to both concurrently.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#194 — Prevent overlapping mechanic assignments](https://github.com/SPETD-Ltd/camp-operations-manager/pull/194), targeting `feat/machinery-repair-assignment-closeout`; open, draft and unmerged.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-assignment-history`
+- Base: `feat/machinery-repair-assignment-overlap-protection`
+- Scope: provide immutable, attributable history for mechanic assignment and release on machinery repair work orders.
+- Implementation: added a company-scoped append-only event ledger; assignment creation, explicit unassignment and terminal repair close-out write events transactionally. Added a chronologically ordered, paginated assignment-event read endpoint. Existing assignment records are backfilled without fabricating historical unassignment actors.
+- Migration: `e6b2c9a4d710`, based on `d7a4c9e1b620`.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify assigned/unassigned events, actor attribution, event immutability and terminal close-out linkage.
+- **Validation:** Pending focused local API test and migration upgrade.
+- Draft PR: pending local validation; target `feat/machinery-repair-assignment-overlap-protection`.
