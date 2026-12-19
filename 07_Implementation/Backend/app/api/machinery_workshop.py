@@ -659,6 +659,10 @@ def transition_defect(
             )
     if payload.status == "closed" and defect.status not in ("resolved", "accepted_risk"):
         raise HTTPException(409, "Only resolved or formally accepted-risk defects can be closed.")
+    if payload.status == "closed" and linked_repairs:
+        raise HTTPException(
+            409, "A defect cannot be closed while it has an active linked repair work order."
+        )
 
     previous = defect.status
     defect.status = payload.status

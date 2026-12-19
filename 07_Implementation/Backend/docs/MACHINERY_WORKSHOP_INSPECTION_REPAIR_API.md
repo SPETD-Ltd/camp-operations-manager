@@ -68,3 +68,8 @@ The assignment endpoint `POST /defects/{defect_id}/assignment` supports initial 
 ## Defect lifecycle event chronology
 
 Defect lifecycle transitions must be recorded strictly later than the latest existing lifecycle event for that defect. The API rejects backdated or equal-timestamp transitions with HTTP 409, preserving a single chronological sequence for assessment, repair planning, accepted-risk decisions, resolution and closure. The original report timestamp remains the lower boundary. Assignment history remains a separate event stream.
+
+
+## Defect closure and active repair work orders
+
+A defect cannot transition to `closed` while any linked repair work order remains active. This applies to both resolved and formally accepted-risk defects. The repair must first reach a terminal disposition (returned to service, cancelled or superseded), preventing defect closure from hiding unfinished workshop work.

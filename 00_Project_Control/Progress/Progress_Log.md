@@ -1846,3 +1846,14 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-defect-lifecycle-chronology-guard`; base: `feat/machinery-defect-terminal-assignment-guard`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Block defect closure with active linked repairs
+
+**Status:** Implemented; focused local validation pending.
+
+- Defect closure now returns HTTP 409 while any linked repair work order remains active, including for formally accepted-risk defects. Returned-to-service, cancelled and superseded repairs are excluded from the active set.
+- Added `test_machinery_defect_cannot_close_while_linked_repair_is_active`.
+- No migration required.
+- Branch: `feat/machinery-defect-closeout-active-repair-guard`; base: `feat/machinery-defect-lifecycle-chronology-guard`.
+- **Validation:** pending focused local API test.

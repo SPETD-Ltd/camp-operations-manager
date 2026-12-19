@@ -23235,3 +23235,75 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
         },
     )
     assert reopened.status_code == 409, reopened.text
+
+
+def test_machinery_defect_cannot_close_while_linked_repair_is_active(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"DEFECT-CLOSE-{uuid.uuid4().hex[:8].upper()}",
+              "name": "Defect Close-out Guard Loader",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"DCG-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Workshop",
+            last_name="Supervisor",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc)
+    defect = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/defects",
+        headers=headers,
+        json={"reported_by_employee_id": employee_id, "reported_at": now.isoformat(),
+              "category": "mechanical", "severity": "medium",
+              "description": "Hydraulic hose leak requires workshop attention."},
+    )
+    assert defect.status_code == 201, defect.text
+
+    repair = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
+        headers=headers,
+        json={"repair_code": f"DEFECT-CLOSE-{uuid.uuid4().hex[:8].upper()}",
+              "defect_ids": [defect.json()["id"]]},
+    )
+    assert repair.status_code == 201, repair.text
+
+    transition_url = (
+        f"/api/v1/companies/{company_id}/machinery/defects/{defect.json()['id']}/transition"
+    )
+    accepted = client.post(transition_url, headers=headers, json={
+        "status": "accepted_risk", "recorded_by_employee_id": employee_id,
+        "recorded_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Risk formally accepted pending workshop disposition.",
+    })
+    assert accepted.status_code == 200, accepted.text
+
+    close_attempt = client.post(transition_url, headers=headers, json={
+        "status": "closed", "recorded_by_employee_id": employee_id,
+        "recorded_at": (now + timedelta(minutes=2)).isoformat(),
+        "notes": "Attempt to close while the linked repair remains active.",
+    })
+    assert close_attempt.status_code == 409, close_attempt.text
+
+    still_accepted = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/defects",
+        headers=headers,
+    )
+    assert still_accepted.status_code == 200, still_accepted.text
+    assert next(item for item in still_accepted.json()
+                if item["id"] == defect.json()["id"])["status"] == "accepted_risk"
