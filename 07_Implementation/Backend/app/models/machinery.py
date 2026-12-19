@@ -820,6 +820,48 @@ class MachineryMeterReading(Base):
     )
 
 
+class MachineryMeterReadingCorrection(Base):
+    """Append-only correction or voiding decision for an immutable meter reading."""
+
+    __tablename__ = "machinery_meter_reading_corrections"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_meter_correction_id_company"),
+        UniqueConstraint("original_reading_id", name="uq_machinery_meter_correction_original"),
+        ForeignKeyConstraint(
+            ["original_reading_id", "company_id"],
+            ["machinery_meter_readings.id", "machinery_meter_readings.company_id"],
+            name="fk_machinery_meter_correction_reading_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_machinery_meter_correction_recorder_membership",
+        ),
+        CheckConstraint(
+            "action IN ('corrected', 'voided')",
+            name="ck_machinery_meter_correction_action",
+        ),
+        CheckConstraint(
+            "(action = 'corrected' AND corrected_value IS NOT NULL AND corrected_value >= 0) OR "
+            "(action = 'voided' AND corrected_value IS NULL)",
+            name="ck_machinery_meter_correction_value",
+        ),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_machinery_meter_correction_reason"),
+        Index("ix_machinery_meter_correction_company_reading", "company_id", "original_reading_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    original_reading_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    corrected_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class MachineryInspectionChecklistTemplate(TimestampMixin, Base):
     """Immutable company-owned version of a machinery inspection checklist."""
 
