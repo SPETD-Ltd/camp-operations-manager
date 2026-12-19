@@ -20402,6 +20402,17 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
                 },
             )
             assert inspection.status_code == 201, inspection.text
+            verification = client.post(
+                f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/completion-verifications",
+                headers=headers,
+                json={
+                    "verified_by_employee_id": inspector_id,
+                    "verified_at": (now + timedelta(seconds=second - 0.25)).isoformat(),
+                    "outcome": "approved",
+                    "notes": "Independent completion review approved the repair.",
+                },
+            )
+            assert verification.status_code == 201, verification.text
         payload = {
             "status": status,
             "recorded_by_employee_id": employee_id,
