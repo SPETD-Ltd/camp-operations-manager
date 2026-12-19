@@ -1300,3 +1300,13 @@ A completed design does not automatically mean the software has been implemented
 - Generation skips assets without a reliable meter baseline, incompatible meter types, expired plan intervals, or an existing open event for the same plan and asset. Created events retain plan attribution and emit audit records.
 - Validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_generation -q` — **2 passed, 237 deselected in 8.98s**.
 - Draft PR: [#172](https://github.com/SPETD-Ltd/camp-operations-manager/pull/172), stacked on `feat/machinery-fuel-issue-meter-interval-reporting`.
+
+
+### Effective-Meter Maintenance Due-Status Projection
+- Branch: `feat/machinery-maintenance-effective-meter-due-status`
+- Base: `feat/machinery-maintenance-plan-event-generation`
+- Updated maintenance due-status projection to evaluate the latest effective meter observation, applying approved corrections and skipping voided readings in favour of the latest earlier valid observation.
+- Calendar due evaluation remains independent; original meter observations and maintenance event records are not rewritten.
+- Added focused regression coverage for a corrected latest reading followed by a voided later reading.
+- Validation: pending focused local test.
+- Draft PR: pending.
