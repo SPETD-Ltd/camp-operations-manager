@@ -20938,3 +20938,14 @@ def test_machinery_meter_reading_can_be_voided_without_deleting_original(api_con
     )
     assert original.status_code == 200, original.text
     assert any(item["id"] == reading.json()["id"] for item in original.json())
+
+    effective = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings/effective",
+        headers=headers,
+    )
+    assert effective.status_code == 200, effective.text
+    voided_row = next(item for item in effective.json() if item["id"] == reading.json()["id"])
+    assert voided_row["original_value"] == "100.00"
+    assert voided_row["effective_value"] is None
+    assert voided_row["correction_action"] == "voided"
+    assert voided_row["correction_reason"] == "Reading entered against the wrong asset"
