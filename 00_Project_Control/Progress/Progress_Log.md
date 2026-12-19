@@ -1592,4 +1592,4 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` to create and post a usable return and verify the net outstanding quantity.
 - No migration required.
 - Branch: `feat/machinery-repair-parts-return-attribution`; base: `feat/machinery-repair-rework-cycle`.
-- Validation: pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_parts_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 10.05s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
