@@ -53,3 +53,8 @@ All employee references are validated against active employees in the same compa
 ## Repair return-to-service inspection gate
 
 A repair cannot be returned to service until a `post_repair` inspection for the same asset has been recorded strictly after the latest repair completion event and no later than the proposed release time. The latest qualifying inspection must have a `ready` or `ready_with_restrictions` outcome, contain no failed checklist item, and be performed by an active company employee other than the employee who recorded that repair completion. This reuses the existing inspection record and checklist evidence; it does not create a duplicate inspection or close-out ledger.
+
+
+## Defect resolution after repair handover
+
+Defects linked to a repair remain in `in_repair` when the repair is returned to service. They are resolved only after the receiving employee acknowledges handover. Where a defect is linked to multiple repair work orders, all linked repairs must be terminal and every returned-to-service repair must have its own handover acknowledgement before the defect is resolved. Resolution is recorded in the existing defect lifecycle event ledger with the receiving employee and acknowledgement timestamp.
