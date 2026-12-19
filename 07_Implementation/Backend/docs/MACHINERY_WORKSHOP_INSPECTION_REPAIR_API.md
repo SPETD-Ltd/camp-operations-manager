@@ -4,10 +4,16 @@ All routes are under `/api/v1/companies/{company_id}/machinery`. Read operations
 
 ## Inspections
 
+- `POST /inspection-checklist-templates`
+- `GET /inspection-checklist-templates?include_inactive=false`
 - `POST /assets/{asset_id}/inspections`
 - `GET /assets/{asset_id}/inspections`
 
 Inspection records capture inspector, inspection type, timezone-aware inspection time, machine condition, readiness outcome, optional project/location context, findings and restrictions. A `ready_with_restrictions` outcome requires explicit restrictions.
+
+Company-managed checklist templates are scoped to exactly one machinery category or machinery type and one inspection type. Creating a template with an existing template code creates the next immutable version and deactivates the previous version; the code cannot be reused for a different scope or inspection type. Listing defaults to active versions and can include inactive historical versions.
+
+An inspection may reference an active applicable template instead of submitting manual checklist results. Template items are copied into the inspection as `not_checked` evidence, and the inspection stores the template ID and version alongside the item/label snapshot. Later template versions do not rewrite historical inspection evidence. Template writes require `machinery.manage`; listing requires `machinery.read`.
 
 ## Breakdowns
 

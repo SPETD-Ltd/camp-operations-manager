@@ -1122,3 +1122,18 @@ A completed design does not automatically mean the software has been implemented
 - No schema migration or sync-policy change.
 
 **Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_plan_requires_explicit_activation -q`: **1 passed, 229 deselected in 7.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433.
+
+
+## 2026-12-19 — Versioned machinery inspection checklist templates
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added company-managed checklist templates scoped to one machinery category or type and one inspection type.
+- Template codes identify a versioned series. Creating a new version deactivates the prior active version and preserves its historical definition.
+- Prevented template-code reuse across different scopes or inspection types.
+- Inspections can apply an active, applicable template. Template items are snapshotted into the inspection as `not_checked` results, with template ID/version retained.
+- Historical inspection snapshots are independent of future template versions.
+- Added company-scoped list/create APIs, audit events, database constraints and regression coverage.
+- Added migration `7b2e9d4a61c8`; no sync-policy change.
+
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_checklist_templates_are_versioned_and_snapshotted -q`: **1 passed, 230 deselected in 7.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `7b2e9d4a61c8` applied successfully.

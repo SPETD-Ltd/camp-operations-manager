@@ -820,6 +820,37 @@ class MachineryMeterReading(Base):
     )
 
 
+class MachineryInspectionChecklistTemplate(TimestampMixin, Base):
+    """Immutable company-owned version of a machinery inspection checklist."""
+
+    __tablename__ = "machinery_inspection_checklist_templates"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", "version", name="uq_machinery_inspection_template_id_company_version"),
+        UniqueConstraint("company_id", "template_code", "version", name="uq_machinery_inspection_template_code_version"),
+        ForeignKeyConstraint(["machinery_category_id", "company_id"], ["machinery_categories.id", "machinery_categories.company_id"], name="fk_machinery_inspection_template_category_company"),
+        ForeignKeyConstraint(["machinery_type_id", "company_id"], ["machinery_types.id", "machinery_types.company_id"], name="fk_machinery_inspection_template_type_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_inspection_template_creator_membership"),
+        CheckConstraint("(machinery_category_id IS NOT NULL) <> (machinery_type_id IS NOT NULL)", name="ck_machinery_inspection_template_single_scope"),
+        CheckConstraint("jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 100", name="ck_machinery_inspection_template_items"),
+        CheckConstraint("version >= 1", name="ck_machinery_inspection_template_version"),
+        CheckConstraint("template_code = upper(template_code)", name="ck_machinery_inspection_template_code_upper"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_machinery_inspection_template_name_nonempty"),
+        CheckConstraint("inspection_type IN ('pre_start', 'transfer', 'post_breakdown', 'post_repair', 'periodic', 'condition', 'other')", name="ck_machinery_inspection_template_type"),
+        Index("ix_machinery_inspection_template_scope", "company_id", "machinery_category_id", "machinery_type_id", "inspection_type", "is_active"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    template_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    inspection_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    machinery_category_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    machinery_type_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    items: Mapped[list] = mapped_column(JSONB, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class MachineryInspection(TimestampMixin, Base):
     """A dated condition/operational inspection of one machinery asset."""
 
@@ -832,6 +863,8 @@ class MachineryInspection(TimestampMixin, Base):
         ForeignKeyConstraint(["project_id", "company_id"], ["projects.id", "projects.company_id"], name="fk_machinery_inspection_project_company"),
         ForeignKeyConstraint(["project_location_id", "company_id"], ["project_locations.id", "project_locations.company_id"], name="fk_machinery_inspection_location_company"),
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_inspection_creator_membership"),
+        ForeignKeyConstraint(["checklist_template_id", "company_id", "checklist_template_version"], ["machinery_inspection_checklist_templates.id", "machinery_inspection_checklist_templates.company_id", "machinery_inspection_checklist_templates.version"], name="fk_machinery_inspection_checklist_template_version"),
+        CheckConstraint("(checklist_template_id IS NULL) = (checklist_template_version IS NULL)", name="ck_machinery_inspection_template_reference_pair"),
         CheckConstraint("inspection_type IN ('pre_start', 'transfer', 'post_breakdown', 'post_repair', 'periodic', 'condition', 'other')", name="ck_machinery_inspection_type"),
         CheckConstraint("machine_condition IN ('good', 'minor_defects', 'major_defects', 'unsafe', 'unknown')", name="ck_machinery_inspection_condition"),
         CheckConstraint("outcome IN ('ready', 'ready_with_restrictions', 'defect_found', 'further_attention', 'not_ready')", name="ck_machinery_inspection_outcome"),
@@ -852,6 +885,8 @@ class MachineryInspection(TimestampMixin, Base):
     summary: Mapped[str | None] = mapped_column(Text)
     recommended_action: Mapped[str | None] = mapped_column(Text)
     restrictions: Mapped[str | None] = mapped_column(Text)
+    checklist_template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    checklist_template_version: Mapped[int | None] = mapped_column(Integer)
     checklist_results: Mapped[list | None] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 

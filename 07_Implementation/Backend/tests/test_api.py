@@ -397,6 +397,7 @@ def api_context():
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
         db.execute(delete(MachineryTypeAuthorisationRequirement).where(MachineryTypeAuthorisationRequirement.company_id == company_id))
         db.execute(delete(MachineryAsset).where(MachineryAsset.company_id == company_id))
+        db.execute(text("DELETE FROM machinery_inspection_checklist_templates WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(delete(MachineryType).where(MachineryType.company_id == company_id))
         db.execute(delete(MachineryCategory).where(MachineryCategory.company_id == company_id))
         db.execute(delete(SyncConflict).where(SyncConflict.company_id == company_id))
@@ -20130,6 +20131,106 @@ def test_machinery_breakdown_remains_open_until_all_linked_repairs_are_terminal(
     assert record["status"] == "assessed"
     assert record["resolved_at"] is None
     assert record["resolution_notes"] is None
+
+
+def test_machinery_inspection_checklist_templates_are_versioned_and_snapshotted(api_context):
+    from datetime import datetime, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    category, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "TEMPLATE-INSPECT-001", "name": "Template Test Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+
+    with SessionLocal() as db:
+        inspector = Employee(
+            company_id=company_id, employee_number="TEMPLATE-INSPECT-EMP-01",
+            first_name="Checklist", last_name="Inspector",
+        )
+        db.add(inspector)
+        db.commit()
+        inspector_id = str(inspector.id)
+
+    templates_url = f"/api/v1/companies/{company_id}/machinery/inspection-checklist-templates"
+    template_payload = {
+        "template_code": "EXC-PRESTART",
+        "name": "Excavator pre-start checklist",
+        "inspection_type": "pre_start",
+        "machinery_category_id": category["id"],
+        "items": [
+            {"item_code": "engine.oil", "label": "Engine oil level"},
+            {"item_code": "hydraulics", "label": "Hydraulic hoses and connections"},
+        ],
+    }
+    first = client.post(templates_url, headers=headers, json=template_payload)
+    assert first.status_code == 201, first.text
+    assert first.json()["version"] == 1
+    assert first.json()["is_active"] is True
+
+    second_payload = {
+        **template_payload,
+        "name": "Excavator pre-start checklist revised",
+        "items": [
+            {"item_code": "engine.oil", "label": "Engine oil level and leaks"},
+            {"item_code": "hydraulics", "label": "Hydraulic hoses and connections"},
+            {"item_code": "seatbelt", "label": "Seatbelt condition"},
+        ],
+    }
+    second = client.post(templates_url, headers=headers, json=second_payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["version"] == 2
+
+    active = client.get(templates_url, headers=headers)
+    assert active.status_code == 200, active.text
+    assert len(active.json()) == 1
+    assert active.json()[0]["id"] == second.json()["id"]
+
+    history = client.get(templates_url, headers=headers, params={"include_inactive": True})
+    assert history.status_code == 200, history.text
+    assert [item["version"] for item in history.json()] == [2, 1]
+
+    inspection = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "pre_start",
+            "inspected_at": datetime.now(timezone.utc).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "checklist_template_id": second.json()["id"],
+        },
+    )
+    assert inspection.status_code == 201, inspection.text
+    saved = inspection.json()
+    assert saved["checklist_template_id"] == second.json()["id"]
+    assert saved["checklist_template_version"] == 2
+    assert [item["item_code"] for item in saved["checklist_results"]] == [
+        "engine.oil", "hydraulics", "seatbelt"
+    ]
+    assert all(item["result"] == "not_checked" for item in saved["checklist_results"])
+    assert saved["checklist_results"][0]["label"] == "Engine oil level and leaks"
+
+    wrong_type = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/inspections",
+        headers=headers,
+        json={
+            "inspector_employee_id": inspector_id,
+            "inspection_type": "periodic",
+            "inspected_at": datetime.now(timezone.utc).isoformat(),
+            "machine_condition": "good",
+            "outcome": "ready",
+            "checklist_template_id": second.json()["id"],
+        },
+    )
+    assert wrong_type.status_code == 409
 
 
 def test_machinery_inspection_records_structured_checklist_evidence(api_context):
