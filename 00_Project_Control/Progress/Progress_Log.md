@@ -1710,7 +1710,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 2026-12-20 — Independent machinery repair labour review
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 - Added append-only, company-scoped approval/rejection events for individual repair labour entries. Each decision records the labour entry, repair, independent reviewer employee, acting user, outcome, decision timestamp and nonblank notes.
 - The mechanic who performed the work cannot review their own entry. A decision cannot predate the end of the recorded labour interval, and every subsequent decision must have a strictly later timestamp. Both approval and rejection remain in chronological history.
@@ -1718,4 +1718,5 @@ A completed design does not automatically mean the software has been implemented
 - Migration `a8c4e2d9f610` adds a composite company-scoped labour-entry key, approval history table, foreign keys, checks, index and database-level append-only trigger.
 - Regression coverage verifies independent review, self-review and early-review rejection, chronological approval/rejection history, and direct database UPDATE/DELETE rejection.
 - Branch: `feat/machinery-repair-labour-approval-events`; base: `feat/machinery-repair-labour-approval`.
-- **Validation:** Pending migration upgrade and focused local API test.
+- **Validation:** Migration `a8c4e2d9f610` applied successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 8.53s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#198](https://github.com/SPETD-Ltd/camp-operations-manager/pull/198), targeting `feat/machinery-repair-labour-approval`; open, draft and unmerged.
