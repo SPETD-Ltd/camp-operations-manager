@@ -884,23 +884,33 @@ def transition_repair(
         status_after=payload.status, notes=payload.notes,
     )
     db.add(progress)
-    if payload.status in ("returned_to_service", "cancelled") and repair.breakdown_id:
-        breakdown = db.scalar(select(MachineryBreakdown).where(
-            MachineryBreakdown.id == repair.breakdown_id,
-            MachineryBreakdown.company_id == company_id,
-            MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
-        ).with_for_update())
-        if breakdown and breakdown.status not in ("resolved", "cancelled"):
+    if payload.status in ("returned_to_service", "cancelled"):
+        breakdown_links = db.scalars(select(MachineryBreakdownRepair).where(
+            MachineryBreakdownRepair.company_id == company_id,
+            MachineryBreakdownRepair.repair_id == repair.id,
+        )).all()
+        linked_breakdown_ids = {link.breakdown_id for link in breakdown_links}
+        if repair.breakdown_id is not None:
+            linked_breakdown_ids.add(repair.breakdown_id)
+        for linked_breakdown_id in linked_breakdown_ids:
+            breakdown = db.scalar(select(MachineryBreakdown).where(
+                MachineryBreakdown.id == linked_breakdown_id,
+                MachineryBreakdown.company_id == company_id,
+                MachineryBreakdown.machinery_asset_id == repair.machinery_asset_id,
+            ).with_for_update())
+            if breakdown is None or breakdown.status in ("resolved", "cancelled"):
+                continue
             remaining_repairs = db.scalars(
-                select(MachineryRepair).where(
-                    MachineryRepair.company_id == company_id,
-                    MachineryRepair.machinery_asset_id == repair.machinery_asset_id,
-                    MachineryRepair.breakdown_id == breakdown.id,
+                select(MachineryRepair)
+                .join(MachineryBreakdownRepair,
+                    (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+                    & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
+                .where(
+                    MachineryBreakdownRepair.company_id == company_id,
+                    MachineryBreakdownRepair.breakdown_id == breakdown.id,
                     MachineryRepair.id != repair.id,
-                    MachineryRepair.status.notin_(
-                        ("returned_to_service", "cancelled", "superseded")
-                    ),
-                ).with_for_update()
+                    MachineryRepair.status.notin_(("returned_to_service", "cancelled", "superseded")),
+                ).with_for_update(of=MachineryRepair)
             ).all()
             previous_breakdown_status = breakdown.status
             if remaining_repairs:
@@ -908,7 +918,6 @@ def transition_repair(
                 breakdown.resolved_at = None
                 breakdown.resolution_notes = None
             elif payload.status == "cancelled":
-                # Cancellation is not evidence that the breakdown was rectified.
                 breakdown.status = "assessed"
                 breakdown.resolved_at = None
                 breakdown.resolution_notes = None
@@ -930,54 +939,9 @@ def transition_repair(
                     company_id=company_id, breakdown_id=breakdown.id,
                     previous_status=previous_breakdown_status, new_status=breakdown.status,
                     recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
-                    recorded_at=payload.recorded_at, notes=payload.notes,
+                    recorded_at=payload.recorded_at,
+                    notes=f"Repair {repair.repair_code} {payload.status}: {payload.notes}",
                 ))
-    breakdown_links = db.scalars(select(MachineryBreakdownRepair).where(
-        MachineryBreakdownRepair.company_id == company_id,
-        MachineryBreakdownRepair.repair_id == repair.id,
-    )).all()
-    for breakdown_link in breakdown_links:
-        breakdown = db.scalar(select(MachineryBreakdown).where(
-            MachineryBreakdown.id == breakdown_link.breakdown_id,
-            MachineryBreakdown.company_id == company_id,
-        ).with_for_update())
-        if breakdown is None:
-            continue
-        if payload.status == "returned_to_service":
-            previous_breakdown_status = breakdown.status
-            breakdown.status = "resolved"
-            breakdown.resolved_at = payload.recorded_at
-            breakdown.resolution_notes = payload.notes
-        elif payload.status == "cancelled":
-            active_attempt = db.scalar(
-                select(MachineryRepair.id)
-                .join(MachineryBreakdownRepair,
-                    (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
-                    & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id))
-                .where(
-                    MachineryBreakdownRepair.company_id == company_id,
-                    MachineryBreakdownRepair.breakdown_id == breakdown.id,
-                    MachineryRepair.id != repair.id,
-                    MachineryRepair.status.notin_(("returned_to_service", "cancelled", "superseded")),
-                ).limit(1)
-            )
-            if active_attempt is None:
-                previous_breakdown_status = breakdown.status
-                breakdown.status = "assessed"
-                breakdown.resolved_at = None
-                breakdown.resolution_notes = None
-            else:
-                previous_breakdown_status = None
-        else:
-            previous_breakdown_status = None
-        if previous_breakdown_status is not None and previous_breakdown_status != breakdown.status:
-            db.add(MachineryBreakdownLifecycleEvent(
-                company_id=company_id, breakdown_id=breakdown.id,
-                previous_status=previous_breakdown_status, new_status=breakdown.status,
-                recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
-                recorded_at=payload.recorded_at,
-                notes=f"Repair {repair.repair_code} {payload.status}: {payload.notes}",
-            ))
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,
         MachineryRepairDefect.repair_id == repair.id,
