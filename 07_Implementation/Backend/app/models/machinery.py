@@ -1317,6 +1317,7 @@ class MachineryRepairLabourEntry(Base):
 
     __tablename__ = "machinery_repair_labour_entries"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_repair_labour_id_company"),
         ForeignKeyConstraint(
             ["repair_id", "company_id"],
             ["machinery_repairs.id", "machinery_repairs.company_id"],
@@ -1353,6 +1354,31 @@ class MachineryRepairLabourEntry(Base):
     worked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     minutes_spent: Mapped[int] = mapped_column(Integer, nullable=False)
     work_description: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class MachineryRepairLabourApprovalEvent(Base):
+    """Append-only independent review decisions for recorded repair labour."""
+
+    __tablename__ = "machinery_repair_labour_approval_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["labour_entry_id", "company_id"], ["machinery_repair_labour_entries.id", "machinery_repair_labour_entries.company_id"], name="fk_machinery_repair_labour_approval_entry_company"),
+        ForeignKeyConstraint(["repair_id", "company_id"], ["machinery_repairs.id", "machinery_repairs.company_id"], name="fk_machinery_repair_labour_approval_repair_company"),
+        ForeignKeyConstraint(["approved_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_machinery_repair_labour_approval_employee_company"),
+        ForeignKeyConstraint(["recorded_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_machinery_repair_labour_approval_actor_membership"),
+        CheckConstraint("outcome IN ('approved', 'rejected')", name="ck_machinery_repair_labour_approval_outcome"),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_machinery_repair_labour_approval_notes"),
+        Index("ix_machinery_repair_labour_approval_time", "company_id", "labour_entry_id", "decided_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    labour_entry_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    repair_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    approved_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

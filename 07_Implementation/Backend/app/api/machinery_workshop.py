@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -25,7 +25,7 @@ from app.schemas.machinery_workshop import (
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairAssignmentEventRead, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
-    MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
+    MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead, MachineryRepairLabourApprovalCreate, MachineryRepairLabourApprovalRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead,
     MachineryRepairExecutionSummaryRead, MachineryRepairCompletionVerificationCreate,
@@ -1334,6 +1334,100 @@ def record_repair_labour(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/repairs/{repair_id}/labour-entries/{labour_entry_id}/approvals",
+    response_model=MachineryRepairLabourApprovalRead, status_code=201,
+)
+def record_repair_labour_approval(
+    company_id: UUID, repair_id: UUID, labour_entry_id: UUID,
+    payload: MachineryRepairLabourApprovalCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    if repair.status in ("cancelled", "superseded"):
+        raise HTTPException(409, "A cancelled or superseded repair cannot receive labour approval.")
+    entry = db.scalar(select(MachineryRepairLabourEntry).where(
+        MachineryRepairLabourEntry.id == labour_entry_id,
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.repair_id == repair.id,
+    ).with_for_update())
+    if entry is None:
+        raise HTTPException(404, "Repair labour entry not found.")
+    reviewer = db.scalar(select(Employee).where(
+        Employee.id == payload.approved_by_employee_id,
+        Employee.company_id == company_id, Employee.is_active.is_(True),
+    ).with_for_update())
+    if reviewer is None:
+        raise HTTPException(404, "Active company reviewer not found.")
+    if reviewer.id == entry.employee_id:
+        raise HTTPException(409, "A mechanic cannot approve or reject their own labour entry.")
+    work_ends_at = entry.worked_at + timedelta(minutes=entry.minutes_spent)
+    if payload.decided_at < work_ends_at:
+        raise HTTPException(422, "Labour can only be reviewed after the recorded work interval ends.")
+    latest = db.scalar(select(MachineryRepairLabourApprovalEvent).where(
+        MachineryRepairLabourApprovalEvent.company_id == company_id,
+        MachineryRepairLabourApprovalEvent.labour_entry_id == entry.id,
+    ).order_by(
+        MachineryRepairLabourApprovalEvent.decided_at.desc(),
+        MachineryRepairLabourApprovalEvent.id.desc(),
+    ).limit(1).with_for_update())
+    if latest is not None and payload.decided_at <= latest.decided_at:
+        raise HTTPException(409, "A new labour decision must be later than the previous decision.")
+    event = MachineryRepairLabourApprovalEvent(
+        company_id=company_id, labour_entry_id=entry.id, repair_id=repair.id,
+        approved_by_employee_id=reviewer.id, recorded_by_user_id=auth.user.id,
+        outcome=payload.outcome, decided_at=payload.decided_at, notes=payload.notes,
+    )
+    db.add(event)
+    try:
+        db.flush()
+        _audit(db, auth, request, company_id, "machinery_repair_labour_approval", event.id,
+               "machinery_repair.labour_reviewed", {
+                   "repair_id": str(repair.id), "labour_entry_id": str(entry.id),
+                   "approved_by_employee_id": str(reviewer.id),
+                   "outcome": payload.outcome, "decided_at": payload.decided_at.isoformat(),
+               })
+        db.commit()
+        db.refresh(event)
+        return event
+    except IntegrityError:
+        _integrity_conflict(db, "Labour approval references invalid company data.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/repairs/{repair_id}/labour-entries/{labour_entry_id}/approvals",
+    response_model=list[MachineryRepairLabourApprovalRead],
+)
+def list_repair_labour_approvals(
+    company_id: UUID, repair_id: UUID, labour_entry_id: UUID,
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    entry = db.scalar(select(MachineryRepairLabourEntry).where(
+        MachineryRepairLabourEntry.id == labour_entry_id,
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.repair_id == repair_id,
+    ))
+    if entry is None:
+        raise HTTPException(404, "Repair labour entry not found.")
+    return db.scalars(select(MachineryRepairLabourApprovalEvent).where(
+        MachineryRepairLabourApprovalEvent.company_id == company_id,
+        MachineryRepairLabourApprovalEvent.labour_entry_id == entry.id,
+    ).order_by(
+        MachineryRepairLabourApprovalEvent.decided_at.asc(),
+        MachineryRepairLabourApprovalEvent.id.asc(),
+    ).offset(offset).limit(limit)).all()
 
 
 @router.get(
