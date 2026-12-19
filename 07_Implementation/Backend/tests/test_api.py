@@ -20290,6 +20290,16 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert assessed.status_code == 200, assessed.text
     assert assessed.json()["status"] == "assessed"
 
+    missing_repair_plan = transition("repair_planned", now + timedelta(seconds=2, milliseconds=500), "   ")
+    assert missing_repair_plan.status_code == 422, missing_repair_plan.text
+    unchanged_after_missing_plan = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert unchanged_after_missing_plan.status_code == 200, unchanged_after_missing_plan.text
+    assert any(item["id"] == defect_id and item["status"] == "assessed"
+               for item in unchanged_after_missing_plan.json())
+
     missing_resolution_evidence = transition("resolved", now + timedelta(seconds=3), "   ")
     assert missing_resolution_evidence.status_code == 422, missing_resolution_evidence.text
 
