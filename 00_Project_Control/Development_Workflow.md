@@ -218,5 +218,4 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Execution summary now reports repair-linked fuel issue count and litres by inventory item, separately from parts and labour. It continues to label all quantities as issued, not consumed.
 - Migration: `c61a8f3d2e90`, adding the nullable repair link, composite foreign key and lookup index.
 - Regression coverage extends `test_machinery_fuel_issue_attribution_uses_posted_inventory_line`, including valid linkage, duplicate rejection, closed-repair rejection, cross-asset rejection and execution-summary totals.
-- **Validation:** Pending focused local API test and migration upgrade.
-- Draft PR: pending validation; target `feat/machinery-repair-parts-return-attribution`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_fuel_issue_attribution_uses_posted_inventory_line -q` — **1 passed, 247 deselected in 7.11s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The focused test exercises the new linkage and summary as well as the existing fuel interval date filters.
