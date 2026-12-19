@@ -1317,6 +1317,7 @@ class MachineryRepairLabourEntry(Base):
 
     __tablename__ = "machinery_repair_labour_entries"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_machinery_repair_labour_id_company"),
         ForeignKeyConstraint(
             ["repair_id", "company_id"],
             ["machinery_repairs.id", "machinery_repairs.company_id"],
