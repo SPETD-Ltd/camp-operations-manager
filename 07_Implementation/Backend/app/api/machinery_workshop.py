@@ -10,7 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
-    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryRepair, MachineryRepairDefect,
+    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -19,7 +19,7 @@ from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
-    MachineryBreakdownCreate, MachineryBreakdownRead,
+    MachineryBreakdownCreate, MachineryBreakdownRead, MachineryBreakdownLifecycleEventRead,
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead, MachineryDefectAssignmentCreate, MachineryDefectAssignmentEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
@@ -269,6 +269,13 @@ def report_breakdown(
     db.add(breakdown)
     try:
         db.flush()
+        db.add(MachineryBreakdownLifecycleEvent(
+            company_id=company_id, breakdown_id=breakdown.id,
+            previous_status=None, new_status=breakdown.status,
+            recorded_by_employee_id=breakdown.reported_by_employee_id,
+            created_by_user_id=auth.user.id, recorded_at=breakdown.reported_at,
+            notes=f"Breakdown reported: {breakdown.description}",
+        ))
         _audit(db, auth, request, company_id, "machinery_breakdown", breakdown.id,
                "machinery_breakdown.reported", {
                    "asset_id": str(asset_id), "machine_stopped": breakdown.machine_stopped,
@@ -300,6 +307,29 @@ def list_breakdowns(
         stmt = stmt.where(MachineryBreakdown.status == breakdown_status)
     return db.scalars(stmt.order_by(MachineryBreakdown.reported_at.desc())
                       .offset(offset).limit(limit)).all()
+
+
+
+@router.get("/breakdowns/{breakdown_id}/lifecycle-events", response_model=list[MachineryBreakdownLifecycleEventRead])
+def list_breakdown_lifecycle_events(
+    company_id: UUID, breakdown_id: UUID,
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    breakdown = db.scalar(select(MachineryBreakdown).where(
+        MachineryBreakdown.id == breakdown_id,
+        MachineryBreakdown.company_id == company_id,
+    ))
+    if breakdown is None:
+        raise HTTPException(404, "Machinery breakdown not found.")
+    return db.scalars(select(MachineryBreakdownLifecycleEvent).where(
+        MachineryBreakdownLifecycleEvent.company_id == company_id,
+        MachineryBreakdownLifecycleEvent.breakdown_id == breakdown_id,
+    ).order_by(
+        MachineryBreakdownLifecycleEvent.recorded_at,
+        MachineryBreakdownLifecycleEvent.id,
+    ).offset(offset).limit(limit)).all()
 
 
 @router.post("/assets/{asset_id}/defects", response_model=MachineryDefectRead, status_code=201)
@@ -695,8 +725,16 @@ def create_repair(
                 defect_id=defect.id, machinery_asset_id=asset_id,
             ))
             defect.status = "repair_planned"
-        if payload.breakdown_id:
+        if payload.breakdown_id and breakdown.status != "repair_created":
+            previous_breakdown_status = breakdown.status
             breakdown.status = "repair_created"
+            db.add(MachineryBreakdownLifecycleEvent(
+                company_id=company_id, breakdown_id=breakdown.id,
+                previous_status=previous_breakdown_status, new_status=breakdown.status,
+                recorded_by_employee_id=None, created_by_user_id=auth.user.id,
+                recorded_at=repair.created_at,
+                notes=f"Repair work order {repair.repair_code} created.",
+            ))
         _audit(db, auth, request, company_id, "machinery_repair", repair.id,
                "machinery_repair.created", {
                    "asset_id": str(asset_id), "breakdown_id": str(payload.breakdown_id) if payload.breakdown_id else None,
@@ -855,6 +893,7 @@ def transition_repair(
                     ),
                 ).with_for_update()
             ).all()
+            previous_breakdown_status = breakdown.status
             if remaining_repairs:
                 breakdown.status = "repair_created"
                 breakdown.resolved_at = None
@@ -868,6 +907,22 @@ def transition_repair(
                 breakdown.status = "resolved"
                 breakdown.resolved_at = payload.recorded_at
                 breakdown.resolution_notes = payload.notes
+            if breakdown.status != previous_breakdown_status:
+                latest_breakdown_event = db.scalar(select(MachineryBreakdownLifecycleEvent).where(
+                    MachineryBreakdownLifecycleEvent.company_id == company_id,
+                    MachineryBreakdownLifecycleEvent.breakdown_id == breakdown.id,
+                ).order_by(
+                    MachineryBreakdownLifecycleEvent.recorded_at.desc(),
+                    MachineryBreakdownLifecycleEvent.id.desc(),
+                ).limit(1))
+                if latest_breakdown_event and payload.recorded_at < latest_breakdown_event.recorded_at:
+                    raise HTTPException(422, "Breakdown lifecycle event cannot precede its latest recorded event.")
+                db.add(MachineryBreakdownLifecycleEvent(
+                    company_id=company_id, breakdown_id=breakdown.id,
+                    previous_status=previous_breakdown_status, new_status=breakdown.status,
+                    recorded_by_employee_id=employee.id, created_by_user_id=auth.user.id,
+                    recorded_at=payload.recorded_at, notes=payload.notes,
+                ))
     links = db.scalars(select(MachineryRepairDefect).where(
         MachineryRepairDefect.company_id == company_id,
         MachineryRepairDefect.repair_id == repair.id,
