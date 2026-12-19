@@ -1081,6 +1081,18 @@ def transition_repair(
         repair.cancelled_at = payload.recorded_at
         repair.cancelled_by_employee_id = employee.id
     if payload.status == "returned_to_service":
+        completion_event = db.scalar(select(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id, MachineryRepairProgressEvent.repair_id == repair.id, MachineryRepairProgressEvent.event_type == "status_change", MachineryRepairProgressEvent.status_after == "completed").order_by(MachineryRepairProgressEvent.recorded_at.desc(), MachineryRepairProgressEvent.id.desc()))
+        if completion_event is None:
+            raise HTTPException(409, "A recorded repair completion event is required before final inspection.")
+        final_inspection = db.scalar(select(MachineryInspection).where(MachineryInspection.company_id == company_id, MachineryInspection.machinery_asset_id == repair.machinery_asset_id, MachineryInspection.inspection_type == "post_repair", MachineryInspection.inspected_at > completion_event.recorded_at, MachineryInspection.inspected_at <= payload.recorded_at).order_by(MachineryInspection.inspected_at.desc(), MachineryInspection.id.desc()).limit(1))
+        if final_inspection is None:
+            raise HTTPException(409, "A post-repair inspection recorded after completion is required before return to service.")
+        if final_inspection.inspector_employee_id == completion_event.recorded_by_employee_id:
+            raise HTTPException(409, "The repair completion employee cannot perform the final post-repair inspection.")
+        if final_inspection.outcome not in ("ready", "ready_with_restrictions"):
+            raise HTTPException(409, "The latest post-repair inspection does not approve the machinery for return to service.")
+        if any(isinstance(item, dict) and item.get("result") == "fail" for item in (final_inspection.checklist_results or [])):
+            raise HTTPException(409, "A post-repair inspection with failed checklist items cannot release machinery.")
         verification_events = db.scalars(
             select(MachineryRepairProgressEvent)
             .where(

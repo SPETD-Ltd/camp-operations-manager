@@ -22977,6 +22977,15 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "outcome": "approved", "notes": "Corrective work checked; final functional test passed.",
     })
     assert final_approval.status_code == 201, final_approval.text
+    missing_final_inspection = client.post(return_url, headers=headers, json={"status": "returned_to_service", "recorded_by_employee_id": verifier_id, "recorded_at": (now + timedelta(minutes=12)).isoformat(), "notes": "Attempt release without a post-repair inspection."})
+    assert missing_final_inspection.status_code == 409, missing_final_inspection.text
+    inspection_url = "/api/v1/companies/" + str(company_id) + "/machinery/assets/" + asset.json()["id"] + "/inspections"
+    same_mechanic_inspection = client.post(inspection_url, headers=headers, json={"inspector_employee_id": employee_id, "inspection_type": "post_repair", "inspected_at": (now + timedelta(minutes=11, seconds=30)).isoformat(), "machine_condition": "good", "outcome": "ready", "summary": "Final inspection completed."})
+    assert same_mechanic_inspection.status_code == 201, same_mechanic_inspection.text
+    rejected_same_mechanic_release = client.post(return_url, headers=headers, json={"status": "returned_to_service", "recorded_by_employee_id": verifier_id, "recorded_at": (now + timedelta(minutes=12)).isoformat(), "notes": "Attempt release using the completing mechanic inspection."})
+    assert rejected_same_mechanic_release.status_code == 409, rejected_same_mechanic_release.text
+    final_inspection = client.post(inspection_url, headers=headers, json={"inspector_employee_id": operator_id, "inspection_type": "post_repair", "inspected_at": (now + timedelta(minutes=11, seconds=40)).isoformat(), "machine_condition": "good", "outcome": "ready", "summary": "Final independent inspection passed after corrective work."})
+    assert final_inspection.status_code == 201, final_inspection.text
     returned = client.post(return_url, headers=headers, json={
         "status": "returned_to_service", "recorded_by_employee_id": verifier_id,
         "recorded_at": (now + timedelta(minutes=12)).isoformat(),

@@ -1809,3 +1809,11 @@ A completed design does not automatically mean the software has been implemented
 
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 13.38s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: #204, targeting `feat/machinery-repair-closeout-meter-reading-gate`; open, draft and unmerged.
+
+
+## 20 December 2026 — Machinery repair final inspection gate (implementation checkpoint)
+
+- Branch: `feat/machinery-repair-final-inspection-gate`; base: `feat/machinery-repair-handover-acknowledgement`.
+- Reuses the existing asset inspection ledger. Return-to-service now requires a `post_repair` inspection recorded after the latest repair completion and no later than the proposed release. The inspector must differ from the employee who recorded completion. The latest qualifying inspection must have a ready/ready-with-restrictions outcome and no failed checklist item.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for missing inspection, completing-mechanic self-inspection rejection and successful independent final inspection. No migration or duplicate close-out ledger required.
+- **Validation:** Pending focused local API test.

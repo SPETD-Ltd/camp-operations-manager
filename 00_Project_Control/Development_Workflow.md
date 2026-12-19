@@ -452,3 +452,12 @@ Continue machinery repair close-out controls on a new branch stacked on `feat/ma
 ### Next feature
 
 Continue machinery repair close-out controls on `feat/machinery-repair-handover-acknowledgement`. Implement attributable final inspection evidence and a clear immutable close-out record, avoiding duplication of the existing completion-verification, meter-reading and handover-acknowledgement ledgers.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-final-inspection-gate`; base: `feat/machinery-repair-handover-acknowledgement`.
+- Scope: require attributable final inspection evidence before machinery repair return-to-service.
+- Implementation: reuse the existing asset inspection ledger. Return-to-service requires the latest qualifying `post_repair` inspection to be after the latest completion event and no later than release; the inspector must differ from the completion employee; the outcome must be ready/ready-with-restrictions and checklist evidence must contain no failed item. No duplicate close-out or inspection ledger is introduced.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for missing inspection, completing-mechanic self-inspection and successful independent final inspection.
+- **Validation:** Pending focused local API test.
