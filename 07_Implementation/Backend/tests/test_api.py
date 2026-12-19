@@ -20395,7 +20395,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
                 json={
                     "inspector_employee_id": inspector_id,
                     "inspection_type": "post_repair",
-                    "inspected_at": (now + timedelta(seconds=second - 1)).isoformat(),
+                    "inspected_at": (now + timedelta(seconds=second - 0.5)).isoformat(),
                     "machine_condition": "good",
                     "outcome": "ready",
                     "summary": "Independent post-repair inspection completed",
