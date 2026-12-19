@@ -20379,6 +20379,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
             payload["readiness_outcome"] = readiness
         if status == "completed":
             payload["test_results"] = "Post-repair operational test completed successfully"
+            payload["final_meter_reading_value"] = 0
         return client.post(
             f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/transition",
             headers=headers, json=payload,
