@@ -406,3 +406,14 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 ### Next feature
 
 Continue machinery repair workflow development on a new branch stacked on `feat/machinery-repair-post-closeout-write-guard`. Prioritise a focused operational control that improves repair close-out traceability without reopening completed evidence or broadening scope into an audit.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-repair-closeout-meter-reading-gate`
+- Base: `feat/machinery-repair-post-closeout-write-guard`
+- Scope: require a trustworthy final machinery meter observation when a metered asset's repair is completed.
+- Implementation: the repair completion payload accepts `final_meter_reading_value`. Metered machinery must supply a nonnegative final value; unmetered machinery rejects an unnecessary value. The API compares it with the latest valid company/asset/meter reading, applying recorded corrections and skipping voided observations, and rejects a decrease. A successful completion appends an immutable machinery meter reading at the repair completion timestamp, attributed to the acting user. Rework completion requires a fresh, nondecreasing final reading. Existing parts, labour, test-result, readiness, independent-verification and return-to-service controls remain in place. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` with missing-reading and regressive-reading rejection, persisted final readings across the rework cycle, and supplies final readings to the existing parts close-out completion test.
+- **Validation:** Pending focused local API test.
+- Draft PR: pending focused local validation; target `feat/machinery-repair-post-closeout-write-guard`.
