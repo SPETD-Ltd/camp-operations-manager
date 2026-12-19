@@ -89,7 +89,7 @@ from app.models import (
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
-    MachineryOperatorAssignment, MachineryMeterReading,
+    MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
@@ -394,6 +394,7 @@ def api_context():
         db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id))
         db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id))
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id))
+        db.execute(delete(MachineryMeterReadingCorrection).where(MachineryMeterReadingCorrection.company_id == company_id))
         db.execute(delete(MachineryMeterReading).where(MachineryMeterReading.company_id == company_id))
         db.execute(delete(MachineryLifecycleEvent).where(MachineryLifecycleEvent.company_id == company_id))
         db.execute(delete(MachineryOwnershipPeriod).where(MachineryOwnershipPeriod.company_id == company_id))
