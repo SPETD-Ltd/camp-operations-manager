@@ -1540,3 +1540,15 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-repair-completion-verification`; base: `feat/machinery-repair-execution-summary`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.47s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR: [#187 — Add independent machinery repair completion verification](https://github.com/SPETD-Ltd/camp-operations-manager/pull/187), targeting `feat/machinery-repair-execution-summary`; open, draft and unmerged.
+
+## 2026-12-20 — Machinery repair return-to-service verification gate
+
+**Status:** Implemented; focused local validation pending.
+
+- Repair transition to `returned_to_service` now requires a recorded independent completion verification.
+- The latest verification must have outcome `approved`; a latest `rework_required` decision blocks release even if an earlier verification was approved.
+- Return-to-service timestamp cannot precede the latest approval. Existing readiness-outcome and formal safety-restriction checks remain in force.
+- Added regression coverage for missing verification, rework-required blocking, subsequent approval and successful release.
+- No database migration required; uses the existing append-only repair progress-event stream.
+- Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
+- **Validation:** Pending focused local API test.
