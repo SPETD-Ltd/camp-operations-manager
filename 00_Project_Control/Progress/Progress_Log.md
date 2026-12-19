@@ -1620,7 +1620,8 @@ A completed design does not automatically mean the software has been implemented
 - Migration `d7a4c9e1b620` backfills existing cancelled repairs from their append-only status-change progress events and aborts rather than fabricating evidence if a legacy cancelled repair has no matching event.
 - Regression coverage verifies the recorded cancellation timestamp and employee and confirms cancelled work orders cannot be reopened.
 - Branch: `feat/machinery-repair-cancellation-closeout-evidence`; base: `feat/machinery-repair-fuel-issue-attribution`.
-- **Validation:** Pending focused local API test and migration upgrade.
+- **Validation:** Migration upgrade succeeded; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 8.54s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#195 — Add append-only machinery repair assignment history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/195), targeting `feat/machinery-repair-assignment-overlap-protection`; open, draft and unmerged.
 
 
 ## 2026-12-20 — Machinery repair mechanic assignment close-out
@@ -1645,3 +1646,16 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
 - Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Machinery repair mechanic assignment history
+
+**Status:** Implemented and locally validated.
+
+- Added an immutable, company-scoped event ledger for repair mechanic assignment and release. New events capture the repair, assignment, employee, event type, event timestamp and acting company user.
+- Assignment creation, explicit assignment ending and automatic terminal repair close-out now write append-only events in the same transaction as the assignment change.
+- Added a paginated read endpoint at `GET /companies/{company_id}/machinery/repairs/{repair_id}/assignment-events`, ordered chronologically and protected by company-scoped `machinery.read` permission.
+- Migration `e6b2c9a4d710` creates the event table, company-scoped foreign keys, event constraints, index and database-level append-only trigger. Existing assignment starts are backfilled with their recorded assigning user; historical ends are backfilled without inventing an ending actor.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify assignment and close-out events, actor attribution, chronology and database rejection of UPDATE/DELETE.
+- Branch: `feat/machinery-repair-assignment-history`; base: `feat/machinery-repair-assignment-overlap-protection`.
+- **Validation:** Pending focused local API test and migration upgrade.

@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
-    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
+    MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
@@ -23,7 +23,7 @@ from app.schemas.machinery_workshop import (
     MachineryBreakdownCreate, MachineryBreakdownRead, MachineryBreakdownLifecycleEventRead,
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead, MachineryDefectAssignmentCreate, MachineryDefectAssignmentEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
-    MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
+    MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairAssignmentEventRead, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
@@ -869,6 +869,12 @@ def transition_repair(
             raise HTTPException(409, "A repair cannot close before an active mechanic assignment begins.")
         for assignment in active_assignments:
             assignment.unassigned_at = payload.recorded_at
+            db.add(MachineryRepairAssignmentEvent(
+                company_id=company_id, repair_id=repair.id, assignment_id=assignment.id,
+                employee_id=assignment.employee_id, event_type="unassigned",
+                recorded_by_user_id=auth.user.id, recorded_at=payload.recorded_at,
+                notes=f"Mechanic assignment ended by repair {payload.status} close-out.",
+            ))
             _audit(
                 db, auth, request, company_id, "machinery_repair_assignment", assignment.id,
                 "machinery_repair.mechanic_unassigned_at_closeout", {
@@ -1371,6 +1377,12 @@ def assign_repair_mechanic(
     db.add(assignment)
     try:
         db.flush()
+        db.add(MachineryRepairAssignmentEvent(
+            company_id=company_id, repair_id=repair.id, assignment_id=assignment.id,
+            employee_id=employee.id, event_type="assigned",
+            recorded_by_user_id=auth.user.id, recorded_at=payload.assigned_at,
+            notes="Mechanic assigned to repair work order.",
+        ))
         _audit(db, auth, request, company_id, "machinery_repair_assignment", assignment.id,
                "machinery_repair.mechanic_assigned", {
                    "repair_id": str(repair.id), "employee_id": str(employee.id),
@@ -1406,6 +1418,27 @@ def list_repair_assignments(
     return db.scalars(statement.order_by(MachineryRepairAssignment.assigned_at, MachineryRepairAssignment.id)).all()
 
 
+@router.get("/repairs/{repair_id}/assignment-events", response_model=list[MachineryRepairAssignmentEventRead])
+def list_repair_assignment_events(
+    company_id: UUID, repair_id: UUID, limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0), db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id, MachineryRepair.company_id == company_id
+    ))
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    return db.scalars(select(MachineryRepairAssignmentEvent).where(
+        MachineryRepairAssignmentEvent.company_id == company_id,
+        MachineryRepairAssignmentEvent.repair_id == repair_id,
+    ).order_by(
+        MachineryRepairAssignmentEvent.recorded_at,
+        MachineryRepairAssignmentEvent.id,
+    ).offset(offset).limit(limit)).all()
+
+
 @router.post("/repairs/{repair_id}/assignments/{assignment_id}/end", response_model=MachineryRepairAssignmentRead)
 def end_repair_assignment(
     company_id: UUID, repair_id: UUID, assignment_id: UUID, payload: MachineryRepairAssignmentEnd,
@@ -1424,6 +1457,12 @@ def end_repair_assignment(
     if payload.unassigned_at < assignment.assigned_at:
         raise HTTPException(422, "Assignment end time cannot precede its start time.")
     assignment.unassigned_at = payload.unassigned_at
+    db.add(MachineryRepairAssignmentEvent(
+        company_id=company_id, repair_id=repair_id, assignment_id=assignment.id,
+        employee_id=assignment.employee_id, event_type="unassigned",
+        recorded_by_user_id=auth.user.id, recorded_at=payload.unassigned_at,
+        notes="Mechanic assignment ended.",
+    ))
     _audit(db, auth, request, company_id, "machinery_repair_assignment", assignment.id,
            "machinery_repair.mechanic_unassigned", {
                "repair_id": str(repair_id), "employee_id": str(assignment.employee_id),

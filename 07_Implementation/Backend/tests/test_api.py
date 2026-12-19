@@ -92,7 +92,7 @@ from app.models import (
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
-    MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairProgressEvent,
+    MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
@@ -347,6 +347,7 @@ def api_context():
         delete_guarded(MachineryBreakdownLifecycleEvent, "machinery_breakdown_lifecycle_events")
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
         delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
+        delete_guarded(MachineryRepairAssignmentEvent, "machinery_repair_assignment_events")
         db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
@@ -22778,6 +22779,30 @@ def test_machinery_repair_cancellation_records_terminal_closeout_evidence(api_co
     )
     assert assignments.status_code == 200, assignments.text
     assert assignments.json()[0]["unassigned_at"] == cancelled_at.isoformat().replace("+00:00", "Z") or datetime.fromisoformat(assignments.json()[0]["unassigned_at"].replace("Z", "+00:00")) == cancelled_at
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair_id}/assignment-events",
+        headers=headers,
+    )
+    assert history.status_code == 200, history.text
+    assert [event["event_type"] for event in history.json()] == ["assigned", "unassigned"]
+    assert all(event["assignment_id"] == assignment.json()["id"] for event in history.json())
+    assert all(event["recorded_by_user_id"] == api_context["user_id"] for event in history.json())
+    assert datetime.fromisoformat(history.json()[1]["recorded_at"].replace("Z", "+00:00")) == cancelled_at
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError, match="Machinery repair assignment events are append-only"):
+            db.execute(text(
+                "UPDATE machinery_repair_assignment_events SET notes = 'Tampered' WHERE id = :id"
+            ), {"id": history.json()[0]["id"]})
+        db.rollback()
+        with pytest.raises(DBAPIError, match="Machinery repair assignment events are append-only"):
+            db.execute(text(
+                "DELETE FROM machinery_repair_assignment_events WHERE id = :id"
+            ), {"id": history.json()[0]["id"]})
+        db.rollback()
 
     reopened = client.post(
         transition_url,
