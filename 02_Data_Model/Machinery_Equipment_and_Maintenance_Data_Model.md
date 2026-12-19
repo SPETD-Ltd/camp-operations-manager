@@ -1072,6 +1072,7 @@ Each attribution records or derives:
 - Quantity in litres, copied from the immutable posted inventory movement.
 - Issue date/time, source stock location and camp/site where the location is camp-linked.
 - Operator, which must match the employee receiving the stock issue.
+- Issuing user, derived from the posted inventory stock issue.
 - Project, derived from the originating stock request where one is specified.
 - Optional machine hour-meter or odometer reading.
 - Measurement method: metered or manual.
