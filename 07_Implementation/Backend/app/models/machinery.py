@@ -1124,7 +1124,7 @@ class MachineryDefect(TimestampMixin, Base):
         CheckConstraint("(safety_related = false OR severity <> 'critical' OR operation_restricted = true)", name="ck_machinery_critical_safety_defect_restricted"),
         CheckConstraint("status NOT IN ('resolved', 'closed') OR resolved_at IS NOT NULL", name="ck_machinery_defect_resolution_timestamp"),
         CheckConstraint("checklist_item_code IS NULL OR inspection_id IS NOT NULL", name="ck_machinery_defect_checklist_item_requires_inspection"),
-        CheckConstraint("checklist_item_code IS NULL OR (length(checklist_item_code) BETWEEN 1 AND 60 AND checklist_item_code ~ '^[A-Za-z0-9][A-Za-z0-9_.-]*, "company_id", "machinery_asset_id", "status", "severity"),
+        CheckConstraint("checklist_item_code IS NULL OR length(trim(checklist_item_code)) BETWEEN 1 AND 60", name="ck_machinery_defect_checklist_item_code"),
         Index("ix_machinery_defect_breakdown", "company_id", "breakdown_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
