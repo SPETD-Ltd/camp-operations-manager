@@ -327,4 +327,18 @@ Continue machinery repair labour controls on a new feature branch stacked on `fe
 - API: POST and paginated GET under `/repairs/{repair_id}/labour-entries/{labour_entry_id}/approvals`.
 - Migration: `a8c4e2d9f610`, based on `f4c8a2d6e190`; adds a composite labour-entry key, approval-event table, company-scoped foreign keys, checks, index and append-only database trigger.
 - Regression coverage: independent reviewer, self-review rejection, early-review rejection, approval and later rejection chronology, read history, and database rejection of UPDATE/DELETE.
-- **Validation:** Pending migration upgrade and focused local API test.
+- **Validation:** Migration `a8c4e2d9f610` applied successfully; `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_labour_entries_are_attributable_and_assignment_scoped -q` — **1 passed, 248 deselected in 8.53s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#198 — Add independent review history for machinery repair labour](https://github.com/SPETD-Ltd/camp-operations-manager/pull/198), targeting `feat/machinery-repair-labour-approval`; open, draft and unmerged.
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-labour-approval-events`
+- Base: `feat/machinery-repair-labour-approval`
+- Implementation: append-only, company-scoped approval/rejection events for individual repair labour entries, independent reviewer enforcement, chronological decisions and paginated history.
+- Migration: `a8c4e2d9f610`, based on `f4c8a2d6e190`.
+- **Validation:** migration upgrade succeeded; focused API test — **1 passed, 248 deselected in 8.53s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#198 — Add independent review history for machinery repair labour](https://github.com/SPETD-Ltd/camp-operations-manager/pull/198), targeting `feat/machinery-repair-labour-approval`; open, draft and unmerged.
+
+### Current next-step checkpoint
+
+Continue machinery repair execution controls on a new feature branch stacked on `feat/machinery-repair-labour-approval-events`. Keep the next feature focused, add meaningful API regression coverage, update this workflow and the Progress Log, and request one local validation milestone before opening the next stacked draft PR.
