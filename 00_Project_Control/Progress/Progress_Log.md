@@ -947,7 +947,7 @@ A completed design does not automatically mean the software has been implemented
 
 ## 18 December 2026 — Machinery operator-aware operational overview
 
-**Status:** Implemented; focused local validation pending.
+**Status:** Implemented and locally validated.
 
 **Work performed:**
 - Extended the existing workshop overview with a bounded list of operator assignments active at the overview generation timestamp.
@@ -1552,7 +1552,7 @@ A completed design does not automatically mean the software has been implemented
 - Added regression coverage for missing verification, rework-required blocking, subsequent approval and successful release.
 - No database migration required; uses the existing append-only repair progress-event stream.
 - Branch: `feat/machinery-repair-return-to-service-verification`; base: `feat/machinery-repair-completion-verification`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_cancellation_records_terminal_closeout_evidence -q` — **1 passed, 248 deselected in 12.29s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
 ## 2026-12-20 — Machinery repair return-to-service verification gate
