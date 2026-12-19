@@ -348,7 +348,7 @@ def api_context():
         delete_guarded(MachineryDefectLifecycleEvent, "machinery_defect_lifecycle_events")
         delete_guarded(MachineryDefectAssignmentEvent, "machinery_defect_assignment_events")
         delete_guarded(MachineryRepairAssignmentEvent, "machinery_repair_assignment_events")
-        db.execute(delete(MachineryRepairLabourEntry).where(MachineryRepairLabourEntry.company_id == company_id))
+        delete_guarded(MachineryRepairLabourEntry, "machinery_repair_labour_entries")
         db.execute(delete(MachineryRepairProgressEvent).where(MachineryRepairProgressEvent.company_id == company_id))
         db.execute(delete(MachineryRepairAssignment).where(MachineryRepairAssignment.company_id == company_id))
         db.execute(delete(MachineryBreakdownRepair).where(MachineryBreakdownRepair.company_id == company_id))
@@ -19785,6 +19785,24 @@ def test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped(
     assert recorded.json()["employee_id"] == mechanic_id
     assert recorded.json()["recorded_by_user_id"] == api_context["user_id"]
     assert recorded.json()["minutes_spent"] == 30
+
+    # Labour evidence is append-only at the database boundary, not merely
+    # because the API currently exposes no edit or delete route.
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE machinery_repair_labour_entries SET minutes_spent = 31 WHERE id = :id"),
+                {"id": recorded.json()["id"]},
+            )
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("DELETE FROM machinery_repair_labour_entries WHERE id = :id"),
+                {"id": recorded.json()["id"]},
+            )
+        db.rollback()
 
     overlapping_entry = client.post(
         labour_url, headers=headers,
