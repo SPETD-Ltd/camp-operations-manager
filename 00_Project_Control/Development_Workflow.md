@@ -48,26 +48,26 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Active feature implementation complete; focused local API validation pending. Resume by running the specified test. Do not repeat the completed labour-entry test.
+**State:** Machinery maintenance parts issue linkage is implemented and locally validated. The next feature should be selected and started on a new branch stacked on this feature.
 
-### Current feature under test
+### Most recently completed feature
 
 - Branch: `feat/machinery-maintenance-parts-issue-linkage`
 - Base branch: `feat/machinery-maintenance-labour-records`
 - Test worktree: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-parts-issue-linkage-test-20261219`
-- Focused command:
-  `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_parts_issue_attribution_uses_posted_inventory_line -q`
-- Result: Pending local validation.
-- The feature links exact posted non-fuel inventory issue lines to maintenance events, records the issued quantity (not assumed consumption), preserves source inventory as authoritative, and rejects duplicate attribution across maintenance, repair and fuel workflows.
-- Migration: `c84f1a7d9e20`, based on maintenance labour revision `6d3f8a2c1b90` and ordered after inventory/repair issue schema `8a6d3c2e9f41`.
-- No PR for this feature until the focused local test is green.
+- Latest implementation commit before validation documentation: `704086ff870058a2c74142a34abc71f44958e181`.
+- Migration: `c84f1a7d9e20`; it depends on inventory/repair issue schema revision `8a6d3c2e9f41`.
+- The feature links exact posted non-fuel inventory issue lines to maintenance events, records quantity issued rather than assumed consumption, preserves the inventory ledger as authoritative, and prevents duplicate attribution across maintenance, repair and fuel workflows.
+- Validation command: `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance -q`.
+- Result: **14 passed, 227 deselected in 21.66s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. The feature migration was applied successfully to the test database before validation.
+- Focused attribution test: **1 passed, 240 deselected in 6.52s**.
+- Draft PR: create against `feat/machinery-maintenance-labour-records`; keep open, draft and unmerged.
 
 ### Immediate next steps
 
-1. User runs the focused guarded test in the test worktree.
-2. If green, update this checkpoint and the Progress Log with the exact result and database safety confirmation.
-3. Create a draft PR targeting `feat/machinery-maintenance-labour-records`; keep it open and unmerged.
-4. Continue to the next feature without re-auditing green modules.
+1. Record the green result in the Progress Log and this checkpoint.
+2. Create a draft PR targeting `feat/machinery-maintenance-labour-records`; keep it open and unmerged.
+3. Continue to the next feature on a new branch stacked on `feat/machinery-maintenance-parts-issue-linkage`, without re-auditing this green module.
 
 ### Previous green checkpoint
 
