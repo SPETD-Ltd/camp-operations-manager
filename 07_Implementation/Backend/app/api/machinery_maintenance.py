@@ -302,7 +302,7 @@ def list_maintenance_events(
                 calendar_due = event.due_at is not None and event.due_at <= now
                 meter_value = None
                 if event.due_meter_type is not None:
-                    latest_reading = db.scalar(
+                    readings = db.scalars(
                         select(MachineryMeterReading).where(
                             MachineryMeterReading.company_id == company_id,
                             MachineryMeterReading.machinery_asset_id == event.machinery_asset_id,
@@ -310,9 +310,34 @@ def list_maintenance_events(
                         ).order_by(
                             MachineryMeterReading.reading_at.desc(),
                             MachineryMeterReading.created_at.desc(),
-                        ).limit(1)
-                    )
-                    meter_value = latest_reading.reading_value if latest_reading else None
+                            MachineryMeterReading.id.desc(),
+                        )
+                    ).all()
+                    corrections = {}
+                    if readings:
+                        correction_rows = db.scalars(
+                            select(MachineryMeterReadingCorrection).where(
+                                MachineryMeterReadingCorrection.company_id == company_id,
+                                MachineryMeterReadingCorrection.original_reading_id.in_(
+                                    [reading.id for reading in readings]
+                                ),
+                            )
+                        ).all()
+                        corrections = {
+                            correction.original_reading_id: correction
+                            for correction in correction_rows
+                        }
+                    meter_value = None
+                    for reading in readings:
+                        correction = corrections.get(reading.id)
+                        if correction is not None and correction.action == "voided":
+                            continue
+                        meter_value = (
+                            correction.corrected_value
+                            if correction is not None
+                            else reading.reading_value
+                        )
+                        break
                 meter_overdue = (
                     meter_value is not None and event.due_meter_value is not None
                     and meter_value > event.due_meter_value
