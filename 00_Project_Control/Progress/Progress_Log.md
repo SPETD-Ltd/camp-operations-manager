@@ -1136,4 +1136,4 @@ A completed design does not automatically mean the software has been implemented
 - Added company-scoped list/create APIs, audit events, database constraints and regression coverage.
 - Added migration `7b2e9d4a61c8`; no sync-policy change.
 
-**Validation:** Awaiting focused local API test.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_checklist_templates_are_versioned_and_snapshotted -q`: **1 passed, 230 deselected in 7.27s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `7b2e9d4a61c8` applied successfully.
