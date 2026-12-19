@@ -651,24 +651,6 @@ class MachineryRepairFuelIssueCreate(BaseModel):
     fuel_issue_id: UUID
 
 
-class MachineryRepairFuelIssueRead(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    fuel_issue_id: UUID
-    repair_id: UUID
-    machinery_asset_id: UUID
-    stock_issue_id: UUID
-    stock_transaction_line_id: UUID
-    item_id: UUID
-    item_code: str
-    item_name: str
-    operator_employee_id: UUID
-    issued_at: datetime
-    quantity_litres: Decimal
-    meter_type: str | None
-    meter_reading_value: Decimal | None
-    measurement_method: str
-
-
 class MachineryRepairFuelSummaryItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     item_id: UUID
