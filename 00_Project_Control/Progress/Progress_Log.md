@@ -1744,3 +1744,16 @@ A completed design does not automatically mean the software has been implemented
 - No migration required. The repair row lock serialises completion against labour-entry and review writes.
 - Branch: `feat/machinery-repair-labour-approval-gate`; base: `feat/machinery-repair-labour-approval-events`.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 8.93s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+
+
+## 2026-12-20 — Machinery repair parts disposition
+
+**Status:** Implemented; focused local validation pending.
+
+- Added a one-time append-only disposition record for each repair-attributed stock issue, splitting the non-returned balance into installed, scrapped and retained quantities.
+- Disposition must exactly reconcile the original issue quantity less posted/acknowledged inventory returns. It records an active company employee, acting user, timestamp and nonblank explanation. It cannot be duplicated or recorded against a closed repair.
+- Added POST and paginated GET endpoints under the repair work order. These records are operational accountability evidence only; they do not post or modify inventory movements.
+- Migration `b2d7e4a91c60` creates the company-scoped table, constraints, index and database append-only trigger; based on `a8c4e2d9f610`.
+- Regression coverage extends `test_machinery_repair_parts_issue_attribution_uses_posted_inventory_line` with reconciliation, under-accounting and duplicate rejection, attribution, history read and direct database UPDATE/DELETE rejection.
+- Branch: `feat/machinery-repair-parts-disposition`; base: `feat/machinery-repair-labour-approval-gate`.
+- **Validation:** Pending migration upgrade and focused local API test.
