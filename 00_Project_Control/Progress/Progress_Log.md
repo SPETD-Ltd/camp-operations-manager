@@ -1107,4 +1107,4 @@ A completed design does not automatically mean the software has been implemented
 - Existing inspections receive an empty checklist by migration. No template-management assumptions or category-specific checklist defaults were introduced.
 - Added migration `d4a7b91e2c63` and a focused API regression test covering successful capture, failed-item outcome validation and duplicate item codes.
 
-**Validation:** Awaiting local focused API test.
+**Validation:** Focused local API test `./scripts/run_tests.sh tests/test_api.py -k machinery_inspection_records_structured_checklist_evidence -q`: **1 passed, 228 deselected in 7.18s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`; migration `d4a7b91e2c63` applied successfully.
