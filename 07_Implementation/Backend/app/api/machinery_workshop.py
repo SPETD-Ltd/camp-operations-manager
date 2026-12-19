@@ -610,6 +610,8 @@ def transition_defect(
         raise HTTPException(
             409, f"Defect cannot transition from {defect.status} to {payload.status}."
         )
+    if payload.status == "assessed" and not (payload.notes or "").strip():
+        raise HTTPException(422, "Defect assessment requires documented inspection findings.")
 
     linked_repairs = db.scalars(select(MachineryRepair).join(
         MachineryRepairDefect,

@@ -1892,3 +1892,24 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 - Branch: `feat/machinery-defect-risk-acceptance-evidence-required`; base: `feat/machinery-defect-resolution-evidence-required`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Require documented assessment findings for machinery defects
+
+**Status:** Implemented; focused local validation pending.
+
+- Transitions into `assessed` now require nonblank inspection findings in the lifecycle notes. Empty and whitespace-only findings are rejected with HTTP 422 before defect state or lifecycle history changes.
+- Applies both to initial assessment and reassessment after a prior workflow state; existing chronology and repair workflow controls remain active.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify blank findings are rejected before a valid assessment.
+- No migration required.
+- Branch: `feat/machinery-defect-assessment-evidence-required`; base: `feat/machinery-defect-risk-acceptance-evidence-required`.
+- **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Require documented assessment findings for machinery defects (validated)
+
+- Transitions into `assessed` require nonblank inspection findings in lifecycle notes, including reassessment after another workflow state. Empty and whitespace-only findings are rejected with HTTP 422 before defect state or lifecycle history changes.
+- Existing chronology, linked-repair and lifecycle controls remain in force. No migration required.
+- Branch: `feat/machinery-defect-assessment-evidence-required`; base: `feat/machinery-defect-risk-acceptance-evidence-required`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 14.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#213 — Require documented assessment findings for machinery defects](https://github.com/SPETD-Ltd/camp-operations-manager/pull/213), targeting `feat/machinery-defect-risk-acceptance-evidence-required`; open, draft and unmerged.

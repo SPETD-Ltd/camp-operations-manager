@@ -20283,6 +20283,9 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     backdated = transition("assessed", now - timedelta(seconds=1), "Backdated assessment")
     assert backdated.status_code == 422, backdated.text
 
+    missing_assessment_evidence = transition("assessed", now + timedelta(seconds=2), "   ")
+    assert missing_assessment_evidence.status_code == 422, missing_assessment_evidence.text
+
     assessed = transition("assessed", now + timedelta(seconds=2), "Bracket inspected")
     assert assessed.status_code == 200, assessed.text
     assert assessed.json()["status"] == "assessed"
