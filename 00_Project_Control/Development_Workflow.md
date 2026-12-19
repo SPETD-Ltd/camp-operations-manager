@@ -400,8 +400,8 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 - Scope: prevent execution evidence from being added or amended after a repair has completed or been closed.
 - Implementation: new labour entries, labour approval events, mechanic assignments, parts issue attributions, parts dispositions and repair fuel-issue links now reject repairs in `completed`, `returned_to_service`, `cancelled` or `superseded` status with HTTP 409. Reopening a completed repair through the existing controlled rework transition restores the normal write path; historical evidence remains unchanged. Existing transition and independent completion-verification routes are preserved.
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to prove that post-completion labour approval and mechanic assignment writes are rejected, while the existing controlled rework cycle still succeeds.
-- **Validation:** Pending focused local API test.
-- Draft PR: pending local validation; target `feat/machinery-repair-parts-closeout-gate`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected**; database safety check passed.
+- Draft PR: pending creation; target `feat/machinery-repair-parts-closeout-gate`.
 
 ### Next feature
 
