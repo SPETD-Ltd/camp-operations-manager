@@ -48,7 +48,7 @@
 
 ## Live handover checkpoint — 19 December 2026
 
-**State:** Machinery maintenance parts issue linkage is complete and locally validated. The next feature branch has been created; continue implementation there.
+**State:** Machinery maintenance parts issue linkage is complete and locally validated. The maintenance execution summary implementation is complete and awaiting one focused local API validation.
 
 ### Most recently completed feature
 
@@ -66,12 +66,13 @@
 - Base: `feat/machinery-maintenance-parts-issue-linkage`
 - Worktree to create: `/mnt/DATA/Documents/Operation management software project/.worktrees/machinery-maintenance-execution-summary-test-20261219`
 - Feature direction: add a read-only maintenance-event execution summary combining recorded labour and linked parts issues. Preserve source records as authoritative; report labour duration and parts issued by item/unit without inventing consumption, valuation or payroll cost.
-- Implementation and focused local validation: pending.
+- Implementation: read-only event execution summary groups recorded labour by employee and parts by item/unit; source records remain authoritative. No cost, consumption, stock movement, migration or sync-policy inference.
+- Focused local validation: pending.
 
 ### Immediate next steps
 
-1. Implement the read-only maintenance execution summary API, response schemas, regression tests and relevant data-model documentation.
-2. Record the focused guarded local test result and database safety confirmation in the Progress Log.
+1. Run one focused guarded local API test for the maintenance execution summary.
+2. Record the exact command, result, elapsed time and database safety confirmation in the Progress Log.
 3. Create a draft PR targeting `feat/machinery-maintenance-parts-issue-linkage`; keep it open and unmerged.
 4. Continue to the next feature without re-auditing green modules.
 
