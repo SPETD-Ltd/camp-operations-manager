@@ -514,3 +514,13 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 - Standalone machinery defect resolution now requires nonblank corrective-action or resolution evidence in the lifecycle notes. Empty and whitespace-only evidence is rejected with HTTP 422 before the defect state or lifecycle history is changed. Repair-driven resolution after acknowledged handover remains unchanged.
 - Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence`.
 - **Validation:** Pending focused local API test.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-risk-acceptance-rationale`; base: `feat/machinery-defect-resolution-evidence-required`.
+- Scope: require a recorded rationale whenever a machinery defect is formally accepted as risk.
+- Implementation: the transition API rejects missing or whitespace-only notes with HTTP 422 before changing defect state or writing lifecycle history. Existing formal restriction requirements for safety-related defects remain in force.
+- Regression: extends `test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expires` to verify blank rationale rejection and unchanged lifecycle history before valid acceptance.
+- Validation: pending focused local API test.
+- Draft PR: pending validation; target `feat/machinery-defect-resolution-evidence-required`.
