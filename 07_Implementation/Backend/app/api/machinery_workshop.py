@@ -10,7 +10,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
-    MachineryDefect, MachineryDefectLifecycleEvent, MachineryRepair, MachineryRepairDefect,
+    MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
     MachineryOperationalStatusEvent, SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -20,7 +20,7 @@ from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
     MachineryBreakdownCreate, MachineryBreakdownRead,
-    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead,
+    MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead, MachineryDefectAssignmentCreate, MachineryDefectAssignmentEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairProgressEventRead,
     MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
@@ -357,6 +357,17 @@ def report_defect(
     db.add(defect)
     try:
         db.flush()
+        if defect.assigned_to_employee_id is not None:
+            db.add(MachineryDefectAssignmentEvent(
+                company_id=company_id,
+                defect_id=defect.id,
+                previous_assignee_employee_id=None,
+                new_assignee_employee_id=defect.assigned_to_employee_id,
+                recorded_by_employee_id=defect.reported_by_employee_id,
+                created_by_user_id=auth.user.id,
+                recorded_at=defect.reported_at,
+                notes="Initial assignment recorded when the defect was reported.",
+            ))
         _audit(db, auth, request, company_id, "machinery_defect", defect.id,
                "machinery_defect.reported", {
                    "asset_id": str(asset_id), "severity": defect.severity,
@@ -415,6 +426,95 @@ def list_defect_lifecycle_events(
             MachineryDefectLifecycleEvent.id,
         ).offset(offset).limit(limit)
     ).all()
+
+
+@router.get(
+    "/defects/{defect_id}/assignment-events",
+    response_model=list[MachineryDefectAssignmentEventRead],
+)
+def list_defect_assignment_events(
+    company_id: UUID, defect_id: UUID,
+    limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    defect_exists = db.scalar(select(MachineryDefect.id).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ))
+    if defect_exists is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    return db.scalars(
+        select(MachineryDefectAssignmentEvent).where(
+            MachineryDefectAssignmentEvent.company_id == company_id,
+            MachineryDefectAssignmentEvent.defect_id == defect_id,
+        ).order_by(
+            MachineryDefectAssignmentEvent.recorded_at,
+            MachineryDefectAssignmentEvent.created_at,
+            MachineryDefectAssignmentEvent.id,
+        ).offset(offset).limit(limit)
+    ).all()
+
+
+@router.post(
+    "/defects/{defect_id}/assignment",
+    response_model=MachineryDefectRead,
+)
+def assign_defect(
+    company_id: UUID, defect_id: UUID, payload: MachineryDefectAssignmentCreate,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    defect = db.scalar(select(MachineryDefect).where(
+        MachineryDefect.id == defect_id,
+        MachineryDefect.company_id == company_id,
+    ).with_for_update())
+    if defect is None:
+        raise HTTPException(404, "Machinery defect not found.")
+    recorder = _employee(db, company_id, payload.recorded_by_employee_id)
+    if payload.recorded_at < defect.reported_at:
+        raise HTTPException(422, "Defect assignment cannot precede the defect report.")
+    if payload.new_assignee_employee_id is not None:
+        _employee(db, company_id, payload.new_assignee_employee_id)
+    previous = defect.assigned_to_employee_id
+    if previous == payload.new_assignee_employee_id:
+        raise HTTPException(409, "The defect is already assigned to that employee.")
+    defect.assigned_to_employee_id = payload.new_assignee_employee_id
+    db.add(MachineryDefectAssignmentEvent(
+        company_id=company_id,
+        defect_id=defect.id,
+        previous_assignee_employee_id=previous,
+        new_assignee_employee_id=payload.new_assignee_employee_id,
+        recorded_by_employee_id=recorder.id,
+        created_by_user_id=auth.user.id,
+        recorded_at=payload.recorded_at,
+        notes=payload.notes,
+    ))
+    _audit(
+        db, auth, request, company_id, "machinery_defect", defect.id,
+        "machinery_defect.assignment_changed",
+        {
+            "asset_id": str(defect.machinery_asset_id),
+            "previous_assignee_employee_id": str(previous) if previous else None,
+            "new_assignee_employee_id": (
+                str(payload.new_assignee_employee_id)
+                if payload.new_assignee_employee_id else None
+            ),
+            "recorded_at": payload.recorded_at.isoformat(),
+            "recorded_by_employee_id": str(recorder.id),
+            "notes": payload.notes,
+        },
+    )
+    try:
+        db.commit()
+        db.refresh(defect)
+        return defect
+    except IntegrityError:
+        _integrity_conflict(db, "Defect assignment conflicts with a company or employee constraint.")
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post("/defects/{defect_id}/transition", response_model=MachineryDefectRead)
