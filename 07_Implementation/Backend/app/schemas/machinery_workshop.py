@@ -431,6 +431,36 @@ class MachineryRepairLabourEntryRead(BaseModel):
     created_at: datetime
 
 
+class MachineryRepairLabourApprovalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_by_employee_id: UUID
+    outcome: Literal["approved", "rejected"]
+    decided_at: datetime
+    notes: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("decided_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value): return _clean(value)
+
+
+class MachineryRepairLabourApprovalRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    labour_entry_id: UUID
+    repair_id: UUID
+    approved_by_employee_id: UUID
+    recorded_by_user_id: UUID
+    outcome: Literal["approved", "rejected"]
+    decided_at: datetime
+    notes: str
+    created_at: datetime
+
+
 class MachineryRepairAssignmentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     employee_id: UUID
