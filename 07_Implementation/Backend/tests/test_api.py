@@ -90,7 +90,7 @@ from app.models import (
     MachineryAsset, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
     MachineryOperationalStatusEvent, MachineryProjectAssignment,
     MachineryOperatorAssignment, MachineryMeterReading, MachineryMeterReadingCorrection,
-    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding,
+    MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryRepairAssignment, MachineryRepairProgressEvent,
     MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryFuelIssue,
@@ -353,6 +353,7 @@ def api_context():
         db.execute(delete(MachineryInspection).where(MachineryInspection.company_id == company_id))
         db.execute(delete(MachineryMaintenanceLabourEntry).where(MachineryMaintenanceLabourEntry.company_id == company_id))
         delete_guarded(MachineryMaintenanceFinding, "machinery_maintenance_findings")
+        delete_guarded(MachineryMaintenanceVerification, "machinery_maintenance_verifications")
         db.execute(delete(MachineryMaintenanceEvent).where(MachineryMaintenanceEvent.company_id == company_id))
         db.execute(delete(MachineryMaintenancePlan).where(MachineryMaintenancePlan.company_id == company_id))
         db.execute(delete(MachineryOperatorAssignment).where(MachineryOperatorAssignment.company_id == company_id))
