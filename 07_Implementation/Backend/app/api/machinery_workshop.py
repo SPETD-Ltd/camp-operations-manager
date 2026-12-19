@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
-    Employee, Project, InventoryStockIssue, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
+    Employee, Project, InventoryStockIssue, InventoryStockReturn, InventoryStockReturnLine, InventoryStockTransaction, InventoryStockTransactionLine, InventoryItem, InventoryLocation, InventoryStockRequest, MachineryAsset, MachineryInspectionChecklistTemplate, MachineryType, MachineryCategory, MachineryInspection, MachineryBreakdown,
     MachineryDefect, MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent, MachineryBreakdownLifecycleEvent, MachineryBreakdownRepair, MachineryRepair, MachineryRepairDefect,
     MachineryRepairProgressEvent, MachineryRepairAssignment, MachineryRepairLabourEntry, MachineryRepairPartIssue, MachineryMaintenanceEvent, MachineryMaintenancePartIssue, MachineryFuelIssue, MachineryExternalServiceRecord,
     MachineryMeterReading, MachineryOperatorAssignment,
@@ -2398,7 +2398,7 @@ def get_machinery_repair_execution_summary(
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
-    """Read-only roll-up of recorded repair labour and inventory parts issued."""
+    """Read-only roll-up of repair labour, issued parts and posted returns."""
     require_company_permission(db, auth, company_id, "machinery.read")
     require_company_permission(db, auth, company_id, "inventory.issues.read")
 
@@ -2431,6 +2431,22 @@ def get_machinery_repair_execution_summary(
         .order_by(Employee.employee_number, Employee.id)
     ).all()
 
+    returned_quantity = (
+        select(func.coalesce(func.sum(InventoryStockReturnLine.quantity_returned), 0))
+        .join(
+            InventoryStockReturn,
+            (InventoryStockReturn.id == InventoryStockReturnLine.return_id)
+            & (InventoryStockReturn.company_id == InventoryStockReturnLine.company_id),
+        )
+        .where(
+            InventoryStockReturnLine.company_id == company_id,
+            InventoryStockReturnLine.original_issue_transaction_line_id == MachineryRepairPartIssue.stock_transaction_line_id,
+            InventoryStockReturn.status.in_(("posted", "acknowledged")),
+        )
+        .correlate(MachineryRepairPartIssue)
+        .scalar_subquery()
+    )
+
     parts_rows = db.execute(
         select(
             InventoryItem.id,
@@ -2439,6 +2455,7 @@ def get_machinery_repair_execution_summary(
             MachineryRepairPartIssue.unit,
             func.count(MachineryRepairPartIssue.id),
             func.sum(MachineryRepairPartIssue.quantity),
+            func.sum(returned_quantity),
         )
         .join(
             MachineryRepairPartIssue,
@@ -2475,6 +2492,8 @@ def get_machinery_repair_execution_summary(
             "unit": row[3],
             "issue_count": row[4],
             "quantity_issued": row[5],
+            "quantity_returned": row[6],
+            "quantity_outstanding": row[5] - row[6],
         }
         for row in parts_rows
     ]
