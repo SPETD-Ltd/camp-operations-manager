@@ -1817,3 +1817,12 @@ A completed design does not automatically mean the software has been implemented
 - Reuses the existing asset inspection ledger. Return-to-service now requires a `post_repair` inspection recorded after the latest repair completion and no later than the proposed release. The inspector must differ from the employee who recorded completion. The latest qualifying inspection must have a ready/ready-with-restrictions outcome and no failed checklist item.
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` for missing inspection, completing-mechanic self-inspection rejection and successful independent final inspection. No migration or duplicate close-out ledger required.
 - **Validation:** Pending focused local API test.
+
+
+## 20 December 2026 — Defect resolution follows repair handover (implementation checkpoint)
+
+- Branch: `feat/machinery-repair-defect-handover-resolution`; base: `feat/machinery-repair-final-inspection-gate`.
+- Linked defects remain `in_repair` after return-to-service and resolve only after acknowledged handover. Multi-repair defects wait for every linked repair to become terminal and every returned repair to receive acknowledgement. Resolution records the receiving employee and acknowledgement timestamp.
+- Focused regression extends `test_machinery_repair_completion_requires_recorded_test_results`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 248 deselected in 12.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: pending creation against `feat/machinery-repair-final-inspection-gate`.

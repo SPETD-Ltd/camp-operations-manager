@@ -1287,9 +1287,11 @@ def transition_repair(
                 defect.resolved_at = None
                 defect.resolution_notes = None
             else:
-                defect.status = "resolved"
-                defect.resolved_at = payload.recorded_at
-                defect.resolution_notes = payload.notes
+                # A returned machine is not operationally handed over until its
+                # receiving employee has acknowledged custody.
+                defect.status = "in_repair"
+                defect.resolved_at = None
+                defect.resolution_notes = None
         if defect and defect.status != previous_defect_status:
             db.add(MachineryDefectLifecycleEvent(
                 company_id=company_id,
@@ -1799,6 +1801,63 @@ def acknowledge_repair_handover(
         notes=f"{marker} {payload.notes}",
     )
     db.add(event)
+    db.flush()
+    defect_links = db.scalars(select(MachineryRepairDefect).where(
+        MachineryRepairDefect.company_id == company_id,
+        MachineryRepairDefect.repair_id == repair.id,
+    )).all()
+    for link in defect_links:
+        defect = db.scalar(select(MachineryDefect).where(
+            MachineryDefect.company_id == company_id,
+            MachineryDefect.id == link.defect_id,
+        ).with_for_update())
+        if defect is None or defect.status == "resolved":
+            continue
+        linked_repairs = db.scalars(
+            select(MachineryRepair)
+            .join(
+                MachineryRepairDefect,
+                (MachineryRepairDefect.repair_id == MachineryRepair.id)
+                & (MachineryRepairDefect.company_id == MachineryRepair.company_id),
+            )
+            .where(
+                MachineryRepairDefect.company_id == company_id,
+                MachineryRepairDefect.defect_id == defect.id,
+            )
+            .order_by(MachineryRepair.id)
+            .with_for_update(of=MachineryRepair)
+        ).all()
+        if any(item.status not in ("returned_to_service", "cancelled", "superseded") for item in linked_repairs):
+            continue
+        all_handover_acknowledged = True
+        for linked_repair in linked_repairs:
+            if linked_repair.status != "returned_to_service":
+                continue
+            acknowledged = db.scalar(select(MachineryRepairProgressEvent.id).where(
+                MachineryRepairProgressEvent.company_id == company_id,
+                MachineryRepairProgressEvent.repair_id == linked_repair.id,
+                MachineryRepairProgressEvent.event_type == "other",
+                MachineryRepairProgressEvent.notes.startswith("HANDOVER_ACKNOWLEDGED:"),
+            ))
+            if acknowledged is None:
+                all_handover_acknowledged = False
+                break
+        if not all_handover_acknowledged:
+            continue
+        previous_defect_status = defect.status
+        defect.status = "resolved"
+        defect.resolved_at = payload.acknowledged_at
+        defect.resolution_notes = f"All linked repairs handed over. {payload.notes}"
+        db.add(MachineryDefectLifecycleEvent(
+            company_id=company_id,
+            defect_id=defect.id,
+            recorded_by_employee_id=recipient.id,
+            created_by_user_id=auth.user.id,
+            previous_status=previous_defect_status,
+            new_status="resolved",
+            recorded_at=payload.acknowledged_at,
+            notes=f"Resolved after all linked repair handovers were acknowledged: {payload.notes}",
+        ))
     _audit(db, auth, request, company_id, "machinery_repair", repair.id,
            "machinery_repair.handover_acknowledged", {
                "acknowledged_by_employee_id": str(recipient.id),
