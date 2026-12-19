@@ -1632,3 +1632,15 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends the repair cancellation close-out test to verify the assignment end timestamp.
 - Branch: `feat/machinery-repair-assignment-closeout`; base: `feat/machinery-repair-cancellation-closeout-evidence`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Prevent overlapping mechanic assignments
+
+**Status:** Implemented; focused local validation pending.
+
+- Mechanic assignment creation now serializes assignment attempts by locking the active employee row.
+- Company-scoped assignment history is checked before a new assignment is created. An existing assignment with no end time, or an end time at/after the proposed start, blocks overlapping assignment to another repair work order with HTTP 409.
+- Ended assignments remain reusable when their end timestamp precedes the proposed new start.
+- Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
+- Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
+- **Validation:** Pending focused local API test.
