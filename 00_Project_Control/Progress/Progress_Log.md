@@ -1645,3 +1645,16 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
 - Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
 - **Validation:** Pending focused local API test.
+
+
+## 2026-12-20 — Machinery repair mechanic assignment history
+
+**Status:** Implemented; focused local validation and migration upgrade pending.
+
+- Added an immutable, company-scoped event ledger for repair mechanic assignment and release. New events capture the repair, assignment, employee, event type, event timestamp and acting company user.
+- Assignment creation, explicit assignment ending and automatic terminal repair close-out now write append-only events in the same transaction as the assignment change.
+- Added a paginated read endpoint at `GET /companies/{company_id}/machinery/repairs/{repair_id}/assignment-events`, ordered chronologically and protected by company-scoped `machinery.read` permission.
+- Migration `e6b2c9a4d710` creates the event table, company-scoped foreign keys, event constraints, index and database-level append-only trigger. Existing assignment starts are backfilled with their recorded assigning user; historical ends are backfilled without inventing an ending actor.
+- Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify assignment and close-out events, actor attribution, chronology and database rejection of UPDATE/DELETE.
+- Branch: `feat/machinery-repair-assignment-history`; base: `feat/machinery-repair-assignment-overlap-protection`.
+- **Validation:** Pending focused local API test and migration upgrade.
