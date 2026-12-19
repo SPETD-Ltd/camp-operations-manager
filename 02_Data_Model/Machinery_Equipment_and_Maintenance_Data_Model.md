@@ -1784,3 +1784,18 @@ The asset-level meter usage report derives usage intervals from consecutive effe
 - Reuses existing fuel issue and project records. No new table, migration, inventory movement or sync-policy change.
 
 **Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/projects/summary; MachineryFuelIssueProjectSummaryRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
+
+
+## Machinery fuel issue meter-interval reporting — 19 December 2026
+
+**Status:** Implemented; focused local API validation pending.
+
+- Adds an asset-level report between consecutive metered fuel issue observations of the same meter type.
+- Includes all fuel quantities issued after the preceding observation through the ending observation, including manual issue records within that interval.
+- Reports the start/end meter readings, measured meter delta, total litres issued and litres issued per meter unit.
+- Preserves non-increasing meter observations as visible intervals with a status and no calculated rate; it does not silently discard questionable readings.
+- Supports meter-type filtering, inclusive date bounds based on the ending observation, and bounded pagination.
+- This is a comparison of inventory-issued fuel against recorded meter movement, not measured fuel consumption or proof that all issued fuel was consumed by the machine.
+- Reuses existing fuel issue records and inventory movements. No new table, migration, duplicate stock movement, telematics assumption or sync-policy change.
+
+**Implementation:** GET /companies/{company_id}/machinery/assets/{asset_id}/fuel-issues/meter-intervals; MachineryFuelIssueMeterIntervalRead; app/api/machinery_workshop.py; app/schemas/machinery_workshop.py.
