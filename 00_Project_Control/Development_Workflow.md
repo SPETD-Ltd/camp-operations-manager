@@ -240,7 +240,7 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Scope: ensure mechanic assignment records close with the repair work order so workshop staffing records cannot remain active after a repair has been cancelled or returned to service.
 - Implementation: terminal repair transitions automatically set `unassigned_at` on all active mechanic assignments to the transition timestamp, write an audit event for each closure, and reject close-out if an active assignment is scheduled to begin after the close-out timestamp. Assignment history remains readable and attributable.
 - Regression coverage extends `test_machinery_repair_cancellation_records_terminal_closeout_evidence` to verify that cancellation closes the active mechanic assignment at the exact cancellation timestamp.
-- **Validation:** Pending focused local API test.
+- **Validation:** Focused local API regression passed: 1 passed, 248 deselected.
 - Draft PR: pending focused local validation; target `feat/machinery-repair-cancellation-closeout-evidence`.
 
 
