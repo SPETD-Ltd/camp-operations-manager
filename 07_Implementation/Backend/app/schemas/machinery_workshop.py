@@ -240,6 +240,7 @@ class MachineryDefectRead(BaseModel):
     company_id: UUID
     machinery_asset_id: UUID
     inspection_id: UUID | None
+    checklist_item_code: str | None
     breakdown_id: UUID | None
     reported_by_employee_id: UUID
     assigned_to_employee_id: UUID | None
