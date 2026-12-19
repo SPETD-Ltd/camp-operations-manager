@@ -671,3 +671,31 @@ class MachineryFuelIssueProjectSummaryRead(BaseModel):
     limit: int
     offset: int
     measure: Literal["issued_quantity_not_consumption"]
+
+
+class MachineryFuelIssueProjectSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: UUID | None
+    project_code: str | None
+    project_name: str | None
+    assignment_status: Literal["assigned", "unassigned"]
+    issue_count: int
+    total_litres_issued: Decimal
+    metered_issue_count: int
+    manual_issue_count: int
+
+
+class MachineryFuelIssueProjectSummaryRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    machinery_asset_id: UUID
+    from_date: date | None
+    to_date: date | None
+    issue_count: int
+    total_litres_issued: Decimal
+    project_count: int
+    unassigned_issue_count: int
+    unassigned_litres_issued: Decimal
+    projects: list[MachineryFuelIssueProjectSummaryItem]
+    limit: int
+    offset: int
+    measure: Literal["issued_quantity_not_consumption"]
