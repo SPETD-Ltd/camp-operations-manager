@@ -1099,6 +1099,25 @@ These integrations must reference the existing central machine identity.
 
 They must not create duplicate machine records.
 
+
+### 17.7 Machinery repair parts and consumables attribution
+
+Parts and consumables issued for a repair must use the existing DM-005 inventory stock-request and stock-issue workflow. The machinery record attributes an exact posted inventory issue line to a repair work order and its machine; it does not create a second stock movement or balance.
+
+Each attribution records or derives:
+
+- Repair work order and its machinery asset.
+- Posted inventory stock issue and exact stock transaction line.
+- Inventory item, quantity and base unit from the immutable posted movement.
+- Source inventory location and issue timestamp.
+- Employee receiving the issue and the user who physically issued it.
+- Project context from the originating stock request, where specified.
+- Recording user, notes and audit evidence.
+
+A stock transaction line may be attributed to only one machinery repair parts issue. Fuel-category items must use the separate machinery fuel issue workflow. The inventory ledger remains authoritative for stock quantity, valuation, returns and adjustments; this attribution is operational repair evidence only.
+
+Parts attribution does not itself establish that a part was fitted, consumed, defective or successful. Repair diagnosis, work performed and testing remain separate repair evidence. Returned or unused stock must follow the existing inventory return workflow.
+
 ---
 
 ## 18. Workshop Tools and Equipment
