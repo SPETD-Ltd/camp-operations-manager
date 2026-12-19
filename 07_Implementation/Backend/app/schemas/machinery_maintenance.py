@@ -319,3 +319,32 @@ class MachineryMaintenanceFindingRead(BaseModel):
     description: str
     recorded_by_user_id: UUID
     created_at: datetime
+
+
+class MachineryMaintenanceFindingDefectLinkCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    defect_id: UUID
+
+
+class MachineryMaintenanceFindingLinkedDefectRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    machinery_asset_id: UUID
+    category: str
+    severity: str
+    safety_related: bool
+    operation_restricted: bool
+    status: str
+    description: str
+
+
+class MachineryMaintenanceFindingDefectLinkRead(BaseModel):
+    id: UUID
+    company_id: UUID
+    finding_id: UUID
+    defect_id: UUID
+    linked_by_user_id: UUID
+    linked_at: datetime
+    defect: MachineryMaintenanceFindingLinkedDefectRead
