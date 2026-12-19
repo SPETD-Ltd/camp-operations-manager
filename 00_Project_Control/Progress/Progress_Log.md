@@ -1496,9 +1496,10 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 247 deselected in 9.46s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 
 
+
 ## 2026-12-20 — Machinery repair execution summary
 
-**Status:** Implemented; focused local API validation pending.
+**Status:** Implemented and locally validated.
 
 - Added a read-only repair execution summary combining recorded mechanic labour and linked posted inventory parts issues.
 - Labour is grouped by employee with entry counts and recorded minutes. Parts are grouped by inventory item and unit with issue counts and quantities issued; different units are never combined.
@@ -1508,4 +1509,4 @@ A completed design does not automatically mean the software has been implemented
 - No migration, cost valuation, payroll calculation, stock movement or repair status mutation.
 - Implementation: `GET /companies/{company_id}/machinery/repairs/{repair_id}/execution-summary`; `MachineryRepairExecutionSummaryRead`.
 - Branch: `feat/machinery-repair-execution-summary`; base: `feat/machinery-repair-clearance-safety-controls`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k 'machinery_repair_labour_entries_are_attributable_and_assignment_scoped or machinery_repair_parts_issue_attribution_uses_posted_inventory_line' -q` — **2 passed, 246 deselected in 15.43s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
