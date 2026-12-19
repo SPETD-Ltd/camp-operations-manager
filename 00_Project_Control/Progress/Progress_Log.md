@@ -1383,3 +1383,14 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_maintenance_completion_findings_are_append_only_and_scoped -q` — **1 passed, 241 deselected in 9.36s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`. Migration `a91d6f4c2e80` upgraded successfully before the test.
 - Implementation: `MachineryMaintenanceFinding`; `POST/GET /companies/{company_id}/machinery/maintenance-events/{event_id}/findings`; migration `a91d6f4c2e80`.
 - Branch: `feat/machinery-maintenance-completion-findings`; base: `feat/machinery-maintenance-execution-summary`.
+
+
+## 2026-12-19 — Machinery maintenance finding-to-defect linkage
+
+**Status:** Implemented; focused local API validation pending.
+
+- Added an explicit link between a structured maintenance completion finding and an existing formal machinery defect.
+- Enforces company ownership and same-asset matching between the finding's maintenance event and the defect.
+- Provides link creation and history endpoints, recording the linking user and an audit event; duplicate links are rejected.
+- Does not automatically create defects, change defect status/severity, impose restrictions or alter machinery readiness.
+- Migration: b4e8c1d7a620; branch: feat/machinery-maintenance-finding-defect-linkage; base: feat/machinery-maintenance-completion-findings.
