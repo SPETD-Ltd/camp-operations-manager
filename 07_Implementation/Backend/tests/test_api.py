@@ -20268,6 +20268,9 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert assessed.status_code == 200, assessed.text
     assert assessed.json()["status"] == "assessed"
 
+    missing_resolution_evidence = transition("resolved", now + timedelta(seconds=3), "   ")
+    assert missing_resolution_evidence.status_code == 422, missing_resolution_evidence.text
+
     resolved = transition("resolved", now + timedelta(seconds=3), "Mounting bracket secured and checked")
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["status"] == "resolved"
