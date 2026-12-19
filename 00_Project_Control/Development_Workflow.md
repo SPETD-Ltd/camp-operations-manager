@@ -589,3 +589,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue defect lifecycle controls on a new branch stacked on `feat/machinery-defect-repair-commencement-evidence`.
 - Require nonblank documented final review and disposition evidence when a defect is closed, rejecting whitespace-only closeout notes before state/history mutation.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-closeout-evidence-required`; base: `feat/machinery-defect-repair-commencement-evidence`.
+- Scope: require documented final review and disposition evidence when a machinery defect is closed.
+- Implementation: transitions to `closed` now reject blank or whitespace-only notes with HTTP 422 before changing defect state or appending lifecycle history. Existing valid closure paths from `resolved` and `accepted_risk`, including linked-repair and safety-restriction controls, remain in place.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify whitespace-only closeout rejection and unchanged `resolved` state.
+- **Validation:** pending focused local API test.
