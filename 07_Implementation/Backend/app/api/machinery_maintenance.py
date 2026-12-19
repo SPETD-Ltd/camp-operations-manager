@@ -341,8 +341,8 @@ def list_maintenance_events(
 )
 def generate_maintenance_events_from_plans(
     company_id: UUID,
+    request: Request,
     as_of_date: date | None = Query(default=None),
-    request: Request = None,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
