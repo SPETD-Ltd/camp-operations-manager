@@ -93,7 +93,7 @@ from app.models import (
     MachineryMaintenancePlan, MachineryMaintenanceEvent, MachineryMaintenanceLabourEntry, MachineryMaintenancePartIssue, MachineryMaintenanceFinding, MachineryMaintenanceVerification,
     MachineryInspection, MachineryBreakdown, MachineryBreakdownLifecycleEvent, MachineryDefect, MachineryRepair,
     MachineryRepairDefect, MachineryBreakdownRepair, MachineryRepairAssignment, MachineryRepairAssignmentEvent, MachineryRepairProgressEvent,
-    MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryFuelIssue,
+    MachineryRepairLabourEntry, MachineryRepairLabourApprovalEvent, MachineryRepairPartIssue, MachineryRepairPartDisposition, MachineryFuelIssue,
     MachineryDefectLifecycleEvent, MachineryDefectAssignmentEvent,
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
@@ -342,6 +342,7 @@ def api_context():
 
         delete_guarded(MachineryMaintenancePartIssue, "machinery_maintenance_part_issues")
         delete_guarded(MachineryFuelIssue, "machinery_fuel_issues")
+        delete_guarded(MachineryRepairPartDisposition, "machinery_repair_part_dispositions")
         delete_guarded(MachineryRepairPartIssue, "machinery_repair_part_issues")
         delete_guarded(MachineryOperationalStatusEvent, "machinery_operational_status_events")
         delete_guarded(MachineryBreakdownLifecycleEvent, "machinery_breakdown_lifecycle_events")
