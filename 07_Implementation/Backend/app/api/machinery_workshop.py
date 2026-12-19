@@ -631,6 +631,8 @@ def transition_defect(
         raise HTTPException(
             409, "Resolve this defect through its linked repair's return-to-service transition."
         )
+    if payload.status == "resolved" and not (payload.notes or "").strip():
+        raise HTTPException(422, "Defect resolution requires nonblank corrective-action evidence.")
     if payload.status == "accepted_risk" and defect.safety_related:
         if not defect.operation_restricted:
             raise HTTPException(422, "A safety-related accepted risk must remain operationally restricted.")
