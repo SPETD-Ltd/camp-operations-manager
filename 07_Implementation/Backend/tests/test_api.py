@@ -23026,10 +23026,26 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         },
     )
     assert defect.status_code == 201, defect.text
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/breakdowns",
+        headers=headers,
+        json={
+            "reported_by_employee_id": operator_id,
+            "reported_at": (datetime.now(timezone.utc) + timedelta(minutes=1, seconds=10)).isoformat(),
+            "description": "Hydraulic failure requiring workshop repair.",
+            "machine_stopped": True,
+            "safety_concern": False,
+        },
+    )
+    assert breakdown.status_code == 201, breakdown.text
     repair = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/repairs",
         headers=headers,
-        json={"repair_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}", "defect_ids": [defect.json()["id"]]},
+        json={
+            "repair_code": f"REPAIR-TEST-{uuid.uuid4().hex[:8].upper()}",
+            "defect_ids": [defect.json()["id"]],
+            "breakdown_id": breakdown.json()["id"],
+        },
     )
     assert repair.status_code == 201, repair.text
     repair_id = repair.json()["id"]
@@ -23287,6 +23303,15 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     before_handover_defect = next(item for item in before_handover_defects.json() if item["id"] == defect.json()["id"])
     assert before_handover_defect["status"] == "in_repair"
     assert before_handover_defect["resolved_at"] is None
+    breakdown_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/breakdowns"
+    before_handover_breakdowns = client.get(breakdown_url, headers=headers)
+    assert before_handover_breakdowns.status_code == 200, before_handover_breakdowns.text
+    before_handover_breakdown = next(
+        item for item in before_handover_breakdowns.json()
+        if item["id"] == breakdown.json()["id"]
+    )
+    assert before_handover_breakdown["status"] == "repair_created"
+    assert before_handover_breakdown["resolved_at"] is None
     handover = client.post(handover_url, headers=headers, json=handover_payload)
     assert handover.status_code == 201, handover.text
     assert handover.json()["recorded_by_employee_id"] == operator_id
@@ -23295,6 +23320,25 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
     after_handover_defect = next(item for item in after_handover_defects.json() if item["id"] == defect.json()["id"])
     assert after_handover_defect["status"] == "resolved"
     assert datetime.fromisoformat(after_handover_defect["resolved_at"]) == datetime.fromisoformat(handover_payload["acknowledged_at"])
+    after_handover_breakdowns = client.get(breakdown_url, headers=headers)
+    assert after_handover_breakdowns.status_code == 200, after_handover_breakdowns.text
+    after_handover_breakdown = next(
+        item for item in after_handover_breakdowns.json()
+        if item["id"] == breakdown.json()["id"]
+    )
+    assert after_handover_breakdown["status"] == "resolved"
+    assert datetime.fromisoformat(after_handover_breakdown["resolved_at"]) == datetime.fromisoformat(
+        handover_payload["acknowledged_at"]
+    )
+    breakdown_history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown.json()['id']}/lifecycle-events",
+        headers=headers,
+    )
+    assert breakdown_history.status_code == 200, breakdown_history.text
+    assert [event["new_status"] for event in breakdown_history.json()] == [
+        "reported", "repair_created", "resolved"
+    ]
+    assert breakdown_history.json()[-1]["recorded_by_employee_id"] == operator_id
     assert handover.json()["status_after"] == "returned_to_service"
     duplicate_handover = client.post(handover_url, headers=headers, json=handover_payload)
     assert duplicate_handover.status_code == 409, duplicate_handover.text
