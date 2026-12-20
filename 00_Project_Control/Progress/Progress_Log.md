@@ -1977,3 +1977,11 @@ A completed design does not automatically mean the software has been implemented
 - Prevent repair lifecycle transitions from mutating a repair linked to a closed machinery defect. The API returns HTTP 409 before changing repair state or appending a repair lifecycle event. Existing assignment, new-repair linking, and terminal defect-transition guards remain in force. No migration required.
 - Regression: `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` externally closes a linked defect, verifies the linked repair transition is rejected, then restores the fixture and continues linked-repair workflow checks.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 9.70s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+
+
+## 20 December 2026 — Closed-defect linked repair execution lock (implementation checkpoint)
+
+- Branch: `feat/machinery-closed-defect-repair-execution-lock`; base: `feat/machinery-defect-closed-record-immutability`.
+- Added a shared closed-linked-defect guard to repair mutation paths covering transitions, completion verification, labour entries and approvals, mechanic assignment and unassignment, handover acknowledgement, parts issues and dispositions, and fuel-issue linkage. Read-only repair endpoints remain available. No migration required.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` with blocked mechanic-assignment and labour-entry attempts while a linked defect is closed.
+- Local validation: `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 11.79s**.
