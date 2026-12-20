@@ -235,3 +235,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-handover-chronology`, selecting an uncovered control.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-independent-handover-recipient`; base: `feat/machinery-repair-handover-chronology`.
+- Scope: require repair handover acknowledgement to come from an employee outside the repair execution team. The check excludes employees recorded on repair mechanic assignments, labour entries, and the completion event, in addition to the existing requirement that the recipient differ from the employee who returned the machine to service. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to reject acknowledgement by a repair crew member while preserving successful acknowledgement by the separate receiving employee.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-independent-handover-recipient`, selecting an uncovered control.
