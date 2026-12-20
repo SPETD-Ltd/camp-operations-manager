@@ -294,3 +294,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-breakdown-handover-resolution`, selecting an uncovered operational control.
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-breakdown-assessment-workflow`; base: `feat/machinery-breakdown-handover-resolution`.
+- Scope: add an attributed breakdown assessment transition endpoint. Permit `reported → assessed`, `assessed → monitoring`, and `monitoring → assessed`; reject unsupported/terminal transitions and require strictly chronological lifecycle timestamps. Every transition is recorded in the existing append-only breakdown lifecycle history and audit log. No migration required.
+- Regression: `test_machinery_breakdown_assessment_transitions_are_attributed_and_chronological` verifies the allowed cycle, timestamp rejection, prohibited direct resolution, event order and employee attribution.
+- Local validation: pending.
