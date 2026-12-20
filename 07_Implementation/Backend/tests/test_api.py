@@ -23031,7 +23031,7 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         headers=headers,
         json={
             "reported_by_employee_id": operator_id,
-            "reported_at": (datetime.now(timezone.utc) + timedelta(minutes=1, seconds=10)).isoformat(),
+            "reported_at": (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),
             "description": "Hydraulic failure requiring workshop repair.",
             "machine_stopped": True,
             "safety_concern": False,
