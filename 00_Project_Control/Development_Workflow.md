@@ -217,7 +217,7 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-closed-defect-repair-execution-lock`; base: `feat/machinery-defect-closed-record-immutability`.
 - Scope: extend closed-defect protection beyond repair status transitions. A linked repair cannot receive new labour entries or approvals, mechanic assignments or assignment closures, completion verification, handover acknowledgements, parts issue/disposition records, or fuel-issue links while any linked defect is closed. The shared guard locks and checks linked defect state before mutation. Existing repair reads remain available. No migration required.
 - Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to verify that mechanic assignment and labour recording are rejected with HTTP 409 while a linked defect is closed, alongside the existing repair-transition rejection.
-- Local validation: pending.
+- Local validation: `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 11.79s**.
 
 ### Next feature
 
