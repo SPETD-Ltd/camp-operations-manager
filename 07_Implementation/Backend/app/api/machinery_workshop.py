@@ -1301,10 +1301,16 @@ def transition_repair(
                 breakdown.status = "assessed"
                 breakdown.resolved_at = None
                 breakdown.resolution_notes = None
+            elif payload.status == "returned_to_service":
+                # Physical release is not complete until an independent operator
+                # acknowledges custody, matching the linked-defect lifecycle.
+                breakdown.status = "repair_created"
+                breakdown.resolved_at = None
+                breakdown.resolution_notes = None
             else:
-                breakdown.status = "resolved"
-                breakdown.resolved_at = payload.recorded_at
-                breakdown.resolution_notes = payload.notes
+                breakdown.status = "assessed"
+                breakdown.resolved_at = None
+                breakdown.resolution_notes = None
             if breakdown.status != previous_breakdown_status:
                 latest_breakdown_event = db.scalar(select(MachineryBreakdownLifecycleEvent).where(
                     MachineryBreakdownLifecycleEvent.company_id == company_id,
@@ -1982,6 +1988,76 @@ def acknowledge_repair_handover(
             recorded_at=payload.acknowledged_at,
             notes=f"Resolved after all linked repair handovers were acknowledged: {payload.notes}",
         ))
+    breakdown_links = db.scalars(select(MachineryBreakdownRepair).where(
+        MachineryBreakdownRepair.company_id == company_id,
+        MachineryBreakdownRepair.repair_id == repair.id,
+    )).all()
+    linked_breakdown_ids = {link.breakdown_id for link in breakdown_links}
+    if repair.breakdown_id is not None:
+        linked_breakdown_ids.add(repair.breakdown_id)
+    for breakdown_id in linked_breakdown_ids:
+        breakdown = db.scalar(select(MachineryBreakdown).where(
+            MachineryBreakdown.company_id == company_id,
+            MachineryBreakdown.id == breakdown_id,
+        ).with_for_update())
+        if breakdown is None or breakdown.status in ("resolved", "cancelled"):
+            continue
+        linked_repairs = db.scalars(
+            select(MachineryRepair)
+            .join(
+                MachineryBreakdownRepair,
+                (MachineryBreakdownRepair.repair_id == MachineryRepair.id)
+                & (MachineryBreakdownRepair.company_id == MachineryRepair.company_id),
+            )
+            .where(
+                MachineryBreakdownRepair.company_id == company_id,
+                MachineryBreakdownRepair.breakdown_id == breakdown.id,
+            )
+            .order_by(MachineryRepair.id)
+            .with_for_update(of=MachineryRepair)
+        ).all()
+        if any(item.status not in ("returned_to_service", "cancelled", "superseded")
+               for item in linked_repairs):
+            continue
+        all_handover_acknowledged = True
+        for linked_repair in linked_repairs:
+            if linked_repair.status != "returned_to_service":
+                continue
+            acknowledged = db.scalar(select(MachineryRepairProgressEvent.id).where(
+                MachineryRepairProgressEvent.company_id == company_id,
+                MachineryRepairProgressEvent.repair_id == linked_repair.id,
+                MachineryRepairProgressEvent.event_type == "other",
+                MachineryRepairProgressEvent.notes.startswith("HANDOVER_ACKNOWLEDGED:"),
+            ))
+            if acknowledged is None:
+                all_handover_acknowledged = False
+                break
+        if not all_handover_acknowledged:
+            continue
+        previous_breakdown_status = breakdown.status
+        breakdown.status = "resolved"
+        breakdown.resolved_at = payload.acknowledged_at
+        breakdown.resolution_notes = f"All linked repairs handed over. {payload.notes}"
+        if previous_breakdown_status != "resolved":
+            latest_breakdown_event = db.scalar(select(MachineryBreakdownLifecycleEvent).where(
+                MachineryBreakdownLifecycleEvent.company_id == company_id,
+                MachineryBreakdownLifecycleEvent.breakdown_id == breakdown.id,
+            ).order_by(
+                MachineryBreakdownLifecycleEvent.recorded_at.desc(),
+                MachineryBreakdownLifecycleEvent.id.desc(),
+            ).limit(1))
+            if latest_breakdown_event and payload.acknowledged_at < latest_breakdown_event.recorded_at:
+                raise HTTPException(422, "Breakdown lifecycle event cannot precede its latest recorded event.")
+            db.add(MachineryBreakdownLifecycleEvent(
+                company_id=company_id,
+                breakdown_id=breakdown.id,
+                previous_status=previous_breakdown_status,
+                new_status="resolved",
+                recorded_by_employee_id=recipient.id,
+                created_by_user_id=auth.user.id,
+                recorded_at=payload.acknowledged_at,
+                notes=f"Resolved after all linked repair handovers were acknowledged: {payload.notes}",
+            ))
     _audit(db, auth, request, company_id, "machinery_repair", repair.id,
            "machinery_repair.handover_acknowledged", {
                "acknowledged_by_employee_id": str(recipient.id),
