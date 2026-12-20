@@ -24,7 +24,7 @@ from app.schemas.machinery_workshop import (
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead, MachineryDefectAssignmentCreate, MachineryDefectAssignmentEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairAssignmentEventRead, MachineryRepairProgressEventRead,
-    MachineryOperationalStatusCreate, MachineryOperationalStatusRead,
+    MachineryOperationalStatusCreate, MachineryOperationalStatusRead, MachineryOperationalStatusEventRead,
     MachineryRepairLabourEntryCreate, MachineryRepairLabourEntryRead, MachineryRepairLabourApprovalCreate, MachineryRepairLabourApprovalRead,
     MachineryExternalServiceRecordCreate, MachineryExternalServiceRecordRead, MachineryFuelIssueCreate, MachineryFuelIssueRead, MachineryFuelIssueSummaryRead, MachineryFuelIssueOperatorSummaryRead, MachineryFuelIssueProjectSummaryRead, MachineryFuelIssueMeterIntervalRead,
     MachineryRepairPartIssueCreate, MachineryRepairPartIssueRead, MachineryRepairPartDispositionCreate, MachineryRepairPartDispositionRead,
