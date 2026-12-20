@@ -20,7 +20,7 @@ from app.request_context import get_client_ip
 from app.schemas.machinery_workshop import (
     MachineryInspectionCreate, MachineryInspectionRead,
     MachineryInspectionChecklistTemplateCreate, MachineryInspectionChecklistTemplateRead,
-    MachineryBreakdownCreate, MachineryBreakdownRead, MachineryBreakdownLifecycleEventRead,
+    MachineryBreakdownCreate, MachineryBreakdownRead, MachineryBreakdownLifecycleEventRead, MachineryBreakdownTransition,
     MachineryDefectCreate, MachineryDefectRead, MachineryDefectTransition, MachineryDefectLifecycleEventRead, MachineryDefectAssignmentCreate, MachineryDefectAssignmentEventRead,
     MachineryRepairCreate, MachineryRepairRead, MachineryRepairTransition,
     MachineryOperationalOverviewRead, MachineryRepairAssignmentCreate, MachineryRepairAssignmentRead, MachineryRepairAssignmentEnd, MachineryRepairAssignmentEventRead, MachineryRepairProgressEventRead,
@@ -312,6 +312,68 @@ def report_breakdown(
         return breakdown
     except IntegrityError:
         _integrity_conflict(db, "Breakdown references an invalid company employee, project or location.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/breakdowns/{breakdown_id}/transition", response_model=MachineryBreakdownRead)
+def transition_breakdown(
+    company_id: UUID, breakdown_id: UUID, payload: MachineryBreakdownTransition,
+    request: Request, db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.manage")
+    breakdown = db.scalar(select(MachineryBreakdown).where(
+        MachineryBreakdown.id == breakdown_id,
+        MachineryBreakdown.company_id == company_id,
+    ).with_for_update())
+    if breakdown is None:
+        raise HTTPException(404, "Machinery breakdown not found.")
+    _employee(db, company_id, payload.recorded_by_employee_id)
+    if payload.recorded_at <= breakdown.reported_at:
+        raise HTTPException(422, "Breakdown assessment must be recorded after the original report.")
+    latest_event = db.scalar(select(MachineryBreakdownLifecycleEvent).where(
+        MachineryBreakdownLifecycleEvent.company_id == company_id,
+        MachineryBreakdownLifecycleEvent.breakdown_id == breakdown_id,
+    ).order_by(
+        MachineryBreakdownLifecycleEvent.recorded_at.desc(),
+        MachineryBreakdownLifecycleEvent.id.desc(),
+    ).limit(1))
+    if latest_event is not None and payload.recorded_at <= latest_event.recorded_at:
+        raise HTTPException(409, "Breakdown lifecycle events must be recorded in chronological order.")
+    allowed = {
+        "reported": {"assessed"},
+        "assessed": {"monitoring"},
+        "monitoring": {"assessed"},
+    }
+    if payload.status not in allowed.get(breakdown.status, set()):
+        raise HTTPException(
+            409, f"Breakdown cannot transition from {breakdown.status} to {payload.status}."
+        )
+    previous_status = breakdown.status
+    breakdown.status = payload.status
+    db.add(MachineryBreakdownLifecycleEvent(
+        company_id=company_id,
+        breakdown_id=breakdown.id,
+        previous_status=previous_status,
+        new_status=payload.status,
+        recorded_by_employee_id=payload.recorded_by_employee_id,
+        created_by_user_id=auth.user.id,
+        recorded_at=payload.recorded_at,
+        notes=payload.notes,
+    ))
+    try:
+        _audit(db, auth, request, company_id, "machinery_breakdown", breakdown.id,
+               "machinery_breakdown.status_changed", {
+                   "previous_status": previous_status,
+                   "new_status": payload.status,
+               })
+        db.commit()
+        db.refresh(breakdown)
+        return breakdown
+    except IntegrityError:
+        _integrity_conflict(db, "Breakdown transition conflicts with existing lifecycle data.")
     except Exception:
         db.rollback()
         raise
