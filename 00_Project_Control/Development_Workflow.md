@@ -319,3 +319,16 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operations development on a new branch stacked on `feat/machinery-operational-status-history-lookup`.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-operational-status-history-lookup`; base: `feat/machinery-location-as-of-lookup`.
+- Company-scoped current/as-of operational status lookup and paginated newest-first append-only status history. Timezone-aware as-of lookup returns the latest effective event or `null` before the first event. Requires `machinery.read`; no migration required.
+- Regression: `test_machinery_operational_status_history_and_as_of_lookup`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_operational_status_history_and_as_of_lookup -q` — **1 passed, 251 deselected in 5.88s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#224 — Add machinery operational status history lookup](https://github.com/SPETD-Ltd/camp-operations-manager/pull/224), targeting `feat/machinery-location-as-of-lookup`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery operations development on a new branch stacked on `feat/machinery-operational-status-history-lookup`. Select a focused, evidence-backed operational control without inventing the unresolved daily readiness reporting procedure or notification recipients.
