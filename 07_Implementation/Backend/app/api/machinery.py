@@ -917,13 +917,31 @@ def record_machinery_meter_reading(
             MachineryMeterReading.meter_type == payload.meter_type,
         ).order_by(MachineryMeterReading.reading_at, MachineryMeterReading.id)
     ).all()
+    corrections = db.scalars(
+        select(MachineryMeterReadingCorrection).where(
+            MachineryMeterReadingCorrection.company_id == company_id,
+            MachineryMeterReadingCorrection.original_reading_id.in_([item.id for item in readings]),
+        )
+    ).all() if readings else []
+    correction_by_reading = {item.original_reading_id: item for item in corrections}
+    effective_readings = []
     for existing in readings:
         if existing.reading_at == payload.reading_at:
             raise HTTPException(status_code=409, detail="A meter reading already exists at this timestamp.")
-        if existing.reading_at < payload.reading_at and existing.reading_value > payload.reading_value:
-            raise HTTPException(status_code=422, detail="A meter reading cannot be lower than an earlier recorded reading.")
-        if existing.reading_at > payload.reading_at and existing.reading_value < payload.reading_value:
-            raise HTTPException(status_code=422, detail="A backdated meter reading cannot exceed a later recorded reading.")
+        correction = correction_by_reading.get(existing.id)
+        if correction is not None and correction.action == "voided":
+            continue
+        effective_value = (
+            correction.corrected_value
+            if correction is not None and correction.action == "corrected"
+            else existing.reading_value
+        )
+        effective_readings.append((existing.reading_at, effective_value))
+    for existing_at, effective_value in effective_readings:
+        if existing_at < payload.reading_at and effective_value > payload.reading_value:
+            raise HTTPException(status_code=422, detail="A meter reading cannot be lower than an earlier effective reading.")
+        if existing_at > payload.reading_at and effective_value < payload.reading_value:
+            raise HTTPException(status_code=422, detail="A backdated meter reading cannot exceed a later effective reading.")
     reading = MachineryMeterReading(
         company_id=company_id,
         machinery_asset_id=asset_id,
