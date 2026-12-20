@@ -19495,6 +19495,111 @@ def test_machinery_breakdown_report_creates_repair_work_order(api_context):
 
 
 
+def test_machinery_breakdown_assessment_transitions_are_attributed_and_chronological(api_context):
+    from datetime import datetime, timedelta, timezone
+    from app.database import SessionLocal
+    from app.models import Employee
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"BREAKDOWN-ASSESS-{uuid.uuid4().hex[:8].upper()}",
+              "name": "Breakdown Assessment Loader", "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    with SessionLocal() as db:
+        employee = Employee(
+            company_id=company_id,
+            employee_number=f"BREAKDOWN-ASSESS-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Field", last_name="Assessor",
+        )
+        db.add(employee)
+        db.commit()
+        employee_id = str(employee.id)
+
+    now = datetime.now(timezone.utc)
+    reported_at = now - timedelta(minutes=3)
+    breakdown = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/breakdowns",
+        headers=headers,
+        json={
+            "reported_by_employee_id": employee_id,
+            "reported_at": reported_at.isoformat(),
+            "description": "Engine temperature rose above operating range.",
+            "machine_stopped": True,
+            "safety_concern": True,
+        },
+    )
+    assert breakdown.status_code == 201, breakdown.text
+    breakdown_id = breakdown.json()["id"]
+    url = f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/transition"
+
+    first = client.post(url, headers=headers, json={
+        "status": "assessed",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": (now - timedelta(minutes=2)).isoformat(),
+        "notes": "Initial inspection confirms a cooling-system fault.",
+    })
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "assessed"
+
+    stale = client.post(url, headers=headers, json={
+        "status": "monitoring",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": (now - timedelta(minutes=2)).isoformat(),
+        "notes": "This timestamp duplicates the assessment event.",
+    })
+    assert stale.status_code == 409, stale.text
+
+    monitoring = client.post(url, headers=headers, json={
+        "status": "monitoring",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": (now - timedelta(minutes=1)).isoformat(),
+        "notes": "Temporary monitoring while replacement parts are confirmed.",
+    })
+    assert monitoring.status_code == 200, monitoring.text
+    assert monitoring.json()["status"] == "monitoring"
+
+    reassessed = client.post(url, headers=headers, json={
+        "status": "assessed",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": now.isoformat(),
+        "notes": "Temperature remains unstable; workshop repair is required.",
+    })
+    assert reassessed.status_code == 200, reassessed.text
+    assert reassessed.json()["status"] == "assessed"
+
+    forbidden_resolution = client.post(url, headers=headers, json={
+        "status": "resolved",
+        "recorded_by_employee_id": employee_id,
+        "recorded_at": (now + timedelta(minutes=1)).isoformat(),
+        "notes": "Resolution must be controlled by repair handover.",
+    })
+    assert forbidden_resolution.status_code == 422, forbidden_resolution.text
+
+    history = client.get(
+        f"/api/v1/companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events",
+        headers=headers,
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert [event["new_status"] for event in events] == [
+        "reported", "assessed", "monitoring", "assessed"
+    ]
+    assert [event["previous_status"] for event in events] == [
+        None, "reported", "assessed", "monitoring"
+    ]
+    assert all(event["recorded_by_employee_id"] == employee_id for event in events[1:])
+    assert [event["notes"] for event in events[1:]] == [
+        "Initial inspection confirms a cooling-system fault.",
+        "Temporary monitoring while replacement parts are confirmed.",
+        "Temperature remains unstable; workshop repair is required.",
+    ]
+
+
 def test_machinery_breakdown_lifecycle_history_tracks_repair_resolution_and_is_append_only(api_context):
     from datetime import datetime, timezone
     from app.database import SessionLocal
