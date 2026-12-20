@@ -2029,3 +2029,11 @@ A completed design does not automatically mean the software has been implemented
 - Added a read-only current/as-of location endpoint backed by the existing append-only location event stream. It returns the latest event effective at or before a timezone-aware requested instant, or `null` before the first recorded location. Company scope and `machinery.read` permission are enforced. No migration required.
 - Regression coverage verifies current location, historical location before a subsequent transfer, no location before first arrival, and rejection of a timezone-naive lookup.
 - Local validation: pending.
+
+
+## 20 December 2026 — Machinery operational-status history lookup (pending validation)
+
+- Branch: `feat/machinery-operational-status-history-lookup`; base: `feat/machinery-location-as-of-lookup`.
+- Added current/as-of operational status lookup and paginated newest-first history endpoints backed by the append-only status event table. Company scope and `machinery.read` permission enforced; timezone-naive as-of timestamps rejected. No migration required.
+- Added regression coverage for current and historical status, no status before first event, timezone validation, history ordering and pagination.
+- Local validation: pending.
