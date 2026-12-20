@@ -2029,3 +2029,20 @@ A completed design does not automatically mean the software has been implemented
 - Added a read-only current/as-of location endpoint backed by the existing append-only location event stream. It returns the latest event effective at or before a timezone-aware requested instant, or `null` before the first recorded location. Company scope and `machinery.read` permission are enforced. No migration required.
 - Regression coverage verifies current location, historical location before a subsequent transfer, no location before first arrival, and rejection of a timezone-naive lookup.
 - Local validation: pending.
+
+
+## 20 December 2026 — Machinery operational-status history lookup (pending validation)
+
+- Branch: `feat/machinery-operational-status-history-lookup`; base: `feat/machinery-location-as-of-lookup`.
+- Added current/as-of operational status lookup and paginated newest-first history endpoints backed by the append-only status event table. Company scope and `machinery.read` permission enforced; timezone-naive as-of timestamps rejected. No migration required.
+- Added regression coverage for current and historical status, no status before first event, timezone validation, history ordering and pagination.
+- Local validation: pending.
+
+
+## 20 December 2026 — Machinery operational-status history lookup (validated)
+
+- Branch: `feat/machinery-operational-status-history-lookup`; base: `feat/machinery-location-as-of-lookup`.
+- Added company-scoped current/as-of operational status lookup and paginated newest-first history endpoints backed by the append-only status event table. Company scope and `machinery.read` permission enforced; timezone-naive as-of timestamps rejected. No migration required.
+- Regression: `test_machinery_operational_status_history_and_as_of_lookup` covers current and historical status, no status before first event, timezone validation, history ordering and pagination.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_operational_status_history_and_as_of_lookup -q` — **1 passed, 251 deselected in 5.88s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#224 — Add machinery operational status history lookup](https://github.com/SPETD-Ltd/camp-operations-manager/pull/224), targeting `feat/machinery-location-as-of-lookup`; open, draft and unmerged.

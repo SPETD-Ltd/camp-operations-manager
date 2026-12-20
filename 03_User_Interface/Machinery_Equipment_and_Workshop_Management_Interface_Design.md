@@ -1386,3 +1386,8 @@ The system must preserve the complete history of every machine while remaining p
 ## Machinery location as-of lookup
 
 The machine record should expose its current recorded location and allow authorised users to inspect the recorded location at a past date and time. The lookup must use the effective-dated movement history, not the time a record was entered. Before the first recorded arrival it should clearly return no recorded location. External destinations, including transit and outside repair facilities, must remain distinguishable from registered company locations. This is a read-only view and must not alter the movement history.
+
+
+## Machinery operational-status history
+
+Machine records should show the current recorded operational status and provide access to the full chronological status history. Authorised users should be able to inspect the recorded status at a past date and time. The history must remain read-only and must not be confused with project assignment or operator assignment.

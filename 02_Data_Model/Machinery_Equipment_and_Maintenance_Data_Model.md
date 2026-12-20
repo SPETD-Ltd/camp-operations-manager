@@ -1877,3 +1877,8 @@ Breakdown reports retain an append-only status history from initial reporting th
 The append-only machinery location event stream is exposed through a point-in-time lookup. The current lookup returns the latest effective location event; supplying a timezone-aware `at` timestamp returns the latest event effective at or before that instant. A machine with no recorded location by the requested instant returns `null`. This preserves the distinction between a registered location and an external destination (such as transit or an external repair facility), while allowing staff to establish where a machine was recorded on a past date. The lookup is company-scoped and requires `machinery.read`; it does not mutate or rewrite movement history.
 
 **Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/location`, optional timezone-aware `at` query parameter; reuses `MachineryLocationEvent` without a migration.
+
+
+## Machinery operational-status history lookup
+
+The API exposes the latest recorded operational status and a paginated, newest-first status history for each machine. The current/as-of endpoint accepts an optional timezone-aware `at` timestamp and returns the latest status event effective at or before that instant, or `null` before the first event. The read-only endpoints reuse the append-only operational status event stream and do not change readiness, assignments or technical restrictions. Both endpoints require company-scoped `machinery.read` permission.

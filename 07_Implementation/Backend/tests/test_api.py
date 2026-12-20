@@ -20076,6 +20076,73 @@ def test_machinery_project_assignment_and_location_history(api_context):
     assert naive_lookup.status_code == 422
 
 
+def test_machinery_operational_status_history_and_as_of_lookup(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:8].upper()
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset_response = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": f"STATUS-{suffix}", "name": "Status history test machine",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset_response.status_code == 201, asset_response.text
+    asset_id = uuid.UUID(asset_response.json()["id"])
+    first_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    second_at = first_at + timedelta(hours=1)
+    with SessionLocal() as db:
+        db.add_all([
+            MachineryOperationalStatusEvent(
+                company_id=company_id, machinery_asset_id=asset_id,
+                status="under_maintenance", effective_at=first_at,
+                reason="Scheduled service", recorded_by_user_id=user_id,
+            ),
+            MachineryOperationalStatusEvent(
+                company_id=company_id, machinery_asset_id=asset_id,
+                status="available", effective_at=second_at,
+                reason="Service completed", recorded_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    base_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}"
+    current = client.get(f"{base_url}/operational-status", headers=headers)
+    assert current.status_code == 200, current.text
+    assert current.json()["status"] == "available"
+
+    historical = client.get(
+        f"{base_url}/operational-status", headers=headers,
+        params={"at": (first_at + timedelta(minutes=30)).isoformat()},
+    )
+    assert historical.status_code == 200, historical.text
+    assert historical.json()["status"] == "under_maintenance"
+
+    before_history = client.get(
+        f"{base_url}/operational-status", headers=headers,
+        params={"at": (first_at - timedelta(minutes=1)).isoformat()},
+    )
+    assert before_history.status_code == 200
+    assert before_history.json() is None
+
+    naive = client.get(
+        f"{base_url}/operational-status", headers=headers,
+        params={"at": first_at.replace(tzinfo=None).isoformat()},
+    )
+    assert naive.status_code == 422
+
+    history = client.get(f"{base_url}/operational-status-events", headers=headers)
+    assert history.status_code == 200, history.text
+    assert [row["status"] for row in history.json()] == ["available", "under_maintenance"]
+    page = client.get(
+        f"{base_url}/operational-status-events", headers=headers,
+        params={"limit": 1, "offset": 1},
+    )
+    assert page.status_code == 200
+    assert [row["status"] for row in page.json()] == ["under_maintenance"]
+
+
 def test_machinery_meter_reading_history_and_monotonicity(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
