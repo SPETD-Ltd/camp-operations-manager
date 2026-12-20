@@ -242,7 +242,8 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-repair-independent-handover-recipient`; base: `feat/machinery-repair-handover-chronology`.
 - Scope: require repair handover acknowledgement to come from an employee outside the repair execution team. The check excludes employees recorded on repair mechanic assignments, labour entries, and the completion event, in addition to the existing requirement that the recipient differ from the employee who returned the machine to service. No migration required.
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to reject acknowledgement by a repair crew member while preserving successful acknowledgement by the separate receiving employee.
-- Local validation: pending.
+- Local validation: `./scripts/run_tests.sh tests/test_api.py -k machinery_project_and_operator_assignments_require_valid_links -q` — **1 passed, 250 deselected in 11.91s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#223 — Add current and historical machinery location lookup](https://github.com/SPETD-Ltd/camp-operations-manager/pull/223), targeting `feat/machinery-breakdown-handover-resolution`; open, draft, unmerged.
 
 ### Next feature
 
@@ -294,3 +295,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-breakdown-handover-resolution`, selecting an uncovered operational control.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-location-as-of-lookup`; base: `feat/machinery-breakdown-handover-resolution`.
+- Scope: expose the current recorded machinery location and effective-dated historical location lookup from the existing append-only movement stream. A timezone-aware `at` query returns the latest location event effective at or before that instant; before the first event the API returns `null`. No migration required.
+- Regression coverage extends the machinery project/operator/location assignment test with current, historical, pre-arrival and timezone-validation cases.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery operations development on a new branch stacked on `feat/machinery-location-as-of-lookup`, choosing the next uncovered operational workflow.

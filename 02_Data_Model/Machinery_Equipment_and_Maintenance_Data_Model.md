@@ -1870,3 +1870,10 @@ Verification is separate from the technician's completion record and from mainte
 Breakdown reports retain an append-only status history from initial reporting through repair planning, assessment, resolution or cancellation. Each event records the previous and new status, effective timestamp, authenticated user, optional responsible employee and explanatory notes. Initial reports are attributed to the reporting employee; repair-work-order creation is attributed to the authenticated user because the repair-creation request does not nominate an employee actor; subsequent repair-driven transitions carry the recording employee. The history is company-scoped, chronologically ordered and protected against database UPDATE and DELETE. Repair cancellation is not treated as proof of rectification: when no other active repair remains, the breakdown returns to assessment rather than being marked resolved.
 
 **Implementation:** `MachineryBreakdownLifecycleEvent`; `GET /companies/{company_id}/machinery/breakdowns/{breakdown_id}/lifecycle-events`; migration `4c9e7a1d6b30`.
+
+
+## Machinery current and historical location lookup
+
+The append-only machinery location event stream is exposed through a point-in-time lookup. The current lookup returns the latest effective location event; supplying a timezone-aware `at` timestamp returns the latest event effective at or before that instant. A machine with no recorded location by the requested instant returns `null`. This preserves the distinction between a registered location and an external destination (such as transit or an external repair facility), while allowing staff to establish where a machine was recorded on a past date. The lookup is company-scoped and requires `machinery.read`; it does not mutate or rewrite movement history.
+
+**Implementation:** `GET /companies/{company_id}/machinery/assets/{asset_id}/location`, optional timezone-aware `at` query parameter; reuses `MachineryLocationEvent` without a migration.
