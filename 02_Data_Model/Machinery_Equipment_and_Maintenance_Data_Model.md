@@ -1476,9 +1476,9 @@ Formal approval will follow detailed design and review.
 3. Inventory/warehouse integration is not implemented. Machinery parts and diesel must not be recorded as free-text stock balances in this module.
 4. Contractor/provider identity is currently recorded as a name/reference on ownership periods. A shared contractor master and procurement integration remain outstanding.
 5. The schema links machine types to existing employee authorisation definitions and grants, but it does not yet implement the eligibility service that checks grant status, expiry, scope code, minimum level and current safety restrictions at assignment time.
-6. Meter readings are append-only at the intended service boundary. Monotonic reading validation, correction/reversal workflow and telematics ingestion remain outstanding.
-7. Current location, readiness and lifecycle state are derived from history and/or maintained as a transactionally updated current field by the future service. No API currently updates these records.
-8. No machinery API, user interface or synchronisation event integration is exposed yet. The schema is not yet a usable machinery-management workflow.
+6. Meter readings are append-only. New readings and corrections are checked against the effective chronological series, applying recorded corrected values and excluding voided observations. Telematics ingestion remains outstanding.
+7. Current location and operational status have company-scoped read APIs for current state, effective-dated lookup and paginated event history. Machinery readiness reporting and its daily operating procedure remain to be defined.
+8. Machinery APIs now cover asset registration, assignments, location/status histories, meter readings and corrections, maintenance, inspections, defects, breakdowns and repair workflows. Flutter UI and synchronisation event integration remain outstanding.
 
 ## Implementation references
 
