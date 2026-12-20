@@ -222,3 +222,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-closed-defect-repair-execution-lock`, selecting an uncovered control without revisiting completed defect lifecycle protections.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-handover-chronology`; base: `feat/machinery-closed-defect-repair-execution-lock`.
+- Scope: require machinery repair handover acknowledgement to occur strictly after return-to-service and strictly after the latest recorded repair progress event. This prevents equal-time or backdated custody acceptance. Duplicate acknowledgement and independent recipient checks remain active. No migration required.
+- Regression coverage extends the repair completion workflow test with an acknowledgement exactly at the return-to-service timestamp, which must be rejected.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-handover-chronology`, selecting an uncovered control.
