@@ -332,3 +332,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operations development on a new branch stacked on `feat/machinery-operational-status-history-lookup`. Select a focused, evidence-backed operational control without inventing the unresolved daily readiness reporting procedure or notification recipients.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-meter-entry-uses-effective-corrections`; base: `feat/machinery-operational-status-history-lookup`.
+- Scope: ensure new meter observations are validated against the effective chronological series, applying append-only corrections and excluding voided observations rather than comparing immutable original values.
+- Regression: `test_new_meter_reading_validates_against_corrected_effective_values`.
+- Local validation: pending.
