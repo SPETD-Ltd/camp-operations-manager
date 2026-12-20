@@ -23276,6 +23276,11 @@ def test_machinery_repair_completion_requires_recorded_test_results(api_context)
         "acknowledged_at": (now + timedelta(minutes=12)).isoformat(),
     })
     assert premature_handover.status_code == 422, premature_handover.text
+    repair_crew_handover = client.post(handover_url, headers=headers, json={
+        **handover_payload,
+        "acknowledged_by_employee_id": employee_id,
+    })
+    assert repair_crew_handover.status_code == 409, repair_crew_handover.text
     defect_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/defects"
     before_handover_defects = client.get(defect_url, headers=headers)
     assert before_handover_defects.status_code == 200, before_handover_defects.text

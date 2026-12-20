@@ -1874,6 +1874,27 @@ def acknowledge_repair_handover(
     recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
     if recipient.id == repair.returned_to_service_by_employee_id:
         raise HTTPException(409, "The receiving employee must be different from the employee who released the machinery.")
+    repair_team_employee_ids = set(db.scalars(select(MachineryRepairAssignment.employee_id).where(
+        MachineryRepairAssignment.company_id == company_id,
+        MachineryRepairAssignment.repair_id == repair.id,
+    )).all())
+    repair_team_employee_ids.update(db.scalars(select(MachineryRepairLabourEntry.employee_id).where(
+        MachineryRepairLabourEntry.company_id == company_id,
+        MachineryRepairLabourEntry.repair_id == repair.id,
+    )).all())
+    completion_employee_id = db.scalar(select(MachineryRepairProgressEvent.recorded_by_employee_id).where(
+        MachineryRepairProgressEvent.company_id == company_id,
+        MachineryRepairProgressEvent.repair_id == repair.id,
+        MachineryRepairProgressEvent.event_type == "status_change",
+        MachineryRepairProgressEvent.status_after == "completed",
+    ).order_by(
+        MachineryRepairProgressEvent.recorded_at.desc(),
+        MachineryRepairProgressEvent.id.desc(),
+    ).limit(1))
+    if completion_employee_id is not None:
+        repair_team_employee_ids.add(completion_employee_id)
+    if recipient.id in repair_team_employee_ids:
+        raise HTTPException(409, "The receiving employee must not be part of the repair execution team.")
     if repair.returned_to_service_at is None or payload.acknowledged_at <= repair.returned_to_service_at:
         raise HTTPException(422, "Handover acknowledgement must be recorded after return to service.")
     latest_progress_at = db.scalar(select(MachineryRepairProgressEvent.recorded_at).where(
