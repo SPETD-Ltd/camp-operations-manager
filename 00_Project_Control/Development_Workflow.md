@@ -307,3 +307,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operations development on a new branch stacked on `feat/machinery-location-as-of-lookup`, choosing the next uncovered operational workflow.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-operational-status-history-lookup`; base: `feat/machinery-location-as-of-lookup`.
+- Scope: company-scoped current/as-of operational status lookup and paginated append-only status history. Timezone-aware as-of lookup returns the latest effective event or `null` before the first event.
+- Regression coverage: current status, historical status, pre-history null, timezone validation, newest-first history and pagination.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery operations development on a new branch stacked on `feat/machinery-operational-status-history-lookup`.
