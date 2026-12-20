@@ -20395,7 +20395,11 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         db.execute(
             update(MachineryDefect)
             .where(MachineryDefect.id == linked_defect.json()["id"])
-            .values(status="closed")
+            .values(
+                status="closed",
+                resolved_at=now + timedelta(seconds=4, milliseconds=750),
+                resolution_notes="External state corruption fixture",
+            )
         )
         db.commit()
     blocked_repair_transition = client.post(
@@ -20413,7 +20417,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
         db.execute(
             update(MachineryDefect)
             .where(MachineryDefect.id == linked_defect.json()["id"])
-            .values(status="open")
+            .values(status="open", resolved_at=None, resolution_notes=None)
         )
         db.commit()
 
