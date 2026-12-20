@@ -524,6 +524,39 @@ def end_machinery_project_assignment(
 
 
 @router.get(
+    "/assets/{asset_id}/location",
+    response_model=MachineryLocationEventRead | None,
+)
+def get_machinery_location_as_of(
+    company_id: UUID,
+    asset_id: UUID,
+    at: datetime | None = Query(default=None),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if at is not None and (at.tzinfo is None or at.utcoffset() is None):
+        raise HTTPException(status_code=422, detail="The location lookup timestamp must include a timezone.")
+    statement = select(MachineryLocationEvent).where(
+        MachineryLocationEvent.company_id == company_id,
+        MachineryLocationEvent.machinery_asset_id == asset_id,
+    )
+    if at is not None:
+        statement = statement.where(MachineryLocationEvent.effective_at <= at)
+    return db.scalar(
+        statement.order_by(
+            MachineryLocationEvent.effective_at.desc(),
+            MachineryLocationEvent.id.desc(),
+        ).limit(1)
+    )
+
+
+@router.get(
     "/assets/{asset_id}/location-events",
     response_model=list[MachineryLocationEventRead],
 )
