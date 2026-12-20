@@ -74,6 +74,29 @@ def _integrity_conflict(db, detail):
     raise HTTPException(409, detail)
 
 
+def _ensure_repair_has_no_closed_linked_defects(db, company_id, repair_id):
+    closed_linked_defect = db.scalar(
+        select(MachineryDefect.id)
+        .join(
+            MachineryRepairDefect,
+            (MachineryRepairDefect.defect_id == MachineryDefect.id)
+            & (MachineryRepairDefect.company_id == MachineryDefect.company_id),
+        )
+        .where(
+            MachineryRepairDefect.company_id == company_id,
+            MachineryRepairDefect.repair_id == repair_id,
+            MachineryDefect.status == "closed",
+        )
+        .with_for_update(of=MachineryDefect)
+        .limit(1)
+    )
+    if closed_linked_defect is not None:
+        raise HTTPException(
+            409,
+            "A repair linked to a closed machinery defect cannot be changed.",
+        )
+
+
 @router.post("/inspection-checklist-templates", response_model=MachineryInspectionChecklistTemplateRead, status_code=201)
 def create_inspection_checklist_template(
     company_id: UUID, payload: MachineryInspectionChecklistTemplateCreate, request: Request,
@@ -908,26 +931,7 @@ def transition_repair(
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
-    closed_linked_defect = db.scalar(
-        select(MachineryDefect.id)
-        .join(
-            MachineryRepairDefect,
-            (MachineryRepairDefect.defect_id == MachineryDefect.id)
-            & (MachineryRepairDefect.company_id == MachineryDefect.company_id),
-        )
-        .where(
-            MachineryRepairDefect.company_id == company_id,
-            MachineryRepairDefect.repair_id == repair.id,
-            MachineryDefect.status == "closed",
-        )
-        .with_for_update(of=MachineryDefect)
-        .limit(1)
-    )
-    if closed_linked_defect is not None:
-        raise HTTPException(
-            409,
-            "A repair linked to a closed machinery defect cannot be changed.",
-        )
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if payload.status == "completed":
         asset_meter = db.execute(
             select(MachineryAsset, MachineryType.meter_type)
@@ -1418,6 +1422,7 @@ def verify_repair_completion(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status != "completed" or repair.completed_at is None:
         raise HTTPException(409, "Only a completed repair can be independently verified.")
     verifier = _employee(db, company_id, payload.verified_by_employee_id)
@@ -1511,6 +1516,7 @@ def record_repair_labour(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new labour entries.")
     employee = db.scalar(select(Employee).where(
@@ -1593,6 +1599,7 @@ def record_repair_labour_approval(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new labour approval events.")
     entry = db.scalar(select(MachineryRepairLabourEntry).where(
@@ -1711,6 +1718,7 @@ def assign_repair_mechanic(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new mechanic assignments.")
     employee = db.scalar(select(Employee).where(
@@ -1810,6 +1818,13 @@ def end_repair_assignment(
     ).with_for_update())
     if assignment is None:
         raise HTTPException(404, "Repair assignment not found.")
+    repair = db.scalar(select(MachineryRepair).where(
+        MachineryRepair.id == repair_id,
+        MachineryRepair.company_id == company_id,
+    ).with_for_update())
+    if repair is None:
+        raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if assignment.unassigned_at is not None:
         raise HTTPException(409, "Repair assignment has already ended.")
     if payload.unassigned_at < assignment.assigned_at:
@@ -1853,6 +1868,7 @@ def acknowledge_repair_handover(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status != "returned_to_service":
         raise HTTPException(409, "A repair must be returned to service before handover can be acknowledged.")
     recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
@@ -2797,6 +2813,7 @@ def record_repair_parts_issue(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new parts issue records.")
 
@@ -2961,6 +2978,7 @@ def record_repair_part_disposition(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new parts disposition records.")
     part_issue = db.scalar(select(MachineryRepairPartIssue).where(
@@ -3101,6 +3119,7 @@ def record_repair_fuel_issue(
     ).with_for_update())
     if repair is None:
         raise HTTPException(404, "Repair work order not found.")
+    _ensure_repair_has_no_closed_linked_defects(db, company_id, repair.id)
     if repair.status in ("completed", "returned_to_service", "cancelled", "superseded"):
         raise HTTPException(409, "A completed or closed repair cannot receive new fuel issue records.")
     fuel_issue = db.scalar(select(MachineryFuelIssue).where(
