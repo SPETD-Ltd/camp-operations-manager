@@ -20045,6 +20045,36 @@ def test_machinery_project_assignment_and_location_history(api_context):
     assert location_history.status_code == 200
     assert [item["event_type"] for item in location_history.json()] == ["transfer", "arrival"]
 
+    current_location = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/location",
+        headers=headers,
+    )
+    assert current_location.status_code == 200, current_location.text
+    assert current_location.json()["id"] == transfer.json()["id"]
+
+    historical_location = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/location",
+        headers=headers,
+        params={"at": (now + timedelta(minutes=2)).isoformat()},
+    )
+    assert historical_location.status_code == 200, historical_location.text
+    assert historical_location.json()["id"] == arrival.json()["id"]
+
+    before_first_location = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/location",
+        headers=headers,
+        params={"at": (now - timedelta(minutes=1)).isoformat()},
+    )
+    assert before_first_location.status_code == 200
+    assert before_first_location.json() is None
+
+    naive_lookup = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/location",
+        headers=headers,
+        params={"at": now.replace(tzinfo=None).isoformat()},
+    )
+    assert naive_lookup.status_code == 422
+
 
 def test_machinery_meter_reading_history_and_monotonicity(api_context):
     company_id = api_context["company"]["id"]
