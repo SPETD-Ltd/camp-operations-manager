@@ -289,7 +289,8 @@ Continue machinery repair execution controls on a new feature branch stacked on 
 - Scope: ensure recorded mechanic labour intervals fit entirely within the mechanic's assignment and the repair's completion window, rather than validating only the labour start timestamp.
 - Implementation: calculate the labour end timestamp from `worked_at + minutes_spent`; reject entries that extend beyond an ended assignment or beyond repair completion. Exact-boundary entries remain valid.
 - Regression coverage extends `test_machinery_repair_labour_entries_are_attributable_and_assignment_scoped` to accept an interval ending exactly at assignment release and reject one that crosses the release boundary.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 11.02s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#217 — Require independent review for machinery defect closeout](https://github.com/SPETD-Ltd/camp-operations-manager/pull/217), targeting `feat/machinery-defect-closeout-evidence-required`; open, draft and unmerged.
 - Draft PR: pending local validation; target `feat/machinery-repair-assignment-history`.
 
 
@@ -604,3 +605,12 @@ Continue machinery repair close-out controls on `feat/machinery-repair-handover-
 
 - Continue machinery defect lifecycle controls on a new branch stacked on `feat/machinery-defect-closeout-evidence-required`.
 - Next, strengthen the terminal defect workflow with a focused control that ensures closed defects cannot be reopened or mutated through alternate lifecycle/assignment paths.
+
+
+### Current feature implementation checkpoint — 20 December 2026
+
+- Branch: `feat/machinery-defect-independent-closeout-review`; base: `feat/machinery-defect-closeout-evidence-required`.
+- Scope: require an independent employee to perform final machinery defect closeout review.
+- Implementation: a defect cannot transition to `closed` when the closing employee is the original reporter or current assignee. The closeout event remains attributable to the independent reviewer in the append-only lifecycle history. Existing evidence, linked-repair, chronology and safety-restriction guards remain active. No migration required.
+- Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` to reject same-person closeout without changing state, then accept closeout by a different employee and verify reviewer attribution.
+- **Validation:** Pending focused local API test.

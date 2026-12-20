@@ -618,6 +618,14 @@ def transition_defect(
         raise HTTPException(422, "Defect repair commencement requires documented work-start evidence.")
     if payload.status == "closed" and not (payload.notes or "").strip():
         raise HTTPException(422, "Defect closure requires documented final review and disposition evidence.")
+    if payload.status == "closed" and (
+        employee.id == defect.reported_by_employee_id
+        or employee.id == defect.assigned_to_employee_id
+    ):
+        raise HTTPException(
+            409,
+            "Defect closeout must be recorded by an employee other than the original reporter and current assignee.",
+        )
 
     linked_repairs = db.scalars(select(MachineryRepair).join(
         MachineryRepairDefect,

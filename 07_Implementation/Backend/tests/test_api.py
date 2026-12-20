@@ -20268,10 +20268,10 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     defect_id = defect.json()["id"]
     transition_url = f"/api/v1/companies/{company_id}/machinery/defects/{defect_id}/transition"
 
-    def transition(status, recorded_at, notes):
+    def transition(status, recorded_at, notes, recorded_by=employee_id):
         return client.post(
             transition_url, headers=headers,
-            json={"status": status, "recorded_by_employee_id": employee_id,
+            json={"status": status, "recorded_by_employee_id": recorded_by,
                   "recorded_at": recorded_at.isoformat(), "notes": notes},
         )
 
@@ -20319,7 +20319,23 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert any(item["id"] == defect_id and item["status"] == "resolved"
                for item in unchanged_after_missing_closeout.json())
 
-    closed = transition("closed", now + timedelta(seconds=4), "Resolution evidence reviewed")
+    same_person_closeout = transition(
+        "closed", now + timedelta(seconds=4, milliseconds=500),
+        "Resolution evidence reviewed",
+    )
+    assert same_person_closeout.status_code == 409, same_person_closeout.text
+    unchanged_after_same_person_closeout = client.get(
+        f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/defects",
+        headers=headers,
+    )
+    assert unchanged_after_same_person_closeout.status_code == 200
+    assert any(item["id"] == defect_id and item["status"] == "resolved"
+               for item in unchanged_after_same_person_closeout.json())
+
+    closed = transition(
+        "closed", now + timedelta(seconds=4, milliseconds=500),
+        "Resolution evidence independently reviewed", inspector_id,
+    )
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "closed"
 
@@ -20331,8 +20347,9 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     ]
     assert [event["notes"] for event in history.json()] == [
         "Bracket inspected", "Mounting bracket secured and checked",
-        "Resolution evidence reviewed",
+        "Resolution evidence independently reviewed",
     ]
+    assert history.json()[-1]["recorded_by_employee_id"] == inspector_id
 
     from sqlalchemy import text
     with SessionLocal() as db:
