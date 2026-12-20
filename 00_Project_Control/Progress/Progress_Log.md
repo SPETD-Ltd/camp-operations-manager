@@ -1645,7 +1645,8 @@ A completed design does not automatically mean the software has been implemented
 - Ended assignments remain reusable when their end timestamp precedes the proposed new start.
 - Regression coverage verifies that the same mechanic cannot be assigned to two repair work orders at the same time.
 - Branch: `feat/machinery-repair-assignment-overlap-protection`; base: `feat/machinery-repair-assignment-closeout`.
-- **Validation:** Pending focused local API test.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 11.02s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#217 — Require independent review for machinery defect closeout](https://github.com/SPETD-Ltd/camp-operations-manager/pull/217), targeting `feat/machinery-defect-closeout-evidence-required`; open, draft and unmerged.
 
 
 ## 2026-12-20 — Machinery repair mechanic assignment history
