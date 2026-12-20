@@ -19356,7 +19356,7 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
 def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     from datetime import datetime, timezone
     from app.database import SessionLocal
-    from app.models import Employee
+    from app.models import Employee, MachineryDefect
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20227,7 +20227,7 @@ def test_machinery_operational_status_history_and_current_status(api_context):
 def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(api_context):
     from datetime import datetime, timedelta, timezone
     from app.database import SessionLocal
-    from app.models import Employee
+    from app.models import Employee, MachineryDefect
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20387,6 +20387,39 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     )
     assert repair.status_code == 201, repair.text
     assert linked_defect.json()["status"] == "open"
+
+    # A stale or externally closed linked defect must not be changed indirectly
+    # by a later repair transition.
+    from sqlalchemy import update
+    with SessionLocal() as db:
+        db.execute(
+            update(MachineryDefect)
+            .where(MachineryDefect.id == linked_defect.json()["id"])
+            .values(
+                status="closed",
+                resolved_at=now + timedelta(seconds=4, milliseconds=750),
+                resolution_notes="External state corruption fixture",
+            )
+        )
+        db.commit()
+    blocked_repair_transition = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair.json()['id']}/transition",
+        headers=headers,
+        json={"status": "assessed", "recorded_by_employee_id": employee_id,
+              "recorded_at": (now + timedelta(seconds=5)).isoformat(),
+              "notes": "Attempt to alter a repair linked to a closed defect"},
+    )
+    assert blocked_repair_transition.status_code == 409, blocked_repair_transition.text
+    assert blocked_repair_transition.json()["detail"] == (
+        "A repair linked to a closed machinery defect cannot be changed."
+    )
+    with SessionLocal() as db:
+        db.execute(
+            update(MachineryDefect)
+            .where(MachineryDefect.id == linked_defect.json()["id"])
+            .values(status="open", resolved_at=None, resolution_notes=None)
+        )
+        db.commit()
 
     linked_transition = client.post(
         f"/api/v1/companies/{company_id}/machinery/defects/{linked_defect.json()['id']}/transition",
