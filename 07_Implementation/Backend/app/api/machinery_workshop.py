@@ -2091,6 +2091,66 @@ def list_repair_progress(
       .offset(offset).limit(limit)).all()
 
 
+@router.get(
+    "/assets/{asset_id}/operational-status",
+    response_model=MachineryOperationalStatusEventRead | None,
+)
+def get_machinery_operational_status_as_of(
+    company_id: UUID,
+    asset_id: UUID,
+    at: datetime | None = Query(default=None),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(404, "Machinery asset not found.")
+    if at is not None and (at.tzinfo is None or at.utcoffset() is None):
+        raise HTTPException(422, "The operational status lookup timestamp must include a timezone.")
+    statement = select(MachineryOperationalStatusEvent).where(
+        MachineryOperationalStatusEvent.company_id == company_id,
+        MachineryOperationalStatusEvent.machinery_asset_id == asset_id,
+    )
+    if at is not None:
+        statement = statement.where(MachineryOperationalStatusEvent.effective_at <= at)
+    return db.scalar(statement.order_by(
+        MachineryOperationalStatusEvent.effective_at.desc(),
+        MachineryOperationalStatusEvent.created_at.desc(),
+        MachineryOperationalStatusEvent.id.desc(),
+    ).limit(1))
+
+
+@router.get(
+    "/assets/{asset_id}/operational-status-events",
+    response_model=list[MachineryOperationalStatusEventRead],
+)
+def list_machinery_operational_status_events(
+    company_id: UUID,
+    asset_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "machinery.read")
+    asset = db.scalar(select(MachineryAsset.id).where(
+        MachineryAsset.id == asset_id, MachineryAsset.company_id == company_id
+    ))
+    if asset is None:
+        raise HTTPException(404, "Machinery asset not found.")
+    return db.scalars(select(MachineryOperationalStatusEvent).where(
+        MachineryOperationalStatusEvent.company_id == company_id,
+        MachineryOperationalStatusEvent.machinery_asset_id == asset_id,
+    ).order_by(
+        MachineryOperationalStatusEvent.effective_at.desc(),
+        MachineryOperationalStatusEvent.created_at.desc(),
+        MachineryOperationalStatusEvent.id.desc(),
+    ).offset(offset).limit(limit)).all()
+
+
 @router.get("/overview", response_model=MachineryOperationalOverviewRead)
 def machinery_operational_overview(
     company_id: UUID,
