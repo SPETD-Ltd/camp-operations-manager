@@ -20227,7 +20227,7 @@ def test_machinery_operational_status_history_and_current_status(api_context):
 def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(api_context):
     from datetime import datetime, timedelta, timezone
     from app.database import SessionLocal
-    from app.models import Employee
+    from app.models import Employee, MachineryDefect
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
