@@ -1984,4 +1984,4 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-closed-defect-repair-execution-lock`; base: `feat/machinery-defect-closed-record-immutability`.
 - Added a shared closed-linked-defect guard to repair mutation paths covering transitions, completion verification, labour entries and approvals, mechanic assignment and unassignment, handover acknowledgement, parts issues and dispositions, and fuel-issue linkage. Read-only repair endpoints remain available. No migration required.
 - Regression coverage extends `test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence` with blocked mechanic-assignment and labour-entry attempts while a linked defect is closed.
-- Local validation: pending.
+- Local validation: `tests/test_api.py -k machinery_defect_lifecycle_transitions_require_valid_workflow_evidence -q` — **1 passed, 250 deselected in 11.79s**.
