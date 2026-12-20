@@ -294,3 +294,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-breakdown-handover-resolution`, selecting an uncovered operational control.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-location-as-of-lookup`; base: `feat/machinery-breakdown-handover-resolution`.
+- Scope: expose the current recorded machinery location and effective-dated historical location lookup from the existing append-only movement stream. A timezone-aware `at` query returns the latest location event effective at or before that instant; before the first event the API returns `null`. No migration required.
+- Regression coverage extends the machinery project/operator/location assignment test with current, historical, pre-arrival and timezone-validation cases.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery operations development on a new branch stacked on `feat/machinery-location-as-of-lookup`, choosing the next uncovered operational workflow.
