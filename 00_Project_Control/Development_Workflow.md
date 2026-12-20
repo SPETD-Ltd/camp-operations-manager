@@ -260,3 +260,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new feature branch stacked on `feat/machinery-repair-independent-handover-recipient`, selecting the next uncovered control.
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-breakdown-handover-resolution`; base: `feat/machinery-repair-independent-handover-recipient`.
+- Scope: align breakdown close-out with defect close-out. Returning a repair to service leaves linked breakdowns in `repair_created` until every linked repair is terminal and every returned repair has an independent handover acknowledgement. The final acknowledgement resolves the breakdown and records the receiving employee in append-only lifecycle history. Cancellation returns a breakdown to `assessed`; multi-repair reconciliation remains in force. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify that a breakdown remains unresolved after return-to-service and resolves only at the independent handover timestamp.
+- Local validation: pending.
