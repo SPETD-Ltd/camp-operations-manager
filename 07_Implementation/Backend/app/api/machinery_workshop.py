@@ -908,6 +908,26 @@ def transition_repair(
     }
     if payload.status not in allowed.get(repair.status, set()):
         raise HTTPException(409, f"Repair cannot transition from {repair.status} to {payload.status}.")
+    closed_linked_defect = db.scalar(
+        select(MachineryDefect.id)
+        .join(
+            MachineryRepairDefect,
+            (MachineryRepairDefect.defect_id == MachineryDefect.id)
+            & (MachineryRepairDefect.company_id == MachineryDefect.company_id),
+        )
+        .where(
+            MachineryRepairDefect.company_id == company_id,
+            MachineryRepairDefect.repair_id == repair.id,
+            MachineryDefect.status == "closed",
+        )
+        .with_for_update(of=MachineryDefect)
+        .limit(1)
+    )
+    if closed_linked_defect is not None:
+        raise HTTPException(
+            409,
+            "A repair linked to a closed machinery defect cannot be changed.",
+        )
     if payload.status == "completed":
         asset_meter = db.execute(
             select(MachineryAsset, MachineryType.meter_type)
@@ -1869,7 +1889,7 @@ def acknowledge_repair_handover(
             MachineryDefect.company_id == company_id,
             MachineryDefect.id == link.defect_id,
         ).with_for_update())
-        if defect is None or defect.status == "resolved":
+        if defect is None or defect.status in ("resolved", "closed"):
             continue
         linked_repairs = db.scalars(
             select(MachineryRepair)
