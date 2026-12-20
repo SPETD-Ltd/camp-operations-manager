@@ -1874,8 +1874,17 @@ def acknowledge_repair_handover(
     recipient = _employee(db, company_id, payload.acknowledged_by_employee_id)
     if recipient.id == repair.returned_to_service_by_employee_id:
         raise HTTPException(409, "The receiving employee must be different from the employee who released the machinery.")
-    if repair.returned_to_service_at is None or payload.acknowledged_at < repair.returned_to_service_at:
-        raise HTTPException(422, "Handover acknowledgement cannot precede return to service.")
+    if repair.returned_to_service_at is None or payload.acknowledged_at <= repair.returned_to_service_at:
+        raise HTTPException(422, "Handover acknowledgement must be recorded after return to service.")
+    latest_progress_at = db.scalar(select(MachineryRepairProgressEvent.recorded_at).where(
+        MachineryRepairProgressEvent.company_id == company_id,
+        MachineryRepairProgressEvent.repair_id == repair.id,
+    ).order_by(
+        MachineryRepairProgressEvent.recorded_at.desc(),
+        MachineryRepairProgressEvent.id.desc(),
+    ).limit(1))
+    if latest_progress_at is not None and payload.acknowledged_at <= latest_progress_at:
+        raise HTTPException(409, "Handover acknowledgement must be later than the latest recorded repair progress event.")
     marker = "HANDOVER_ACKNOWLEDGED:"
     existing = db.scalar(select(MachineryRepairProgressEvent.id).where(
         MachineryRepairProgressEvent.company_id == company_id,

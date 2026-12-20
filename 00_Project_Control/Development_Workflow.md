@@ -222,3 +222,16 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-closed-defect-repair-execution-lock`, selecting an uncovered control without revisiting completed defect lifecycle protections.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-repair-handover-chronology`; base: `feat/machinery-closed-defect-repair-execution-lock`.
+- Scope: require machinery repair handover acknowledgement to occur strictly after return-to-service and strictly after the latest recorded repair progress event. This prevents equal-time or backdated custody acceptance. Duplicate acknowledgement and independent recipient checks remain active. No migration required.
+- Regression coverage extends the repair completion workflow test with an acknowledgement exactly at the return-to-service timestamp, which must be rejected.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 18.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#220 — Enforce repair handover acknowledgement chronology](https://github.com/SPETD-Ltd/camp-operations-manager/pull/220), targeting `feat/machinery-closed-defect-repair-execution-lock`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-repair-handover-chronology`, selecting an uncovered control.
