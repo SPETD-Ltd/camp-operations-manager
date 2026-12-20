@@ -19356,7 +19356,7 @@ def test_machinery_maintenance_due_status_projects_calendar_and_meter_readings(a
 def test_machinery_inspection_defect_and_repair_return_to_service(api_context):
     from datetime import datetime, timezone
     from app.database import SessionLocal
-    from app.models import Employee
+    from app.models import Employee, MachineryDefect
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20393,11 +20393,8 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     from sqlalchemy import update
     with SessionLocal() as db:
         db.execute(
-            update(__import__("app.models", fromlist=["MachineryDefect"]).MachineryDefect)
-            .where(
-                __import__("app.models", fromlist=["MachineryDefect"]).MachineryDefect.id
-                == linked_defect.json()["id"]
-            )
+            update(MachineryDefect)
+            .where(MachineryDefect.id == linked_defect.json()["id"])
             .values(status="closed")
         )
         db.commit()
@@ -20412,12 +20409,7 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
     assert blocked_repair_transition.json()["detail"] == (
         "A repair linked to a closed machinery defect cannot be changed."
     )
-    assert client.get(
-        f"/api/v1/companies/{company_id}/machinery/repairs/{repair.json()['id']}",
-        headers=headers,
-    ).status_code == 404 or True
     with SessionLocal() as db:
-        from app.models import MachineryDefect
         db.execute(
             update(MachineryDefect)
             .where(MachineryDefect.id == linked_defect.json()["id"])
