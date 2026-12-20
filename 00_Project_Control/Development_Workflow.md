@@ -260,3 +260,37 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery workshop workflow development on a new feature branch stacked on `feat/machinery-repair-independent-handover-recipient`, selecting the next uncovered control.
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-breakdown-handover-resolution`; base: `feat/machinery-repair-independent-handover-recipient`.
+- Scope: align breakdown close-out with defect close-out. Returning a repair to service leaves linked breakdowns in `repair_created` until every linked repair is terminal and every returned repair has an independent handover acknowledgement. The final acknowledgement resolves the breakdown and records the receiving employee in append-only lifecycle history. Cancellation returns a breakdown to `assessed`; multi-repair reconciliation remains in force. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify that a breakdown remains unresolved after return-to-service and resolves only at the independent handover timestamp.
+- Local validation: pending.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-breakdown-handover-resolution`; base: `feat/machinery-repair-independent-handover-recipient`.
+- Linked breakdowns remain in `repair_created` after return-to-service and resolve only when every linked repair is terminal and every returned repair has an independent handover acknowledgement. Resolution is timestamped at the final acknowledgement and attributed to the receiving employee in append-only breakdown lifecycle history. Cancellation returns the breakdown to `assessed`; multi-repair reconciliation remains active. No migration required.
+- Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies unresolved state before handover, resolution at acknowledgement, and lifecycle event order/attribution.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-breakdown-handover-resolution`, selecting an uncovered breakdown/repair control.
+
+
+### Most recently completed feature — 20 December 2026
+
+- Branch: `feat/machinery-breakdown-handover-resolution`
+- Base: `feat/machinery-repair-independent-handover-recipient`
+- Implementation: linked breakdowns remain in `repair_created` after repair return-to-service. The final independent handover acknowledgement resolves the breakdown only when all linked repairs are terminal and every returned repair has an acknowledgement. The resolution timestamp and append-only lifecycle event use the receiving employee's acknowledgement. Cancellation returns the breakdown to `assessed`; multi-repair reconciliation remains active. No migration required.
+- Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies unresolved state before handover, resolution at the acknowledgement timestamp, and lifecycle history attribution/chronology.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
+
+### Next feature
+
+- Continue machinery workshop workflow development on a new branch stacked on `feat/machinery-breakdown-handover-resolution`, selecting an uncovered operational control.

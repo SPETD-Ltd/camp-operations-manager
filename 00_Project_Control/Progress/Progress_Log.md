@@ -2011,3 +2011,12 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify that a repair crew member receives HTTP 409 while the separate receiving employee can acknowledge handover.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 10.79s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: pending creation against `feat/machinery-repair-handover-chronology`.
+
+
+## 20 December 2026 — Machinery breakdown handover resolution (validated)
+
+- Branch: `feat/machinery-breakdown-handover-resolution`; base: `feat/machinery-repair-independent-handover-recipient`.
+- Linked breakdowns remain in `repair_created` after repair return-to-service. The final independent handover acknowledgement resolves the breakdown only when all linked repairs are terminal and every returned repair has an acknowledgement. Resolution timestamp and append-only lifecycle event are attributed to the receiving employee. Cancellation returns the breakdown to `assessed`; multi-repair reconciliation remains active. No migration required.
+- Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies the breakdown remains unresolved before handover and resolves at the independent acknowledgement timestamp, with lifecycle history attribution and chronology.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
