@@ -1992,4 +1992,5 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-repair-handover-chronology`; base: `feat/machinery-closed-defect-repair-execution-lock`.
 - Handover acknowledgement now requires a timestamp strictly later than return-to-service and the latest recorded repair progress event. This closes the equal-timestamp/backdating gap while retaining independent recipient and duplicate acknowledgement checks. No migration required.
 - Regression coverage adds an acknowledgement at the exact return-to-service timestamp and expects HTTP 422.
-- Local validation: pending.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 18.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#220 — Enforce repair handover acknowledgement chronology](https://github.com/SPETD-Ltd/camp-operations-manager/pull/220), targeting `feat/machinery-closed-defect-repair-execution-lock`; open, draft and unmerged.
