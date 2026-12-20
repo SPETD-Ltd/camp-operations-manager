@@ -391,6 +391,23 @@ class MachineryRepairTransition(BaseModel):
         return self
 
 
+class MachineryOperationalStatusEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    machinery_asset_id: UUID
+    status: Literal[
+        "available", "assigned", "maintenance_due", "under_maintenance",
+        "breakdown", "awaiting_parts", "restricted", "out_of_service",
+    ]
+    safety_restriction_id: UUID | None
+    effective_at: datetime
+    reason: str
+    notes: str | None
+    recorded_by_user_id: UUID
+    created_at: datetime
+
+
 class MachineryOperationalOverviewRead(BaseModel):
     model_config = ConfigDict(extra="allow")
     generated_at: datetime
