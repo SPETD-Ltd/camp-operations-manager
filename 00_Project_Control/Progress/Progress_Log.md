@@ -2020,3 +2020,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies the breakdown remains unresolved before handover and resolves at the independent acknowledgement timestamp, with lifecycle history attribution and chronology.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
+
+
+## 20 December 2026 — Machinery point-in-time location lookup (pending validation)
+
+- Branch: `feat/machinery-location-as-of-lookup`; base: `feat/machinery-breakdown-handover-resolution`.
+- Added a read-only current/as-of location endpoint backed by the existing append-only location event stream. It returns the latest event effective at or before a timezone-aware requested instant, or `null` before the first recorded location. Company scope and `machinery.read` permission are enforced. No migration required.
+- Regression coverage verifies current location, historical location before a subsequent transfer, no location before first arrival, and rejection of a timezone-naive lookup.
+- Local validation: pending.
