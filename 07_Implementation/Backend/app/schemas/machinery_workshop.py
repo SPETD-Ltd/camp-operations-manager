@@ -167,6 +167,22 @@ class MachineryBreakdownCreate(BaseModel):
     def clean_description(cls, value): return _clean(value)
 
 
+class MachineryBreakdownTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["assessed", "monitoring"]
+    recorded_by_employee_id: UUID
+    recorded_at: datetime
+    notes: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("recorded_at")
+    @classmethod
+    def timestamp_aware(cls, value): return _aware(value)
+
+    @field_validator("notes")
+    @classmethod
+    def clean_notes(cls, value): return _clean(value)
+
+
 class MachineryBreakdownRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
