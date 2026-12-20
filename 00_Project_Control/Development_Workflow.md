@@ -289,7 +289,7 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Implementation: linked breakdowns remain in `repair_created` after repair return-to-service. The final independent handover acknowledgement resolves the breakdown only when all linked repairs are terminal and every returned repair has an acknowledgement. The resolution timestamp and append-only lifecycle event use the receiving employee's acknowledgement. Cancellation returns the breakdown to `assessed`; multi-repair reconciliation remains active. No migration required.
 - Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies unresolved state before handover, resolution at the acknowledgement timestamp, and lifecycle history attribution/chronology.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
-- Draft PR: pending creation; target `feat/machinery-repair-independent-handover-recipient`.
+- Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
 
 ### Next feature
 
