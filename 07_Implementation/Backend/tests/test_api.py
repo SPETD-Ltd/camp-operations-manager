@@ -20402,6 +20402,28 @@ def test_machinery_defect_lifecycle_transitions_require_valid_workflow_evidence(
             )
         )
         db.commit()
+
+    closed_defect_detail = "A repair linked to a closed machinery defect cannot be changed."
+    blocked_assignment = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair.json()['id']}/assignments",
+        headers=headers,
+        json={"employee_id": employee_id,
+              "assigned_at": (now + timedelta(seconds=5)).isoformat(),
+              "role": "mechanic"},
+    )
+    assert blocked_assignment.status_code == 409, blocked_assignment.text
+    assert blocked_assignment.json()["detail"] == closed_defect_detail
+    blocked_labour = client.post(
+        f"/api/v1/companies/{company_id}/machinery/repairs/{repair.json()['id']}/labour-entries",
+        headers=headers,
+        json={"employee_id": employee_id,
+              "worked_at": (now + timedelta(seconds=5)).isoformat(),
+              "minutes_spent": 30,
+              "work_description": "Attempted work after linked defect closeout"},
+    )
+    assert blocked_labour.status_code == 409, blocked_labour.text
+    assert blocked_labour.json()["detail"] == closed_defect_detail
+
     blocked_repair_transition = client.post(
         f"/api/v1/companies/{company_id}/machinery/repairs/{repair.json()['id']}/transition",
         headers=headers,
