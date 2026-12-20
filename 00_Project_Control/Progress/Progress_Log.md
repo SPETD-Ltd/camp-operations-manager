@@ -2020,3 +2020,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_repair_completion_requires_recorded_test_results` verifies the breakdown remains unresolved before handover and resolves at the independent acknowledgement timestamp, with lifecycle history attribution and chronology.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 11.92s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#222 — Resolve machinery breakdowns after independent handover](https://github.com/SPETD-Ltd/camp-operations-manager/pull/222), targeting `feat/machinery-repair-independent-handover-recipient`; open, draft and unmerged.
+
+
+## 20 December 2026 — Machinery breakdown assessment workflow (implementation checkpoint)
+
+- Branch: `feat/machinery-breakdown-assessment-workflow`; base: `feat/machinery-breakdown-handover-resolution`.
+- Added an attributed breakdown transition endpoint supporting `reported → assessed`, `assessed → monitoring`, and `monitoring → assessed`. Lifecycle transitions require timestamps strictly later than the report and latest lifecycle event. Unsupported transitions, including direct resolution, are rejected; resolution remains controlled by the independent repair handover workflow. Existing append-only lifecycle history and audit logging are used. No migration required.
+- Regression: `test_machinery_breakdown_assessment_transitions_are_attributed_and_chronological` covers permitted transitions, equal-time rejection, prohibited direct resolution, event chronology and employee attribution.
+- Local validation: pending.
