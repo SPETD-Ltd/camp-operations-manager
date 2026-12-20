@@ -1994,3 +1994,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression coverage adds an acknowledgement at the exact return-to-service timestamp and expects HTTP 422.
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k machinery_repair_completion_requires_recorded_test_results -q` — **1 passed, 250 deselected in 18.23s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#220 — Enforce repair handover acknowledgement chronology](https://github.com/SPETD-Ltd/camp-operations-manager/pull/220), targeting `feat/machinery-closed-defect-repair-execution-lock`; open, draft and unmerged.
+
+
+## 20 December 2026 — Independent machinery repair handover recipient (implementation checkpoint)
+
+- Branch: `feat/machinery-repair-independent-handover-recipient`; base: `feat/machinery-repair-handover-chronology`.
+- Repair handover acknowledgement now rejects employees recorded on the repair's mechanic assignments, labour entries, or completion event. The existing restriction against the employee who returned the machine to service remains. This separates repair execution from custody acceptance. No migration required.
+- Regression coverage extends `test_machinery_repair_completion_requires_recorded_test_results` to verify that a repair crew member receives HTTP 409 while the independent receiving employee can still acknowledge handover.
+- Local validation: pending.
