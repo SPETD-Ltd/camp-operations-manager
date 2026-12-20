@@ -1381,3 +1381,8 @@ Management must have reliable information about machinery availability and opera
 The system must preserve the complete history of every machine while remaining practical in the field and workshop.
 
 **End of UI-007 — Machinery, Equipment and Workshop Management Interface Design.**
+
+
+## Machinery location as-of lookup
+
+The machine record should expose its current recorded location and allow authorised users to inspect the recorded location at a past date and time. The lookup must use the effective-dated movement history, not the time a record was entered. Before the first recorded arrival it should clearly return no recorded location. External destinations, including transit and outside repair facilities, must remain distinguishable from registered company locations. This is a read-only view and must not alter the movement history.
