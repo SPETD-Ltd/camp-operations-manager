@@ -2399,3 +2399,10 @@ A completed design does not automatically mean the software has been implemented
 - Result: **1 passed, 252 deselected in 12.61s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: green; validation recorded on the feature branch.
+
+
+## 21 December 2026 — Machinery operator authorisation assessment outcome filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-assessment-outcome-filters`; base: `feat/machinery-operator-authorisation-assessment-evidence-filters`.
+- Added exact role-specific filters for the outcome of the competency assessment linked through the current operator or supervisor authorisation grant's `supporting_assessment_id`. Supported outcomes: `demonstrated`, `developing`, `not_demonstrated`, `inconclusive`. Grants without linked assessment evidence do not match. Outcomes remain evidence, not authorisation decisions.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for operator match, supervisor non-match and unmatched outcome. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
