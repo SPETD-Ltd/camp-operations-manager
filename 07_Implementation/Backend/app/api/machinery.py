@@ -751,6 +751,70 @@ def _require_no_operator_safety_restrictions(
 
 
 @router.get(
+    "/operator-assignments",
+    response_model=list[MachineryOperatorAssignmentRead],
+)
+def list_company_machinery_operator_assignments(
+    company_id: UUID,
+    employee_id: UUID | None = None,
+    as_of: datetime | None = None,
+    from_at: datetime | None = None,
+    to_at: datetime | None = None,
+    include_history: bool = False,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """List company machinery operator assignments, optionally filtered by operator and effective period."""
+    require_company_permission(db, auth, company_id, "machinery.read")
+    if employee_id is not None:
+        employee_exists = db.scalar(select(Employee.id).where(
+            Employee.id == employee_id, Employee.company_id == company_id
+        ))
+        if employee_exists is None:
+            raise HTTPException(status_code=404, detail="Operator employee not found.")
+    if as_of is not None and (from_at is not None or to_at is not None):
+        raise HTTPException(status_code=422, detail="Use either as_of or a date range, not both.")
+    for label, value in (("as_of", as_of), ("from_at", from_at), ("to_at", to_at)):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise HTTPException(status_code=422, detail=f"The operator assignment {label} timestamp must include a timezone.")
+    if from_at is not None and to_at is not None and from_at >= to_at:
+        raise HTTPException(status_code=422, detail="The operator assignment date range must end after it starts.")
+
+    stmt = select(MachineryOperatorAssignment).where(
+        MachineryOperatorAssignment.company_id == company_id,
+    )
+    if employee_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.employee_id == employee_id)
+    if not include_history:
+        if as_of is not None:
+            stmt = stmt.where(
+                MachineryOperatorAssignment.start_at <= as_of,
+                (MachineryOperatorAssignment.end_at.is_(None))
+                | (MachineryOperatorAssignment.end_at > as_of),
+            )
+        elif from_at is not None or to_at is not None:
+            if to_at is not None:
+                stmt = stmt.where(MachineryOperatorAssignment.start_at < to_at)
+            if from_at is not None:
+                stmt = stmt.where(
+                    (MachineryOperatorAssignment.end_at.is_(None))
+                    | (MachineryOperatorAssignment.end_at > from_at)
+                )
+        else:
+            target = datetime.now().astimezone()
+            stmt = stmt.where(
+                MachineryOperatorAssignment.start_at <= target,
+                (MachineryOperatorAssignment.end_at.is_(None))
+                | (MachineryOperatorAssignment.end_at > target),
+            )
+    return db.scalars(stmt.order_by(
+        MachineryOperatorAssignment.start_at.desc(), MachineryOperatorAssignment.id
+    ).offset(offset).limit(limit)).all()
+
+
+@router.get(
     "/assets/{asset_id}/operator-assignments",
     response_model=list[MachineryOperatorAssignmentRead],
 )
