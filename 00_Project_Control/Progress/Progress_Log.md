@@ -2230,3 +2230,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression covers active operator and supervisor grants, no match for suspended status, and HTTP 422 for unsupported status. API, data-model and interface documentation updated. No migration required.
 - These filters report current grant status and do not reconstruct historical grant status or independently determine historical assignment validity.
 - Focused local guarded validation pending.
+
+
+## 21 December 2026 — Machinery operator asset lifecycle roster filter (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-asset-lifecycle-filter`; base: `feat/machinery-operator-authorisation-status-roster-filters`.
+- Added optional `asset_lifecycle_status` filtering to the company-wide machinery operator assignment roster, restricted to the existing asset lifecycle values `active`, `retired`, `disposed`, `sold` and `lost`. The filter uses the linked asset's current stored lifecycle status and composes with existing roster/history filters.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with retired/active filtering and rejection of an unsupported value. API, data-model and interface documentation updated. No migration required.
+- The lifecycle classification is distinct from operational readiness, availability, repair state and safety restriction. Local guarded validation pending.
