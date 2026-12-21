@@ -2345,3 +2345,11 @@ A completed design does not automatically mean the software has been implemented
 - The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor exact-match filters against the current `scope_code` on the exact linked grant. Leading/trailing whitespace is trimmed; whitespace-only values return HTTP 422. Scope codes remain company-defined and are not interpreted by the roster.
 - Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 8.06s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+
+
+## 21 December 2026 — Machinery operator authorisation site-scope filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-scope-entity-filters`; base: `feat/machinery-operator-authorisation-scope-code-filters`.
+- Added separate `operator_authorisation_site_id` and `supervisor_authorisation_site_id` filters to the company-wide operator assignment roster. Each site identifier is validated within the requested company and matched against the `site_id` stored on the exact linked authorisation grant.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator and supervisor matches and unknown-site rejection. API and data-model documentation updated. No migration required.
+- Focused local guarded validation pending.
