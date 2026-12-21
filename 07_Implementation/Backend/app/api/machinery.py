@@ -766,6 +766,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_id: UUID | None = None,
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
+    operator_authorisation_expires_on_or_before: date | None = None,
+    supervisor_authorisation_expires_on_or_before: date | None = None,
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -870,6 +872,22 @@ def list_company_machinery_operator_assignments(
             select(EmployeeOperationalAuthorisation.id).where(
                 EmployeeOperationalAuthorisation.company_id == company_id,
                 EmployeeOperationalAuthorisation.status == supervisor_authorisation_status,
+            )
+        ))
+    if operator_authorisation_expires_on_or_before is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.expiry_date.is_not(None),
+                EmployeeOperationalAuthorisation.expiry_date <= operator_authorisation_expires_on_or_before,
+            )
+        ))
+    if supervisor_authorisation_expires_on_or_before is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.expiry_date.is_not(None),
+                EmployeeOperationalAuthorisation.expiry_date <= supervisor_authorisation_expires_on_or_before,
             )
         ))
     if asset_lifecycle_status is not None:
