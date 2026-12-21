@@ -759,6 +759,7 @@ def list_company_machinery_operator_assignments(
     employee_id: UUID | None = None,
     supervisor_employee_id: UUID | None = None,
     machinery_asset_id: UUID | None = None,
+    machinery_type_id: UUID | None = None,
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
     from_at: datetime | None = None,
