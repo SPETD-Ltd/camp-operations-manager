@@ -2110,3 +2110,13 @@ A completed design does not automatically mean the software has been implemented
 - Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
 - Result: **1 passed, 252 deselected in 9.02s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR target: `feat/machinery-operator-safety-restriction-gate`.
+
+
+## 21 December 2026 — Machinery supervisor safety restriction gate
+
+- Branch: `feat/machinery-supervisor-safety-restriction-gate`; base: `feat/machinery-operator-independent-supervisor-gate`.
+- Supervised and trainee machinery assignments now check the nominated supervisor against applicable employee-targeted safety restrictions before validating the supervisor's machinery authorisation. Active or review-pending employee task restrictions and activity suspensions, with matching machinery-type scope and overlapping assignment dates, block the assignment with HTTP 409. Asset-targeted machinery-prohibited restrictions remain enforced.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with a restricted supervisor who otherwise holds a valid current machinery authorisation.
+- Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
+- Result: **1 passed, 252 deselected in 9.15s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR target: `feat/machinery-operator-independent-supervisor-gate`.

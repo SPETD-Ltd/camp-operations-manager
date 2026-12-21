@@ -2,6 +2,15 @@
 
 **This is the authoritative working procedure for ChatGPT-assisted development. Read this document at the start of every new project chat before taking development action.** The Progress Log is the source of truth for completed implementation and validation details; this document records the workflow and the live handover checkpoint.
 
+## User communication — strict silence during development
+
+- **Do not send progress messages, handovers, summaries, acknowledgements, explanations, or announcements.** The user does not want or need them.
+- During normal development, send a message only when the user must run a meaningful local test, make a necessary decision, provide genuinely missing information, or resolve a blocker.
+- For a test request, the entire user-facing message should be the exact ready-to-paste test command, with only essential context if absolutely required.
+- After receiving test output, do not reply with a result summary or say what happens next. Continue the workflow silently and send the next test command only when it is needed.
+- Do not send a message merely because a feature, documentation update, commit, push, or draft PR has been completed.
+- This rule overrides any general preference to acknowledge, explain, narrate, or summarize progress. Silence is the default.
+
 ## Operating mode through December 2026
 
 - Development-first: build the next useful feature and keep forward momentum.
@@ -411,3 +420,17 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operator controls on a new branch stacked on `feat/machinery-operator-independent-supervisor-gate`, selecting the next focused control supported by existing assignment and authorisation records.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-supervisor-safety-restriction-gate`; base: `feat/machinery-operator-independent-supervisor-gate`.
+- For supervised and trainee machinery assignments, the nominated supervisor is checked against the same applicable employee-targeted safety restrictions as the operator. A restriction affecting the employee, machinery type and assignment period blocks the assignment with HTTP 409. Machinery-targeted restrictions continue to block assignments to the affected asset.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with a restricted-supervisor case and a valid supervisor authorisation.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 9.15s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- No migration required.
+- Draft PR: pending creation; target `feat/machinery-operator-independent-supervisor-gate`.
+
+### Next feature
+
+- Continue machinery operator controls on a new branch stacked on `feat/machinery-supervisor-safety-restriction-gate`, selecting the next focused control supported by existing records and requirements.
