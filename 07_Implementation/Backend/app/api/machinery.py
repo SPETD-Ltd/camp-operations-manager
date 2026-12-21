@@ -761,6 +761,7 @@ def list_company_machinery_operator_assignments(
     machinery_asset_id: UUID | None = None,
     machinery_type_id: UUID | None = None,
     operator_is_active: bool | None = None,
+    supervisor_is_active: bool | None = None,
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
     from_at: datetime | None = None,
@@ -823,6 +824,13 @@ def list_company_machinery_operator_assignments(
             select(Employee.id).where(
                 Employee.company_id == company_id,
                 Employee.is_active.is_(operator_is_active),
+            )
+        ))
+    if supervisor_is_active is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_employee_id.in_(
+            select(Employee.id).where(
+                Employee.company_id == company_id,
+                Employee.is_active.is_(supervisor_is_active),
             )
         ))
     if machinery_type_id is not None:
