@@ -20645,6 +20645,43 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         supervised_assignment.json()["id"]
     ]
 
+    operator_effective_from = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_effective_on_or_after": today.isoformat(),
+                "include_history": True},
+    )
+    assert operator_effective_from.status_code == 200, operator_effective_from.text
+    assert [row["id"] for row in operator_effective_from.json()] == [assignment_id]
+    operator_effective_before = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_effective_on_or_before": (today - timedelta(days=1)).isoformat(),
+                "include_history": True},
+    )
+    assert operator_effective_before.status_code == 200, operator_effective_before.text
+    assert operator_effective_before.json() == []
+    supervisor_effective_from = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_effective_on_or_after": today.isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_effective_from.status_code == 200, supervisor_effective_from.text
+    assert [row["id"] for row in supervisor_effective_from.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    supervisor_effective_before = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_effective_on_or_before": (today - timedelta(days=1)).isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_effective_before.status_code == 200, supervisor_effective_before.text
+    assert supervisor_effective_before.json() == []
+    invalid_effective_date = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_effective_on_or_after": "not-a-date",
+                "include_history": True},
+    )
+    assert invalid_effective_date.status_code == 422
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),

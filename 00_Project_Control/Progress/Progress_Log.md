@@ -2285,3 +2285,17 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.83s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - No migration required.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
+- Added role-specific boolean filters for whether the exact linked operator or supervisor authorisation grant has a current expiry date.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.83s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+- Draft PR: [#243 — Add authorisation expiry-presence filters to machinery operator roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/243), targeting `feat/machinery-operator-authorisation-level-roster-filters`.
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-effective-date-filters`; base: `feat/machinery-operator-authorisation-expiry-presence-filters`.
+- Scope: add inclusive `effective_start_date` bounds for the exact operator and nominated-supervisor authorisation grants on the company-wide machinery operator roster. These filters expose current stored grant dates, including for historical assignment results; they do not reconstruct historical grant metadata or independently determine validity.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both roles, inclusive lower/upper bounds and invalid date input. No migration required. Local guarded validation pending.

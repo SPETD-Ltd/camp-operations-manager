@@ -560,3 +560,17 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
 - Scope: add separate boolean filters `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry` to the company-wide machinery operator assignment roster. True matches a non-null current expiry date on the exact linked grant; false matches only a linked grant with a null expiry date. An assignment without a linked grant for that role is not treated as a grant without expiry.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific true/false cases. API, data-model and interface documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Most recently completed feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
+- Added role-specific boolean filters for whether the exact linked operator or supervisor authorisation grant has a current expiry date.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.83s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+- Draft PR: [#243 — Add authorisation expiry-presence filters to machinery operator roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/243), targeting `feat/machinery-operator-authorisation-level-roster-filters`; open, draft and unmerged.
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-effective-date-filters`; base: `feat/machinery-operator-authorisation-expiry-presence-filters`.
+- Scope: add inclusive `effective_start_date` bounds for the exact operator and nominated-supervisor authorisation grants on the company-wide machinery operator roster. These filters expose current stored grant dates, including for historical assignment results; they do not reconstruct historical grant metadata or independently determine validity.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both roles, inclusive lower/upper bounds and invalid date input. No migration required. Local guarded validation pending.

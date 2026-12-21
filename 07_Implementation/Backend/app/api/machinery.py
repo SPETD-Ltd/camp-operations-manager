@@ -774,6 +774,10 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_expires_on_or_before: date | None = None,
     operator_authorisation_has_expiry: bool | None = None,
     supervisor_authorisation_has_expiry: bool | None = None,
+    operator_authorisation_effective_on_or_after: date | None = None,
+    supervisor_authorisation_effective_on_or_after: date | None = None,
+    operator_authorisation_effective_on_or_before: date | None = None,
+    supervisor_authorisation_effective_on_or_before: date | None = None,
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -975,6 +979,24 @@ def list_company_machinery_operator_assignments(
                 expiry_predicate,
             )
         ))
+    for grant_column, threshold, comparison in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_effective_on_or_after, "after"),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_effective_on_or_after, "after"),
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_effective_on_or_before, "before"),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_effective_on_or_before, "before"),
+    ):
+        if threshold is not None:
+            date_predicate = (
+                EmployeeOperationalAuthorisation.effective_start_date >= threshold
+                if comparison == "after"
+                else EmployeeOperationalAuthorisation.effective_start_date <= threshold
+            )
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    date_predicate,
+                )
+            ))
     if asset_lifecycle_status is not None:
         stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id.in_(
             select(MachineryAsset.id).where(
