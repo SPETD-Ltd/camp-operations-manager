@@ -1430,3 +1430,8 @@ The company-wide operator assignment roster should allow filtering by the record
 ### Machinery operator roster authorisation definition filters
 
 The company-wide operator assignment roster should allow filtering by the authorisation definition associated with the recorded operator grant and, separately, the nominated supervisor grant. The interface should distinguish the definition from the individual grant record and its current status or expiry. The filter must remain company-scoped and must not imply an authorisation-level hierarchy, attendance or actual supervision.
+
+
+### Machinery operator roster authorisation-level filters
+
+Provide separate exact-match filters for the recorded operator-grant level and nominated supervisor-grant level. Display level labels as stored. Do not sort, rank or imply that one level is superior to another unless a separately governed hierarchy is defined. Keep level distinct from authorisation definition, grant status and expiry.

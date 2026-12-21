@@ -52,3 +52,7 @@ The company-wide roster also accepts `operator_authorisation_expires_on_or_befor
 ## Authorisation definition filters
 
 The company-wide roster accepts optional `operator_authorisation_definition_id` and `supervisor_authorisation_definition_id` UUID filters. Each identifier must refer to an authorisation definition in the requested company; unknown or foreign definitions return HTTP 404. The filter resolves the exact authorisation grant recorded on the assignment and matches its `authorisation_definition_id`. It reports the grant's definition, not a fresh validity assessment, and composes with the existing grant-ID, status and expiry filters.
+
+## Authorisation level filters
+
+The company-wide roster accepts optional `operator_authorisation_level` and `supervisor_authorisation_level` string filters (1–50 characters). Each is an exact, case-sensitive match against the `authorisation_level` stored on the grant linked to the corresponding assignment role. These filters do not rank levels, infer equivalence, or establish an authorisation hierarchy. They compose with grant identity, definition, status and expiry filters.

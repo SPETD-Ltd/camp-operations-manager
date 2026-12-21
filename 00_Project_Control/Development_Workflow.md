@@ -538,3 +538,18 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-authorisation-definition-roster-filters`; base: `feat/machinery-operator-authorisation-expiry-roster-filters`.
 - Scope: add company-wide roster filters for the authorisation definition linked through the exact operator or nominated supervisor grant recorded on each assignment. Definition IDs are company-validated; the filters expose grant provenance only and do not infer hierarchy, current validity, attendance or actual supervision.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific filters, non-matching definitions and unknown/foreign identifiers. No migration required. Focused local guarded validation pending.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-level-roster-filters`; base: `feat/machinery-operator-authorisation-definition-roster-filters`.
+- Scope: add exact-match company-wide roster filters for the authorisation level stored on the operator grant and nominated supervisor grant. Do not infer a hierarchy, ranking or equivalence between levels.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific filters, a non-match and empty-value validation. No migration required. Focused local guarded validation pending.
+
+
+## Live handover checkpoint — 21 December 2026
+
+- **Latest validated feature:** `feat/machinery-operator-authorisation-level-roster-filters`, based on `feat/machinery-operator-authorisation-definition-roster-filters`.
+- The company-wide machinery operator assignment roster supports exact-match `operator_authorisation_level` and `supervisor_authorisation_level` filters against the respective linked grant's stored level. No hierarchy, ranking or equivalence is inferred. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 10.40s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Continue sequentially with a focused machinery operator roster/read feature on a new branch stacked on `feat/machinery-operator-authorisation-level-roster-filters`. Keep all behaviour grounded in existing records; do not infer attendance, physical supervision or authorisation hierarchy.

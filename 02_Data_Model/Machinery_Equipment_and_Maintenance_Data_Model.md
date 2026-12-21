@@ -1969,3 +1969,8 @@ The company-wide machinery operator assignment roster may filter by the recorded
 ### Machinery operator roster authorisation definition filters
 
 The company-wide machinery operator assignment roster may filter by the authorisation definition linked through the exact operator grant or nominated supervisor grant recorded on each assignment. Definition identifiers are validated within the requested company. These filters classify recorded grant provenance only; they do not infer authorisation hierarchy, current validity, attendance or actual supervision. They compose with grant identity, status and expiry filters.
+
+
+### Machinery operator roster authorisation-level filters
+
+The company-wide machinery operator assignment roster may filter by the exact `authorisation_level` value stored on the operator grant or nominated supervisor grant. Level values remain company-defined data; the filter performs exact matching only and does not infer a hierarchy, ordering, equivalence or eligibility beyond the separate assignment validation rules.

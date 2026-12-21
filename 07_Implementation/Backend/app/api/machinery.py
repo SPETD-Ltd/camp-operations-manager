@@ -766,6 +766,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_id: UUID | None = None,
     operator_authorisation_definition_id: UUID | None = None,
     supervisor_authorisation_definition_id: UUID | None = None,
+    operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
+    supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     operator_authorisation_expires_on_or_before: date | None = None,
@@ -783,6 +785,19 @@ def list_company_machinery_operator_assignments(
 ):
     """List company machinery operator assignments, optionally filtered by operator and effective period."""
     require_company_permission(db, auth, company_id, "machinery.read")
+    for label, value in (
+        ("operator_authorisation_level", operator_authorisation_level),
+        ("supervisor_authorisation_level", supervisor_authorisation_level),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} filter must contain a non-whitespace authorisation level.",
+            )
+    if operator_authorisation_level is not None:
+        operator_authorisation_level = operator_authorisation_level.strip().upper()
+    if supervisor_authorisation_level is not None:
+        supervisor_authorisation_level = supervisor_authorisation_level.strip().upper()
     if employee_id is not None:
         employee_exists = db.scalar(select(Employee.id).where(
             Employee.id == employee_id, Employee.company_id == company_id
@@ -888,6 +903,20 @@ def list_company_machinery_operator_assignments(
             select(EmployeeOperationalAuthorisation.id).where(
                 EmployeeOperationalAuthorisation.company_id == company_id,
                 EmployeeOperationalAuthorisation.authorisation_definition_id == supervisor_authorisation_definition_id,
+            )
+        ))
+    if operator_authorisation_level is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_level == operator_authorisation_level,
+            )
+        ))
+    if supervisor_authorisation_level is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_level == supervisor_authorisation_level,
             )
         ))
     if operator_authorisation_status is not None:
