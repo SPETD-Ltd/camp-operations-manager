@@ -96,3 +96,8 @@ The company-wide roster accepts optional `operator_authorisation_site_id` and `s
 ## Authorisation project-scope filters
 
 The company-wide roster accepts optional `operator_authorisation_project_id` and `supervisor_authorisation_project_id` UUID filters. Each project must belong to the requested company or the request returns HTTP 404. The filter matches the `project_id` stored on the exact linked authorisation grant for that assignment role. These filters expose current grant scope metadata, including for historical assignment results; they do not infer project scope from assignment records, site locations or scope codes, and do not independently determine grant validity.
+
+
+## Authorisation condition and restriction filters
+
+The company-wide roster accepts four optional case-insensitive substring filters against the current text stored on the exact linked grant: `operator_authorisation_conditions_contains`, `supervisor_authorisation_conditions_contains`, `operator_authorisation_restrictions_contains` and `supervisor_authorisation_restrictions_contains`. Whitespace-only values return HTTP 422. SQL wildcard characters are treated literally. These filters expose current grant text, including for historical assignment results; they do not reconstruct historical grant text, interpret the content, or independently determine authorisation validity.
