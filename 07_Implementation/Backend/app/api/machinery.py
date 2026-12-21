@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models import (
     AuthorisationDefinition,
     Employee,
+    EmployeeCompetencyAssessment,
     EmployeeOperationalAuthorisation,
     MachineryAsset,
     MachineryCategory,
@@ -767,6 +768,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_id: UUID | None = None,
     operator_authorisation_definition_id: UUID | None = None,
     supervisor_authorisation_definition_id: UUID | None = None,
+    operator_authorisation_assessment_id: UUID | None = None,
+    supervisor_authorisation_assessment_id: UUID | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -896,6 +899,15 @@ def list_company_machinery_operator_assignments(
         ))
         if definition_exists is None:
             raise HTTPException(status_code=404, detail="Supervisor authorisation definition not found.")
+    for label, assessment_id in (
+        ("operator_authorisation_assessment_id", operator_authorisation_assessment_id),
+        ("supervisor_authorisation_assessment_id", supervisor_authorisation_assessment_id),
+    ):
+        if assessment_id is not None and db.scalar(select(EmployeeCompetencyAssessment.id).where(
+            EmployeeCompetencyAssessment.id == assessment_id,
+            EmployeeCompetencyAssessment.company_id == company_id,
+        )) is None:
+            raise HTTPException(status_code=404, detail=f"The {label} assessment was not found.")
     for label, site_id in (("operator_authorisation_site_id", operator_authorisation_site_id), ("supervisor_authorisation_site_id", supervisor_authorisation_site_id)):
         if site_id is not None and db.scalar(select(Site.id).where(Site.id == site_id, Site.company_id == company_id)) is None:
             raise HTTPException(status_code=404, detail=f"The {label} site was not found.")
@@ -962,6 +974,17 @@ def list_company_machinery_operator_assignments(
                 EmployeeOperationalAuthorisation.authorisation_definition_id == supervisor_authorisation_definition_id,
             )
         ))
+    for grant_column, assessment_id in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_id),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_id),
+    ):
+        if assessment_id is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeOperationalAuthorisation.supporting_assessment_id == assessment_id,
+                )
+            ))
     if operator_authorisation_level is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
             select(EmployeeOperationalAuthorisation.id).where(

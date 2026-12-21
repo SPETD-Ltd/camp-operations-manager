@@ -20203,7 +20203,7 @@ def test_machinery_meter_reading_history_and_monotonicity(api_context):
 
 
 def test_machinery_operator_assignment_requires_current_equipment_authorisation(api_context):
-    from app.models import Employee, EmployeeOperationalAuthorisation, MachineryAsset, MachineryTypeAuthorisationRequirement
+    from app.models import CompetencyDefinition, Employee, EmployeeCompetencyAssessment, EmployeeOperationalAuthorisation, MachineryAsset, MachineryTypeAuthorisationRequirement
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20396,6 +20396,35 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "grant_reason": "Approved following practical machinery assessment."},
     )
     assert supervised_grant.status_code == 201, supervised_grant.text
+    with SessionLocal() as db:
+        competency = CompetencyDefinition(
+            company_id=uuid.UUID(company_id),
+            code=f"OP-COMP-{suffix}",
+            name="Machinery practical operation",
+            category_code="MACHINERY",
+        )
+        db.add(competency)
+        db.flush()
+        operator_assessment = EmployeeCompetencyAssessment(
+            company_id=uuid.UUID(company_id),
+            employee_id=uuid.UUID(employee_id),
+            competency_definition_id=competency.id,
+            assessed_at=now,
+            assessment_method="practical_demonstration",
+            outcome="demonstrated",
+            assessed_level="independent",
+            findings="Operator demonstrated safe machinery operation.",
+            assessed_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(operator_assessment)
+        db.flush()
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({EmployeeOperationalAuthorisation.supporting_assessment_id: operator_assessment.id})
+        db.commit()
+        operator_assessment_id = str(operator_assessment.id)
+
     with SessionLocal() as db:
         db.query(EmployeeOperationalAuthorisation).filter(
             EmployeeOperationalAuthorisation.id.in_([
@@ -20729,6 +20758,29 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert empty_reason_filter.status_code == 422
+
+    operator_assessment_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_id": operator_assessment_id,
+                "include_history": True},
+    )
+    assert operator_assessment_filter.status_code == 200, operator_assessment_filter.text
+    assert [row["id"] for row in operator_assessment_filter.json()] == [assignment_id]
+    supervisor_assessment_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_id": operator_assessment_id,
+                "include_history": True},
+    )
+    assert supervisor_assessment_filter.status_code == 200, supervisor_assessment_filter.text
+    assert [row["id"] for row in supervisor_assessment_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    foreign_assessment_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_id": str(uuid.uuid4()),
+                "include_history": True},
+    )
+    assert foreign_assessment_filter.status_code == 404
 
     operator_conditions_filter = client.get(
         company_history_url, headers=headers,
