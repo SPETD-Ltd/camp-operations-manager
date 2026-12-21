@@ -23699,3 +23699,65 @@ def test_safety_related_accepted_risk_defect_cannot_close_after_restriction_expi
     assert accepted.json()["status"] == "accepted_risk"
     closed = client.post(url, headers=headers, json={"status": "closed", "recorded_by_employee_id": employee_id, "recorded_at": (now + timedelta(minutes=2)).isoformat(), "notes": "Attempted closure after restriction expiry."})
     assert closed.status_code == 409, closed.text
+
+
+
+def test_new_meter_reading_validates_against_corrected_effective_values(api_context):
+    from datetime import datetime, timedelta, timezone
+
+    company_id = api_context["company"]["id"]
+    headers = api_context["headers"]
+    _, machinery_type = _create_machinery_category_and_type(api_context)
+    asset = client.post(
+        f"/api/v1/companies/{company_id}/machinery/assets",
+        headers=headers,
+        json={"asset_code": "METER-EFFECTIVE-ENTRY-01",
+              "name": "Effective Meter Entry Excavator",
+              "machinery_type_id": machinery_type["id"]},
+    )
+    assert asset.status_code == 201, asset.text
+    asset_id = asset.json()["id"]
+    base_url = f"/api/v1/companies/{company_id}/machinery/assets/{asset_id}/meter-readings"
+    first_at = datetime.now(timezone.utc) - timedelta(hours=2)
+    second_at = first_at + timedelta(hours=2)
+
+    first = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "100", "unit": "hours",
+              "reading_at": first_at.isoformat(), "source": "manual"},
+    )
+    second = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "120", "unit": "hours",
+              "reading_at": second_at.isoformat(), "source": "manual"},
+    )
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+
+    correction = client.post(
+        f"{base_url}/{first.json()['id']}/correction",
+        headers=headers,
+        json={"action": "corrected", "corrected_value": "90",
+              "reason": "Verified against the original meter photograph"},
+    )
+    assert correction.status_code == 201, correction.text
+
+    middle = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "95", "unit": "hours",
+              "reading_at": (first_at + timedelta(hours=1)).isoformat(),
+              "source": "service_report"},
+    )
+    assert middle.status_code == 201, (
+        "New readings must be checked against the corrected effective value, "
+        f"not the immutable original value: {middle.text}"
+    )
+
+    invalid = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "85", "unit": "hours",
+              "reading_at": (first_at + timedelta(minutes=30)).isoformat(),
+              "source": "manual"},
+    )
+    assert invalid.status_code == 422
+

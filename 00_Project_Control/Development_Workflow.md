@@ -332,3 +332,24 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operations development on a new branch stacked on `feat/machinery-operational-status-history-lookup`. Select a focused, evidence-backed operational control without inventing the unresolved daily readiness reporting procedure or notification recipients.
+
+
+### Current feature — 20 December 2026
+
+- Branch: `feat/machinery-meter-entry-uses-effective-corrections`; base: `feat/machinery-operational-status-history-lookup`.
+- Scope: ensure new meter observations are validated against the effective chronological series, applying append-only corrections and excluding voided observations rather than comparing immutable original values.
+- Regression: `test_new_meter_reading_validates_against_corrected_effective_values`.
+- Local validation: pending.
+
+
+### Most recently completed feature — 21 December 2026
+
+- Branch: `feat/machinery-meter-entry-uses-effective-corrections`; base: `feat/machinery-operational-status-history-lookup`.
+- New meter readings are validated against the effective chronological series. Corrected observations use their correction values; voided observations are excluded from monotonicity comparisons. Original observations remain immutable and duplicate timestamps remain prohibited. No migration required.
+- Regression: `test_new_meter_reading_validates_against_corrected_effective_values`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k new_meter_reading_validates_against_corrected_effective_values -q` — **1 passed, 252 deselected in 9.55s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-operational-status-history-lookup`.
+
+### Next feature
+
+- Continue machinery operations development on a new branch stacked on `feat/machinery-meter-entry-uses-effective-corrections`. Select a focused, evidence-backed meter-reading control without reopening completed correction validation or inventing unresolved readiness procedures.
