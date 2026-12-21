@@ -20518,6 +20518,45 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_authorisation_status.status_code == 422
 
+    operator_definition_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_definition_id": definition_id, "include_history": True},
+    )
+    assert operator_definition_filter.status_code == 200, operator_definition_filter.text
+    assert [row["id"] for row in operator_definition_filter.json()] == [assignment_id]
+    supervisor_definition_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_definition_id": definition_id, "include_history": True},
+    )
+    assert supervisor_definition_filter.status_code == 200, supervisor_definition_filter.text
+    assert [row["id"] for row in supervisor_definition_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    other_definition = client.post(
+        f"/api/v1/companies/{company_id}/authorisation-definitions",
+        headers=headers,
+        json={"code": f"OTHER-AUTH-{suffix}", "name": "Other operational permission",
+              "scope_type": "activity"},
+    )
+    assert other_definition.status_code == 201, other_definition.text
+    nonmatching_definition_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_definition_id": other_definition.json()["id"],
+                "include_history": True},
+    )
+    assert nonmatching_definition_filter.status_code == 200, nonmatching_definition_filter.text
+    assert nonmatching_definition_filter.json() == []
+    invalid_operator_definition_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_definition_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert invalid_operator_definition_filter.status_code == 404
+    invalid_supervisor_definition_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_definition_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert invalid_supervisor_definition_filter.status_code == 404
+
     operator_expiry_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_expires_on_or_before": (today + timedelta(days=30)).isoformat(),
