@@ -20252,6 +20252,43 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "grant_reason": "Approved following practical machinery assessment."},
     )
     assert grant.status_code == 201, grant.text
+    from app.models import SafetyOperationalRestriction, SafetyRestrictionTarget
+
+    restricted_employee = client.post(
+        "/api/v1/employees", headers=headers,
+        json={"company_id": company_id, "employee_number": f"OP-R-{suffix}",
+              "first_name": "Restricted", "last_name": "Operator"},
+    )
+    assert restricted_employee.status_code == 201, restricted_employee.text
+    with SessionLocal() as db:
+        restriction = SafetyOperationalRestriction(
+            company_id=uuid.UUID(company_id),
+            restriction_code=f"OP-RESTRICT-{suffix}",
+            restriction_type="employee_task_restricted",
+            severity="high",
+            status="active",
+            reason="Operator task restriction pending review",
+            imposed_at=now,
+            imposed_by_employee_id=uuid.UUID(employee_id),
+            created_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(restriction)
+        db.flush()
+        db.add(SafetyRestrictionTarget(
+            company_id=uuid.UUID(company_id),
+            restriction_id=restriction.id,
+            target_type="employee",
+            employee_id=uuid.UUID(restricted_employee.json()["id"]),
+        ))
+        db.commit()
+    restricted_assignment = client.post(
+        url, headers=headers,
+        json={"employee_id": restricted_employee.json()["id"],
+              "assignment_type": "independent", "start_at": now.isoformat()},
+    )
+    assert restricted_assignment.status_code == 409, restricted_assignment.text
+    assert "safety restriction" in restricted_assignment.json()["detail"].lower()
+
     url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/operator-assignments"
     assigned = client.post(
         url, headers=headers,
