@@ -1992,3 +1992,8 @@ The company-wide machinery operator assignment roster may filter by a case-insen
 ### Machinery operator roster authorisation scope-type filters
 
 The company-wide machinery operator assignment roster can filter separately by the current stored `scope_type` on the exact linked operator or nominated-supervisor authorisation grant. Supported values are `activity`, `equipment_type`, `site` and `project`. These filters do not infer scope from other grant fields or assignment context, and do not independently determine grant validity.
+
+
+### Machinery operator roster authorisation scope-code filters
+
+The company-wide machinery operator assignment roster can separately filter by the exact, case-sensitive `scope_code` stored on the linked operator or nominated-supervisor authorisation grant. Scope codes remain company-defined identifiers. The filters report current stored grant metadata, including in historical assignment views; they do not interpret or infer code meaning and do not independently determine grant validity.
