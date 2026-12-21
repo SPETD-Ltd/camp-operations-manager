@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1065,7 +1065,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    EmployeeCompetencyAssessment.assessed_level == assessment_level,
+                    func.upper(EmployeeCompetencyAssessment.assessed_level) == assessment_level,
                 )
             ))
     for grant_column, lower_date, upper_date in (
