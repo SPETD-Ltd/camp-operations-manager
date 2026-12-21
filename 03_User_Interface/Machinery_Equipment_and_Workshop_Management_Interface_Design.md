@@ -1435,3 +1435,8 @@ The company-wide operator assignment roster should allow filtering by the author
 ### Machinery operator roster authorisation-level filters
 
 Provide separate exact-match filters for the recorded operator-grant level and nominated supervisor-grant level. Display level labels as stored. Do not sort, rank or imply that one level is superior to another unless a separately governed hierarchy is defined. Keep level distinct from authorisation definition, grant status and expiry.
+
+
+### Machinery operator roster authorisation expiry-presence filters
+
+Provide separate yes/no filters for whether the recorded operator grant and nominated supervisor grant have an expiry date. Distinguish a linked grant with no expiry date from an assignment with no grant linked for that role. In historical views, identify the values as current stored grant metadata, not a reconstruction of historical validity. Keep expiry presence distinct from grant status and from an expiry-date threshold.

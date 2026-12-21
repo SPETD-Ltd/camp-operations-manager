@@ -56,3 +56,8 @@ The company-wide roster accepts optional `operator_authorisation_definition_id` 
 ## Authorisation level filters
 
 The company-wide roster accepts optional `operator_authorisation_level` and `supervisor_authorisation_level` string filters (1–50 characters). Each is an exact, case-sensitive match against the `authorisation_level` stored on the grant linked to the corresponding assignment role. These filters do not rank levels, infer equivalence, or establish an authorisation hierarchy. They compose with grant identity, definition, status and expiry filters.
+
+
+## Authorisation expiry-presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry`. `true` matches assignments whose exact linked operator or supervisor grant has a non-null current `expiry_date`; `false` matches only linked grants whose current `expiry_date` is null. Assignments without a grant linked for that role are not treated as grants without expiry. These filters expose current stored grant metadata, including for historical assignment results, and do not reconstruct historical expiry state or change grant validity/status.

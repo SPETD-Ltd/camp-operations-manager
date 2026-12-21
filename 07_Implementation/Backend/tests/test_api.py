@@ -20203,7 +20203,7 @@ def test_machinery_meter_reading_history_and_monotonicity(api_context):
 
 
 def test_machinery_operator_assignment_requires_current_equipment_authorisation(api_context):
-    from app.models import Employee, MachineryAsset, MachineryTypeAuthorisationRequirement
+    from app.models import Employee, EmployeeOperationalAuthorisation, MachineryAsset, MachineryTypeAuthorisationRequirement
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20611,6 +20611,39 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"operator_authorisation_expires_on_or_before": "not-a-date", "include_history": True},
     )
     assert invalid_operator_expiry_date.status_code == 422
+
+    with SessionLocal() as db:
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({EmployeeOperationalAuthorisation.expiry_date: None})
+        db.commit()
+    operator_has_expiry = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_has_expiry": True, "include_history": True},
+    )
+    assert operator_has_expiry.status_code == 200, operator_has_expiry.text
+    assert operator_has_expiry.json() == []
+    operator_has_no_expiry = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_has_expiry": False, "include_history": True},
+    )
+    assert operator_has_no_expiry.status_code == 200, operator_has_no_expiry.text
+    assert [row["id"] for row in operator_has_no_expiry.json()] == [assignment_id]
+    supervisor_has_expiry = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_has_expiry": True, "include_history": True},
+    )
+    assert supervisor_has_expiry.status_code == 200, supervisor_has_expiry.text
+    assert supervisor_has_expiry.json() == []
+    supervisor_has_no_expiry = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_has_expiry": False, "include_history": True},
+    )
+    assert supervisor_has_no_expiry.status_code == 200, supervisor_has_no_expiry.text
+    assert [row["id"] for row in supervisor_has_no_expiry.json()] == [
+        supervised_assignment.json()["id"]
+    ]
 
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
