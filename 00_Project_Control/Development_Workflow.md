@@ -455,3 +455,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operator read/reporting controls on a new branch stacked on `feat/machinery-operator-assignment-as-of-lookup`, selecting a focused extension supported by existing assignment records and avoiding assumptions about actual attendance or supervisory authorisation levels.
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-type-roster-filter`; base: `feat/machinery-operator-supervisor-roster-filter`.
+- Scope: add a company-validated machinery type filter to the company-wide operator assignment roster, resolving assignments through their linked assets and composing with existing roster filters.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation` covers matching/non-matching/unknown types and combined type/assignment-type filtering.
+- Implementation and documentation committed; local guarded validation pending. No migration required.
+
+### Next feature
+
+- Continue machinery operator read/reporting controls using existing assignment, employee and authorisation records. Do not infer actual attendance, physical supervision or an authorisation-level hierarchy.
