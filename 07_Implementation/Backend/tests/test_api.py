@@ -20836,6 +20836,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_assessment_method_filter.status_code == 422
 
+    operator_assessment_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_level": "  independent  ",
+                "include_history": True},
+    )
+    assert operator_assessment_level_filter.status_code == 200, operator_assessment_level_filter.text
+    assert [row["id"] for row in operator_assessment_level_filter.json()] == [assignment_id]
+    supervisor_assessment_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_level": "INDEPENDENT",
+                "include_history": True},
+    )
+    assert supervisor_assessment_level_filter.status_code == 200, supervisor_assessment_level_filter.text
+    assert [row["id"] for row in supervisor_assessment_level_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    unmatched_assessment_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_level": "ADVANCED",
+                "include_history": True},
+    )
+    assert unmatched_assessment_level_filter.status_code == 200, unmatched_assessment_level_filter.text
+    assert unmatched_assessment_level_filter.json() == []
+    blank_assessment_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_level": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_level_filter.status_code == 422
+
     operator_assessment_date_lower_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_assessed_on_or_after": today.isoformat(),
