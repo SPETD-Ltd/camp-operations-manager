@@ -472,3 +472,12 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 - `feat/machinery-operator-type-roster-filter` passed its focused local guarded regression: **1 passed, 252 deselected in 9.88s**; database safety check confirmed `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
 - Draft PR #234 is open against `feat/machinery-operator-supervisor-roster-filter`. Continue sequentially on a new feature branch stacked on `feat/machinery-operator-type-roster-filter`. Keep operator read/reporting controls grounded in recorded assignment and authorisation data; do not infer actual attendance, physical supervision or an authorisation-level hierarchy.
+
+
+## Live handover checkpoint — 21 December 2026
+
+- **Latest validated feature:** `feat/machinery-operator-active-roster-filter`, based on `feat/machinery-operator-type-roster-filter`.
+- The company-wide machinery operator assignment roster now supports an optional current employee activity-status filter. It is company-scoped and composes with existing filters. It reflects the employee's current `is_active` value, including when viewing assignment history; it does not rewrite or infer historical employment status. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.48s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#235 — Add current operator activity filter to machinery roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/235), targeting `feat/machinery-operator-type-roster-filter`; open, draft and unmerged.
+- Continue with the next focused, evidence-backed machinery operator roster/read feature on a new branch stacked on `feat/machinery-operator-active-roster-filter`. Do not infer attendance, physical presence, authorisation hierarchy, or actual supervision from assignment records.
