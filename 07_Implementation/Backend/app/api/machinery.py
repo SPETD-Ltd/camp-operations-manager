@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -772,6 +772,10 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_id: UUID | None = None,
     operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
+    operator_authorisation_assessment_assessed_on_or_after: date | None = None,
+    operator_authorisation_assessment_assessed_on_or_before: date | None = None,
+    supervisor_authorisation_assessment_assessed_on_or_after: date | None = None,
+    supervisor_authorisation_assessment_assessed_on_or_before: date | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -901,6 +905,15 @@ def list_company_machinery_operator_assignments(
         ))
         if definition_exists is None:
             raise HTTPException(status_code=404, detail="Supervisor authorisation definition not found.")
+    for label, lower_date, upper_date in (
+        ("operator", operator_authorisation_assessment_assessed_on_or_after, operator_authorisation_assessment_assessed_on_or_before),
+        ("supervisor", supervisor_authorisation_assessment_assessed_on_or_after, supervisor_authorisation_assessment_assessed_on_or_before),
+    ):
+        if lower_date is not None and upper_date is not None and lower_date > upper_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} authorisation assessment date range must end on or after it starts.",
+            )
     for label, assessment_id in (
         ("operator_authorisation_assessment_id", operator_authorisation_assessment_id),
         ("supervisor_authorisation_assessment_id", supervisor_authorisation_assessment_id),
@@ -1004,6 +1017,25 @@ def list_company_machinery_operator_assignments(
                     EmployeeCompetencyAssessment.outcome == assessment_outcome,
                 )
             ))
+    for grant_column, lower_date, upper_date in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_assessed_on_or_after, operator_authorisation_assessment_assessed_on_or_before),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessed_on_or_after, supervisor_authorisation_assessment_assessed_on_or_before),
+    ):
+        if lower_date is not None or upper_date is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(EmployeeOperationalAuthorisation.company_id == company_id)
+            if lower_date is not None:
+                lower_bound = datetime.combine(lower_date, time.min, tzinfo=timezone.utc)
+                assessment_query = assessment_query.where(EmployeeCompetencyAssessment.assessed_at >= lower_bound)
+            if upper_date is not None:
+                upper_bound = datetime.combine(upper_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+                assessment_query = assessment_query.where(EmployeeCompetencyAssessment.assessed_at < upper_bound)
+            stmt = stmt.where(grant_column.in_(assessment_query))
     if operator_authorisation_level is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
             select(EmployeeOperationalAuthorisation.id).where(

@@ -2414,3 +2414,20 @@ A completed design does not automatically mean the software has been implemented
 - The company-wide machinery operator assignment roster supports exact role-specific filters for the outcome of the competency assessment linked through the current operator or nominated-supervisor grant's `supporting_assessment_id`. Supported outcomes are `demonstrated`, `developing`, `not_demonstrated` and `inconclusive`. Grants without linked assessment evidence do not match; outcomes remain evidence, not authorisation decisions.
 - Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`, covering operator outcome matching, supervisor outcome matching/non-matching and an unmatched outcome.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.36s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+
+
+## 22 December 2026 — Machinery operator authorisation assessment date filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-assessment-date-filters`; base: `feat/machinery-operator-authorisation-assessment-outcome-filters`.
+- Added separate operator and nominated-supervisor inclusive lower and upper calendar-date filters against `assessed_at` on the exact competency assessment referenced by the linked grant's `supporting_assessment_id`. UTC calendar-day boundaries are used; a supplied lower date later than the upper date for the same role returns HTTP 422. Grants without linked assessments do not match.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator lower/upper bounds, supervisor combined bounds, dates outside the assessment day and reversed bounds. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validated feature — 22 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-assessment-date-filters`; base: `feat/machinery-operator-authorisation-assessment-outcome-filters`.
+- The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor inclusive lower and upper assessment-date filters against `assessed_at` on the exact competency assessment linked by each grant's `supporting_assessment_id`. UTC calendar-day boundaries are inclusive. Reversed per-role date ranges return HTTP 422; grants without linked assessments do not match.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 25.94s**.
+- Database safety check passed: database `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Status: green; validation recorded on the feature branch.
