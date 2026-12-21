@@ -758,6 +758,7 @@ def list_machinery_operator_assignments(
     company_id: UUID,
     asset_id: UUID,
     include_history: bool = False,
+    as_of: datetime | None = None,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -769,16 +770,18 @@ def list_machinery_operator_assignments(
     ))
     if asset is None:
         raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    target = as_of or datetime.now().astimezone()
+    if target.tzinfo is None or target.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="The operator assignment lookup timestamp must include a timezone.")
     stmt = select(MachineryOperatorAssignment).where(
         MachineryOperatorAssignment.company_id == company_id,
         MachineryOperatorAssignment.machinery_asset_id == asset_id,
     )
     if not include_history:
-        now = datetime.now().astimezone()
         stmt = stmt.where(
-            MachineryOperatorAssignment.start_at <= now,
+            MachineryOperatorAssignment.start_at <= target,
             (MachineryOperatorAssignment.end_at.is_(None))
-            | (MachineryOperatorAssignment.end_at > now),
+            | (MachineryOperatorAssignment.end_at > target),
         )
     return db.scalars(stmt.order_by(
         MachineryOperatorAssignment.start_at.desc(), MachineryOperatorAssignment.id
