@@ -784,8 +784,6 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_scope_type: str | None = Query(default=None, pattern="^(activity|equipment_type|site|project)$"),
     operator_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=200),
-    operator_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=100),
-    supervisor_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=100),
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
