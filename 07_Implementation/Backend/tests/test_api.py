@@ -20712,6 +20712,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert empty_reason_filter.status_code == 422
 
+    operator_scope_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_scope_type": "equipment_type",
+                "include_history": True},
+    )
+    assert operator_scope_type_filter.status_code == 200, operator_scope_type_filter.text
+    assert [row["id"] for row in operator_scope_type_filter.json()] == [assignment_id]
+    supervisor_scope_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_scope_type": "equipment_type",
+                "include_history": True},
+    )
+    assert supervisor_scope_type_filter.status_code == 200, supervisor_scope_type_filter.text
+    assert [row["id"] for row in supervisor_scope_type_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_scope_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_scope_type": "site",
+                "include_history": True},
+    )
+    assert nonmatching_scope_type_filter.status_code == 200, nonmatching_scope_type_filter.text
+    assert nonmatching_scope_type_filter.json() == []
+    invalid_scope_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_scope_type": "machine",
+                "include_history": True},
+    )
+    assert invalid_scope_type_filter.status_code == 422
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),

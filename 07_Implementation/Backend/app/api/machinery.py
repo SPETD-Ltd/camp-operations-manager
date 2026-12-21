@@ -780,6 +780,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_effective_on_or_before: date | None = None,
     operator_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_scope_type: str | None = Query(default=None, pattern="^(activity|equipment_type|site|project)$"),
+    supervisor_authorisation_scope_type: str | None = Query(default=None, pattern="^(activity|equipment_type|site|project)$"),
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -1006,6 +1008,17 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     date_predicate,
+                )
+            ))
+    for grant_column, scope_type in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_scope_type),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_scope_type),
+    ):
+        if scope_type is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeOperationalAuthorisation.scope_type == scope_type,
                 )
             ))
     for grant_column, value in (
