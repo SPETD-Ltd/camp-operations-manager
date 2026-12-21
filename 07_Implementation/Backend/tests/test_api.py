@@ -20377,6 +20377,56 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert after_assignment.status_code == 200
     assert after_assignment.json() == []
 
+    company_history_url = f"/api/v1/companies/{company_id}/machinery/operator-assignments"
+    operator_history = client.get(
+        company_history_url, headers=headers,
+        params={"employee_id": employee_id, "include_history": True},
+    )
+    assert operator_history.status_code == 200, operator_history.text
+    assert [row["id"] for row in operator_history.json()] == [assignment_id]
+
+    operator_as_of = client.get(
+        company_history_url, headers=headers,
+        params={"employee_id": employee_id, "as_of": (now + timedelta(hours=1)).isoformat()},
+    )
+    assert operator_as_of.status_code == 200, operator_as_of.text
+    assert [row["id"] for row in operator_as_of.json()] == [assignment_id]
+
+    operator_date_range = client.get(
+        company_history_url, headers=headers,
+        params={"employee_id": employee_id,
+                "from_at": (now + timedelta(hours=1)).isoformat(),
+                "to_at": (now + timedelta(hours=2)).isoformat()},
+    )
+    assert operator_date_range.status_code == 200, operator_date_range.text
+    assert [row["id"] for row in operator_date_range.json()] == [assignment_id]
+
+    operator_outside_range = client.get(
+        company_history_url, headers=headers,
+        params={"employee_id": employee_id,
+                "from_at": (now - timedelta(hours=2)).isoformat(),
+                "to_at": (now - timedelta(hours=1)).isoformat()},
+    )
+    assert operator_outside_range.status_code == 200
+    assert operator_outside_range.json() == []
+
+    naive_operator_filter = client.get(
+        company_history_url, headers=headers,
+        params={"from_at": now.replace(tzinfo=None).isoformat()},
+    )
+    assert naive_operator_filter.status_code == 422
+    conflicting_time_filters = client.get(
+        company_history_url, headers=headers,
+        params={"as_of": now.isoformat(), "from_at": (now - timedelta(hours=1)).isoformat()},
+    )
+    assert conflicting_time_filters.status_code == 422
+    reversed_operator_range = client.get(
+        company_history_url, headers=headers,
+        params={"from_at": (now + timedelta(hours=2)).isoformat(),
+                "to_at": (now + timedelta(hours=1)).isoformat()},
+    )
+    assert reversed_operator_range.status_code == 422
+
     naive_as_of = client.get(
         url, headers=headers,
         params={"as_of": now.replace(tzinfo=None).isoformat()},
