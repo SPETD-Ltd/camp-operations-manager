@@ -20492,6 +20492,32 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert foreign_supervisor_authorisation_filter.status_code == 404
 
+    operator_authorisation_active_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_status": "active", "include_history": True},
+    )
+    assert operator_authorisation_active_filter.status_code == 200, operator_authorisation_active_filter.text
+    assert [row["id"] for row in operator_authorisation_active_filter.json()] == [assignment_id]
+    operator_authorisation_suspended_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_status": "suspended", "include_history": True},
+    )
+    assert operator_authorisation_suspended_filter.status_code == 200
+    assert operator_authorisation_suspended_filter.json() == []
+    supervisor_authorisation_active_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_status": "active", "include_history": True},
+    )
+    assert supervisor_authorisation_active_filter.status_code == 200, supervisor_authorisation_active_filter.text
+    assert [row["id"] for row in supervisor_authorisation_active_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    invalid_authorisation_status = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_status": "expired", "include_history": True},
+    )
+    assert invalid_authorisation_status.status_code == 422
+
     invalid_assignment_type = client.get(
         company_history_url, headers=headers,
         params={"assignment_type": "temporary"},
