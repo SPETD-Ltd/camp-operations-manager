@@ -1964,3 +1964,8 @@ The company-wide operator assignment roster may filter by the current stored sta
 ### 7.8 Authorisation expiry visibility in operator rosters
 
 The company-wide machinery operator assignment roster may filter by the recorded operator or nominated supervisor authorisation expiry date. The filters use the linked grant's current `expiry_date` and include only grants with a non-null expiry on or before the supplied date. They support forward planning for renewals without changing authorisation status or inferring historical validity. An authorisation with no expiry date is not included by an expiry-date filter.
+
+
+### Machinery operator roster authorisation definition filters
+
+The company-wide machinery operator assignment roster may filter by the authorisation definition linked through the exact operator grant or nominated supervisor grant recorded on each assignment. Definition identifiers are validated within the requested company. These filters classify recorded grant provenance only; they do not infer authorisation hierarchy, current validity, attendance or actual supervision. They compose with grant identity, status and expiry filters.

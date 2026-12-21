@@ -1425,3 +1425,8 @@ The company-wide assignment roster should allow filtering by the current stored 
 ### Operator roster authorisation expiry filters
 
 The company-wide operator assignment roster should allow filtering by the recorded operator's or nominated supervisor's authorisation expiry date. A date threshold should identify linked grants with a recorded non-null expiry date on or before that date, supporting renewal follow-up. The display must distinguish expiry date from grant status: an active grant may be approaching expiry, while suspended or withdrawn remain separate statuses. Historical assignment views use the current stored grant expiry and must not present it as a reconstruction of the grant's historical state.
+
+
+### Machinery operator roster authorisation definition filters
+
+The company-wide operator assignment roster should allow filtering by the authorisation definition associated with the recorded operator grant and, separately, the nominated supervisor grant. The interface should distinguish the definition from the individual grant record and its current status or expiry. The filter must remain company-scoped and must not imply an authorisation-level hierarchy, attendance or actual supervision.

@@ -531,3 +531,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-authorisation-expiry-roster-filters`; base: `feat/machinery-operator-asset-lifecycle-filter`.
 - Scope: add company-wide roster date filters for the exact recorded operator and supervisor authorisation expiry dates. Filters match non-null current expiry dates on or before an ISO date threshold; no historical expiry reconstruction or grant-status reinterpretation.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific filters, a before-expiry threshold and invalid date input. Documentation updated. No migration required. Focused local guarded validation pending.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-definition-roster-filters`; base: `feat/machinery-operator-authorisation-expiry-roster-filters`.
+- Scope: add company-wide roster filters for the authorisation definition linked through the exact operator or nominated supervisor grant recorded on each assignment. Definition IDs are company-validated; the filters expose grant provenance only and do not infer hierarchy, current validity, attendance or actual supervision.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific filters, non-matching definitions and unknown/foreign identifiers. No migration required. Focused local guarded validation pending.

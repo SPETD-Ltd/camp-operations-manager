@@ -48,3 +48,7 @@ The company-wide roster also accepts `operator_authorisation_status` and `superv
 
 
 The company-wide roster also accepts `operator_authorisation_expires_on_or_before` and `supervisor_authorisation_expires_on_or_before` as ISO dates. Each filter matches assignments whose exact recorded operator or supervisor authorisation has a non-null `expiry_date` on or before the supplied date. These filters expose the current stored expiry date, including when assignment history is requested; they do not reconstruct expiry information as it stood on a historical assignment date. Grants without an expiry date are not matched. Invalid date values return HTTP 422.
+
+## Authorisation definition filters
+
+The company-wide roster accepts optional `operator_authorisation_definition_id` and `supervisor_authorisation_definition_id` UUID filters. Each identifier must refer to an authorisation definition in the requested company; unknown or foreign definitions return HTTP 404. The filter resolves the exact authorisation grant recorded on the assignment and matches its `authorisation_definition_id`. It reports the grant's definition, not a fresh validity assessment, and composes with the existing grant-ID, status and expiry filters.
