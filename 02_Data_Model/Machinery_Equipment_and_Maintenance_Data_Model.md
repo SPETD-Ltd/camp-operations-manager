@@ -1928,3 +1928,8 @@ A company-scoped read endpoint exposes operator assignments across machinery ass
 ## Machinery operator assignment point-in-time lookup
 
 The asset-level operator-assignment read endpoint supports an optional timezone-aware `as_of` timestamp. Without `include_history=true`, it returns only assignments whose start/end interval contains that instant. Omitting `as_of` preserves the current-assignment view. A timestamp without a timezone is rejected. Setting `include_history=true` returns the full assignment history regardless of `as_of`; pagination and company/asset scoping remain in force. This is a read-only view over existing assignment records and does not infer actual attendance or prove that an assigned operator was physically present.
+
+
+## Machinery operator assignment supervisor roster filter
+
+The company-wide operator assignment history endpoint supports an optional supervisor employee filter. The supplied supervisor must belong to the same company; an unknown or foreign employee identifier returns HTTP 404. The filter selects assignments attributed to that nominated supervisor and can be combined with operator, asset, assignment type and effective-time filters. It does not establish that the supervisor was physically present or that direct supervision actually occurred.

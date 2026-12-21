@@ -20378,12 +20378,55 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert after_assignment.json() == []
 
     company_history_url = f"/api/v1/companies/{company_id}/machinery/operator-assignments"
+    supervised_operator = client.post(
+        "/api/v1/employees", headers=headers,
+        json={"company_id": company_id, "employee_number": f"OP-SUP-{suffix}",
+              "first_name": "Supervised", "last_name": "Operator"},
+    )
+    assert supervised_operator.status_code == 201, supervised_operator.text
+    supervised_grant = client.post(
+        f"/api/v1/companies/{company_id}/employees/{supervised_operator.json()['id']}/authorisations",
+        headers=headers,
+        json={"authorisation_definition_id": definition_id,
+              "scope_code": machinery_type["code"],
+              "authorisation_level": "independent",
+              "effective_start_date": today.isoformat(),
+              "expiry_date": (today + timedelta(days=30)).isoformat(),
+              "grant_reason": "Approved following practical machinery assessment."},
+    )
+    assert supervised_grant.status_code == 201, supervised_grant.text
+    supervised_assignment = client.post(
+        url, headers=headers,
+        json={"employee_id": supervised_operator.json()["id"],
+              "assignment_type": "supervised",
+              "supervisor_employee_id": employee_id,
+              "supervisor_authorisation_id": grant.json()["id"],
+              "start_at": (now + timedelta(hours=9)).isoformat()},
+    )
+    assert supervised_assignment.status_code == 201, supervised_assignment.text
+
+    supervisor_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_employee_id": employee_id, "include_history": True},
+    )
+    assert supervisor_filtered_history.status_code == 200, supervisor_filtered_history.text
+    assert [row["id"] for row in supervisor_filtered_history.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    foreign_supervisor_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_employee_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_supervisor_filter.status_code == 404
+
     asset_filtered_history = client.get(
         company_history_url, headers=headers,
         params={"machinery_asset_id": asset.json()["id"], "include_history": True},
     )
     assert asset_filtered_history.status_code == 200, asset_filtered_history.text
-    assert [row["id"] for row in asset_filtered_history.json()] == [assignment_id]
+    assert {row["id"] for row in asset_filtered_history.json()} == {
+        assignment_id, supervised_assignment.json()["id"]
+    }
 
     type_filtered_history = client.get(
         company_history_url, headers=headers,

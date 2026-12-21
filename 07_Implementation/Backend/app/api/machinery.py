@@ -757,6 +757,7 @@ def _require_no_operator_safety_restrictions(
 def list_company_machinery_operator_assignments(
     company_id: UUID,
     employee_id: UUID | None = None,
+    supervisor_employee_id: UUID | None = None,
     machinery_asset_id: UUID | None = None,
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -776,6 +777,12 @@ def list_company_machinery_operator_assignments(
         ))
         if employee_exists is None:
             raise HTTPException(status_code=404, detail="Operator employee not found.")
+    if supervisor_employee_id is not None:
+        supervisor_exists = db.scalar(select(Employee.id).where(
+            Employee.id == supervisor_employee_id, Employee.company_id == company_id
+        ))
+        if supervisor_exists is None:
+            raise HTTPException(status_code=404, detail="Supervisor employee not found.")
     if machinery_asset_id is not None:
         asset_exists = db.scalar(select(MachineryAsset.id).where(
             MachineryAsset.id == machinery_asset_id,
@@ -796,6 +803,10 @@ def list_company_machinery_operator_assignments(
     )
     if employee_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.employee_id == employee_id)
+    if supervisor_employee_id is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.supervisor_employee_id == supervisor_employee_id
+        )
     if machinery_asset_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id == machinery_asset_id)
     if assignment_type is not None:
