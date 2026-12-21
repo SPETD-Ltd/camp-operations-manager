@@ -1440,3 +1440,6 @@ Provide separate exact-match filters for the recorded operator-grant level and n
 ### Machinery operator roster authorisation expiry-presence filters
 
 Provide separate yes/no filters for whether the recorded operator grant and nominated supervisor grant have an expiry date. Distinguish a linked grant with no expiry date from an assignment with no grant linked for that role. In historical views, identify the values as current stored grant metadata, not a reconstruction of historical validity. Keep expiry presence distinct from grant status and from an expiry-date threshold.
+
+
+The company-wide machinery operator roster supports inclusive effective-start-date filters for the exact operator and nominated-supervisor authorisation grants. These filters describe the grant's currently stored effective start date and do not imply that the grant was valid at a historical assignment time.
