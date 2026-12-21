@@ -764,6 +764,8 @@ def list_company_machinery_operator_assignments(
     supervisor_is_active: bool | None = None,
     authorisation_id: UUID | None = None,
     supervisor_authorisation_id: UUID | None = None,
+    operator_authorisation_definition_id: UUID | None = None,
+    supervisor_authorisation_definition_id: UUID | None = None,
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     operator_authorisation_expires_on_or_before: date | None = None,
@@ -814,6 +816,20 @@ def list_company_machinery_operator_assignments(
         ))
         if supervisor_authorisation_exists is None:
             raise HTTPException(status_code=404, detail="Supervisor authorisation not found.")
+    if operator_authorisation_definition_id is not None:
+        definition_exists = db.scalar(select(AuthorisationDefinition.id).where(
+            AuthorisationDefinition.id == operator_authorisation_definition_id,
+            AuthorisationDefinition.company_id == company_id,
+        ))
+        if definition_exists is None:
+            raise HTTPException(status_code=404, detail="Operator authorisation definition not found.")
+    if supervisor_authorisation_definition_id is not None:
+        definition_exists = db.scalar(select(AuthorisationDefinition.id).where(
+            AuthorisationDefinition.id == supervisor_authorisation_definition_id,
+            AuthorisationDefinition.company_id == company_id,
+        ))
+        if definition_exists is None:
+            raise HTTPException(status_code=404, detail="Supervisor authorisation definition not found.")
     if machinery_type_id is not None:
         type_exists = db.scalar(select(MachineryType.id).where(
             MachineryType.id == machinery_type_id,
@@ -860,6 +876,20 @@ def list_company_machinery_operator_assignments(
         stmt = stmt.where(
             MachineryOperatorAssignment.supervisor_authorisation_id == supervisor_authorisation_id
         )
+    if operator_authorisation_definition_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_definition_id == operator_authorisation_definition_id,
+            )
+        ))
+    if supervisor_authorisation_definition_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_definition_id == supervisor_authorisation_definition_id,
+            )
+        ))
     if operator_authorisation_status is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
             select(EmployeeOperationalAuthorisation.id).where(
