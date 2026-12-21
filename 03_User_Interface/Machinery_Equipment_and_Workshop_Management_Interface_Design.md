@@ -971,7 +971,7 @@ Each machine should provide a chronological history combining:
 - Restrictions.
 - Training activities involving the machine.
 
-The interface should allow authorised users to filter this history by date, project, operator or event type.
+The interface should allow authorised users to filter this history by date, project, operator or event type. The company-wide operator assignment history view supports filtering by operator and effective date range, while retaining links to the relevant machinery asset and the original assignment record. Assignment history is not evidence of attendance or physical presence.
 
 The history should provide a reliable account of the machine's operational life.
 
