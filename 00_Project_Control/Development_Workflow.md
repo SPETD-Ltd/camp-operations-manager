@@ -466,3 +466,9 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operator read/reporting controls using existing assignment, employee and authorisation records. Do not infer actual attendance, physical supervision or an authorisation-level hierarchy.
+
+
+### Development checkpoint — 21 December 2026
+
+- `feat/machinery-operator-type-roster-filter` passed its focused local guarded regression: **1 passed, 252 deselected in 9.88s**; database safety check confirmed `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR #234 is open against `feat/machinery-operator-supervisor-roster-filter`. Continue sequentially on a new feature branch stacked on `feat/machinery-operator-type-roster-filter`. Keep operator read/reporting controls grounded in recorded assignment and authorisation data; do not infer actual attendance, physical supervision or an authorisation-level hierarchy.
