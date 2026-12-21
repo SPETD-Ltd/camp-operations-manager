@@ -2194,3 +2194,11 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.48s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - No migration required.
 - Draft PR: [#235 — Add current operator activity filter to machinery roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/235), targeting `feat/machinery-operator-type-roster-filter`; open, draft and unmerged.
+
+
+## 21 December 2026 — Machinery operator supervisor current activity roster filter (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-supervisor-activity-filter`; base: `feat/machinery-operator-active-roster-filter`.
+- Added optional `supervisor_is_active` filtering to the company-wide machinery operator assignment roster. The filter selects assignments by the nominated supervisor employee's current `is_active` value, is company-scoped through the employee subquery, and composes with existing filters. When historical assignments are included, it still represents current employee status and does not imply historical employment status, physical presence or actual direct supervision.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to verify both inactive and active supervisor filtering.
+- Updated API, data-model and interface documentation. No migration required. Local guarded validation pending.
