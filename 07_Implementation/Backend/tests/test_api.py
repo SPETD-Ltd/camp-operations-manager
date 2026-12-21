@@ -20523,9 +20523,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"operator_authorisation_level": "independent", "include_history": True},
     )
     assert operator_level_filter.status_code == 200, operator_level_filter.text
-    assert {row["id"] for row in operator_level_filter.json()} == {
-        assignment_id, supervised_assignment.json()["id"]
-    }
+    assert [row["id"] for row in operator_level_filter.json()] == [assignment_id]
     supervisor_level_filter = client.get(
         company_history_url, headers=headers,
         params={"supervisor_authorisation_level": "independent", "include_history": True},
