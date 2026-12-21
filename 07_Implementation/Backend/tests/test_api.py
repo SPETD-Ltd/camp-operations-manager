@@ -20833,6 +20833,42 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert nonmatching_site_filter.status_code == 404
 
+    project = Project(company_id=uuid.UUID(company_id), code=f"AUTH-PROJECT-{suffix}", name="Authorisation Scope Test Project")
+    with SessionLocal() as db:
+        db.add(project)
+        db.flush()
+        project_id = project.id
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id.in_([
+                uuid.UUID(grant.json()["id"]),
+                uuid.UUID(supervised_grant.json()["id"]),
+            ]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+            EmployeeOperationalAuthorisation.scope_type: "project",
+            EmployeeOperationalAuthorisation.scope_code: None,
+            EmployeeOperationalAuthorisation.site_id: None,
+            EmployeeOperationalAuthorisation.project_id: project_id,
+        }, synchronize_session=False)
+        db.commit()
+    operator_project_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_project_id": str(project_id), "include_history": True},
+    )
+    assert operator_project_filter.status_code == 200, operator_project_filter.text
+    assert [row["id"] for row in operator_project_filter.json()] == [assignment_id]
+    supervisor_project_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_project_id": str(project_id), "include_history": True},
+    )
+    assert supervisor_project_filter.status_code == 200, supervisor_project_filter.text
+    assert [row["id"] for row in supervisor_project_filter.json()] == [supervised_assignment.json()["id"]]
+    nonmatching_project_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_project_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert nonmatching_project_filter.status_code == 404
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),

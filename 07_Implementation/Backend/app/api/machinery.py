@@ -787,6 +787,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_site_id: UUID | None = None,
     supervisor_authorisation_site_id: UUID | None = None,
+    operator_authorisation_project_id: UUID | None = None,
+    supervisor_authorisation_project_id: UUID | None = None,
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -882,6 +884,9 @@ def list_company_machinery_operator_assignments(
     for label, site_id in (("operator_authorisation_site_id", operator_authorisation_site_id), ("supervisor_authorisation_site_id", supervisor_authorisation_site_id)):
         if site_id is not None and db.scalar(select(Site.id).where(Site.id == site_id, Site.company_id == company_id)) is None:
             raise HTTPException(status_code=404, detail=f"The {label} site was not found.")
+    for label, project_id in (("operator_authorisation_project_id", operator_authorisation_project_id), ("supervisor_authorisation_project_id", supervisor_authorisation_project_id)):
+        if project_id is not None and db.scalar(select(Project.id).where(Project.id == project_id, Project.company_id == company_id)) is None:
+            raise HTTPException(status_code=404, detail=f"The {label} project was not found.")
     if machinery_type_id is not None:
         type_exists = db.scalar(select(MachineryType.id).where(
             MachineryType.id == machinery_type_id,
@@ -1048,6 +1053,17 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeOperationalAuthorisation.site_id == site_id,
+                )
+            ))
+    for grant_column, project_id in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_project_id),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_project_id),
+    ):
+        if project_id is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeOperationalAuthorisation.project_id == project_id,
                 )
             ))
     for grant_column, scope_code in (
