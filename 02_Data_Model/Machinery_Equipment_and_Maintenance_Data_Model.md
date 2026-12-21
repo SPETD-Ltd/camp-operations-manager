@@ -1982,3 +1982,8 @@ The company-wide machinery operator assignment roster may separately filter whet
 
 
 The machinery operator assignment roster can filter against the recorded `effective_start_date` of the exact linked operator or supervisor authorisation grant using inclusive on-or-after and on-or-before date bounds. These filters expose current stored grant dates, including for historical assignment results, and do not reconstruct historical grant metadata or replace validity checks.
+
+
+### Machinery operator roster authorisation grant-reason filters
+
+The company-wide machinery operator assignment roster may filter by a case-insensitive substring of the `grant_reason` stored on the exact linked operator or nominated-supervisor authorisation grant. These filters expose current stored grant rationale, including in historical assignment views. They do not reconstruct historical grant text or independently assess authorisation validity. Whitespace-only filter values are rejected, and wildcard characters are treated literally.
