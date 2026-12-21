@@ -2246,3 +2246,11 @@ A completed design does not automatically mean the software has been implemented
 - Added `operator_authorisation_expires_on_or_before` and `supervisor_authorisation_expires_on_or_before` date filters to the company-wide operator assignment roster. Each matches the exact recorded linked grant with a non-null current `expiry_date` on or before the supplied date; grants without an expiry date are excluded.
 - Regression covers operator and supervisor matches, a date threshold before expiry, and invalid date rejection. The filters expose current stored expiry metadata even for historical assignment results; they do not reconstruct historical validity or change grant status.
 - Updated API, data-model and interface documentation. No migration required; the authorisation expiry field and index already exist. Focused local guarded validation pending.
+
+
+## 21 December 2026 — Machinery operator authorisation-definition roster filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-definition-roster-filters`; base: `feat/machinery-operator-authorisation-expiry-roster-filters`.
+- Added `operator_authorisation_definition_id` and `supervisor_authorisation_definition_id` to the company-wide machinery operator assignment roster. Each definition identifier is validated against the requested company and matched through the exact operator or supervisor authorisation grant recorded on the assignment.
+- Regression covers positive operator and supervisor matches, a non-matching definition, and HTTP 404 for unknown/foreign definition identifiers. API, data-model and interface documentation updated. No migration required.
+- Filters describe recorded grant provenance only; they do not infer hierarchy, validity, attendance or actual supervision. Focused local guarded validation pending.
