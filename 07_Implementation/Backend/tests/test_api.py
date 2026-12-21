@@ -20435,6 +20435,37 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert type_filtered_history.status_code == 200, type_filtered_history.text
     assert [row["id"] for row in type_filtered_history.json()] == [assignment_id]
 
+    machinery_type_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_type_id": machinery_type["id"], "include_history": True},
+    )
+    assert machinery_type_filtered_history.status_code == 200, machinery_type_filtered_history.text
+    assert {row["id"] for row in machinery_type_filtered_history.json()} == {
+        assignment_id, supervised_assignment.json()["id"]
+    }
+    _, other_machinery_type = _create_machinery_category_and_type(api_context)
+    other_type_history = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_type_id": other_machinery_type["id"], "include_history": True},
+    )
+    assert other_type_history.status_code == 200, other_type_history.text
+    assert other_type_history.json() == []
+    foreign_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_type_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_type_filter.status_code == 404
+
+    combined_type_filter = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_type_id": machinery_type["id"],
+                "assignment_type": "supervised", "include_history": True},
+    )
+    assert combined_type_filter.status_code == 200, combined_type_filter.text
+    assert [row["id"] for row in combined_type_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+
     invalid_assignment_type = client.get(
         company_history_url, headers=headers,
         params={"assignment_type": "temporary"},
