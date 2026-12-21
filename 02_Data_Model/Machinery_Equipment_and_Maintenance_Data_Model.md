@@ -2012,3 +2012,8 @@ The company-wide machinery operator assignment roster may filter by the exact `s
 ### Machinery operator roster authorisation project-scope filters
 
 The company-wide machinery operator assignment roster may filter by the exact `project_id` stored on the operator or nominated-supervisor authorisation grant. Project identifiers are validated within the requested company. The filter reports current grant scope metadata, including for historical assignment results; it does not infer project scope from assignment records, site locations or scope codes, and does not independently determine grant validity.
+
+
+### Machinery operator roster authorisation conditions and restrictions filters
+
+The company-wide machinery operator assignment roster can separately filter by case-insensitive substrings in the current `conditions` and `restrictions` text on the exact linked operator or nominated-supervisor authorisation grant. Whitespace-only values are rejected and wildcard characters are treated literally. These filters expose current stored grant text, including in historical assignment views. They do not reconstruct historical grant text, interpret the content as an operational rule, or independently determine authorisation validity.

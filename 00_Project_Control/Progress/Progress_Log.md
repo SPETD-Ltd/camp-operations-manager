@@ -2370,3 +2370,17 @@ A completed design does not automatically mean the software has been implemented
 - The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor project-scope filters, validated against the requested company and matched only against the `project_id` on the exact linked authorisation grant. No project scope is inferred from an assignment or site.
 - Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`, including operator and supervisor matches and unknown-project rejection.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.70s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+
+
+## 21 December 2026 — Machinery operator authorisation condition and restriction filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-condition-restriction-filters`; base: `feat/machinery-operator-authorisation-project-scope-filters`.
+- Added separate case-insensitive substring filters for the current `conditions` and `restrictions` text on the exact linked operator and nominated-supervisor authorisation grants. Whitespace-only values are rejected; SQL wildcard characters are treated literally. Historical assignment views use current stored grant text and do not imply historical reconstruction or independent validity assessment.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover both role paths, conditions and restrictions matches, a non-match and blank-value rejection. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-condition-restriction-filters`; base: `feat/machinery-operator-authorisation-project-scope-filters`.
+- The company-wide machinery operator assignment roster supports separate case-insensitive substring filters for current conditions and restrictions on the exact linked operator and nominated-supervisor authorisation grants. Whitespace-only values are rejected and SQL wildcard characters are treated literally. Historical assignment views use current grant text; no historical reconstruction or independent validity assessment is implied.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering both role paths, conditions/restrictions matches, a non-match and blank-value rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.28s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.

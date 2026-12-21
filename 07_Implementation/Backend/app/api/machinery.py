@@ -781,6 +781,10 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_effective_on_or_before: date | None = None,
     operator_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_conditions_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    supervisor_authorisation_conditions_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_restrictions_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    supervisor_authorisation_restrictions_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_scope_type: str | None = Query(default=None, pattern="^(activity|equipment_type|site|project)$"),
     supervisor_authorisation_scope_type: str | None = Query(default=None, pattern="^(activity|equipment_type|site|project)$"),
     operator_authorisation_scope_code: str | None = Query(default=None, min_length=1, max_length=200),
@@ -818,6 +822,17 @@ def list_company_machinery_operator_assignments(
     for label, value in (
         ("operator_authorisation_reason_contains", operator_authorisation_reason_contains),
         ("supervisor_authorisation_reason_contains", supervisor_authorisation_reason_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} filter must contain non-whitespace text.",
+            )
+    for label, value in (
+        ("operator_authorisation_conditions_contains", operator_authorisation_conditions_contains),
+        ("supervisor_authorisation_conditions_contains", supervisor_authorisation_conditions_contains),
+        ("operator_authorisation_restrictions_contains", operator_authorisation_restrictions_contains),
+        ("supervisor_authorisation_restrictions_contains", supervisor_authorisation_restrictions_contains),
     ):
         if value is not None and not value.strip():
             raise HTTPException(
@@ -1100,6 +1115,20 @@ def list_company_machinery_operator_assignments(
                     EmployeeOperationalAuthorisation.grant_reason.ilike(
                         f"%{escaped_value}%", escape="\\"
                     ),
+                )
+            ))
+    for grant_column, value, text_column in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_conditions_contains, EmployeeOperationalAuthorisation.conditions),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_conditions_contains, EmployeeOperationalAuthorisation.conditions),
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_restrictions_contains, EmployeeOperationalAuthorisation.restrictions),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_restrictions_contains, EmployeeOperationalAuthorisation.restrictions),
+    ):
+        if value is not None:
+            escaped_value = value.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    text_column.ilike(f"%{escaped_value}%", escape="\\")
                 )
             ))
     if asset_lifecycle_status is not None:
