@@ -2384,3 +2384,10 @@ A completed design does not automatically mean the software has been implemented
 - The company-wide machinery operator assignment roster supports separate case-insensitive substring filters for current conditions and restrictions on the exact linked operator and nominated-supervisor authorisation grants. Whitespace-only values are rejected and SQL wildcard characters are treated literally. Historical assignment views use current grant text; no historical reconstruction or independent validity assessment is implied.
 - Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering both role paths, conditions/restrictions matches, a non-match and blank-value rejection.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.28s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+
+
+## 21 December 2026 — Machinery operator authorisation supporting-assessment filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-assessment-evidence-filters`; base: `feat/machinery-operator-authorisation-condition-restriction-filters`.
+- Added separate `operator_authorisation_assessment_id` and `supervisor_authorisation_assessment_id` UUID filters to the company-wide machinery operator assignment roster. Each identifier must reference a competency assessment belonging to the requested company or the request returns HTTP 404. Matching is against `supporting_assessment_id` on the exact linked grant for that assignment role.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with operator and nominated-supervisor role matching and unknown-assessment rejection. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
