@@ -20682,6 +20682,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_effective_date.status_code == 422
 
+    operator_reason_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_reason_contains": "PRACTICAL MACHINERY",
+                "include_history": True},
+    )
+    assert operator_reason_filter.status_code == 200, operator_reason_filter.text
+    assert [row["id"] for row in operator_reason_filter.json()] == [assignment_id]
+    supervisor_reason_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_reason_contains": "practical machinery",
+                "include_history": True},
+    )
+    assert supervisor_reason_filter.status_code == 200, supervisor_reason_filter.text
+    assert [row["id"] for row in supervisor_reason_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_reason_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_reason_contains": "not present in the grant reason",
+                "include_history": True},
+    )
+    assert nonmatching_reason_filter.status_code == 200, nonmatching_reason_filter.text
+    assert nonmatching_reason_filter.json() == []
+    empty_reason_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_reason_contains": "   ",
+                "include_history": True},
+    )
+    assert empty_reason_filter.status_code == 422
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),

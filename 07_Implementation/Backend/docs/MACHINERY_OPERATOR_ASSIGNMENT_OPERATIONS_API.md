@@ -66,3 +66,8 @@ The company-wide roster accepts optional boolean filters `operator_authorisation
 ## Authorisation effective-date filters
 
 The company-wide roster accepts `operator_authorisation_effective_on_or_after`, `supervisor_authorisation_effective_on_or_after`, `operator_authorisation_effective_on_or_before` and `supervisor_authorisation_effective_on_or_before` as ISO dates. Each matches the exact linked grant's recorded `effective_start_date` inclusively against the supplied lower or upper bound. These remain current stored grant-date filters when assignment history is requested; they do not reconstruct historical grant metadata or independently recalculate validity. Invalid dates return HTTP 422.
+
+
+## Authorisation grant-reason filters
+
+The company-wide roster accepts optional `operator_authorisation_reason_contains` and `supervisor_authorisation_reason_contains` text filters (1–200 characters). Each performs a case-insensitive substring match against `grant_reason` on the exact authorisation grant linked to the corresponding assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. These filters expose current stored grant rationale, including for historical assignment results, and do not reconstruct historical grant text or independently determine grant validity.
