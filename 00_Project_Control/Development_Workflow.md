@@ -433,6 +433,13 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 ### Current feature — 21 December 2026
 
+- Branch: `feat/machinery-operator-assignment-history-filter`; base: `feat/machinery-operator-assignment-as-of-lookup`.
+- Scope: expose company-wide operator assignment history with employee and effective-time filters, including point-in-time lookup and half-open date-range overlap. The default view returns current assignments; `include_history=true` preserves full matching history.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with employee, point-in-time, date-range, empty-range, and timestamp/range validation.
+- Implementation and documentation committed; local validation pending. No migration required.
+
+### Current feature — 21 December 2026
+
 - Branch: `feat/machinery-operator-assignment-as-of-lookup`; base: `feat/machinery-supervisor-safety-restriction-gate`.
 - Scope: extend the asset-level operator-assignment read endpoint with an optional timezone-aware `as_of` timestamp. The default remains the current assignment view; historical point-in-time queries filter assignments by their recorded start/end interval. `include_history=true` continues to return all records and takes precedence over the point-in-time filter.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with active-at-time, before-start, after-end and naive-timestamp cases.

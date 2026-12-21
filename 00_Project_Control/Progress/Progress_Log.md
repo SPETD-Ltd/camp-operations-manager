@@ -2127,3 +2127,17 @@ A completed design does not automatically mean the software has been implemented
 - The asset-level operator-assignment read endpoint accepts an optional timezone-aware `as_of` timestamp. When history is not requested, it returns only assignments whose recorded interval contains that instant. Omitting the parameter preserves the current-assignment view; `include_history=true` returns the full history regardless of `as_of`. Invalid timezone-naive timestamps return HTTP 422.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover an instant during the assignment, before its start, after its end, and a timezone-naive timestamp.
 - No migration required. Focused local validation pending.
+
+
+## Machinery operator assignment history filtering — 21 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+- Added a company-wide, read-only operator assignment endpoint across machinery assets.
+- Supports employee filtering, timezone-aware point-in-time lookup, and half-open effective date-range overlap.
+- The default view returns assignments active now; `include_history=true` returns all matching history irrespective of temporal filters.
+- Preserves the distinction between an assignment record and actual attendance, physical presence, project allocation or work performed.
+- Reuses existing assignment records. No new table or migration.
+
+**Implementation:** `GET /companies/{company_id}/machinery/operator-assignments`; `list_company_machinery_operator_assignments`; regression in `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+
