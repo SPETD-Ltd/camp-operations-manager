@@ -61,3 +61,8 @@ The company-wide roster accepts optional `operator_authorisation_level` and `sup
 ## Authorisation expiry-presence filters
 
 The company-wide roster accepts optional boolean filters `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry`. `true` matches assignments whose exact linked operator or supervisor grant has a non-null current `expiry_date`; `false` matches only linked grants whose current `expiry_date` is null. Assignments without a grant linked for that role are not treated as grants without expiry. These filters expose current stored grant metadata, including for historical assignment results, and do not reconstruct historical expiry state or change grant validity/status.
+
+
+## Authorisation effective-date filters
+
+The company-wide roster accepts `operator_authorisation_effective_on_or_after`, `supervisor_authorisation_effective_on_or_after`, `operator_authorisation_effective_on_or_before` and `supervisor_authorisation_effective_on_or_before` as ISO dates. Each matches the exact linked grant's recorded `effective_start_date` inclusively against the supplied lower or upper bound. These remain current stored grant-date filters when assignment history is requested; they do not reconstruct historical grant metadata or independently recalculate validity. Invalid dates return HTTP 422.
