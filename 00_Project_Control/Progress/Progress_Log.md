@@ -2459,3 +2459,10 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.64s**.
 - Database safety check passed: database `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
 - Status: green; validation recorded on the feature branch.
+
+
+## 22 December 2026 — Machinery operator authorisation assessment level filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-assessment-level-filters`; base: `feat/machinery-operator-authorisation-assessment-method-filters`.
+- Added separate exact-match operator and nominated-supervisor assessment-level filters against `assessed_level` on the exact competency assessment referenced by each linked grant's `supporting_assessment_id`. Input is trimmed and normalized to uppercase, matching the assessment schema's normalized level representation; whitespace-only values return HTTP 422. Grants without linked assessments and assessments without an assessed level do not match.
+- Assessment levels remain evidence labels. No level hierarchy or authorisation decision is inferred. Regression covers both role paths, normalization, non-match and blank-value rejection. API and data-model documentation updated. No migration required. Focused guarded validation pending.
