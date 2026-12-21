@@ -770,6 +770,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_definition_id: UUID | None = None,
     operator_authorisation_assessment_id: UUID | None = None,
     supervisor_authorisation_assessment_id: UUID | None = None,
+    operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
+    supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -983,6 +985,23 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeOperationalAuthorisation.supporting_assessment_id == assessment_id,
+                )
+            ))
+    for grant_column, assessment_outcome in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_outcome),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_outcome),
+    ):
+        if assessment_outcome is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.outcome == assessment_outcome,
                 )
             ))
     if operator_authorisation_level is not None:
