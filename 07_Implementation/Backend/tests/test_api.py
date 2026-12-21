@@ -20806,6 +20806,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert unmatched_assessment_outcome_filter.status_code == 200, unmatched_assessment_outcome_filter.text
     assert unmatched_assessment_outcome_filter.json() == []
 
+    operator_assessment_method_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_method": "practical_demonstration",
+                "include_history": True},
+    )
+    assert operator_assessment_method_filter.status_code == 200, operator_assessment_method_filter.text
+    assert [row["id"] for row in operator_assessment_method_filter.json()] == [assignment_id]
+    supervisor_assessment_method_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_method": "practical_demonstration",
+                "include_history": True},
+    )
+    assert supervisor_assessment_method_filter.status_code == 200, supervisor_assessment_method_filter.text
+    assert [row["id"] for row in supervisor_assessment_method_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    unmatched_assessment_method_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_method": "direct_observation",
+                "include_history": True},
+    )
+    assert unmatched_assessment_method_filter.status_code == 200, unmatched_assessment_method_filter.text
+    assert unmatched_assessment_method_filter.json() == []
+    invalid_assessment_method_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_method": "informal_chat",
+                "include_history": True},
+    )
+    assert invalid_assessment_method_filter.status_code == 422
+
     operator_assessment_date_lower_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_assessed_on_or_after": today.isoformat(),
