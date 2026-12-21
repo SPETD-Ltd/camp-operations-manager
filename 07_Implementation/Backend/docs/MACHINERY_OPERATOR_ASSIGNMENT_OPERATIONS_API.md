@@ -34,3 +34,6 @@ No new tables or migrations. No payroll time capture, utilisation calculation, a
 
 
 The company-wide roster also supports `operator_is_active=true|false` to filter by the operator employee's current active/inactive employment record. This is a current employee-status filter, even when `include_history=true` is used; it does not rewrite or reinterpret the historical assignment lifecycle.
+
+
+The company-wide roster also supports `supervisor_is_active=true|false` to filter assignments by the nominated supervisor employee's current active/inactive employment record. This is a current-status filter, including when `include_history=true`; it does not imply historical employment status or prove that the nominated supervisor was physically present.
