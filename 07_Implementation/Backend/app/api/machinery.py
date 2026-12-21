@@ -791,6 +791,13 @@ def list_company_machinery_operator_assignments(
         ))
         if asset_exists is None:
             raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if machinery_type_id is not None:
+        type_exists = db.scalar(select(MachineryType.id).where(
+            MachineryType.id == machinery_type_id,
+            MachineryType.company_id == company_id,
+        ))
+        if type_exists is None:
+            raise HTTPException(status_code=404, detail="Machinery type not found.")
     if as_of is not None and (from_at is not None or to_at is not None):
         raise HTTPException(status_code=422, detail="Use either as_of or a date range, not both.")
     for label, value in (("as_of", as_of), ("from_at", from_at), ("to_at", to_at)):
