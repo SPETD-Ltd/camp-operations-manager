@@ -785,6 +785,19 @@ def list_company_machinery_operator_assignments(
 ):
     """List company machinery operator assignments, optionally filtered by operator and effective period."""
     require_company_permission(db, auth, company_id, "machinery.read")
+    for label, value in (
+        ("operator_authorisation_level", operator_authorisation_level),
+        ("supervisor_authorisation_level", supervisor_authorisation_level),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} filter must contain a non-whitespace authorisation level.",
+            )
+    if operator_authorisation_level is not None:
+        operator_authorisation_level = operator_authorisation_level.strip().upper()
+    if supervisor_authorisation_level is not None:
+        supervisor_authorisation_level = supervisor_authorisation_level.strip().upper()
     if employee_id is not None:
         employee_exists = db.scalar(select(Employee.id).where(
             Employee.id == employee_id, Employee.company_id == company_id
