@@ -834,6 +834,8 @@ def assign_machinery_operator(
         if not valid_operator_grants or payload.authorisation_id is None:
             raise HTTPException(status_code=409, detail="Independent and relief operators must have a selected current machinery-type authorisation.")
     if payload.assignment_type in {"supervised", "trainee"}:
+        if payload.supervisor_employee_id == employee.id:
+            raise HTTPException(status_code=409, detail="An operator cannot supervise their own machinery assignment.")
         supervisor = db.scalar(select(Employee).where(
             Employee.id == payload.supervisor_employee_id,
             Employee.company_id == company_id,

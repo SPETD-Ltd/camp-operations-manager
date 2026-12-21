@@ -1902,3 +1902,8 @@ The API exposes the latest recorded operational status and a paginated, newest-f
 ## Machinery operator assignment safety restriction gate
 
 Operator assignment creation must check current safety operational restrictions before accepting an assignment. Active or review-pending restrictions targeted at the proposed employee block assignment when they are of type `employee_task_restricted` or `activity_suspended`. Restrictions targeted at the machinery asset block assignment when they are of type `machinery_prohibited`. A non-null restriction scope code must match the machinery type code. The restriction must have been imposed by the proposed assignment period and must not have expired before that period begins. A matching restriction produces HTTP 409. This is an assignment-time control and does not replace the underlying safety restriction review or authorisation lifecycle.
+
+
+## Independent supervision of machinery operators
+
+A supervised or trainee machinery operator assignment must name a supervisor who is a different employee from the assigned operator. The supervisor must also be active and hold the required current authorisation for the machinery type and assignment period. Self-supervision is rejected by request-schema validation with HTTP 422; this prevents an operator from satisfying an independent oversight requirement by nominating themselves.
