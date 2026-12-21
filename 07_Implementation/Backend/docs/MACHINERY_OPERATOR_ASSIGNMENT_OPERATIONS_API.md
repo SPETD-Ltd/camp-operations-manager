@@ -71,3 +71,8 @@ The company-wide roster accepts `operator_authorisation_effective_on_or_after`, 
 ## Authorisation grant-reason filters
 
 The company-wide roster accepts optional `operator_authorisation_reason_contains` and `supervisor_authorisation_reason_contains` text filters (1–200 characters). Each performs a case-insensitive substring match against `grant_reason` on the exact authorisation grant linked to the corresponding assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. These filters expose current stored grant rationale, including for historical assignment results, and do not reconstruct historical grant text or independently determine grant validity.
+
+
+## Authorisation scope-type filters
+
+The company-wide roster accepts `operator_authorisation_scope_type` and `supervisor_authorisation_scope_type` with the exact values `activity`, `equipment_type`, `site` or `project`. Each matches the `scope_type` recorded on the exact linked authorisation grant for that assignment role. These filters expose current stored grant scope, including for historical assignment results; they do not infer scope from scope codes, sites, projects, machinery types or assignment context, and do not independently determine grant validity. Invalid values return HTTP 422.
