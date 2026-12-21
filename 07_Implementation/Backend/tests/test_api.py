@@ -20289,6 +20289,15 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert restricted_assignment.status_code == 409, restricted_assignment.text
 
+    self_supervised = client.post(
+        url, headers=headers,
+        json={"employee_id": employee_id, "assignment_type": "supervised",
+              "supervisor_employee_id": employee_id,
+              "start_at": now.isoformat()},
+    )
+    assert self_supervised.status_code == 409, self_supervised.text
+    assert "supervise their own" in self_supervised.json()["detail"].lower()
+
     assigned = client.post(
         url, headers=headers,
         json={"employee_id": employee_id, "assignment_type": "independent",
