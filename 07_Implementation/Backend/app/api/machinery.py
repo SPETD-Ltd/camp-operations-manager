@@ -778,6 +778,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_effective_on_or_after: date | None = None,
     operator_authorisation_effective_on_or_before: date | None = None,
     supervisor_authorisation_effective_on_or_before: date | None = None,
+    operator_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    supervisor_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
     asset_lifecycle_status: str | None = Query(default=None, pattern="^(active|retired|disposed|sold|lost)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
@@ -804,6 +806,15 @@ def list_company_machinery_operator_assignments(
         operator_authorisation_level = operator_authorisation_level.strip().upper()
     if supervisor_authorisation_level is not None:
         supervisor_authorisation_level = supervisor_authorisation_level.strip().upper()
+    for label, value in (
+        ("operator_authorisation_reason_contains", operator_authorisation_reason_contains),
+        ("supervisor_authorisation_reason_contains", supervisor_authorisation_reason_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} filter must contain non-whitespace text.",
+            )
     if employee_id is not None:
         employee_exists = db.scalar(select(Employee.id).where(
             Employee.id == employee_id, Employee.company_id == company_id
@@ -995,6 +1006,20 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     date_predicate,
+                )
+            ))
+    for grant_column, value in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_reason_contains),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_reason_contains),
+    ):
+        if value is not None:
+            escaped_value = value.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeOperationalAuthorisation.grant_reason.ilike(
+                        f"%{escaped_value}%", escape="\\"
+                    ),
                 )
             ))
     if asset_lifecycle_status is not None:
