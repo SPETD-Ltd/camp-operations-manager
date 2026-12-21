@@ -1952,3 +1952,8 @@ The company-wide operator assignment roster may be filtered by the nominated sup
 ## Machinery operator assignment authorisation provenance filters
 
 The company-wide operator assignment roster may be filtered by the authorisation record linked to the operator (`authorisation_id`) or the nominated supervisor (`supervisor_authorisation_id`). Each filter is company-scoped and matches the exact authorisation identifier persisted on the assignment. These read filters expose recorded provenance; they do not independently recalculate grant validity at the current date or historical assignment date, and do not establish attendance or actual supervision.
+
+
+## Machinery operator roster current authorisation-status filters
+
+The company-wide operator assignment roster may filter by the current stored status of the operator's linked authorisation record or the nominated supervisor's linked authorisation record. Supported statuses are `active`, `suspended` and `withdrawn`. These filters read the present status on the recorded grant, including when historical assignments are retrieved. They do not reconstruct past grant status, treat an expired date as a status value, or independently recalculate assignment validity at the time of assignment.
