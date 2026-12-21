@@ -20467,6 +20467,31 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         supervised_assignment.json()["id"]
     ]
 
+    operator_authorisation_history = client.get(
+        company_history_url, headers=headers,
+        params={"authorisation_id": grant.json()["id"], "include_history": True},
+    )
+    assert operator_authorisation_history.status_code == 200, operator_authorisation_history.text
+    assert [row["id"] for row in operator_authorisation_history.json()] == [assignment_id]
+    supervisor_authorisation_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_id": grant.json()["id"], "include_history": True},
+    )
+    assert supervisor_authorisation_history.status_code == 200, supervisor_authorisation_history.text
+    assert [row["id"] for row in supervisor_authorisation_history.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    foreign_operator_authorisation_filter = client.get(
+        company_history_url, headers=headers,
+        params={"authorisation_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_operator_authorisation_filter.status_code == 404
+    foreign_supervisor_authorisation_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_supervisor_authorisation_filter.status_code == 404
+
     invalid_assignment_type = client.get(
         company_history_url, headers=headers,
         params={"assignment_type": "temporary"},

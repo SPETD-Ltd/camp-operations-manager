@@ -37,3 +37,6 @@ The company-wide roster also supports `operator_is_active=true|false` to filter 
 
 
 The company-wide roster also supports `supervisor_is_active=true|false` to filter assignments by the nominated supervisor employee's current active/inactive employment record. This is a current-status filter, including when `include_history=true`; it does not imply historical employment status or prove that the nominated supervisor was physically present.
+
+
+The company-wide roster also accepts `authorisation_id` and `supervisor_authorisation_id` filters. Each identifier must reference an authorisation record belonging to the requested company or the request returns HTTP 404. The first matches the operator's recorded authorisation; the second matches the nominated supervisor's recorded authorisation. These filters identify the evidence linked to an assignment and do not independently recalculate authorisation validity or imply attendance or supervision.

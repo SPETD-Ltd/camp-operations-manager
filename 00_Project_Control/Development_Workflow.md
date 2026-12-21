@@ -497,3 +497,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 10.72s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: pending creation; target `feat/machinery-operator-active-roster-filter`.
 - Continue sequentially with a focused roster/read feature grounded in existing employee and assignment records. Do not infer attendance, physical presence, authorisation hierarchy or actual supervision.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-roster-filters`; base: `feat/machinery-operator-supervisor-activity-filter`.
+- Scope: add exact recorded authorisation filters to the company-wide machinery operator assignment roster: `authorisation_id` for the operator and `supervisor_authorisation_id` for the nominated supervisor. Both identifiers are validated against authorisation records in the requested company; unknown or foreign identifiers return HTTP 404.
+- The filters expose persisted assignment provenance only. They do not recalculate current or historical grant validity and do not imply attendance or actual supervision.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with positive operator/supervisor authorisation matches and unknown identifier rejection. No migration required. Focused local guarded validation pending.

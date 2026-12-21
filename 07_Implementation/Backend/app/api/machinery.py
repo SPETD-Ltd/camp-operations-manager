@@ -762,6 +762,8 @@ def list_company_machinery_operator_assignments(
     machinery_type_id: UUID | None = None,
     operator_is_active: bool | None = None,
     supervisor_is_active: bool | None = None,
+    authorisation_id: UUID | None = None,
+    supervisor_authorisation_id: UUID | None = None,
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
     from_at: datetime | None = None,
@@ -793,6 +795,20 @@ def list_company_machinery_operator_assignments(
         ))
         if asset_exists is None:
             raise HTTPException(status_code=404, detail="Machinery asset not found.")
+    if authorisation_id is not None:
+        authorisation_exists = db.scalar(select(EmployeeOperationalAuthorisation.id).where(
+            EmployeeOperationalAuthorisation.id == authorisation_id,
+            EmployeeOperationalAuthorisation.company_id == company_id,
+        ))
+        if authorisation_exists is None:
+            raise HTTPException(status_code=404, detail="Operator authorisation not found.")
+    if supervisor_authorisation_id is not None:
+        supervisor_authorisation_exists = db.scalar(select(EmployeeOperationalAuthorisation.id).where(
+            EmployeeOperationalAuthorisation.id == supervisor_authorisation_id,
+            EmployeeOperationalAuthorisation.company_id == company_id,
+        ))
+        if supervisor_authorisation_exists is None:
+            raise HTTPException(status_code=404, detail="Supervisor authorisation not found.")
     if machinery_type_id is not None:
         type_exists = db.scalar(select(MachineryType.id).where(
             MachineryType.id == machinery_type_id,
@@ -833,6 +849,12 @@ def list_company_machinery_operator_assignments(
                 Employee.is_active.is_(supervisor_is_active),
             )
         ))
+    if authorisation_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id == authorisation_id)
+    if supervisor_authorisation_id is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.supervisor_authorisation_id == supervisor_authorisation_id
+        )
     if machinery_type_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id.in_(
             select(MachineryAsset.id).where(

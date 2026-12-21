@@ -1410,3 +1410,6 @@ The company-wide operator assignment roster should allow authorised users to inc
 ## Machinery operator roster supervisor employment-status filter
 
 The company-wide operator assignment roster should allow authorised users to filter assignments by whether the nominated supervisor's employee record is currently active or inactive. When historical assignments are shown, the interface must identify this as the supervisor's current status, not their employment status at the historical assignment date. It must not present the assignment as proof of physical presence or actual direct supervision.
+
+
+The company-wide machinery operator assignment roster should allow authorised users to filter by the exact operator authorisation record or nominated supervisor authorisation record linked to an assignment. The interface should label these as recorded authorisation evidence, not as a live validity determination. Filters must remain company-scoped and must not imply attendance or actual supervision.
