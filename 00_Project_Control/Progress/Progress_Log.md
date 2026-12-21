@@ -2391,3 +2391,11 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-assessment-evidence-filters`; base: `feat/machinery-operator-authorisation-condition-restriction-filters`.
 - Added separate `operator_authorisation_assessment_id` and `supervisor_authorisation_assessment_id` UUID filters to the company-wide machinery operator assignment roster. Each identifier must reference a competency assessment belonging to the requested company or the request returns HTTP 404. Matching is against `supporting_assessment_id` on the exact linked grant for that assignment role.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with operator and nominated-supervisor role matching and unknown-assessment rejection. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validation completed
+
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
+- Result: **1 passed, 252 deselected in 12.61s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: green; validation recorded on the feature branch.
