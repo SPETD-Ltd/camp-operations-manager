@@ -1889,3 +1889,11 @@ The API exposes the latest recorded operational status and a paginated, newest-f
 - Manual meter-reading creation may record `manual`, `service_report` or `import` sources.
 - A caller cannot label a reading as `telematics` through the manual API. Telematics observations must enter through a dedicated ingestion process so that source attribution is not asserted without ingestion provenance.
 - Telematics ingestion remains outstanding; the source value remains part of the shared meter-reading contract for that future integration.
+
+
+### Machinery operator assignment safety gate — 21 December 2026
+
+- Operator assignment creation checks current safety restrictions before evaluating authorisation grants.
+- Active and review-pending employee-targeted task restrictions and activity suspensions block the affected employee from machinery operator assignment. Active machine-targeted machinery-prohibited restrictions block assignments to the affected asset.
+- Restriction scope codes, when present, are matched to the machinery type code; restrictions must overlap the proposed assignment period.
+- The restriction is enforced at assignment creation and does not replace ongoing safety review or restriction management.
