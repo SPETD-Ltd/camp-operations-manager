@@ -1882,3 +1882,10 @@ The append-only machinery location event stream is exposed through a point-in-ti
 ## Machinery operational-status history lookup
 
 The API exposes the latest recorded operational status and a paginated, newest-first status history for each machine. The current/as-of endpoint accepts an optional timezone-aware `at` timestamp and returns the latest status event effective at or before that instant, or `null` before the first event. The read-only endpoints reuse the append-only operational status event stream and do not change readiness, assignments or technical restrictions. Both endpoints require company-scoped `machinery.read` permission.
+
+
+### Meter-reading source boundary — 21 December 2026
+
+- Manual meter-reading creation may record `manual`, `service_report` or `import` sources.
+- A caller cannot label a reading as `telematics` through the manual API. Telematics observations must enter through a dedicated ingestion process so that source attribution is not asserted without ingestion provenance.
+- Telematics ingestion remains outstanding; the source value remains part of the shared meter-reading contract for that future integration.

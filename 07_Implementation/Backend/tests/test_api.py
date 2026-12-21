@@ -747,6 +747,15 @@ def test_project_date_update_cannot_create_invalid_range(
     )
     assert invalid.status_code == 422
 
+    telematics = client.post(
+        base_url, headers=headers,
+        json={"meter_type": "hour_meter", "reading_value": "130", "unit": "hours",
+              "reading_at": (second_at + timedelta(hours=1)).isoformat(),
+              "source": "telematics"},
+    )
+    assert telematics.status_code == 409, telematics.text
+    assert "telematics ingestion" in telematics.json()["detail"].lower()
+
 
 def test_organisation_read_permission_does_not_allow_changes(api_context):
     from sqlalchemy import delete, select
