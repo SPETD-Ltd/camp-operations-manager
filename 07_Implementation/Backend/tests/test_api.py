@@ -20396,6 +20396,24 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "grant_reason": "Approved following practical machinery assessment."},
     )
     assert supervised_grant.status_code == 201, supervised_grant.text
+    with SessionLocal() as db:
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id.in_([
+                uuid.UUID(grant.json()["id"]), uuid.UUID(supervised_grant.json()["id"]),
+            ]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+            EmployeeOperationalAuthorisation.conditions: "Pre-start inspection and direct supervisor briefing required",
+            EmployeeOperationalAuthorisation.restrictions: "No night operation; avoid unstable ground",
+        }, synchronize_session=False)
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(supervised_grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+            EmployeeOperationalAuthorisation.conditions: "Supervised operation until practical review",
+            EmployeeOperationalAuthorisation.restrictions: "No operation on saturated ground",
+        })
+        db.commit()
     supervised_assignment = client.post(
         url, headers=headers,
         json={"employee_id": supervised_operator.json()["id"],
@@ -20711,6 +20729,54 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert empty_reason_filter.status_code == 422
+
+    operator_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_conditions_contains": "PRE-START INSPECTION",
+                "include_history": True},
+    )
+    assert operator_conditions_filter.status_code == 200, operator_conditions_filter.text
+    assert [row["id"] for row in operator_conditions_filter.json()] == [assignment_id]
+    supervisor_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_conditions_contains": "pre-start inspection",
+                "include_history": True},
+    )
+    assert supervisor_conditions_filter.status_code == 200, supervisor_conditions_filter.text
+    assert [row["id"] for row in supervisor_conditions_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    operator_restrictions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_restrictions_contains": "saturated ground",
+                "include_history": True},
+    )
+    assert operator_restrictions_filter.status_code == 200, operator_restrictions_filter.text
+    assert [row["id"] for row in operator_restrictions_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    supervisor_restrictions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_restrictions_contains": "NIGHT OPERATION",
+                "include_history": True},
+    )
+    assert supervisor_restrictions_filter.status_code == 200, supervisor_restrictions_filter.text
+    assert [row["id"] for row in supervisor_restrictions_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_conditions_contains": "not in the conditions",
+                "include_history": True},
+    )
+    assert nonmatching_conditions_filter.status_code == 200, nonmatching_conditions_filter.text
+    assert nonmatching_conditions_filter.json() == []
+    blank_restrictions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_restrictions_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_restrictions_filter.status_code == 422
 
     operator_scope_type_filter = client.get(
         company_history_url, headers=headers,
