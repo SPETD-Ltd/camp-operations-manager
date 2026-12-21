@@ -91,3 +91,8 @@ The company-wide roster accepts `operator_authorisation_scope_code` and `supervi
 ## Authorisation site-scope filters
 
 The company-wide roster accepts optional `operator_authorisation_site_id` and `supervisor_authorisation_site_id` UUID filters. Each site must belong to the requested company or the request returns HTTP 404. The filter matches the `site_id` stored on the exact linked authorisation grant for that assignment role. These filters expose current grant scope metadata, including for historical assignment results; they do not infer site scope from assignment location, project location or scope codes, and do not independently determine grant validity.
+
+
+## Authorisation project-scope filters
+
+The company-wide roster accepts optional `operator_authorisation_project_id` and `supervisor_authorisation_project_id` UUID filters. Each project must belong to the requested company or the request returns HTTP 404. The filter matches the `project_id` stored on the exact linked authorisation grant for that assignment role. These filters expose current grant scope metadata, including for historical assignment results; they do not infer project scope from assignment records, site locations or scope codes, and do not independently determine grant validity.
