@@ -1933,3 +1933,7 @@ The asset-level operator-assignment read endpoint supports an optional timezone-
 ## Machinery operator assignment supervisor roster filter
 
 The company-wide operator assignment history endpoint supports an optional supervisor employee filter. The supplied supervisor must belong to the same company; an unknown or foreign employee identifier returns HTTP 404. The filter selects assignments attributed to that nominated supervisor and can be combined with operator, asset, assignment type and effective-time filters. It does not establish that the supervisor was physically present or that direct supervision actually occurred.
+
+## Machinery operator roster machinery-type filter
+
+The company-wide operator assignment roster accepts an optional `machinery_type_id`. The type must belong to the requested company; an unknown or foreign type returns HTTP 404. Results are selected through the assigned asset's machinery type, so the filter works across multiple assets and combines with operator, supervisor, asset, assignment-type and effective-time filters. Historical assignments remain discoverable even if a machinery type is no longer active. This is a read-only classification filter and does not infer competence, authorisation level, attendance or physical presence.
