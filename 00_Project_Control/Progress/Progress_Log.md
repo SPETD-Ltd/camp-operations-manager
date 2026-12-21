@@ -2141,3 +2141,16 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `GET /companies/{company_id}/machinery/operator-assignments`; `list_company_machinery_operator_assignments`; regression in `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
 
+
+
+## Machinery operator assignment roster filters — 21 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+- Extended company-wide operator assignment history filtering with machinery asset and assignment type.
+- Asset IDs are validated within the company before filtering; assignment type accepts only the four persisted assignment categories.
+- Filters combine with employee and effective-time filters without changing assignment lifecycle or implying attendance.
+- No migration required.
+
+**Implementation:** `GET /companies/{company_id}/machinery/operator-assignments`; regression in `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+

@@ -757,6 +757,8 @@ def _require_no_operator_safety_restrictions(
 def list_company_machinery_operator_assignments(
     company_id: UUID,
     employee_id: UUID | None = None,
+    machinery_asset_id: UUID | None = None,
+    assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
     from_at: datetime | None = None,
     to_at: datetime | None = None,
@@ -774,6 +776,13 @@ def list_company_machinery_operator_assignments(
         ))
         if employee_exists is None:
             raise HTTPException(status_code=404, detail="Operator employee not found.")
+    if machinery_asset_id is not None:
+        asset_exists = db.scalar(select(MachineryAsset.id).where(
+            MachineryAsset.id == machinery_asset_id,
+            MachineryAsset.company_id == company_id,
+        ))
+        if asset_exists is None:
+            raise HTTPException(status_code=404, detail="Machinery asset not found.")
     if as_of is not None and (from_at is not None or to_at is not None):
         raise HTTPException(status_code=422, detail="Use either as_of or a date range, not both.")
     for label, value in (("as_of", as_of), ("from_at", from_at), ("to_at", to_at)):
@@ -787,6 +796,10 @@ def list_company_machinery_operator_assignments(
     )
     if employee_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.employee_id == employee_id)
+    if machinery_asset_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id == machinery_asset_id)
+    if assignment_type is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.assignment_type == assignment_type)
     if not include_history:
         if as_of is not None:
             stmt = stmt.where(
