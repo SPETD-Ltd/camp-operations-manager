@@ -746,7 +746,7 @@ def _require_no_operator_safety_restrictions(
     if restrictions is not None:
         raise HTTPException(
             status_code=409,
-            detail="An active safety restriction prevents this operator assignment for the selected employee or machinery.",
+            detail="An active safety restriction prevents this machinery assignment for the selected employee or machinery.",
         )
 
 
@@ -842,6 +842,9 @@ def assign_machinery_operator(
         ).with_for_update())
         if supervisor is None or not supervisor.is_active:
             raise HTTPException(status_code=409, detail="The nominated supervisor must be an active employee of this company.")
+        _require_no_operator_safety_restrictions(
+            db, company_id, supervisor.id, asset_id, machinery_type, payload.start_at, payload.end_at
+        )
         supervisor_grants = _valid_operator_authorisations(
             db, company_id, supervisor.id, machinery_type, payload.start_at, payload.end_at
         )
