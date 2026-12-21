@@ -2017,3 +2017,8 @@ The company-wide machinery operator assignment roster may filter by the exact `p
 ### Machinery operator roster authorisation conditions and restrictions filters
 
 The company-wide machinery operator assignment roster can separately filter by case-insensitive substrings in the current `conditions` and `restrictions` text on the exact linked operator or nominated-supervisor authorisation grant. Whitespace-only values are rejected and wildcard characters are treated literally. These filters expose current stored grant text, including in historical assignment views. They do not reconstruct historical grant text, interpret the content as an operational rule, or independently determine authorisation validity.
+
+
+### Machinery operator roster authorisation supporting-assessment filters
+
+The company-wide machinery operator assignment roster may filter by the exact `supporting_assessment_id` recorded on the linked operator or nominated-supervisor authorisation grant. Assessment identifiers are validated within the requested company. The filters report current grant-to-assessment evidence links, including in historical assignment views; they do not infer evidence from other assessments or convert competency outcomes into authorisation decisions.
