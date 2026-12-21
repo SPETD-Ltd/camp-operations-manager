@@ -40,3 +40,6 @@ The company-wide roster also supports `supervisor_is_active=true|false` to filte
 
 
 The company-wide roster also accepts `authorisation_id` and `supervisor_authorisation_id` filters. Each identifier must reference an authorisation record belonging to the requested company or the request returns HTTP 404. The first matches the operator's recorded authorisation; the second matches the nominated supervisor's recorded authorisation. These filters identify the evidence linked to an assignment and do not independently recalculate authorisation validity or imply attendance or supervision.
+
+
+The company-wide roster also accepts `operator_authorisation_status` and `supervisor_authorisation_status`, each restricted to `active`, `suspended` or `withdrawn`. These filters match the current status stored on the exact authorisation record linked to the assignment. They remain current grant-status filters when `include_history=true`; they do not reconstruct grant status at the historical assignment date, treat expiry as a status, or independently determine whether an assignment was valid when made.
