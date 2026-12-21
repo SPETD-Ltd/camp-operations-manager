@@ -2120,3 +2120,10 @@ A completed design does not automatically mean the software has been implemented
 - Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
 - Result: **1 passed, 252 deselected in 9.15s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR target: `feat/machinery-operator-independent-supervisor-gate`.
+
+## 21 December 2026 — Machinery operator assignment point-in-time lookup (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-as-of-lookup`; base: `feat/machinery-supervisor-safety-restriction-gate`.
+- The asset-level operator-assignment read endpoint accepts an optional timezone-aware `as_of` timestamp. When history is not requested, it returns only assignments whose recorded interval contains that instant. Omitting the parameter preserves the current-assignment view; `include_history=true` returns the full history regardless of `as_of`. Invalid timezone-naive timestamps return HTTP 422.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover an instant during the assignment, before its start, after its end, and a timezone-naive timestamp.
+- No migration required. Focused local validation pending.
