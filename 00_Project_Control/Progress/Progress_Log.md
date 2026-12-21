@@ -2308,3 +2308,10 @@ A completed design does not automatically mean the software has been implemented
 - Regression covers both role-specific matches, case-insensitive matching, a non-match and whitespace-only validation. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
 
 - Focused local validation: `tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed (1 passed, 252 deselected in 12.02s). Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
+
+
+## 21 December 2026 — Machinery operator authorisation scope-type filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-scope-type-filters`; base: `feat/machinery-operator-authorisation-assessment-filters`.
+- Added separate operator and nominated-supervisor exact-match filters for the linked grant's current `scope_type`: activity, equipment_type, site or project.
+- Regression covers both role-specific equipment-type matches, a non-matching scope and invalid-value validation. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
