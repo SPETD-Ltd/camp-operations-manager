@@ -101,3 +101,8 @@ The company-wide roster accepts optional `operator_authorisation_project_id` and
 ## Authorisation condition and restriction filters
 
 The company-wide roster accepts four optional case-insensitive substring filters against the current text stored on the exact linked grant: `operator_authorisation_conditions_contains`, `supervisor_authorisation_conditions_contains`, `operator_authorisation_restrictions_contains` and `supervisor_authorisation_restrictions_contains`. Whitespace-only values return HTTP 422. SQL wildcard characters are treated literally. These filters expose current grant text, including for historical assignment results; they do not reconstruct historical grant text, interpret the content, or independently determine authorisation validity.
+
+
+## Authorisation supporting-assessment filters
+
+The company-wide roster accepts optional `operator_authorisation_assessment_id` and `supervisor_authorisation_assessment_id` UUID filters. Each identifier must reference a competency assessment belonging to the requested company or the request returns HTTP 404. The filter matches only when that exact assessment is recorded as `supporting_assessment_id` on the authorisation grant linked to the corresponding assignment role. It does not infer evidence from other assessments or treat an assessment as an authorisation decision. Historical assignment views expose the current supporting-assessment link stored on the grant.
