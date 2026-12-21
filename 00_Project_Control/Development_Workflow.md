@@ -24,6 +24,24 @@ The priority is to build new functionality and move the project forward. Auditin
 9. **Use local tests as the only test execution during this phase.** GitHub Actions free allowance is exhausted. Run tests only on the user's local machine using the guarded local test runners. Do not run, dispatch, re-run, request, or otherwise attempt tests or CI workflows on GitHub. Do not use GitHub Actions as a verification step, and do not ask the user to inspect or report GitHub workflow results. Treat Actions allowance failures as expected and irrelevant to feature acceptance. Avoid any unnecessary action that would trigger additional workflow runs or notification emails.
 10. **Do not merge during this phase.** Keep feature pull requests as drafts, open and unmerged.
 
+## Delegated development authority and client handoff boundary
+
+The user has delegated the technical development process to ChatGPT until the project reaches the client-side implementation stage involving printable forms and operational dashboards.
+
+Within the established product scope, architecture decisions, data-model boundaries, safety constraints and recorded business decisions, ChatGPT may independently:
+- Select and sequence the next backend/database feature from the project control documents and verified dependencies.
+- Design and implement migrations, models, services, APIs, permissions, database safeguards and focused regression coverage.
+- Create and use feature branches and detached worktrees.
+- Update technical documentation, the database completion tracker and the progress log.
+- Commit and push completed implementation and validation records, and create stacked draft pull requests against the correct preceding feature branch.
+- Continue to the next feature after a green local test without asking for permission or sending unnecessary progress messages.
+
+The user runs the requested guarded local tests and supplies their results. A green focused test is the acceptance checkpoint for that feature during this development phase. Do not audit, reopen or retest green work merely for reassurance. Fix genuine failures and regressions when they arise.
+
+This delegation does not authorise changing agreed product boundaries, inventing unresolved business rules, destructive production-data changes, enabling unfinished production sync/client capabilities, or merging draft pull requests. Ask the user only when a material product decision or genuine blocker cannot be resolved from the existing records.
+
+Continue backend and database development until the work reaches the client implementation stage for printable forms and dashboards. Stop at that handoff point and obtain the user's direction before beginning that client-facing phase.
+
 ## January 2027 phase: Independent audit and hardening
 
 When the user's Desktop Commander allowance is available again, change from development-first mode to the planned audit and hardening phase.
