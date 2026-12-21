@@ -1124,11 +1124,11 @@ def list_company_machinery_operator_assignments(
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_restrictions_contains, EmployeeOperationalAuthorisation.restrictions),
     ):
         if value is not None:
-            escaped_value = value.strip().replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+            escaped_value = value.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    text_column.ilike(f"%{escaped_value}%", escape="\\\\")
+                    text_column.ilike(f"%{escaped_value}%", escape="\\")
                 )
             ))
     if asset_lifecycle_status is not None:
