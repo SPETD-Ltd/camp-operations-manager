@@ -1987,3 +1987,8 @@ The machinery operator assignment roster can filter against the recorded `effect
 ### Machinery operator roster authorisation grant-reason filters
 
 The company-wide machinery operator assignment roster may filter by a case-insensitive substring of the `grant_reason` stored on the exact linked operator or nominated-supervisor authorisation grant. These filters expose current stored grant rationale, including in historical assignment views. They do not reconstruct historical grant text or independently assess authorisation validity. Whitespace-only filter values are rejected, and wildcard characters are treated literally.
+
+
+### Machinery operator roster authorisation scope-type filters
+
+The company-wide machinery operator assignment roster can filter separately by the current stored `scope_type` on the exact linked operator or nominated-supervisor authorisation grant. Supported values are `activity`, `equipment_type`, `site` and `project`. These filters do not infer scope from other grant fields or assignment context, and do not independently determine grant validity.
