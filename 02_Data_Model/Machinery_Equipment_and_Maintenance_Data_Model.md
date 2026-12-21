@@ -1914,3 +1914,7 @@ A supervised or trainee machinery operator assignment must name a supervisor who
 - A supervised or trainee operator assignment must not nominate an employee whose active or review-pending employee-targeted task restriction or activity suspension applies to the machinery type and overlaps the assignment period.
 - The supervisor is checked using the same employee restriction scope and effective-date rules as the assigned operator. A matching restriction blocks assignment creation with HTTP 409, even when the supervisor otherwise holds a valid current machinery authorisation.
 - This supervisor check supplements, and does not replace, the separate-employee, active-employee and current machinery-type authorisation requirements.
+
+## Machinery operator assignment point-in-time lookup
+
+The asset-level operator-assignment read endpoint supports an optional timezone-aware `as_of` timestamp. Without `include_history=true`, it returns only assignments whose start/end interval contains that instant. Omitting `as_of` preserves the current-assignment view. A timestamp without a timezone is rejected. Setting `include_history=true` returns the full assignment history regardless of `as_of`; pagination and company/asset scoping remain in force. This is a read-only view over existing assignment records and does not infer actual attendance or prove that an assigned operator was physically present.
