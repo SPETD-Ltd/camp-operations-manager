@@ -353,3 +353,15 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operations development on a new branch stacked on `feat/machinery-meter-entry-uses-effective-corrections`. Select a focused, evidence-backed meter-reading control without reopening completed correction validation or inventing unresolved readiness procedures.
+
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-meter-telematics-source-gate`; base: `feat/machinery-meter-entry-uses-effective-corrections`.
+- Scope: prevent the manual meter-reading endpoint from accepting `source=telematics` until a dedicated ingestion process supplies verifiable provenance. Manual, service-report and import sources remain accepted. The data-model document records this source boundary.
+- Regression: extends `test_new_meter_reading_validates_against_corrected_effective_values` with a rejection case for telematics-labelled manual submissions.
+- Local validation: pending.
+
+### Next feature
+
+- Continue machinery meter controls on a new branch stacked on `feat/machinery-meter-telematics-source-gate`, selecting the next focused control supported by the existing meter data contract.
