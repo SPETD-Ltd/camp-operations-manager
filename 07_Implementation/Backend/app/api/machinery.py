@@ -910,6 +910,11 @@ def record_machinery_meter_reading(
             status_code=422,
             detail=f"This asset requires meter type '{expected_meter_type}'.",
         )
+    if payload.source == "telematics":
+        raise HTTPException(
+            status_code=409,
+            detail="Telematics readings must be submitted through the telematics ingestion process.",
+        )
     readings = db.scalars(
         select(MachineryMeterReading).where(
             MachineryMeterReading.company_id == company_id,
