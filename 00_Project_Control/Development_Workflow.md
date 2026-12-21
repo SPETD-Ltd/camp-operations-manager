@@ -375,3 +375,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k new_meter_reading_validates_against_corrected_effective_values -q` — **1 passed, 252 deselected in 12.65s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - No migration required.
 - Draft PR: pending creation; target `feat/machinery-meter-entry-uses-effective-corrections`.
+
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-safety-restriction-gate`; base: `feat/machinery-meter-telematics-source-gate`.
+- Operator assignment creation rejects active/review-pending employee task restrictions or activity suspensions targeted at the employee, and machinery-prohibited restrictions targeted at the asset. Scope codes are matched to the machinery type and restriction dates must overlap the proposed assignment period.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with an employee-targeted safety restriction case.
+- Local validation pending; no schema change or migration intended.
