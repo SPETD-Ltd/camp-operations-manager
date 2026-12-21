@@ -2329,3 +2329,11 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-scope-code-filters`; base: `feat/machinery-operator-authorisation-scope-type-filters`.
 - Added separate exact, case-sensitive `operator_authorisation_scope_code` and `supervisor_authorisation_scope_code` filters (1–100 characters) against the current `scope_code` on the exact linked grant. Scope codes remain company-defined values and are not interpreted or normalized by the roster.
 - Regression covers operator and supervisor matches, a non-match and whitespace-only validation. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+
+## 21 December 2026 — Machinery operator authorisation scope-code filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-scope-code-filters`; base: `feat/machinery-operator-authorisation-scope-type-filters`.
+- Added separate operator and nominated-supervisor exact-match filters for the linked grant's current `scope_code`. Leading/trailing whitespace is trimmed; whitespace-only values return HTTP 422.
+- Regression covers both role-specific matches, a non-match and blank input. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
