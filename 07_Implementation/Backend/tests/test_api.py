@@ -20281,7 +20281,28 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             employee_id=uuid.UUID(restricted_employee.json()["id"]),
         ))
         db.commit()
+    restricted_supervisor_grant = client.post(
+        f"/api/v1/companies/{company_id}/employees/{restricted_employee.json()['id']}/authorisations",
+        headers=headers,
+        json={"authorisation_definition_id": definition_id,
+              "scope_code": machinery_type["code"],
+              "authorisation_level": "independent",
+              "effective_start_date": today.isoformat(),
+              "expiry_date": (today + timedelta(days=30)).isoformat(),
+              "grant_reason": "Approved following practical machinery assessment."},
+    )
+    assert restricted_supervisor_grant.status_code == 201, restricted_supervisor_grant.text
     url = f"/api/v1/companies/{company_id}/machinery/assets/{asset.json()['id']}/operator-assignments"
+    restricted_supervisor_assignment = client.post(
+        url, headers=headers,
+        json={"employee_id": employee_id, "assignment_type": "supervised",
+              "supervisor_employee_id": restricted_employee.json()["id"],
+              "supervisor_authorisation_id": restricted_supervisor_grant.json()["id"],
+              "start_at": (now + timedelta(minutes=1)).isoformat()},
+    )
+    assert restricted_supervisor_assignment.status_code == 409, restricted_supervisor_assignment.text
+    assert "active safety restriction" in restricted_supervisor_assignment.json()["detail"].lower()
+
     restricted_assignment = client.post(
         url, headers=headers,
         json={"employee_id": restricted_employee.json()["id"],
