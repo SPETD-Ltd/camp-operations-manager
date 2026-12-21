@@ -772,6 +772,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_id: UUID | None = None,
     operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
+    operator_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
+    supervisor_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
     operator_authorisation_assessment_assessed_on_or_after: date | None = None,
     operator_authorisation_assessment_assessed_on_or_before: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_after: date | None = None,
@@ -1015,6 +1017,23 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeCompetencyAssessment.outcome == assessment_outcome,
+                )
+            ))
+    for grant_column, assessment_method in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_method),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_method),
+    ):
+        if assessment_method is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.assessment_method == assessment_method,
                 )
             ))
     for grant_column, lower_date, upper_date in (
