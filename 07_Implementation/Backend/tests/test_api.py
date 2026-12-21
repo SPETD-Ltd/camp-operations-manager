@@ -20518,6 +20518,34 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_authorisation_status.status_code == 422
 
+    operator_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_level": "independent", "include_history": True},
+    )
+    assert operator_level_filter.status_code == 200, operator_level_filter.text
+    assert {row["id"] for row in operator_level_filter.json()} == {
+        assignment_id, supervised_assignment.json()["id"]
+    }
+    supervisor_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_level": "independent", "include_history": True},
+    )
+    assert supervisor_level_filter.status_code == 200, supervisor_level_filter.text
+    assert [row["id"] for row in supervisor_level_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_operator_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_level": "trainee", "include_history": True},
+    )
+    assert nonmatching_operator_level_filter.status_code == 200
+    assert nonmatching_operator_level_filter.json() == []
+    empty_operator_level_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_level": "", "include_history": True},
+    )
+    assert empty_operator_level_filter.status_code == 422
+
     operator_definition_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_definition_id": definition_id, "include_history": True},
