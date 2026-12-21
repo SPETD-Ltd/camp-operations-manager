@@ -1391,3 +1391,8 @@ The machine record should expose its current recorded location and allow authori
 ## Machinery operational-status history
 
 Machine records should show the current recorded operational status and provide access to the full chronological status history. Authorised users should be able to inspect the recorded status at a past date and time. The history must remain read-only and must not be confused with project assignment or operator assignment.
+
+
+## Machinery operator assignment supervisor roster
+
+The company-wide machinery assignment roster should allow authorised users to filter supervised and trainee assignments by the nominated supervisor employee. The filter is an administrative view of the recorded assignment relationship only. It must not be presented as proof of physical presence or actual direct supervision.
