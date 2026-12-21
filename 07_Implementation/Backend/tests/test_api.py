@@ -20356,6 +20356,33 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert len(history.json()) == 1
     assert history.json()[0]["end_at"] is not None
 
+    historical_active = client.get(
+        url, headers=headers,
+        params={"as_of": (now + timedelta(hours=1)).isoformat()},
+    )
+    assert historical_active.status_code == 200, historical_active.text
+    assert [row["id"] for row in historical_active.json()] == [assignment_id]
+
+    before_assignment = client.get(
+        url, headers=headers,
+        params={"as_of": (now - timedelta(minutes=1)).isoformat()},
+    )
+    assert before_assignment.status_code == 200
+    assert before_assignment.json() == []
+
+    after_assignment = client.get(
+        url, headers=headers,
+        params={"as_of": (now + timedelta(hours=9)).isoformat()},
+    )
+    assert after_assignment.status_code == 200
+    assert after_assignment.json() == []
+
+    naive_as_of = client.get(
+        url, headers=headers,
+        params={"as_of": now.replace(tzinfo=None).isoformat()},
+    )
+    assert naive_as_of.status_code == 422
+
 
 def test_machinery_operational_status_history_and_current_status(api_context):
     company_id = api_context["company"]["id"]
