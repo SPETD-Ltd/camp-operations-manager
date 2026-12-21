@@ -774,6 +774,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     operator_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
     supervisor_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
+    operator_authorisation_assessment_level: str | None = Query(default=None, min_length=1, max_length=50),
+    supervisor_authorisation_assessment_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_assessment_assessed_on_or_after: date | None = None,
     operator_authorisation_assessment_assessed_on_or_before: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_after: date | None = None,
@@ -830,6 +832,19 @@ def list_company_machinery_operator_assignments(
         operator_authorisation_level = operator_authorisation_level.strip().upper()
     if supervisor_authorisation_level is not None:
         supervisor_authorisation_level = supervisor_authorisation_level.strip().upper()
+    for label, value in (
+        ("operator_authorisation_assessment_level", operator_authorisation_assessment_level),
+        ("supervisor_authorisation_assessment_level", supervisor_authorisation_assessment_level),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} filter must contain a non-whitespace assessment level.",
+            )
+    if operator_authorisation_assessment_level is not None:
+        operator_authorisation_assessment_level = operator_authorisation_assessment_level.strip().upper()
+    if supervisor_authorisation_assessment_level is not None:
+        supervisor_authorisation_assessment_level = supervisor_authorisation_assessment_level.strip().upper()
     for label, value in (
         ("operator_authorisation_reason_contains", operator_authorisation_reason_contains),
         ("supervisor_authorisation_reason_contains", supervisor_authorisation_reason_contains),
@@ -1034,6 +1049,23 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeCompetencyAssessment.assessment_method == assessment_method,
+                )
+            ))
+    for grant_column, assessment_level in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_level),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_level),
+    ):
+        if assessment_level is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.assessed_level == assessment_level,
                 )
             ))
     for grant_column, lower_date, upper_date in (
