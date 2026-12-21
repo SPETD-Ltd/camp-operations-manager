@@ -1417,4 +1417,6 @@ The company-wide machinery operator assignment roster should allow authorised us
 
 ## Machinery operator roster authorisation-status filters
 
+The company-wide assignment roster should also allow filtering by the linked asset's lifecycle classification: Active, Retired, Disposed, Sold or Lost. The interface must distinguish this legal/administrative lifecycle field from operational readiness, availability, repair state and safety restriction. A retired or disposed asset's historical operator assignments should remain discoverable.
+
 The company-wide assignment roster should allow filtering by the current stored status of the authorisation linked to the operator and, separately, the nominated supervisor. Present the supported values as Active, Suspended and Withdrawn. When historical assignments are displayed, clearly label this as the grant's current status, not its status at the historical assignment date. Do not imply that this filter alone determines historical assignment validity or expiry.
