@@ -1959,3 +1959,8 @@ The company-wide operator assignment roster may be filtered by the authorisation
 The company-wide operator assignment roster also supports `asset_lifecycle_status`, restricted to the asset lifecycle values `active`, `retired`, `disposed`, `sold` and `lost`. It filters through the linked asset's current stored lifecycle status, including for historical assignment results. This is a legal/administrative asset lifecycle classification, not an operational readiness or availability status; it does not imply that an asset is safe, serviceable, available or currently operating.
 
 The company-wide operator assignment roster may filter by the current stored status of the operator's linked authorisation record or the nominated supervisor's linked authorisation record. Supported statuses are `active`, `suspended` and `withdrawn`. These filters read the present status on the recorded grant, including when historical assignments are retrieved. They do not reconstruct past grant status, treat an expired date as a status value, or independently recalculate assignment validity at the time of assignment.
+
+
+### 7.8 Authorisation expiry visibility in operator rosters
+
+The company-wide machinery operator assignment roster may filter by the recorded operator or nominated supervisor authorisation expiry date. The filters use the linked grant's current `expiry_date` and include only grants with a non-null expiry on or before the supplied date. They support forward planning for renewals without changing authorisation status or inferring historical validity. An authorisation with no expiry date is not included by an expiry-date filter.
