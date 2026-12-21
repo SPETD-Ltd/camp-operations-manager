@@ -76,3 +76,8 @@ The company-wide roster accepts optional `operator_authorisation_reason_contains
 ## Authorisation scope-type filters
 
 The company-wide roster accepts `operator_authorisation_scope_type` and `supervisor_authorisation_scope_type` with the exact values `activity`, `equipment_type`, `site` or `project`. Each matches the `scope_type` recorded on the exact linked authorisation grant for that assignment role. These filters expose current stored grant scope, including for historical assignment results; they do not infer scope from scope codes, sites, projects, machinery types or assignment context, and do not independently determine grant validity. Invalid values return HTTP 422.
+
+
+## Authorisation scope-code filters
+
+The company-wide roster accepts optional `operator_authorisation_scope_code` and `supervisor_authorisation_scope_code` text filters (1–100 characters). Each performs an exact, case-sensitive match against `scope_code` on the exact linked authorisation grant for that assignment role. These filters expose current stored grant scope codes, including for historical assignment results; they do not interpret, normalize or infer the meaning of a code, and do not independently determine grant validity. A missing linked grant is not matched. Invalid or whitespace-only values return HTTP 422.
