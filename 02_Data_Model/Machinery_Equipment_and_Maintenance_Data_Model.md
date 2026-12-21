@@ -2022,3 +2022,8 @@ The company-wide machinery operator assignment roster can separately filter by c
 ### Machinery operator roster authorisation supporting-assessment filters
 
 The company-wide machinery operator assignment roster may filter by the exact `supporting_assessment_id` recorded on the linked operator or nominated-supervisor authorisation grant. Assessment identifiers are validated within the requested company. The filters report current grant-to-assessment evidence links, including in historical assignment views; they do not infer evidence from other assessments or convert competency outcomes into authorisation decisions.
+
+
+### Machinery operator authorisation assessment outcome filters
+
+The company-wide machinery operator assignment roster can filter by the exact outcome of the competency assessment linked through the corresponding operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Supported outcomes are `demonstrated`, `developing`, `not_demonstrated` and `inconclusive`. Grants without a supporting assessment do not match. Assessment outcomes remain evidence and are not interpreted as authorisation decisions.
