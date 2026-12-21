@@ -20801,6 +20801,38 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert empty_scope_code_filter.status_code == 422
 
+    site = Site(company_id=uuid.UUID(company_id), code=f"AUTH-SITE-{suffix}", name="Authorisation Scope Test Site")
+    with SessionLocal() as db:
+        db.add(site)
+        db.flush()
+        site_id = site.id
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+            EmployeeOperationalAuthorisation.scope_type: "site",
+            EmployeeOperationalAuthorisation.scope_code: None,
+            EmployeeOperationalAuthorisation.site_id: site_id,
+        })
+        db.commit()
+    operator_site_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_site_id": str(site_id), "include_history": True},
+    )
+    assert operator_site_filter.status_code == 200, operator_site_filter.text
+    assert [row["id"] for row in operator_site_filter.json()] == [assignment_id]
+    supervisor_site_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_site_id": str(site_id), "include_history": True},
+    )
+    assert supervisor_site_filter.status_code == 200, supervisor_site_filter.text
+    assert [row["id"] for row in supervisor_site_filter.json()] == [supervised_assignment.json()["id"]]
+    nonmatching_site_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_site_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert nonmatching_site_filter.status_code == 404
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),
