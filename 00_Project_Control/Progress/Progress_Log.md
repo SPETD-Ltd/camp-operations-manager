@@ -2355,3 +2355,10 @@ A completed design does not automatically mean the software has been implemented
 - Focused local guarded validation pending.
 
 - Focused local guarded test: `tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.28s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+
+
+## 21 December 2026 — Machinery operator authorisation project-scope filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-project-scope-filters`; base: `feat/machinery-operator-authorisation-scope-entity-filters`.
+- Added separate `operator_authorisation_project_id` and `supervisor_authorisation_project_id` filters to the company-wide operator assignment roster. Each project identifier is validated within the requested company and matched against the `project_id` stored on the exact linked authorisation grant.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator and supervisor matches and unknown-project rejection. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
