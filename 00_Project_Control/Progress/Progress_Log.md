@@ -2184,3 +2184,13 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation` covers matching and non-matching types, unknown/foreign type rejection, and combined filtering.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 9.88s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: [#234 — Add machinery type filter to operator assignment roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/234), targeting `feat/machinery-operator-supervisor-roster-filter`; open, draft and unmerged.
+
+
+## 21 December 2026 — Machinery operator current activity roster filter (validated)
+
+- Branch: `feat/machinery-operator-active-roster-filter`; base: `feat/machinery-operator-type-roster-filter`.
+- Added optional `operator_is_active` filtering to the company-wide machinery operator assignment roster. The filter validates the employee against the company and uses the employee's current active/inactive status. It composes with the existing operator, supervisor, asset, machinery-type, assignment-type and effective-time filters. When `include_history=true`, it remains a current employee-status filter and does not imply historical employment status or alter assignment history.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation` verifies inactive and active employee filtering while preserving historical assignment records.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.48s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- No migration required.
+- Draft PR: [#235 — Add current operator activity filter to machinery roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/235), targeting `feat/machinery-operator-type-roster-filter`; open, draft and unmerged.
