@@ -20553,6 +20553,20 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert [row["id"] for row in active_operator_history.json()] == [
         supervised_assignment.json()["id"]
     ]
+    inactive_supervisor_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_is_active": "false", "include_history": True},
+    )
+    assert inactive_supervisor_history.status_code == 200, inactive_supervisor_history.text
+    assert [row["id"] for row in inactive_supervisor_history.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    active_supervisor_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_is_active": "true", "include_history": True},
+    )
+    assert active_supervisor_history.status_code == 200, active_supervisor_history.text
+    assert active_supervisor_history.json() == []
 
 
 def test_machinery_operational_status_history_and_current_status(api_context):

@@ -1942,3 +1942,8 @@ The company-wide operator assignment roster accepts an optional `machinery_type_
 ## Machinery operator roster current employment-status filter
 
 The company-wide operator assignment roster may be filtered by the operator employee's current `is_active` state. This filter reads the current employee record and can be combined with historical assignment retrieval. It does not imply that an employee was active or inactive at the historical assignment date, and it does not modify assignment history.
+
+
+## Machinery operator roster current supervisor employment-status filter
+
+The company-wide operator assignment roster may be filtered by the nominated supervisor employee's current `is_active` state. The filter uses the current employee record and can be combined with historical assignment retrieval. It does not imply that the supervisor held that employment status at the historical assignment date, nor does it establish physical presence or actual direct supervision.
