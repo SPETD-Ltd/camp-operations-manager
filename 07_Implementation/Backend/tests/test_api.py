@@ -20748,13 +20748,11 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     ]
     operator_restrictions_filter = client.get(
         company_history_url, headers=headers,
-        params={"operator_authorisation_restrictions_contains": "saturated ground",
+        params={"operator_authorisation_restrictions_contains": "unstable ground",
                 "include_history": True},
     )
     assert operator_restrictions_filter.status_code == 200, operator_restrictions_filter.text
-    assert [row["id"] for row in operator_restrictions_filter.json()] == [
-        supervised_assignment.json()["id"]
-    ]
+    assert [row["id"] for row in operator_restrictions_filter.json()] == [assignment_id]
     supervisor_restrictions_filter = client.get(
         company_history_url, headers=headers,
         params={"supervisor_authorisation_restrictions_contains": "NIGHT OPERATION",
