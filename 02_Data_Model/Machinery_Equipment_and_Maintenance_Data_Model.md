@@ -1974,3 +1974,8 @@ The company-wide machinery operator assignment roster may filter by the authoris
 ### Machinery operator roster authorisation-level filters
 
 The company-wide machinery operator assignment roster may filter by the exact `authorisation_level` value stored on the operator grant or nominated supervisor grant. Level values remain company-defined data; the filter performs exact matching only and does not infer a hierarchy, ordering, equivalence or eligibility beyond the separate assignment validation rules.
+
+
+### Machinery operator roster authorisation expiry-presence filters
+
+The company-wide machinery operator assignment roster may separately filter whether the exact linked operator grant or nominated supervisor grant has a recorded expiry date. A true value matches a non-null current grant `expiry_date`; a false value matches a linked grant whose current expiry date is null. An assignment with no linked grant for that role is not classified as a grant without expiry. These filters report current stored grant metadata, including in historical assignment views, and do not reconstruct past expiry state or alter grant validity or status.
