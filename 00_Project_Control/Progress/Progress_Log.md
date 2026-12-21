@@ -2100,3 +2100,11 @@ A completed design does not automatically mean the software has been implemented
 - Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
 - Result: **1 passed, 252 deselected in 9.15s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR target: `feat/machinery-meter-telematics-source-gate`.
+
+
+## 21 December 2026 — Machinery operator independent supervisor gate
+
+- Branch: `feat/machinery-operator-independent-supervisor-gate`; base: `feat/machinery-operator-safety-restriction-gate`.
+- Supervised and trainee assignments now reject self-supervision with HTTP 409. Supervisors remain subject to active employee and current machinery-type authorisation checks.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- Local validation pending. No migration required.
