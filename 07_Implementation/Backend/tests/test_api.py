@@ -20293,10 +20293,11 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         url, headers=headers,
         json={"employee_id": employee_id, "assignment_type": "supervised",
               "supervisor_employee_id": employee_id,
+              "supervisor_authorisation_id": grant.json()["id"],
               "start_at": now.isoformat()},
     )
-    assert self_supervised.status_code == 409, self_supervised.text
-    assert "supervise their own" in self_supervised.json()["detail"].lower()
+    assert self_supervised.status_code == 422, self_supervised.text
+    assert "cannot supervise their own" in str(self_supervised.json()["detail"]).lower()
 
     assigned = client.post(
         url, headers=headers,
