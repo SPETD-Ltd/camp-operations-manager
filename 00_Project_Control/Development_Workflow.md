@@ -488,3 +488,12 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-supervisor-activity-filter`; base: `feat/machinery-operator-active-roster-filter`.
 - Scope: add an optional current active/inactive employee-status filter for the nominated supervisor on the company-wide operator assignment roster. The filter composes with existing roster and history filters and does not imply historical employment status, physical presence or actual supervision.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`. No migration required. Focused local guarded validation pending.
+
+
+## Live handover checkpoint — 21 December 2026
+
+- **Latest validated feature:** `feat/machinery-operator-supervisor-activity-filter`, based on `feat/machinery-operator-active-roster-filter`.
+- The company-wide machinery operator assignment roster now supports optional `supervisor_is_active` filtering using the nominated supervisor employee's current `is_active` value, company-scoped and composable with existing filters. For historical assignment results, this remains a current employee-status filter; it does not imply historical employment status, physical presence or actual supervision. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 10.72s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-operator-active-roster-filter`.
+- Continue sequentially with a focused roster/read feature grounded in existing employee and assignment records. Do not infer attendance, physical presence, authorisation hierarchy or actual supervision.
