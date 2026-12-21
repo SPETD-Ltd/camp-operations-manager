@@ -106,3 +106,8 @@ The company-wide roster accepts four optional case-insensitive substring filters
 ## Authorisation supporting-assessment filters
 
 The company-wide roster accepts optional `operator_authorisation_assessment_id` and `supervisor_authorisation_assessment_id` UUID filters. Each identifier must reference a competency assessment belonging to the requested company or the request returns HTTP 404. The filter matches only when that exact assessment is recorded as `supporting_assessment_id` on the authorisation grant linked to the corresponding assignment role. It does not infer evidence from other assessments or treat an assessment as an authorisation decision. Historical assignment views expose the current supporting-assessment link stored on the grant.
+
+
+## Authorisation supporting-assessment outcome filters
+
+The company-wide roster accepts optional `operator_authorisation_assessment_outcome` and `supervisor_authorisation_assessment_outcome` filters. Supported exact outcomes are `demonstrated`, `developing`, `not_demonstrated` and `inconclusive`. Each filter evaluates only the competency assessment referenced by `supporting_assessment_id` on the corresponding linked operator or supervisor authorisation grant. A grant without a supporting assessment does not match. The assessment outcome is evidence only and does not independently establish, change or revoke an authorisation decision.
