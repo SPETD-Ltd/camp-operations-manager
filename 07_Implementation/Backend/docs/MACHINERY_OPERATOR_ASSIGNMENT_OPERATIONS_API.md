@@ -86,3 +86,8 @@ The company-wide roster accepts optional `operator_authorisation_scope_code` and
 ## Authorisation scope-code filters
 
 The company-wide roster accepts `operator_authorisation_scope_code` and `supervisor_authorisation_scope_code` text filters (1–200 characters). Each performs an exact match against `scope_code` on the exact linked authorisation grant for that assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. These filters expose current stored grant scope codes, including for historical assignment results, and do not infer scope or independently determine grant validity.
+
+
+## Authorisation site-scope filters
+
+The company-wide roster accepts optional `operator_authorisation_site_id` and `supervisor_authorisation_site_id` UUID filters. Each site must belong to the requested company or the request returns HTTP 404. The filter matches the `site_id` stored on the exact linked authorisation grant for that assignment role. These filters expose current grant scope metadata, including for historical assignment results; they do not infer site scope from assignment location, project location or scope codes, and do not independently determine grant validity.
