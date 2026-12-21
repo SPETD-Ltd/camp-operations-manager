@@ -2,6 +2,15 @@
 
 **This is the authoritative working procedure for ChatGPT-assisted development. Read this document at the start of every new project chat before taking development action.** The Progress Log is the source of truth for completed implementation and validation details; this document records the workflow and the live handover checkpoint.
 
+## User communication — strict silence during development
+
+- **Do not send progress messages, handovers, summaries, acknowledgements, explanations, or announcements.** The user does not want or need them.
+- During normal development, send a message only when the user must run a meaningful local test, make a necessary decision, provide genuinely missing information, or resolve a blocker.
+- For a test request, the entire user-facing message should be the exact ready-to-paste test command, with only essential context if absolutely required.
+- After receiving test output, do not reply with a result summary or say what happens next. Continue the workflow silently and send the next test command only when it is needed.
+- Do not send a message merely because a feature, documentation update, commit, push, or draft PR has been completed.
+- This rule overrides any general preference to acknowledge, explain, narrate, or summarize progress. Silence is the default.
+
 ## Operating mode through December 2026
 
 - Development-first: build the next useful feature and keep forward momentum.
