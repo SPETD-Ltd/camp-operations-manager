@@ -2238,3 +2238,11 @@ A completed design does not automatically mean the software has been implemented
 - Added optional `asset_lifecycle_status` filtering to the company-wide machinery operator assignment roster, restricted to the existing asset lifecycle values `active`, `retired`, `disposed`, `sold` and `lost`. The filter uses the linked asset's current stored lifecycle status and composes with existing roster/history filters.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with retired/active filtering and rejection of an unsupported value. API, data-model and interface documentation updated. No migration required.
 - The lifecycle classification is distinct from operational readiness, availability, repair state and safety restriction. Local guarded validation pending.
+
+
+## 21 December 2026 — Machinery operator authorisation expiry roster filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-expiry-roster-filters`; base: `feat/machinery-operator-asset-lifecycle-filter`.
+- Added `operator_authorisation_expires_on_or_before` and `supervisor_authorisation_expires_on_or_before` date filters to the company-wide operator assignment roster. Each matches the exact recorded linked grant with a non-null current `expiry_date` on or before the supplied date; grants without an expiry date are excluded.
+- Regression covers operator and supervisor matches, a date threshold before expiry, and invalid date rejection. The filters expose current stored expiry metadata even for historical assignment results; they do not reconstruct historical validity or change grant status.
+- Updated API, data-model and interface documentation. No migration required; the authorisation expiry field and index already exist. Focused local guarded validation pending.

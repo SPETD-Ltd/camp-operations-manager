@@ -20518,6 +20518,35 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_authorisation_status.status_code == 422
 
+    operator_expiry_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_expires_on_or_before": (today + timedelta(days=30)).isoformat(),
+                "include_history": True},
+    )
+    assert operator_expiry_filter.status_code == 200, operator_expiry_filter.text
+    assert [row["id"] for row in operator_expiry_filter.json()] == [assignment_id]
+    operator_not_yet_expiring = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_expires_on_or_before": (today + timedelta(days=29)).isoformat(),
+                "include_history": True},
+    )
+    assert operator_not_yet_expiring.status_code == 200, operator_not_yet_expiring.text
+    assert operator_not_yet_expiring.json() == []
+    supervisor_expiry_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_expires_on_or_before": (today + timedelta(days=30)).isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_expiry_filter.status_code == 200, supervisor_expiry_filter.text
+    assert [row["id"] for row in supervisor_expiry_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    invalid_operator_expiry_date = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_expires_on_or_before": "not-a-date", "include_history": True},
+    )
+    assert invalid_operator_expiry_date.status_code == 422
+
     with SessionLocal() as db:
         db.query(MachineryAsset).filter(
             MachineryAsset.id == uuid.UUID(asset.json()["id"]),
