@@ -766,6 +766,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_id: UUID | None = None,
     operator_authorisation_definition_id: UUID | None = None,
     supervisor_authorisation_definition_id: UUID | None = None,
+    operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
+    supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     operator_authorisation_expires_on_or_before: date | None = None,
@@ -888,6 +890,20 @@ def list_company_machinery_operator_assignments(
             select(EmployeeOperationalAuthorisation.id).where(
                 EmployeeOperationalAuthorisation.company_id == company_id,
                 EmployeeOperationalAuthorisation.authorisation_definition_id == supervisor_authorisation_definition_id,
+            )
+        ))
+    if operator_authorisation_level is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_level == operator_authorisation_level,
+            )
+        ))
+    if supervisor_authorisation_level is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.authorisation_level == supervisor_authorisation_level,
             )
         ))
     if operator_authorisation_status is not None:
