@@ -2261,3 +2261,11 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-level-roster-filters`; base: `feat/machinery-operator-authorisation-definition-roster-filters`.
 - Added exact-match `operator_authorisation_level` and `supervisor_authorisation_level` filters to the company-wide roster. Values are matched against the respective linked grant's stored `authorisation_level`; no ranking, hierarchy or equivalence is inferred.
 - Regression covers operator and supervisor matches, a non-matching level and rejection of an empty value. API, data-model and interface documentation updated. No migration required. Focused local guarded validation pending.
+
+
+## 21 December 2026 — Machinery operator authorisation-level roster filters (validation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-level-roster-filters`; base: `feat/machinery-operator-authorisation-definition-roster-filters`.
+- Focused guarded regression: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 10.40s**.
+- Database safety check passed: database `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Operator and supervisor level filters are exact matches against their respective linked grants' stored `authorisation_level`; no hierarchy, ranking or equivalence is inferred.
