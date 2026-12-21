@@ -2064,3 +2064,11 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k new_meter_reading_validates_against_corrected_effective_values -q` — **1 passed, 252 deselected in 9.55s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - No migration required.
 - Draft PR: pending creation against `feat/machinery-operational-status-history-lookup`.
+
+
+## 21 December 2026 — Machinery telematics meter-source gate (implementation checkpoint)
+
+- Branch: `feat/machinery-meter-telematics-source-gate`; base: `feat/machinery-meter-entry-uses-effective-corrections`.
+- The manual meter-reading endpoint now rejects `source=telematics` with HTTP 409. Telematics readings must enter through a dedicated ingestion process so that the source label cannot be asserted without ingestion provenance. Manual, service-report and import sources remain available.
+- Regression: extends `test_new_meter_reading_validates_against_corrected_effective_values` to verify that a telematics-labelled manual submission is rejected.
+- No migration required. Local validation pending.
