@@ -20378,6 +20378,32 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert after_assignment.json() == []
 
     company_history_url = f"/api/v1/companies/{company_id}/machinery/operator-assignments"
+    asset_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_asset_id": asset.json()["id"], "include_history": True},
+    )
+    assert asset_filtered_history.status_code == 200, asset_filtered_history.text
+    assert [row["id"] for row in asset_filtered_history.json()] == [assignment_id]
+
+    type_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"assignment_type": "independent", "include_history": True},
+    )
+    assert type_filtered_history.status_code == 200, type_filtered_history.text
+    assert [row["id"] for row in type_filtered_history.json()] == [assignment_id]
+
+    invalid_assignment_type = client.get(
+        company_history_url, headers=headers,
+        params={"assignment_type": "temporary"},
+    )
+    assert invalid_assignment_type.status_code == 422
+
+    foreign_asset_filter = client.get(
+        company_history_url, headers=headers,
+        params={"machinery_asset_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_asset_filter.status_code == 404
+
     operator_history = client.get(
         company_history_url, headers=headers,
         params={"employee_id": employee_id, "include_history": True},
