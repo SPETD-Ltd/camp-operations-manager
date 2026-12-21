@@ -1937,3 +1937,8 @@ The company-wide operator assignment history endpoint supports an optional super
 ## Machinery operator roster machinery-type filter
 
 The company-wide operator assignment roster accepts an optional `machinery_type_id`. The type must belong to the requested company; an unknown or foreign type returns HTTP 404. Results are selected through the assigned asset's machinery type, so the filter works across multiple assets and combines with operator, supervisor, asset, assignment-type and effective-time filters. Historical assignments remain discoverable even if a machinery type is no longer active. This is a read-only classification filter and does not infer competence, authorisation level, attendance or physical presence.
+
+
+## Machinery operator roster current employment-status filter
+
+The company-wide operator assignment roster may be filtered by the operator employee's current `is_active` state. This filter reads the current employee record and can be combined with historical assignment retrieval. It does not imply that an employee was active or inactive at the historical assignment date, and it does not modify assignment history.
