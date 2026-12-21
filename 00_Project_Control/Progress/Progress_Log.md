@@ -2105,6 +2105,8 @@ A completed design does not automatically mean the software has been implemented
 ## 21 December 2026 — Machinery operator independent supervisor gate
 
 - Branch: `feat/machinery-operator-independent-supervisor-gate`; base: `feat/machinery-operator-safety-restriction-gate`.
-- Supervised and trainee assignments now reject self-supervision with HTTP 409. Supervisors remain subject to active employee and current machinery-type authorisation checks.
-- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
-- Local validation pending. No migration required.
+- Supervised and trainee assignments reject self-supervision at request-schema validation with HTTP 422. The supervisor must still be a separate active employee with current machinery-type authorisation for the assignment period.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`, supplying a valid supervisor authorisation so the self-supervision validator is reached and asserting the validation detail.
+- Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
+- Result: **1 passed, 252 deselected in 9.02s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR target: `feat/machinery-operator-safety-restriction-gate`.
