@@ -18564,11 +18564,12 @@ def test_concurrent_issues_cannot_exceed_approved_request_quantity(api_context):
 def _create_machinery_category_and_type(api_context):
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
+    suffix = uuid.uuid4().hex[:8].upper()
     category_response = client.post(
         f"/api/v1/companies/{company_id}/machinery/categories",
         headers=headers,
         json={
-            "code": "PLANT",
+            "code": f"PLANT-{suffix}",
             "name": "Plant and Heavy Equipment",
             "requires_operator": True,
             "requires_prestart_inspection": True,
@@ -18580,7 +18581,7 @@ def _create_machinery_category_and_type(api_context):
         headers=headers,
         json={
             "category_id": category_response.json()["id"],
-            "code": "EXCAVATOR",
+            "code": f"EXCAVATOR-{suffix}",
             "name": "Hydraulic Excavator",
             "meter_type": "hour_meter",
             "requires_operator_authorisation": True,
