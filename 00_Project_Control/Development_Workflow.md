@@ -383,3 +383,17 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Operator assignment creation rejects active/review-pending employee task restrictions or activity suspensions targeted at the employee, and machinery-prohibited restrictions targeted at the asset. Scope codes are matched to the machinery type and restriction dates must overlap the proposed assignment period.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with an employee-targeted safety restriction case.
 - Local validation pending; no schema change or migration intended.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-safety-restriction-gate`; base: `feat/machinery-meter-telematics-source-gate`.
+- Operator assignment creation rejects active or review-pending safety restrictions applying to the employee or machinery, including matching machinery-type scope and overlapping restriction dates. Employee task restrictions/activity suspensions and machinery-prohibited restrictions are enforced with HTTP 409.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 9.15s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- No migration required.
+- Draft PR: pending creation; target `feat/machinery-meter-telematics-source-gate`.
+
+### Next feature
+
+- Continue machinery operator controls on a new branch stacked on `feat/machinery-operator-safety-restriction-gate`, selecting the next focused control supported by existing authorisation and safety records.
