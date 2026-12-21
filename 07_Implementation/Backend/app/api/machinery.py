@@ -817,6 +817,13 @@ def list_company_machinery_operator_assignments(
         )
     if machinery_asset_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id == machinery_asset_id)
+    if machinery_type_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id.in_(
+            select(MachineryAsset.id).where(
+                MachineryAsset.company_id == company_id,
+                MachineryAsset.machinery_type_id == machinery_type_id,
+            )
+        ))
     if assignment_type is not None:
         stmt = stmt.where(MachineryOperatorAssignment.assignment_type == assignment_type)
     if not include_history:
