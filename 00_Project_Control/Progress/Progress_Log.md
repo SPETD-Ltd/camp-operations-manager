@@ -2306,3 +2306,5 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-assessment-filters`; base: `feat/machinery-operator-authorisation-effective-date-filters`.
 - Added case-insensitive substring filters `operator_authorisation_reason_contains` and `supervisor_authorisation_reason_contains` against the exact linked grant's current stored `grant_reason`. Whitespace-only values return HTTP 422; SQL wildcard characters are treated literally.
 - Regression covers both role-specific matches, case-insensitive matching, a non-match and whitespace-only validation. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+- Focused local validation: `tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed (1 passed, 252 deselected in 12.02s). Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
