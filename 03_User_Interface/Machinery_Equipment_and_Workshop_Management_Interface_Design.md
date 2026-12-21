@@ -1400,3 +1400,8 @@ The company-wide machinery assignment roster should allow authorised users to fi
 ## Machinery operator roster machinery-type filter
 
 The company-wide operator assignment roster should allow filtering by machinery type as well as individual machine, operator, nominated supervisor, assignment category and effective period. Type filtering groups assignments across assets of the selected type. The display must continue to distinguish recorded assignment from actual attendance, competence assessment or physical presence.
+
+
+## Machinery operator roster employment-status filter
+
+The company-wide operator assignment roster should allow authorised users to include only operators whose employee record is currently active, or only those whose employee record is currently inactive. When viewing historical assignments, the interface must make clear that this filter reflects the employee's current status, not their employment status at the historical assignment date.
