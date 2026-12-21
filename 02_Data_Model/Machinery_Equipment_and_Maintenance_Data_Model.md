@@ -1915,6 +1915,12 @@ A supervised or trainee machinery operator assignment must name a supervisor who
 - The supervisor is checked using the same employee restriction scope and effective-date rules as the assigned operator. A matching restriction blocks assignment creation with HTTP 409, even when the supervisor otherwise holds a valid current machinery authorisation.
 - This supervisor check supplements, and does not replace, the separate-employee, active-employee and current machinery-type authorisation requirements.
 
+## Company-wide machinery operator assignment history filtering
+
+A company-scoped read endpoint exposes operator assignments across machinery assets, with optional filtering by employee and effective time. The default view returns assignments active at the current instant; an optional timezone-aware `as_of` returns assignments active at that instant. A bounded time range returns assignments whose recorded intervals overlap the requested half-open interval. `include_history=true` returns all matching employee history regardless of time filters. The endpoint preserves assignment start/end evidence and does not infer attendance, physical presence, project allocation or work performed.
+
+**Implementation:** `GET /companies/{company_id}/machinery/operator-assignments`; reuses `MachineryOperatorAssignment` without a migration.
+
 ## Machinery operator assignment point-in-time lookup
 
 The asset-level operator-assignment read endpoint supports an optional timezone-aware `as_of` timestamp. Without `include_history=true`, it returns only assignments whose start/end interval contains that instant. Omitting `as_of` preserves the current-assignment view. A timestamp without a timezone is rejected. Setting `include_history=true` returns the full assignment history regardless of `as_of`; pagination and company/asset scoping remain in force. This is a read-only view over existing assignment records and does not infer actual attendance or prove that an assigned operator was physically present.
