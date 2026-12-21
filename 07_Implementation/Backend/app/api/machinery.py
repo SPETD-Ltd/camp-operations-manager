@@ -25,6 +25,8 @@ from app.models import (
     MachineryType,
     Project,
     ProjectLocation,
+    SafetyOperationalRestriction,
+    SafetyRestrictionTarget,
 )
 from app.request_context import get_client_ip
 from app.schemas.machinery import (
@@ -706,6 +708,48 @@ def _valid_operator_authorisations(db, company_id, employee_id, machinery_type, 
     return valid
 
 
+
+def _require_no_operator_safety_restrictions(
+    db, company_id, employee_id, asset_id, machinery_type, at_start, at_end
+):
+    period_end = at_end or at_start
+    restrictions = db.execute(
+        select(SafetyOperationalRestriction, SafetyRestrictionTarget)
+        .join(
+            SafetyRestrictionTarget,
+            (SafetyRestrictionTarget.restriction_id == SafetyOperationalRestriction.id)
+            & (SafetyRestrictionTarget.company_id == SafetyOperationalRestriction.company_id),
+        )
+        .where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            SafetyOperationalRestriction.imposed_at <= period_end,
+            (SafetyOperationalRestriction.expires_at.is_(None))
+            | (SafetyOperationalRestriction.expires_at >= at_start),
+            (SafetyOperationalRestriction.scope_code.is_(None))
+            | (SafetyOperationalRestriction.scope_code == machinery_type.code),
+            (
+                (SafetyRestrictionTarget.target_type == "employee")
+                & (SafetyRestrictionTarget.employee_id == employee_id)
+                & SafetyOperationalRestriction.restriction_type.in_(
+                    {"employee_task_restricted", "activity_suspended"}
+                )
+            )
+            | (
+                (SafetyRestrictionTarget.target_type == "machine")
+                & (SafetyRestrictionTarget.machinery_asset_id == asset_id)
+                & (SafetyOperationalRestriction.restriction_type == "machinery_prohibited")
+            ),
+        )
+        .limit(1)
+    ).first()
+    if restrictions is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An active safety restriction prevents this operator assignment for the selected employee or machinery.",
+        )
+
+
 @router.get(
     "/assets/{asset_id}/operator-assignments",
     response_model=list[MachineryOperatorAssignmentRead],
@@ -776,6 +820,9 @@ def assign_machinery_operator(
         raise HTTPException(status_code=404, detail="Operator employee not found.")
     if not employee.is_active:
         raise HTTPException(status_code=409, detail="An inactive employee cannot be assigned as an operator.")
+    _require_no_operator_safety_restrictions(
+        db, company_id, employee.id, asset_id, machinery_type, payload.start_at, payload.end_at
+    )
     valid_operator_grants = _valid_operator_authorisations(
         db, company_id, employee.id, machinery_type, payload.start_at, payload.end_at
     )

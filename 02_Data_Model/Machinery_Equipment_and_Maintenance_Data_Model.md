@@ -1889,3 +1889,16 @@ The API exposes the latest recorded operational status and a paginated, newest-f
 - Manual meter-reading creation may record `manual`, `service_report` or `import` sources.
 - A caller cannot label a reading as `telematics` through the manual API. Telematics observations must enter through a dedicated ingestion process so that source attribution is not asserted without ingestion provenance.
 - Telematics ingestion remains outstanding; the source value remains part of the shared meter-reading contract for that future integration.
+
+
+### Machinery operator assignment safety gate — 21 December 2026
+
+- Operator assignment creation checks current safety restrictions before evaluating authorisation grants.
+- Active and review-pending employee-targeted task restrictions and activity suspensions block the affected employee from machinery operator assignment. Active machine-targeted machinery-prohibited restrictions block assignments to the affected asset.
+- Restriction scope codes, when present, are matched to the machinery type code; restrictions must overlap the proposed assignment period.
+- The restriction is enforced at assignment creation and does not replace ongoing safety review or restriction management.
+
+
+## Machinery operator assignment safety restriction gate
+
+Operator assignment creation must check current safety operational restrictions before accepting an assignment. Active or review-pending restrictions targeted at the proposed employee block assignment when they are of type `employee_task_restricted` or `activity_suspended`. Restrictions targeted at the machinery asset block assignment when they are of type `machinery_prohibited`. A non-null restriction scope code must match the machinery type code. The restriction must have been imposed by the proposed assignment period and must not have expired before that period begins. A matching restriction produces HTTP 409. This is an assignment-time control and does not replace the underlying safety restriction review or authorisation lifecycle.

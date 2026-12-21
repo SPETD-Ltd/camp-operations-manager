@@ -2082,3 +2082,21 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `./scripts/run_tests.sh tests/test_api.py -k new_meter_reading_validates_against_corrected_effective_values -q` — **1 passed, 252 deselected in 12.65s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - No migration required.
 - Draft PR: pending creation against `feat/machinery-meter-entry-uses-effective-corrections`.
+
+
+## 21 December 2026 — Machinery operator safety restriction gate (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-safety-restriction-gate`; base: `feat/machinery-meter-telematics-source-gate`.
+- Operator assignment creation rejects active/review-pending employee-targeted task restrictions and activity suspensions, and machine-targeted machinery-prohibited restrictions. Optional scope codes must match the machinery type; restriction dates must overlap the proposed assignment period.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with an employee-targeted restriction case.
+- Local validation pending; no schema change or migration intended.
+
+
+## 21 December 2026 — Machinery operator safety restriction gate
+
+- Branch: `feat/machinery-operator-safety-restriction-gate`; base: `feat/machinery-meter-telematics-source-gate`.
+- Operator assignment creation now blocks active/review-pending employee task restrictions, activity suspensions, and machinery-prohibited restrictions when their target, machinery-type scope, and effective dates overlap the proposed assignment. Returns HTTP 409.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- Test command: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`.
+- Result: **1 passed, 252 deselected in 9.15s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR target: `feat/machinery-meter-telematics-source-gate`.
