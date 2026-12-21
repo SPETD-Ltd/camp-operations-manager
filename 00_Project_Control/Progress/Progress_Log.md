@@ -2315,3 +2315,10 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-scope-type-filters`; base: `feat/machinery-operator-authorisation-assessment-filters`.
 - Added separate operator and nominated-supervisor exact-match filters for the linked grant's current `scope_type`: activity, equipment_type, site or project.
 - Regression covers both role-specific equipment-type matches, a non-matching scope and invalid-value validation. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-scope-type-filters`; base: `feat/machinery-operator-authorisation-assessment-filters`.
+- The company-wide machinery operator assignment roster supports exact-match `operator_authorisation_scope_type` and `supervisor_authorisation_scope_type` filters for the exact linked grant's current scope type (activity, equipment_type, site or project).
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.35s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
