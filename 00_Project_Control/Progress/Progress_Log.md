@@ -2221,3 +2221,12 @@ A completed design does not automatically mean the software has been implemented
 - The filters match the exact operator or supervisor authorisation identifier recorded on the assignment. They do not recalculate grant validity or establish attendance or actual supervision.
 - Regression covers both positive matches and unknown identifiers. API, data-model and interface documentation updated. No migration required.
 - Focused local guarded validation pending.
+
+
+## 21 December 2026 — Machinery operator current authorisation-status roster filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-status-roster-filters`; base: `feat/machinery-operator-authorisation-roster-filters`.
+- Added `operator_authorisation_status` and `supervisor_authorisation_status` filters to the company-wide assignment roster, restricted to current stored grant statuses `active`, `suspended` and `withdrawn`.
+- Regression covers active operator and supervisor grants, no match for suspended status, and HTTP 422 for unsupported status. API, data-model and interface documentation updated. No migration required.
+- These filters report current grant status and do not reconstruct historical grant status or independently determine historical assignment validity.
+- Focused local guarded validation pending.
