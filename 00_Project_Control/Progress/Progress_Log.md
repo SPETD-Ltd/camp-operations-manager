@@ -2464,5 +2464,8 @@ A completed design does not automatically mean the software has been implemented
 ## 22 December 2026 — Machinery operator authorisation assessment level filters (implementation checkpoint)
 
 - Branch: `feat/machinery-operator-authorisation-assessment-level-filters`; base: `feat/machinery-operator-authorisation-assessment-method-filters`.
-- Added separate exact-match operator and nominated-supervisor assessment-level filters against `assessed_level` on the exact competency assessment referenced by each linked grant's `supporting_assessment_id`. Input is trimmed and normalized to uppercase, matching the assessment schema's normalized level representation; whitespace-only values return HTTP 422. Grants without linked assessments and assessments without an assessed level do not match.
+- Added separate exact-match operator and nominated-supervisor assessment-level filters against `assessed_level` on the exact competency assessment referenced by each linked grant's `supporting_assessment_id`. Input is trimmed and normalized to uppercase, then compared case-insensitively with the stored assessment level; whitespace-only values return HTTP 422. Grants without linked assessments and assessments without an assessed level do not match.
 - Assessment levels remain evidence labels. No level hierarchy or authorisation decision is inferred. Regression covers both role paths, normalization, non-match and blank-value rejection. API and data-model documentation updated. No migration required. Focused guarded validation pending.
+
+
+- Validation correction: the first focused run failed because existing competency assessment records retain the supplied assessed-level casing. Updated the predicate to compare `upper(assessed_level)` with the normalized filter, preserving exact matching while accepting existing lowercase/mixed-case records. Retest pending.
