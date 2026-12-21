@@ -433,6 +433,13 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 ### Current feature — 21 December 2026
 
+- Branch: `feat/machinery-operator-assignment-roster-filters`; base: `feat/machinery-operator-assignment-history-filter`.
+- Scope: extend company-wide operator assignment history filters with company-validated machinery asset and constrained assignment type filters, combinable with existing operator and effective-time filters.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with asset/type filters, invalid assignment type and unknown asset checks.
+- Implementation and documentation committed; local validation pending. No migration required.
+
+### Current feature — 21 December 2026
+
 - Branch: `feat/machinery-operator-assignment-history-filter`; base: `feat/machinery-operator-assignment-as-of-lookup`.
 - Scope: expose company-wide operator assignment history with employee and effective-time filters, including point-in-time lookup and half-open date-range overlap. The default view returns current assignments; `include_history=true` preserves full matching history.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with employee, point-in-time, date-range, empty-range, and timestamp/range validation.
