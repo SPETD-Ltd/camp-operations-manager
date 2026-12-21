@@ -1906,4 +1906,4 @@ Operator assignment creation must check current safety operational restrictions 
 
 ## Independent supervision of machinery operators
 
-A supervised or trainee machinery operator assignment must name a supervisor who is a different employee from the assigned operator. The supervisor must also be active and hold the required current authorisation for the machinery type and assignment period. Self-supervision is rejected with HTTP 409; this prevents an operator from satisfying an independent oversight requirement by nominating themselves.
+A supervised or trainee machinery operator assignment must name a supervisor who is a different employee from the assigned operator. The supervisor must also be active and hold the required current authorisation for the machinery type and assignment period. Self-supervision is rejected by request-schema validation with HTTP 422; this prevents an operator from satisfying an independent oversight requirement by nominating themselves.
