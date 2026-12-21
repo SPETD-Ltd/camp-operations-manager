@@ -2353,3 +2353,5 @@ A completed design does not automatically mean the software has been implemented
 - Added separate `operator_authorisation_site_id` and `supervisor_authorisation_site_id` filters to the company-wide operator assignment roster. Each site identifier is validated within the requested company and matched against the `site_id` stored on the exact linked authorisation grant.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator and supervisor matches and unknown-site rejection. API and data-model documentation updated. No migration required.
 - Focused local guarded validation pending.
+
+- Focused local guarded test: `tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.28s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
