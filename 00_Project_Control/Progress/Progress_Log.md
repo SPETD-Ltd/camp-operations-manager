@@ -2054,3 +2054,13 @@ A completed design does not automatically mean the software has been implemented
 - New meter readings are now checked against effective historical values: corrected readings use their correction value and voided observations are excluded from monotonicity comparisons. Original readings remain immutable, and duplicate timestamps remain prohibited.
 - Regression: `test_new_meter_reading_validates_against_corrected_effective_values` verifies a valid insertion between corrected observations and rejects a decrease against the effective series.
 - No migration required. Local validation pending.
+
+
+## 21 December 2026 — Machinery meter entry uses effective corrections (validated)
+
+- Branch: `feat/machinery-meter-entry-uses-effective-corrections`; base: `feat/machinery-operational-status-history-lookup`.
+- New meter readings are validated against the effective chronological series: corrected readings use their correction values, voided observations are excluded from monotonicity comparisons, original observations remain immutable, and duplicate timestamps remain prohibited.
+- Regression: `test_new_meter_reading_validates_against_corrected_effective_values`.
+- **Validation:** `./scripts/run_tests.sh tests/test_api.py -k new_meter_reading_validates_against_corrected_effective_values -q` — **1 passed, 252 deselected in 9.55s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- No migration required.
+- Draft PR: pending creation against `feat/machinery-operational-status-history-lookup`.
