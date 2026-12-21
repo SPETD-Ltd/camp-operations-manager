@@ -2276,3 +2276,12 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
 - Added boolean `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry` filters. True matches a non-null current expiry date on the exact linked grant; false matches a linked grant with a null expiry date. Missing role-linked grants are excluded rather than classified as grants without expiry.
 - Regression covers both true and false values for operator and supervisor roles after setting the test grant's expiry date to null. API, data-model and interface documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
+- The company-wide machinery operator assignment roster supports separate `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry` boolean filters. They match the exact linked grant's current expiry-date presence; a missing linked grant is not treated as a grant with no expiry. Historical assignment retrieval still uses current stored grant metadata.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.83s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- No migration required.
