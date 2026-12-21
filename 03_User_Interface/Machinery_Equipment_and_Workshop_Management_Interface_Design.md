@@ -1396,3 +1396,7 @@ Machine records should show the current recorded operational status and provide 
 ## Machinery operator assignment supervisor roster
 
 The company-wide machinery assignment roster should allow authorised users to filter supervised and trainee assignments by the nominated supervisor employee. The filter is an administrative view of the recorded assignment relationship only. It must not be presented as proof of physical presence or actual direct supervision.
+
+## Machinery operator roster machinery-type filter
+
+The company-wide operator assignment roster should allow filtering by machinery type as well as individual machine, operator, nominated supervisor, assignment category and effective period. Type filtering groups assignments across assets of the selected type. The display must continue to distinguish recorded assignment from actual attendance, competence assessment or physical presence.
