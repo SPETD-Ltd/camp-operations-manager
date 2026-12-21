@@ -553,3 +553,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - The company-wide machinery operator assignment roster supports exact-match `operator_authorisation_level` and `supervisor_authorisation_level` filters against the respective linked grant's stored level. No hierarchy, ranking or equivalence is inferred. No migration required.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 10.40s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Continue sequentially with a focused machinery operator roster/read feature on a new branch stacked on `feat/machinery-operator-authorisation-level-roster-filters`. Keep all behaviour grounded in existing records; do not infer attendance, physical supervision or authorisation hierarchy.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-expiry-presence-filters`; base: `feat/machinery-operator-authorisation-level-roster-filters`.
+- Scope: add separate boolean filters `operator_authorisation_has_expiry` and `supervisor_authorisation_has_expiry` to the company-wide machinery operator assignment roster. True matches a non-null current expiry date on the exact linked grant; false matches only a linked grant with a null expiry date. An assignment without a linked grant for that role is not treated as a grant without expiry.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both role-specific true/false cases. API, data-model and interface documentation updated. No migration required. Focused local guarded validation pending.
