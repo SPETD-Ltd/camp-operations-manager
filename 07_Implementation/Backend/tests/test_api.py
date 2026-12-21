@@ -20203,7 +20203,7 @@ def test_machinery_meter_reading_history_and_monotonicity(api_context):
 
 
 def test_machinery_operator_assignment_requires_current_equipment_authorisation(api_context):
-    from app.models import Employee, MachineryTypeAuthorisationRequirement
+    from app.models import Employee, MachineryAsset, MachineryTypeAuthorisationRequirement
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20517,6 +20517,32 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"operator_authorisation_status": "expired", "include_history": True},
     )
     assert invalid_authorisation_status.status_code == 422
+
+    with SessionLocal() as db:
+        db.query(MachineryAsset).filter(
+            MachineryAsset.id == uuid.UUID(asset.json()["id"]),
+            MachineryAsset.company_id == uuid.UUID(company_id),
+        ).update({MachineryAsset.lifecycle_status: "retired"})
+        db.commit()
+    retired_asset_history = client.get(
+        company_history_url, headers=headers,
+        params={"asset_lifecycle_status": "retired", "include_history": True},
+    )
+    assert retired_asset_history.status_code == 200, retired_asset_history.text
+    assert {row["id"] for row in retired_asset_history.json()} == {
+        assignment_id, supervised_assignment.json()["id"]
+    }
+    active_asset_history = client.get(
+        company_history_url, headers=headers,
+        params={"asset_lifecycle_status": "active", "include_history": True},
+    )
+    assert active_asset_history.status_code == 200, active_asset_history.text
+    assert active_asset_history.json() == []
+    invalid_asset_lifecycle_filter = client.get(
+        company_history_url, headers=headers,
+        params={"asset_lifecycle_status": "under_repair", "include_history": True},
+    )
+    assert invalid_asset_lifecycle_filter.status_code == 422
 
     invalid_assignment_type = client.get(
         company_history_url, headers=headers,

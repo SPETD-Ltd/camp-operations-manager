@@ -513,3 +513,14 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Scope: add company-wide roster filters for the current stored status of the operator's linked authorisation and the nominated supervisor's linked authorisation. Supported values: `active`, `suspended`, `withdrawn`.
 - These filters reflect present grant status even for historical assignment retrieval; they do not reconstruct past status, treat expiry as a status, or independently recalculate historical assignment validity.
 - Regression covers active operator/supervisor grant matches, no suspended operator grant match, and rejection of unsupported status. No migration required. Focused local guarded validation pending.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-asset-lifecycle-filter`; base: `feat/machinery-operator-authorisation-status-roster-filters`.
+- Scope: add the company-wide machinery operator assignment roster filter `asset_lifecycle_status`, restricted to the existing asset lifecycle values `active`, `retired`, `disposed`, `sold` and `lost`. It reads the linked asset's current stored lifecycle classification, including for historical assignments, and does not represent operational readiness, availability, repair state or safety status.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`; API, data-model, interface and Progress Log documentation updated. No migration required. Focused local guarded validation pending.
+
+### Next feature
+
+- Continue machinery operator roster/read controls on a new branch stacked on `feat/machinery-operator-asset-lifecycle-filter`. Choose the next focused extension only where it is supported by existing recorded data, preserving the distinction between asset lifecycle, operational status and readiness.
