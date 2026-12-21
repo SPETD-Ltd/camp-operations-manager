@@ -2362,3 +2362,11 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-project-scope-filters`; base: `feat/machinery-operator-authorisation-scope-entity-filters`.
 - Added separate `operator_authorisation_project_id` and `supervisor_authorisation_project_id` filters to the company-wide operator assignment roster. Each project identifier is validated within the requested company and matched against the `project_id` stored on the exact linked authorisation grant.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator and supervisor matches and unknown-project rejection. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-project-scope-filters`; base: `feat/machinery-operator-authorisation-scope-entity-filters`.
+- The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor project-scope filters, validated against the requested company and matched only against the `project_id` on the exact linked authorisation grant. No project scope is inferred from an assignment or site.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`, including operator and supervisor matches and unknown-project rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.70s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
