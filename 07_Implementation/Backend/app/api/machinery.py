@@ -764,6 +764,8 @@ def list_company_machinery_operator_assignments(
     supervisor_is_active: bool | None = None,
     authorisation_id: UUID | None = None,
     supervisor_authorisation_id: UUID | None = None,
+    operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
+    supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     assignment_type: str | None = Query(default=None, pattern="^(independent|supervised|trainee|relief)$"),
     as_of: datetime | None = None,
     from_at: datetime | None = None,
@@ -855,6 +857,20 @@ def list_company_machinery_operator_assignments(
         stmt = stmt.where(
             MachineryOperatorAssignment.supervisor_authorisation_id == supervisor_authorisation_id
         )
+    if operator_authorisation_status is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.status == operator_authorisation_status,
+            )
+        ))
+    if supervisor_authorisation_status is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.status == supervisor_authorisation_status,
+            )
+        ))
     if machinery_type_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.machinery_asset_id.in_(
             select(MachineryAsset.id).where(
