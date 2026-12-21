@@ -81,3 +81,8 @@ The company-wide roster accepts `operator_authorisation_scope_type` and `supervi
 ## Authorisation scope-code filters
 
 The company-wide roster accepts optional `operator_authorisation_scope_code` and `supervisor_authorisation_scope_code` text filters (1–100 characters). Each performs an exact, case-sensitive match against `scope_code` on the exact linked authorisation grant for that assignment role. These filters expose current stored grant scope codes, including for historical assignment results; they do not interpret, normalize or infer the meaning of a code, and do not independently determine grant validity. A missing linked grant is not matched. Invalid or whitespace-only values return HTTP 422.
+
+
+## Authorisation scope-code filters
+
+The company-wide roster accepts `operator_authorisation_scope_code` and `supervisor_authorisation_scope_code` text filters (1–200 characters). Each performs an exact match against `scope_code` on the exact linked authorisation grant for that assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. These filters expose current stored grant scope codes, including for historical assignment results, and do not infer scope or independently determine grant validity.
