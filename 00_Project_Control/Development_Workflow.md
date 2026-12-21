@@ -397,3 +397,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 ### Next feature
 
 - Continue machinery operator controls on a new branch stacked on `feat/machinery-operator-safety-restriction-gate`, selecting the next focused control supported by existing authorisation and safety records.
+
+
+### Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-independent-supervisor-gate`; base: `feat/machinery-operator-safety-restriction-gate`.
+- Scope: prevent a supervised or trainee machinery operator assignment from naming the assigned operator as their own supervisor. Existing active-employee and current machinery-type supervisor authorisation checks remain in force.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
+- Local validation pending; no migration intended.
