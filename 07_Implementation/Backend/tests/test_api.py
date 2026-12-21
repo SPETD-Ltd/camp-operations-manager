@@ -20424,7 +20424,9 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"machinery_asset_id": asset.json()["id"], "include_history": True},
     )
     assert asset_filtered_history.status_code == 200, asset_filtered_history.text
-    assert [row["id"] for row in asset_filtered_history.json()] == [assignment_id]
+    assert {row["id"] for row in asset_filtered_history.json()} == {
+        assignment_id, supervised_assignment.json()["id"]
+    }
 
     type_filtered_history = client.get(
         company_history_url, headers=headers,
