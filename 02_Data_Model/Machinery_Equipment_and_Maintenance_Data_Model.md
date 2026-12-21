@@ -1947,3 +1947,8 @@ The company-wide operator assignment roster may be filtered by the operator empl
 ## Machinery operator roster current supervisor employment-status filter
 
 The company-wide operator assignment roster may be filtered by the nominated supervisor employee's current `is_active` state. The filter uses the current employee record and can be combined with historical assignment retrieval. It does not imply that the supervisor held that employment status at the historical assignment date, nor does it establish physical presence or actual direct supervision.
+
+
+## Machinery operator assignment authorisation provenance filters
+
+The company-wide operator assignment roster may be filtered by the authorisation record linked to the operator (`authorisation_id`) or the nominated supervisor (`supervisor_authorisation_id`). Each filter is company-scoped and matches the exact authorisation identifier persisted on the assignment. These read filters expose recorded provenance; they do not independently recalculate grant validity at the current date or historical assignment date, and do not establish attendance or actual supervision.
