@@ -2406,3 +2406,11 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-assessment-outcome-filters`; base: `feat/machinery-operator-authorisation-assessment-evidence-filters`.
 - Added exact role-specific filters for the outcome of the competency assessment linked through the current operator or supervisor authorisation grant's `supporting_assessment_id`. Supported outcomes: `demonstrated`, `developing`, `not_demonstrated`, `inconclusive`. Grants without linked assessment evidence do not match. Outcomes remain evidence, not authorisation decisions.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for operator match, supervisor non-match and unmatched outcome. API and data-model documentation updated. No migration required. Focused local guarded validation pending.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-assessment-outcome-filters`; base: `feat/machinery-operator-authorisation-assessment-evidence-filters`.
+- The company-wide machinery operator assignment roster supports exact role-specific filters for the outcome of the competency assessment linked through the current operator or nominated-supervisor grant's `supporting_assessment_id`. Supported outcomes are `demonstrated`, `developing`, `not_demonstrated` and `inconclusive`. Grants without linked assessment evidence do not match; outcomes remain evidence, not authorisation decisions.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation`, covering operator outcome matching, supervisor outcome matching/non-matching and an unmatched outcome.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 11.36s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`. No migration required.
