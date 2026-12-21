@@ -20203,7 +20203,7 @@ def test_machinery_meter_reading_history_and_monotonicity(api_context):
 
 
 def test_machinery_operator_assignment_requires_current_equipment_authorisation(api_context):
-    from app.models import MachineryTypeAuthorisationRequirement
+    from app.models import Employee, MachineryTypeAuthorisationRequirement
 
     company_id = api_context["company"]["id"]
     headers = api_context["headers"]
@@ -20533,6 +20533,26 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"as_of": now.replace(tzinfo=None).isoformat()},
     )
     assert naive_as_of.status_code == 422
+
+    with SessionLocal() as db:
+        db.query(Employee).filter(Employee.id == uuid.UUID(employee_id)).update(
+            {Employee.is_active: False}
+        )
+        db.commit()
+    inactive_operator_history = client.get(
+        company_history_url, headers=headers,
+        params={"operator_is_active": "false", "include_history": True},
+    )
+    assert inactive_operator_history.status_code == 200, inactive_operator_history.text
+    assert [row["id"] for row in inactive_operator_history.json()] == [assignment_id]
+    active_operator_history = client.get(
+        company_history_url, headers=headers,
+        params={"operator_is_active": "true", "include_history": True},
+    )
+    assert active_operator_history.status_code == 200, active_operator_history.text
+    assert [row["id"] for row in active_operator_history.json()] == [
+        supervised_assignment.json()["id"]
+    ]
 
 
 def test_machinery_operational_status_history_and_current_status(api_context):
