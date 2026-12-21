@@ -2166,3 +2166,21 @@ A completed design does not automatically mean the software has been implemented
 - No migration required.
 
 **Implementation:** GET /companies/{company_id}/machinery/operator-assignments; regression in test_machinery_operator_assignment_requires_current_equipment_authorisation.
+
+## 21 December 2026 — Machinery operator roster machinery-type filter (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-type-roster-filter`; base: `feat/machinery-operator-supervisor-roster-filter`.
+- Extended the company-wide operator assignment roster with an optional company-scoped `machinery_type_id` filter. Assignments are selected through their linked asset, allowing a type-wide view across multiple assets.
+- The filter composes with operator, nominated supervisor, asset, assignment type and effective-time filters. Unknown or foreign machinery types return HTTP 404. Historical types are not required to remain active for history lookup.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover matching type, non-matching type, unknown type and combined type/assignment-type filtering.
+- Updated the shared data model, machinery interface design and operator assignment API documentation.
+- No schema change or migration. Local guarded validation pending.
+
+
+### Validated feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-type-roster-filter`; base: `feat/machinery-operator-supervisor-roster-filter`.
+- Added an optional company-validated machinery type filter to the company-wide operator assignment roster. It composes with existing operator, supervisor, asset, assignment-type and effective-time filters; inactive historical machinery types remain queryable. No migration required.
+- Regression: `test_machinery_operator_assignment_requires_current_equipment_authorisation` covers matching and non-matching types, unknown/foreign type rejection, and combined filtering.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 9.88s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: [#234 — Add machinery type filter to operator assignment roster](https://github.com/SPETD-Ltd/camp-operations-manager/pull/234), targeting `feat/machinery-operator-supervisor-roster-filter`; open, draft and unmerged.

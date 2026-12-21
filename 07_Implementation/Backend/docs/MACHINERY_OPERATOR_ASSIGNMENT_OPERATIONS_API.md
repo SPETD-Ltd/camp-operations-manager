@@ -27,3 +27,7 @@ No new tables or migrations. No payroll time capture, utilisation calculation, a
 ## Focused validation
 
 ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q
+
+## Company-wide operator assignment roster
+
+`GET /api/v1/companies/{company_id}/machinery/operator-assignments` supports optional `machinery_type_id` filtering. The machinery type must belong to the company or the request returns HTTP 404. The filter matches assignments through their machinery asset and can be combined with employee, nominated supervisor, asset, assignment type and effective-time filters. Inactive historical machinery types remain valid filter targets for historical records. Existing bounded `limit` and `offset` pagination is retained.
