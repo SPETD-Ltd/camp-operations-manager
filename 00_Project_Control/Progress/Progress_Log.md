@@ -2154,3 +2154,15 @@ A completed design does not automatically mean the software has been implemented
 
 **Implementation:** `GET /companies/{company_id}/machinery/operator-assignments`; regression in `test_machinery_operator_assignment_requires_current_equipment_authorisation`.
 
+
+
+## Machinery operator assignment supervisor roster filter — 21 December 2026
+
+**Status:** Implemented; focused local validation pending.
+
+- Extended the company-wide operator assignment roster with an optional nominated-supervisor employee filter.
+- Supervisor identifiers are validated within the company before query execution; the filter combines with existing operator, asset, assignment-type and effective-time filters.
+- The result remains an assignment record and does not prove physical presence or actual direct supervision.
+- No migration required.
+
+**Implementation:** GET /companies/{company_id}/machinery/operator-assignments; regression in test_machinery_operator_assignment_requires_current_equipment_authorisation.
