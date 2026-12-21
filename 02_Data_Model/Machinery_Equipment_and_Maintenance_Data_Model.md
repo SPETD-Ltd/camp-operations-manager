@@ -2027,3 +2027,7 @@ The company-wide machinery operator assignment roster may filter by the exact `s
 ### Machinery operator authorisation assessment outcome filters
 
 The company-wide machinery operator assignment roster can filter by the exact outcome of the competency assessment linked through the corresponding operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Supported outcomes are `demonstrated`, `developing`, `not_demonstrated` and `inconclusive`. Grants without a supporting assessment do not match. Assessment outcomes remain evidence and are not interpreted as authorisation decisions.
+
+### Machinery operator authorisation assessment date filters
+
+The company-wide machinery operator assignment roster can filter by inclusive lower and upper calendar-date bounds for the `assessed_at` timestamp on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Bounds are interpreted in UTC, and the upper date includes the full calendar day. Grants without a linked supporting assessment do not match. These filters expose the currently linked assessment's recorded date, including for historical assignment results; they do not alter or reconstruct authorisation effective dates and do not convert assessment dates or outcomes into authorisation decisions.
