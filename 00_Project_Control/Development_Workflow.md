@@ -505,3 +505,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Scope: add exact recorded authorisation filters to the company-wide machinery operator assignment roster: `authorisation_id` for the operator and `supervisor_authorisation_id` for the nominated supervisor. Both identifiers are validated against authorisation records in the requested company; unknown or foreign identifiers return HTTP 404.
 - The filters expose persisted assignment provenance only. They do not recalculate current or historical grant validity and do not imply attendance or actual supervision.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` with positive operator/supervisor authorisation matches and unknown identifier rejection. No migration required. Focused local guarded validation pending.
+
+
+## Current feature — 21 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-status-roster-filters`; base: `feat/machinery-operator-authorisation-roster-filters`.
+- Scope: add company-wide roster filters for the current stored status of the operator's linked authorisation and the nominated supervisor's linked authorisation. Supported values: `active`, `suspended`, `withdrawn`.
+- These filters reflect present grant status even for historical assignment retrieval; they do not reconstruct past status, treat expiry as a status, or independently recalculate historical assignment validity.
+- Regression covers active operator/supervisor grant matches, no suspended operator grant match, and rejection of unsupported status. No migration required. Focused local guarded validation pending.
