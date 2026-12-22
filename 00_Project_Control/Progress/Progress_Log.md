@@ -2788,3 +2788,12 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.78s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery operator supporting-assessment predecessor-presence filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-predecessor-presence-filters`; base: `feat/machinery-operator-assessment-predecessor-filters`.
+- Added separate operator and nominated-supervisor boolean roster filters indicating whether the exact supporting competency assessment linked through the corresponding authorisation grant has a recorded `previous_assessment_id`.
+- `true` selects assessments with a predecessor; `false` selects assessments without one. Grants without a linked supporting assessment do not match either value.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
