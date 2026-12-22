@@ -2091,3 +2091,8 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster competency definition name filters
 
 Operator and supervisor assessment-name search filters match the competency definition name on the exact supporting assessment linked to the corresponding authorisation grant. Matching is company-scoped and case-insensitive, with literal substring semantics. Missing supporting assessments do not match; the filter is descriptive and does not establish competence or authorisation validity.
+
+
+### Machinery operator roster supporting-assessment competency-definition status filters
+
+The company-wide machinery operator assignment roster can separately filter by the current `is_active` status of the competency definition referenced by the exact supporting assessment linked through the operator or nominated-supervisor authorisation grant. This is current catalogue metadata, including when historical assignments are requested; it does not reconstruct historical definition status or infer competency equivalence, competence or authorisation validity. A grant without a linked supporting assessment does not match.
