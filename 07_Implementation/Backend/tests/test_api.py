@@ -20885,6 +20885,27 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_competency_category_filter.status_code == 422
 
+    operator_assessment_competency_name_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_name_contains": " PRACTICAL OPERATION ",
+                "include_history": True},
+    )
+    assert operator_assessment_competency_name_filter.status_code == 200, operator_assessment_competency_name_filter.text
+    assert [row["id"] for row in operator_assessment_competency_name_filter.json()] == [assignment_id]
+    nonmatching_assessment_competency_name_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_name_contains": f"NO-MATCH-{suffix}",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_competency_name_filter.status_code == 200
+    assert nonmatching_assessment_competency_name_filter.json() == []
+    blank_assessment_competency_name_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_name_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_competency_name_filter.status_code == 422
+
     operator_assessment_findings_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_findings_contains": " SAFE MACHINERY ",
