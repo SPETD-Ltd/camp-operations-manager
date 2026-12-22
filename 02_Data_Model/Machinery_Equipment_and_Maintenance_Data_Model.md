@@ -2066,3 +2066,8 @@ The company-wide machinery operator assignment roster can separately filter by t
 **Status:** Implemented; focused guarded local validation pending.
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor filters by the competency definition recorded on each grant's exact linked supporting assessment. The definition identifier must belong to the requested company. The filter does not infer competency equivalence, assessment hierarchy or authorisation validity. No schema or migration change is required because the assessment already references its company-scoped competency definition.
+
+
+### Machinery operator roster supporting-assessment competency-definition code filters
+
+The company-wide machinery operator assignment roster can separately filter by the exact, case-sensitive code of the competency definition recorded on the supporting assessment linked through the corresponding operator or nominated-supervisor authorisation grant. Leading and trailing whitespace is ignored and whitespace-only values are rejected. The code is resolved within the requested company. Grants without linked supporting assessments do not match. A competency code is a company-defined identifier; it does not establish equivalence or an authorisation decision.
