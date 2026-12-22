@@ -20397,9 +20397,10 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert supervised_grant.status_code == 201, supervised_grant.text
     with SessionLocal() as db:
+        competency_definition_code = f"OP-COMP-{suffix}"
         competency = CompetencyDefinition(
             company_id=uuid.UUID(company_id),
-            code=f"OP-COMP-{suffix}",
+            code=competency_definition_code,
             name="Machinery practical operation",
             category_code="MACHINERY",
         )
@@ -20822,6 +20823,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert unknown_supervisor_assessment_competency_filter.status_code == 404
+
+    operator_assessment_competency_code_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_code": f" {competency_definition_code} ",
+                "include_history": True},
+    )
+    assert operator_assessment_competency_code_filter.status_code == 200, operator_assessment_competency_code_filter.text
+    assert [row["id"] for row in operator_assessment_competency_code_filter.json()] == [assignment_id]
+    supervisor_assessment_competency_code_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_code": competency_definition_code,
+                "include_history": True},
+    )
+    assert supervisor_assessment_competency_code_filter.status_code == 200, supervisor_assessment_competency_code_filter.text
+    assert [row["id"] for row in supervisor_assessment_competency_code_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_assessment_competency_code_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_code": f"NO-MATCH-{suffix}",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_competency_code_filter.status_code == 200
+    assert nonmatching_assessment_competency_code_filter.json() == []
+    blank_assessment_competency_code_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_code": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_competency_code_filter.status_code == 422
 
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,
