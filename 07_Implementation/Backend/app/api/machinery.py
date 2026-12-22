@@ -1204,7 +1204,7 @@ def list_company_machinery_operator_assignments(
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_competency_definition_name_contains),
     ):
         if competency_definition_name is not None:
-            escaped_name = competency_definition_name.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+            escaped_name = competency_definition_name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).join(
                     EmployeeCompetencyAssessment,
@@ -1220,7 +1220,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    CompetencyDefinition.name.ilike(f"%{escaped_name}%", escape="\\\\"),
+                    CompetencyDefinition.name.ilike(f"%{escaped_name}%", escape="\\"),
                 )
             ))
     for grant_column, assessment_findings in (
