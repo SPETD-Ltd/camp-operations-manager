@@ -158,3 +158,8 @@ The company-wide roster accepts optional UUID filters `operator_authorisation_as
 ## Authorisation supporting-assessment competency-definition code filters
 
 The company-wide roster accepts optional exact-match filters `operator_authorisation_assessment_competency_definition_code` and `supervisor_authorisation_assessment_competency_definition_code` (1–50 characters). Each compares the supplied code with the company-scoped competency definition recorded on the supporting assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. Matching is exact and case-sensitive. A grant without a linked supporting assessment does not match. Codes are company-defined identifiers and do not imply competency equivalence or an authorisation decision.
+
+
+## Authorisation supporting-assessment findings filters
+
+The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_findings_contains` and `supervisor_authorisation_assessment_findings_contains` (1–200 characters). Each filter searches the `findings` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters identify assessments by their recorded findings; they do not interpret findings as an authorisation decision or alter the underlying evidence.
