@@ -779,6 +779,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_competency_definition_code: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_assessment_competency_category_code: str | None = Query(default=None, min_length=1, max_length=60),
     supervisor_authorisation_assessment_competency_category_code: str | None = Query(default=None, min_length=1, max_length=60),
+    operator_authorisation_assessment_competency_definition_name_contains: str | None = Query(default=None, min_length=1, max_length=160),
+    supervisor_authorisation_assessment_competency_definition_name_contains: str | None = Query(default=None, min_length=1, max_length=160),
     operator_authorisation_assessment_findings_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_assessment_findings_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_observed_conditions_contains: str | None = Query(default=None, min_length=1, max_length=200),
@@ -1028,6 +1030,16 @@ def list_company_machinery_operator_assignments(
     if supervisor_authorisation_assessment_competency_category_code is not None:
         supervisor_authorisation_assessment_competency_category_code = supervisor_authorisation_assessment_competency_category_code.strip().upper()
     for label, value in (
+        ("operator_authorisation_assessment_competency_definition_name_contains", operator_authorisation_assessment_competency_definition_name_contains),
+        ("supervisor_authorisation_assessment_competency_definition_name_contains", supervisor_authorisation_assessment_competency_definition_name_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(status_code=422, detail=f"The {label} filter must contain non-whitespace text.")
+    if operator_authorisation_assessment_competency_definition_name_contains is not None:
+        operator_authorisation_assessment_competency_definition_name_contains = operator_authorisation_assessment_competency_definition_name_contains.strip()
+    if supervisor_authorisation_assessment_competency_definition_name_contains is not None:
+        supervisor_authorisation_assessment_competency_definition_name_contains = supervisor_authorisation_assessment_competency_definition_name_contains.strip()
+    for label, value in (
         ("operator_authorisation_assessment_findings_contains", operator_authorisation_assessment_findings_contains),
         ("supervisor_authorisation_assessment_findings_contains", supervisor_authorisation_assessment_findings_contains),
     ):
@@ -1185,6 +1197,30 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     func.upper(CompetencyDefinition.category_code) == competency_category_code,
+                )
+            ))
+    for grant_column, competency_definition_name in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_competency_definition_name_contains),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_competency_definition_name_contains),
+    ):
+        if competency_definition_name is not None:
+            escaped_name = competency_definition_name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).join(
+                    CompetencyDefinition,
+                    and_(
+                        CompetencyDefinition.id == EmployeeCompetencyAssessment.competency_definition_id,
+                        CompetencyDefinition.company_id == EmployeeCompetencyAssessment.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    CompetencyDefinition.name.ilike(f"%{escaped_name}%", escape="\\"),
                 )
             ))
     for grant_column, assessment_findings in (

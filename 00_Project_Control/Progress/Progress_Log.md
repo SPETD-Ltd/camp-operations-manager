@@ -2653,3 +2653,19 @@ A completed design does not automatically mean the software has been implemented
 - Added role-specific operator and supervisor roster filters for the `category_code` of the exact competency definition referenced by each authorisation grant's supporting assessment. Matching is company-scoped and case-insensitive after trimming; whitespace-only input is rejected with HTTP 422. Grants without a linked supporting assessment do not match. No migration.
 - Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` returned **1 passed, 252 deselected in 14.38s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: green; draft PR stacked on `feat/machinery-operator-assessment-observed-conditions-search`.
+
+
+### Machinery operator assessment competency definition name search
+
+- Added role-specific operator and supervisor roster substring filters for the competency definition name on the exact supporting assessment linked to each authorisation grant. Matching is company-scoped, case-insensitive, whitespace-trimmed, and SQL wildcard characters are escaped; whitespace-only input returns HTTP 422. Grants without linked supporting assessments do not match. No migration.
+- Focused local validation pending.
+
+
+### 23 December 2026: machinery operator assessment competency definition name search validated
+
+- Branch: `feat/machinery-operator-assessment-competency-definition-name-search`; base: `feat/machinery-operator-assessment-competency-category-filters`.
+- Added separate operator and nominated-supervisor case-insensitive substring filters for the competency definition name on the exact supporting assessment linked through each role's authorisation grant. Matching is company-scoped; surrounding whitespace is trimmed, SQL wildcard characters are escaped, and whitespace-only input returns HTTP 422. Grants without linked supporting assessments do not match. No migration required.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, including a positive operator name-search match, non-match and blank-value rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 14.54s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.

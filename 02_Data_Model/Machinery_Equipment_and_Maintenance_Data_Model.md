@@ -2086,3 +2086,8 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster: supporting-assessment competency-category filters
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor exact-match filters against the `category_code` on the competency definition linked through each role's exact supporting assessment. Matching is case-insensitive, surrounding whitespace is trimmed, and whitespace-only input returns HTTP 422. Grants without linked supporting assessments do not match. Category classification is descriptive metadata and does not establish competence or authorisation validity.
+
+
+### Machinery operator roster competency definition name filters
+
+Operator and supervisor assessment-name search filters match the competency definition name on the exact supporting assessment linked to the corresponding authorisation grant. Matching is company-scoped and case-insensitive, with literal substring semantics. Missing supporting assessments do not match; the filter is descriptive and does not establish competence or authorisation validity.
