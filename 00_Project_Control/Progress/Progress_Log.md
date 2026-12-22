@@ -2549,3 +2549,13 @@ A completed design does not automatically mean the software has been implemented
 - Membership status is distinct from the assessor user's account-level active status. The filters describe current membership state, including for historical assignment results, without reconstructing historical state or changing assessment attribution.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, active membership matches and inactive membership non-matches. API and data-model documentation updated. No migration required.
 - Focused guarded local validation pending.
+
+### 23 December 2026: machinery operator assessment assessor membership-status filters validated
+
+- Branch: `feat/machinery-operator-assessment-assessor-membership-status-filters`; base: `feat/machinery-operator-assessment-assessor-account-status-filters`.
+- The company-wide machinery operator assignment roster supports separate current company-membership active-status filters for the assessor recorded on the exact operator and nominated-supervisor supporting competency assessments. Membership status is distinct from account status and remains a current-state attribute when viewing historical assignment results; no historical state is inferred and assessment attribution is unchanged.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering both operator and supervisor membership-status filter paths.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 8.57s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Status: **GREEN**. No further retest required.
+
