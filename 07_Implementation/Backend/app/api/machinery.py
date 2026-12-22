@@ -1371,7 +1371,7 @@ def list_company_machinery_operator_assignments(
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_follow_up_action_contains),
     ):
         if assessment_follow_up_action is not None:
-            escaped_follow_up_action = assessment_follow_up_action.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+            escaped_follow_up_action = assessment_follow_up_action.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).join(
                     EmployeeCompetencyAssessment,
@@ -1381,7 +1381,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    EmployeeCompetencyAssessment.follow_up_action.ilike(f"%{escaped_follow_up_action}%", escape="\\\\")
+                    EmployeeCompetencyAssessment.follow_up_action.ilike(f"%{escaped_follow_up_action}%", escape="\\") ,
                 )
             ))
     for grant_column, assessor_user_id in (
