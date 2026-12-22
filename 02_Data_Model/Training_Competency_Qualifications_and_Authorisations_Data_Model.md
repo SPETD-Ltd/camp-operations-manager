@@ -1171,3 +1171,6 @@ The model will be considered sufficiently defined for technical design when:
 **Version:** 0.1  
 **Status:** Initial working draft — not formally approved  
 **Completion:** All four parts drafted; subject to future technical review and formal approval.
+
+
+The recorded `next_review_date` is an optional assessment follow-up field. Machinery assignment roster filters may expose its inclusive date range for the exact assessment linked to an operator or nominated-supervisor authorisation grant. A missing review date is not inferred or calculated, and the filter does not itself create a review schedule or notification.
