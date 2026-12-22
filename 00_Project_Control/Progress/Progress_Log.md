@@ -2469,3 +2469,13 @@ A completed design does not automatically mean the software has been implemented
 
 
 - Validation correction: the first focused run failed because existing competency assessment records retain the supplied assessed-level casing. Updated the predicate to compare `upper(assessed_level)` with the normalized filter, preserving exact matching while accepting existing lowercase/mixed-case records. Retest pending.
+
+
+### Validated feature — 22 December 2026
+
+- Branch: `feat/machinery-operator-authorisation-assessment-level-filters`; base: `feat/machinery-operator-authorisation-assessment-method-filters`.
+- The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor assessment-level filters. Each performs a case-insensitive exact match against `assessed_level` on the competency assessment linked through the exact role grant's `supporting_assessment_id`. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. Assessment levels remain evidence labels and do not establish a hierarchy or authorisation decision.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering operator and supervisor matching, normalization, non-match and blank-value rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 253 deselected in 8.46s**.
+- Database safety check passed: database `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Status: green; validation recorded on the feature branch.
