@@ -791,6 +791,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_limitations_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_recommended_development_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_assessment_recommended_development_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_assessment_follow_up_action_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    supervisor_authorisation_assessment_follow_up_action_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_assessor_user_id: UUID | None = None,
     supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
     operator_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
@@ -1095,6 +1097,16 @@ def list_company_machinery_operator_assignments(
         operator_authorisation_assessment_recommended_development_contains = operator_authorisation_assessment_recommended_development_contains.strip()
     if supervisor_authorisation_assessment_recommended_development_contains is not None:
         supervisor_authorisation_assessment_recommended_development_contains = supervisor_authorisation_assessment_recommended_development_contains.strip()
+    for label, value in (
+        ("operator_authorisation_assessment_follow_up_action_contains", operator_authorisation_assessment_follow_up_action_contains),
+        ("supervisor_authorisation_assessment_follow_up_action_contains", supervisor_authorisation_assessment_follow_up_action_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(status_code=422, detail=f"The {label} filter must contain non-whitespace text.")
+    if operator_authorisation_assessment_follow_up_action_contains is not None:
+        operator_authorisation_assessment_follow_up_action_contains = operator_authorisation_assessment_follow_up_action_contains.strip()
+    if supervisor_authorisation_assessment_follow_up_action_contains is not None:
+        supervisor_authorisation_assessment_follow_up_action_contains = supervisor_authorisation_assessment_follow_up_action_contains.strip()
     for label, site_id in (("operator_authorisation_site_id", operator_authorisation_site_id), ("supervisor_authorisation_site_id", supervisor_authorisation_site_id)):
         if site_id is not None and db.scalar(select(Site.id).where(Site.id == site_id, Site.company_id == company_id)) is None:
             raise HTTPException(status_code=404, detail=f"The {label} site was not found.")
@@ -1352,6 +1364,24 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeCompetencyAssessment.recommended_development.ilike(f"%{escaped_development}%", escape="\\") ,
+                )
+            ))
+    for grant_column, assessment_follow_up_action in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_follow_up_action_contains),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_follow_up_action_contains),
+    ):
+        if assessment_follow_up_action is not None:
+            escaped_follow_up_action = assessment_follow_up_action.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.follow_up_action.ilike(f"%{escaped_follow_up_action}%", escape="\\") ,
                 )
             ))
     for grant_column, assessor_user_id in (
