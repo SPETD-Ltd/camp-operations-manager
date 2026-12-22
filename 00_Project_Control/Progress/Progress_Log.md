@@ -2788,3 +2788,13 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.78s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+
+## 23 December 2026 — Machinery operator supporting-assessment assessed-at timestamp filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-assessed-at-time-filters`; base: `feat/machinery-operator-assessment-predecessor-filters`.
+- Added separate operator and nominated-supervisor inclusive lower/upper timestamp filters against `assessed_at` on the exact supporting competency assessment linked through each role's authorisation grant.
+- Timestamp bounds must include a timezone; reversed ranges return HTTP 422. Existing calendar-date filters remain unchanged. No migration required.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` with operator and supervisor timestamp matches, a just-later non-match, timezone rejection and reversed-range rejection.
+- API and data-model documentation updated. Focused guarded local validation pending.
