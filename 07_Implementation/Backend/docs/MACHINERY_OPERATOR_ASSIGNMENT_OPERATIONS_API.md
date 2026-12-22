@@ -168,3 +168,8 @@ The company-wide roster accepts optional case-insensitive substring filters `ope
 ## Authorisation supporting-assessment observed-conditions filters
 
 The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_observed_conditions_contains` and `supervisor_authorisation_assessment_observed_conditions_contains` (1–200 characters). Each filter searches the `observed_conditions` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded assessment context; they do not infer site conditions, competence, or an authorisation decision.
+
+
+## Authorisation supporting-assessment competency-category filters
+
+The company-wide roster accepts optional exact-match filters `operator_authorisation_assessment_competency_category_code` and `supervisor_authorisation_assessment_competency_category_code` (1–60 characters). Each filter matches the `category_code` on the competency definition referenced by the exact supporting assessment linked through the corresponding operator or supervisor authorisation grant. Matching is case-insensitive; surrounding whitespace is trimmed and whitespace-only values return HTTP 422. Grants without linked supporting assessments do not match. These filters classify the recorded competency definition only; they do not infer competence or alter authorisation validity.

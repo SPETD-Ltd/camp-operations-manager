@@ -20855,6 +20855,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_competency_code_filter.status_code == 422
 
+    operator_assessment_competency_category_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_category_code": " machinery ",
+                "include_history": True},
+    )
+    assert operator_assessment_competency_category_filter.status_code == 200, operator_assessment_competency_category_filter.text
+    assert [row["id"] for row in operator_assessment_competency_category_filter.json()] == [assignment_id]
+    supervisor_assessment_competency_category_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_category_code": "MACHINERY",
+                "include_history": True},
+    )
+    assert supervisor_assessment_competency_category_filter.status_code == 200, supervisor_assessment_competency_category_filter.text
+    assert [row["id"] for row in supervisor_assessment_competency_category_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_assessment_competency_category_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_category_code": f"NO-MATCH-{suffix}",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_competency_category_filter.status_code == 200
+    assert nonmatching_assessment_competency_category_filter.json() == []
+    blank_assessment_competency_category_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_category_code": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_competency_category_filter.status_code == 422
+
     operator_assessment_findings_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_findings_contains": " SAFE MACHINERY ",
