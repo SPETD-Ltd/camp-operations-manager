@@ -2669,3 +2669,12 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 14.54s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery operator assessment competency-definition status filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-competency-definition-status-filters`; base: `feat/machinery-operator-assessment-competency-definition-name-search`.
+- Added separate operator and nominated-supervisor boolean filters for the current `is_active` status of the competency definition referenced by the exact supporting assessment linked through each role's authorisation grant.
+- The filters report current competency-catalogue status, including for historical assignment rows. They do not reconstruct historical catalogue status, infer competency equivalence or competence, or alter authorisation validity. Grants without linked supporting assessments do not match. No migration required.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` to cover active and inactive status for both role paths.
+- Focused guarded local validation pending.
