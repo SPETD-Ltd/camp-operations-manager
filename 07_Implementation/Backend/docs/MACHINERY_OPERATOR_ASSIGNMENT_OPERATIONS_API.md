@@ -213,3 +213,8 @@ The company-wide roster accepts optional exact UUID filters `operator_authorisat
 ## Authorisation supporting-assessment predecessor-presence filters
 
 The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_previous_assessment` and `supervisor_authorisation_assessment_has_previous_assessment`. Each filter selects assignments whose exact role-specific supporting competency assessment either has (`true`) or does not have (`false`) a recorded `previous_assessment_id`. Grants without a linked supporting assessment do not match either value. This reports the stored history-link presence only; it does not infer assessment equivalence, supersession, competence or authorisation validity.
+
+
+## Supporting competency-definition description filters
+
+The company-wide roster accepts `operator_authorisation_assessment_competency_definition_description_contains` and `supervisor_authorisation_assessment_competency_definition_description_contains`. Each performs a case-insensitive literal substring search against the description of the competency definition attached to the exact supporting assessment linked through the corresponding role-specific authorisation grant. Surrounding whitespace is trimmed; blank values return HTTP 422; SQL wildcard characters are treated literally. Matching remains company-scoped. A missing supporting assessment or a definition without a matching description does not match.
