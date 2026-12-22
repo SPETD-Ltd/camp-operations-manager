@@ -2111,3 +2111,8 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster supporting-assessment follow-up-action filters
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `follow_up_action` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. The filter locates recorded follow-up actions only; it does not establish completion, competence or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster supporting-assessment evidence-summary filters
+
+The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `evidence_summary` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. The filter locates recorded evidence summaries only; it does not determine evidence sufficiency, competence or authorisation validity. No schema or migration change is required.
