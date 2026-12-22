@@ -20413,6 +20413,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             assessment_method="practical_demonstration",
             outcome="demonstrated",
             assessed_level="independent",
+            next_review_date=today + timedelta(days=30),
             findings="Operator demonstrated safe machinery operation.",
             assessed_by_user_id=uuid.UUID(api_context["user_id"]),
         )
@@ -20911,6 +20912,52 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert reversed_assessment_date_filter.status_code == 422
+
+    operator_assessment_review_lower_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_review_on_or_after": (today + timedelta(days=30)).isoformat(),
+                "include_history": True},
+    )
+    assert operator_assessment_review_lower_filter.status_code == 200, operator_assessment_review_lower_filter.text
+    assert [row["id"] for row in operator_assessment_review_lower_filter.json()] == [assignment_id]
+    operator_assessment_review_upper_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_review_on_or_before": (today + timedelta(days=30)).isoformat(),
+                "include_history": True},
+    )
+    assert operator_assessment_review_upper_filter.status_code == 200, operator_assessment_review_upper_filter.text
+    assert [row["id"] for row in operator_assessment_review_upper_filter.json()] == [assignment_id]
+    supervisor_assessment_review_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_review_on_or_after": (today + timedelta(days=30)).isoformat(),
+                "supervisor_authorisation_assessment_review_on_or_before": (today + timedelta(days=30)).isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_assessment_review_filter.status_code == 200, supervisor_assessment_review_filter.text
+    assert [row["id"] for row in supervisor_assessment_review_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    future_assessment_review_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_review_on_or_after": (today + timedelta(days=31)).isoformat(),
+                "include_history": True},
+    )
+    assert future_assessment_review_filter.status_code == 200, future_assessment_review_filter.text
+    assert future_assessment_review_filter.json() == []
+    past_assessment_review_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_review_on_or_before": (today + timedelta(days=29)).isoformat(),
+                "include_history": True},
+    )
+    assert past_assessment_review_filter.status_code == 200, past_assessment_review_filter.text
+    assert past_assessment_review_filter.json() == []
+    reversed_assessment_review_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_review_on_or_after": (today + timedelta(days=31)).isoformat(),
+                "operator_authorisation_assessment_review_on_or_before": (today + timedelta(days=29)).isoformat(),
+                "include_history": True},
+    )
+    assert reversed_assessment_review_filter.status_code == 422
 
     operator_conditions_filter = client.get(
         company_history_url, headers=headers,
