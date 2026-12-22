@@ -2488,3 +2488,14 @@ A completed design does not automatically mean the software has been implemented
 - Reversed per-role date ranges return HTTP 422. Assessments without a next review date and grants without a linked assessment do not match. No review date is inferred, and the filters do not schedule reviews, create reminders or determine authorisation validity.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for operator and supervisor inclusive bounds, out-of-range non-matches and reversed-range rejection.
 - API and data-model documentation updated. No migration required. Focused guarded local validation pending.
+
+
+### 23 December 2026: machinery operator authorisation assessment review-date filters validated
+
+- Branch: `feat/machinery-operator-authorisation-assessment-review-date-filters`
+- Focused test: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q`
+- Result: **1 passed, 252 deselected in 9.12s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- The first run exposed an `UnboundLocalError` because the review-date filter block referenced `stmt` before query initialization. The filter block was moved into the initialized query-filter section; the retest passed.
+- Review-date bounds are inclusive and scoped to the supporting assessment linked to the relevant authorisation grant. Reversed ranges return HTTP 422; absent review dates or linked assessments do not match.
+- Validation status: **GREEN**. No further retest required.
