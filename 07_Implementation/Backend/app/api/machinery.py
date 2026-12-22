@@ -15,6 +15,7 @@ from app.models import (
     Employee,
     EmployeeCompetencyAssessment,
     EmployeeOperationalAuthorisation,
+    User,
     MachineryAsset,
     MachineryCategory,
     MachineryLifecycleEvent,
@@ -773,6 +774,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_id: UUID | None = None,
     operator_authorisation_assessment_assessor_user_id: UUID | None = None,
     supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
+    operator_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
+    supervisor_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
     operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     operator_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
@@ -952,6 +955,16 @@ def list_company_machinery_operator_assignments(
                 status_code=422,
                 detail=f"The {label} authorisation assessment date range must end on or after it starts.",
             )
+    for label, value in (
+        ("operator_authorisation_assessment_assessor_username_contains", operator_authorisation_assessment_assessor_username_contains),
+        ("supervisor_authorisation_assessment_assessor_username_contains", supervisor_authorisation_assessment_assessor_username_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(status_code=422, detail=f"The {label} filter must contain non-whitespace text.")
+    if operator_authorisation_assessment_assessor_username_contains is not None:
+        operator_authorisation_assessment_assessor_username_contains = operator_authorisation_assessment_assessor_username_contains.strip()
+    if supervisor_authorisation_assessment_assessor_username_contains is not None:
+        supervisor_authorisation_assessment_assessor_username_contains = supervisor_authorisation_assessment_assessor_username_contains.strip()
     for label, assessor_user_id in (
         ("operator_authorisation_assessment_assessor_user_id", operator_authorisation_assessment_assessor_user_id),
         ("supervisor_authorisation_assessment_assessor_user_id", supervisor_authorisation_assessment_assessor_user_id),
@@ -1062,6 +1075,32 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeCompetencyAssessment.assessed_by_user_id == assessor_user_id,
+                )
+            ))
+    for grant_column, username in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_assessor_username_contains),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessor_username_contains),
+    ):
+        if username is not None:
+            escaped_username = username.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).join(
+                    User, User.id == EmployeeCompetencyAssessment.assessed_by_user_id,
+                ).join(
+                    CompanyMembership,
+                    and_(
+                        CompanyMembership.user_id == User.id,
+                        CompanyMembership.company_id == EmployeeCompetencyAssessment.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    User.username.ilike(f"%{escaped_username}%", escape="\\"),
                 )
             ))
     for grant_column, assessment_outcome in (

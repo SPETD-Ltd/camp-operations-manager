@@ -2509,3 +2509,14 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
 - Status: **GREEN**. No further retest required.
 
+
+
+### 23 December 2026: machinery operator assessment assessor username search validated
+
+- Branch: `feat/machinery-operator-assessment-assessor-identity-search`; base: `feat/machinery-operator-assessment-assessor-filters`.
+- Added separate operator and nominated-supervisor assessor username substring filters to the company-wide assignment roster. Searches are case-insensitive and resolve the assessor from the competency assessment linked through the exact corresponding authorisation grant. Search is constrained to memberships in the requested company; wildcard characters supplied by the user are escaped and cannot broaden the search. Leading/trailing whitespace is trimmed; whitespace-only values return HTTP 422.
+- Only the recorded username is used. Assessor email addresses, inferred hierarchy and authorisation decisions are not exposed or derived. API and data-model documentation updated. No migration required.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering operator and supervisor matches, case-insensitive substring matching, non-match and blank-value rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.37s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.

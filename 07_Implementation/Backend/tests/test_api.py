@@ -20806,6 +20806,41 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert unknown_assessment_assessor_filter.status_code == 404
 
+    with SessionLocal() as db:
+        assessor_username = db.scalar(select(User.username).where(
+            User.id == uuid.UUID(api_context["user_id"])
+        ))
+    assert assessor_username
+    operator_assessor_username_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_username_contains": assessor_username[2:],
+                "include_history": True},
+    )
+    assert operator_assessor_username_filter.status_code == 200, operator_assessor_username_filter.text
+    assert [row["id"] for row in operator_assessor_username_filter.json()] == [assignment_id]
+    supervisor_assessor_username_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_assessor_username_contains": assessor_username.upper()[2:],
+                "include_history": True},
+    )
+    assert supervisor_assessor_username_filter.status_code == 200, supervisor_assessor_username_filter.text
+    assert [row["id"] for row in supervisor_assessor_username_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    unmatched_assessor_username_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_username_contains": "no-such-assessor-username",
+                "include_history": True},
+    )
+    assert unmatched_assessor_username_filter.status_code == 200, unmatched_assessor_username_filter.text
+    assert unmatched_assessor_username_filter.json() == []
+    blank_assessor_username_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_username_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessor_username_filter.status_code == 422
+
     operator_assessment_outcome_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_outcome": "demonstrated",
