@@ -20906,6 +20906,39 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_competency_name_filter.status_code == 422
 
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_competency_definition_is_active", assignment_id),
+        ("supervisor_authorisation_assessment_competency_definition_is_active", supervised_assignment.json()["id"]),
+    ):
+        active_competency_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True},
+        )
+        assert active_competency_filter.status_code == 200, active_competency_filter.text
+        assert [row["id"] for row in active_competency_filter.json()] == [expected_assignment_id]
+    with SessionLocal() as db:
+        db.query(CompetencyDefinition).filter(
+            CompetencyDefinition.id == uuid.UUID(competency_definition_id),
+            CompetencyDefinition.company_id == uuid.UUID(company_id),
+        ).update({CompetencyDefinition.is_active: False})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_competency_definition_is_active", assignment_id),
+        ("supervisor_authorisation_assessment_competency_definition_is_active", supervised_assignment.json()["id"]),
+    ):
+        inactive_competency_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True},
+        )
+        assert inactive_competency_filter.status_code == 200, inactive_competency_filter.text
+        assert [row["id"] for row in inactive_competency_filter.json()] == [expected_assignment_id]
+    with SessionLocal() as db:
+        db.query(CompetencyDefinition).filter(
+            CompetencyDefinition.id == uuid.UUID(competency_definition_id),
+            CompetencyDefinition.company_id == uuid.UUID(company_id),
+        ).update({CompetencyDefinition.is_active: True})
+        db.commit()
+
     operator_assessment_findings_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_findings_contains": " SAFE MACHINERY ",

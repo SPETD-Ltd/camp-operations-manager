@@ -178,3 +178,8 @@ The company-wide roster accepts optional exact-match filters `operator_authorisa
 ### Competency definition name search filters
 
 The company machinery operator-assignment roster accepts optional `operator_authorisation_assessment_competency_definition_name_contains` and `supervisor_authorisation_assessment_competency_definition_name_contains` filters. Each searches the `name` of the competency definition attached to the exact supporting assessment linked to the corresponding authorisation grant. Matching is case-insensitive substring search, company-scoped, trims surrounding whitespace, rejects whitespace-only values with HTTP 422, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. These filters do not infer competency equivalence or authorisation validity.
+
+
+### Competency definition current-status filters
+
+The company-wide machinery operator-assignment roster accepts optional boolean filters `operator_authorisation_assessment_competency_definition_is_active` and `supervisor_authorisation_assessment_competency_definition_is_active`. Each matches the current `is_active` value on the competency definition referenced by the exact supporting assessment linked through the corresponding authorisation grant. These filters report current definition-catalogue status, including for historical assignment rows; they do not reconstruct historical catalogue status, alter assessment evidence, or establish competency equivalence or authorisation validity. Grants without linked supporting assessments do not match. No migration is required.
