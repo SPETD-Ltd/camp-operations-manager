@@ -2121,3 +2121,9 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster supporting-assessment predecessor filters
 
 The company-wide machinery operator assignment roster supports separate exact UUID filters for the `previous_assessment_id` on the current supporting competency assessment linked through the corresponding operator or nominated-supervisor authorisation grant. The referenced predecessor must exist within the same company. The filters follow the stored assessment-history relationship only and do not infer competence, equivalence or authorisation validity. No schema or migration change is required.
+
+
+
+### Machinery operator roster supporting-assessment timestamp filters
+
+The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor inclusive timestamp bounds against `assessed_at` on the exact supporting competency assessment linked through each corresponding authorisation grant. Each timestamp must include a timezone, and a reversed range is rejected. These timestamp filters complement the existing calendar-date filters without changing assessment records or inferring competence or authorisation validity. No schema or migration change is required.
