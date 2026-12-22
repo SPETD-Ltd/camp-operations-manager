@@ -198,3 +198,8 @@ The company-wide roster accepts optional case-insensitive substring filters `ope
 ## Authorisation supporting-assessment follow-up-action filters
 
 The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_follow_up_action_contains` and `supervisor_authorisation_assessment_follow_up_action_contains` (1–200 characters). Each filter searches the `follow_up_action` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded follow-up actions only; they do not establish that an action was completed or alter authorisation validity.
+
+
+## Authorisation supporting-assessment evidence-summary filters
+
+The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_evidence_summary_contains` and `supervisor_authorisation_assessment_evidence_summary_contains` (1–200 characters). Each filter searches the `evidence_summary` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded evidence summaries only; they do not independently assess evidence sufficiency, competence or authorisation validity.
