@@ -163,3 +163,8 @@ The company-wide roster accepts optional exact-match filters `operator_authorisa
 ## Authorisation supporting-assessment findings filters
 
 The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_findings_contains` and `supervisor_authorisation_assessment_findings_contains` (1–200 characters). Each filter searches the `findings` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters identify assessments by their recorded findings; they do not interpret findings as an authorisation decision or alter the underlying evidence.
+
+
+## Authorisation supporting-assessment observed-conditions filters
+
+The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_observed_conditions_contains` and `supervisor_authorisation_assessment_observed_conditions_contains` (1–200 characters). Each filter searches the `observed_conditions` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded assessment context; they do not infer site conditions, competence, or an authorisation decision.
