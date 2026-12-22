@@ -21452,6 +21452,51 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert reversed_assessment_date_filter.status_code == 422
 
+    operator_assessment_timestamp_lower_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessed_at_or_after": now.isoformat(),
+                "include_history": True},
+    )
+    assert operator_assessment_timestamp_lower_filter.status_code == 200, operator_assessment_timestamp_lower_filter.text
+    assert [row["id"] for row in operator_assessment_timestamp_lower_filter.json()] == [assignment_id]
+    operator_assessment_timestamp_upper_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessed_at_or_before": now.isoformat(),
+                "include_history": True},
+    )
+    assert operator_assessment_timestamp_upper_filter.status_code == 200, operator_assessment_timestamp_upper_filter.text
+    assert [row["id"] for row in operator_assessment_timestamp_upper_filter.json()] == [assignment_id]
+    supervisor_assessment_timestamp_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_assessed_at_or_after": now.isoformat(),
+                "supervisor_authorisation_assessment_assessed_at_or_before": now.isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_assessment_timestamp_filter.status_code == 200, supervisor_assessment_timestamp_filter.text
+    assert [row["id"] for row in supervisor_assessment_timestamp_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    later_assessment_timestamp_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessed_at_or_after": (now + timedelta(microseconds=1)).isoformat(),
+                "include_history": True},
+    )
+    assert later_assessment_timestamp_filter.status_code == 200, later_assessment_timestamp_filter.text
+    assert later_assessment_timestamp_filter.json() == []
+    naive_assessment_timestamp_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessed_at_or_after": now.replace(tzinfo=None).isoformat(),
+                "include_history": True},
+    )
+    assert naive_assessment_timestamp_filter.status_code == 422
+    reversed_assessment_timestamp_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessed_at_or_after": now.isoformat(),
+                "operator_authorisation_assessment_assessed_at_or_before": (now - timedelta(microseconds=1)).isoformat(),
+                "include_history": True},
+    )
+    assert reversed_assessment_timestamp_filter.status_code == 422
+
     operator_assessment_review_lower_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_review_on_or_after": (today + timedelta(days=30)).isoformat(),
