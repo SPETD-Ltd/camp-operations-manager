@@ -1082,7 +1082,7 @@ def list_company_machinery_operator_assignments(
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessor_username_contains),
     ):
         if username is not None:
-            escaped_username = username.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+            escaped_username = username.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).join(
                     EmployeeCompetencyAssessment,
@@ -1100,7 +1100,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    User.username.ilike(f"%{escaped_username}%", escape="\\\\"),
+                    User.username.ilike(f"%{escaped_username}%", escape="\\"),
                 )
             ))
     for grant_column, assessment_outcome in (
