@@ -2044,3 +2044,8 @@ The company-wide machinery operator assignment roster can separately filter by t
 ### Machinery operator authorisation assessment assessor filters
 
 The company-wide machinery operator assignment roster can separately filter by the recorded `assessed_by_user_id` on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. The assessor must have a company membership record; historical inactive memberships remain valid for attribution. A user without a membership in the requested company is rejected. The filter identifies the recorded assessor and does not imply an assessment authority hierarchy or convert assessment evidence into an authorisation decision.
+
+
+### Machinery operator authorisation assessment assessor username filters
+
+The company-wide machinery operator assignment roster can separately filter by a case-insensitive substring of the username belonging to the user recorded as the assessor on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant. The search is constrained by company membership and does not expose assessor email addresses or usernames from unrelated company memberships. Leading and trailing whitespace is ignored; whitespace-only values are rejected. This identifies the recorded assessor account without implying an authority hierarchy or converting competency evidence into an authorisation decision.
