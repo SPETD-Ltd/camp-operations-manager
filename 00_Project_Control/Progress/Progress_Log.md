@@ -2727,3 +2727,13 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 14.81s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery operator supporting-assessment follow-up-action search (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-follow-up-search`; base: `feat/machinery-operator-assessment-development-search`.
+- Added separate operator and nominated-supervisor case-insensitive substring filters for the `follow_up_action` field on the exact supporting competency assessment linked through each role's authorisation grant.
+- Surrounding whitespace is trimmed; whitespace-only values return HTTP 422; SQL wildcard characters are escaped and treated literally. Grants without linked supporting assessments do not match.
+- The filters locate recorded follow-up actions only. They do not establish that an action was completed, establish competence, or alter authorisation validity.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, case-insensitive matches, non-match, literal wildcard handling and blank-value rejection. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
