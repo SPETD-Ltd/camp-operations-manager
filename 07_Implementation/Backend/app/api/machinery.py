@@ -780,6 +780,10 @@ def list_company_machinery_operator_assignments(
     operator_authorisation_assessment_assessed_on_or_before: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_after: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_before: date | None = None,
+    operator_authorisation_assessment_review_on_or_after: date | None = None,
+    operator_authorisation_assessment_review_on_or_before: date | None = None,
+    supervisor_authorisation_assessment_review_on_or_after: date | None = None,
+    supervisor_authorisation_assessment_review_on_or_before: date | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -828,6 +832,27 @@ def list_company_machinery_operator_assignments(
                 status_code=422,
                 detail=f"The {label} filter must contain a non-whitespace authorisation level.",
             )
+    for grant_column, lower_date, upper_date in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_on_or_after, operator_authorisation_assessment_review_on_or_before),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_review_on_or_after, supervisor_authorisation_assessment_review_on_or_before),
+    ):
+        if lower_date is not None or upper_date is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(EmployeeOperationalAuthorisation.company_id == company_id)
+            if lower_date is not None:
+                assessment_query = assessment_query.where(
+                    EmployeeCompetencyAssessment.next_review_date >= lower_date
+                )
+            if upper_date is not None:
+                assessment_query = assessment_query.where(
+                    EmployeeCompetencyAssessment.next_review_date <= upper_date
+                )
+            stmt = stmt.where(grant_column.in_(assessment_query))
     if operator_authorisation_level is not None:
         operator_authorisation_level = operator_authorisation_level.strip().upper()
     if supervisor_authorisation_level is not None:
@@ -926,6 +951,20 @@ def list_company_machinery_operator_assignments(
         ("operator", operator_authorisation_assessment_assessed_on_or_after, operator_authorisation_assessment_assessed_on_or_before),
         ("supervisor", supervisor_authorisation_assessment_assessed_on_or_after, supervisor_authorisation_assessment_assessed_on_or_before),
     ):
+        if lower_date is not None and upper_date is not None and lower_date > upper_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} authorisation assessment date range must end on or after it starts.",
+            )
+    for label, lower_date, upper_date in (
+        ("operator", operator_authorisation_assessment_review_on_or_after, operator_authorisation_assessment_review_on_or_before),
+        ("supervisor", supervisor_authorisation_assessment_review_on_or_after, supervisor_authorisation_assessment_review_on_or_before),
+    ):
+        if lower_date is not None and upper_date is not None and lower_date > upper_date:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} authorisation assessment review-date range must end on or after it starts.",
+            )
         if lower_date is not None and upper_date is not None and lower_date > upper_date:
             raise HTTPException(
                 status_code=422,
