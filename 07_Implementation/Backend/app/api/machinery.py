@@ -1401,7 +1401,7 @@ def list_company_machinery_operator_assignments(
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_evidence_summary_contains),
     ):
         if assessment_evidence_summary is not None:
-            escaped_evidence_summary = assessment_evidence_summary.replace("\\\\", "\\\\\\\\").replace("%", "\\\\%").replace("_", "\\\\_")
+            escaped_evidence_summary = assessment_evidence_summary.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).join(
                     EmployeeCompetencyAssessment,
@@ -1411,7 +1411,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    EmployeeCompetencyAssessment.evidence_summary.ilike(f"%{escaped_evidence_summary}%", escape="\\\\") ,
+                    EmployeeCompetencyAssessment.evidence_summary.ilike(f"%{escaped_evidence_summary}%", escape="\\") ,
                 )
             ))
     for grant_column, assessor_user_id in (
