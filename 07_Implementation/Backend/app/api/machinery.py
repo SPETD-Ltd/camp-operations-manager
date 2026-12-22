@@ -815,6 +815,10 @@ def list_company_machinery_operator_assignments(
     operator_authorisation_assessment_assessed_on_or_before: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_after: date | None = None,
     supervisor_authorisation_assessment_assessed_on_or_before: date | None = None,
+    operator_authorisation_assessment_assessed_at_or_after: datetime | None = None,
+    operator_authorisation_assessment_assessed_at_or_before: datetime | None = None,
+    supervisor_authorisation_assessment_assessed_at_or_after: datetime | None = None,
+    supervisor_authorisation_assessment_assessed_at_or_before: datetime | None = None,
     operator_authorisation_assessment_review_on_or_after: date | None = None,
     operator_authorisation_assessment_review_on_or_before: date | None = None,
     supervisor_authorisation_assessment_review_on_or_after: date | None = None,
@@ -969,6 +973,21 @@ def list_company_machinery_operator_assignments(
             raise HTTPException(
                 status_code=422,
                 detail=f"The {label} authorisation assessment date range must end on or after it starts.",
+            )
+    for label, lower_at, upper_at in (
+        ("operator", operator_authorisation_assessment_assessed_at_or_after, operator_authorisation_assessment_assessed_at_or_before),
+        ("supervisor", supervisor_authorisation_assessment_assessed_at_or_after, supervisor_authorisation_assessment_assessed_at_or_before),
+    ):
+        for bound_name, value in (("lower", lower_at), ("upper", upper_at)):
+            if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"The {label} authorisation assessment {bound_name} timestamp must include a timezone.",
+                )
+        if lower_at is not None and upper_at is not None and lower_at > upper_at:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The {label} authorisation assessment timestamp range must end on or after it starts.",
             )
     for label, lower_date, upper_date in (
         ("operator", operator_authorisation_assessment_review_on_or_after, operator_authorisation_assessment_review_on_or_before),
@@ -1603,6 +1622,23 @@ def list_company_machinery_operator_assignments(
             if upper_date is not None:
                 upper_bound = datetime.combine(upper_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
                 assessment_query = assessment_query.where(EmployeeCompetencyAssessment.assessed_at < upper_bound)
+            stmt = stmt.where(grant_column.in_(assessment_query))
+    for grant_column, lower_at, upper_at in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_assessed_at_or_after, operator_authorisation_assessment_assessed_at_or_before),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessed_at_or_after, supervisor_authorisation_assessment_assessed_at_or_before),
+    ):
+        if lower_at is not None or upper_at is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(EmployeeOperationalAuthorisation.company_id == company_id)
+            if lower_at is not None:
+                assessment_query = assessment_query.where(EmployeeCompetencyAssessment.assessed_at >= lower_at)
+            if upper_at is not None:
+                assessment_query = assessment_query.where(EmployeeCompetencyAssessment.assessed_at <= upper_at)
             stmt = stmt.where(grant_column.in_(assessment_query))
     for grant_column, lower_date, upper_date in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_on_or_after, operator_authorisation_assessment_review_on_or_before),
