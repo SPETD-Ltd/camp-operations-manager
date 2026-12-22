@@ -2126,3 +2126,8 @@ The company-wide machinery operator assignment roster supports separate exact UU
 ### Machinery operator roster supporting-assessment predecessor-presence filters
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor boolean filters for whether the exact supporting competency assessment linked through the corresponding authorisation grant has a non-null `previous_assessment_id`. Grants without linked supporting assessments do not match either value. These filters expose only the presence or absence of the recorded history link and do not infer supersession, equivalence, competence or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster competency-definition description search
+
+The roster supports separate operator and nominated-supervisor case-insensitive literal substring filters against `CompetencyDefinition.description`, reached only through the exact supporting competency assessment linked by the corresponding authorisation grant. Company scoping is preserved and missing supporting assessments do not match. This is a read-only search capability and requires no schema migration.
