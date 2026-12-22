@@ -2071,3 +2071,8 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster supporting-assessment competency-definition code filters
 
 The company-wide machinery operator assignment roster can separately filter by the exact, case-sensitive code of the competency definition recorded on the supporting assessment linked through the corresponding operator or nominated-supervisor authorisation grant. Leading and trailing whitespace is ignored and whitespace-only values are rejected. The code is resolved within the requested company. Grants without linked supporting assessments do not match. A competency code is a company-defined identifier; it does not establish equivalence or an authorisation decision.
+
+
+### Machinery operator roster supporting-assessment findings filters
+
+The company-wide machinery operator assignment roster can separately search case-insensitive substrings in the `findings` field of the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Leading and trailing whitespace is ignored, whitespace-only values are rejected, and SQL wildcard characters are treated literally. A grant without a linked supporting assessment does not match. The filter locates recorded assessment evidence only; it does not interpret the findings as an authorisation decision or change the underlying assessment.
