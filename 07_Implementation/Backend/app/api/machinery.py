@@ -797,6 +797,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_evidence_summary_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_previous_assessment_id: UUID | None = None,
     supervisor_authorisation_assessment_previous_assessment_id: UUID | None = None,
+    operator_authorisation_assessment_has_previous_assessment: bool | None = None,
+    supervisor_authorisation_assessment_has_previous_assessment: bool | None = None,
     operator_authorisation_assessment_assessor_user_id: UUID | None = None,
     supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
     operator_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
@@ -1224,6 +1226,23 @@ def list_company_machinery_operator_assignments(
                     EmployeeCompetencyAssessment.previous_assessment_id == previous_assessment_id,
                 )
             ))
+    for grant_column, has_previous_assessment in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_has_previous_assessment),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_has_previous_assessment),
+    ):
+        if has_previous_assessment is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeCompetencyAssessment.previous_assessment_id.is_not(None)
+                if has_previous_assessment else EmployeeCompetencyAssessment.previous_assessment_id.is_(None),
+            )
+            stmt = stmt.where(grant_column.in_(assessment_query))
     for grant_column, competency_definition_id in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_competency_definition_id),
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_competency_definition_id),

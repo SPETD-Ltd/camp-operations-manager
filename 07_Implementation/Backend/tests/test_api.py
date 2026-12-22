@@ -21202,6 +21202,23 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert unknown_assessment_previous_filter.status_code == 404
 
+    operator_has_previous_assessment_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_has_previous_assessment": True,
+                "include_history": True},
+    )
+    assert operator_has_previous_assessment_filter.status_code == 200, operator_has_previous_assessment_filter.text
+    assert [row["id"] for row in operator_has_previous_assessment_filter.json()] == [assignment_id]
+    supervisor_has_previous_assessment_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_has_previous_assessment": True,
+                "include_history": True},
+    )
+    assert supervisor_has_previous_assessment_filter.status_code == 200, supervisor_has_previous_assessment_filter.text
+    assert [row["id"] for row in supervisor_has_previous_assessment_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_assessor_user_id": api_context["user_id"],
