@@ -143,3 +143,8 @@ The company-wide roster accepts optional `operator_authorisation_assessment_asse
 ## Authorisation supporting-assessment assessor account-status filters
 
 The company-wide roster accepts optional boolean `operator_authorisation_assessment_assessor_is_active` and `supervisor_authorisation_assessment_assessor_is_active` filters. Each evaluates the current `is_active` value of the user recorded as assessor on the competency assessment linked through the exact corresponding authorisation grant. The lookup is constrained to the requested company's membership records. These filters describe current account status, including when viewing historical assignments; they do not reconstruct the assessor's account status at the time of assessment or invalidate historical assessment attribution.
+
+
+## Authorisation supporting-assessment assessor membership-status filters
+
+The company-wide roster accepts optional boolean `operator_authorisation_assessment_assessor_membership_is_active` and `supervisor_authorisation_assessment_assessor_membership_is_active` filters. Each evaluates the current `is_active` value of the company-membership record for the assessor recorded on the competency assessment linked through the exact corresponding authorisation grant. These filters are distinct from the assessor user's account status. They report current membership status, including for historical assignment results, and do not reconstruct membership status at the time of assessment or remove historical attribution.
