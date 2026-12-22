@@ -20430,6 +20430,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             limitations="Requires periodic checks on uneven gravel ground.",
             recommended_development="Further development in reversing on confined gravel access routes.",
             follow_up_action="Supervisor to verify reversing performance during the next shift.",
+            evidence_summary="Practical demonstration and observed reversing manoeuvres in the gravel yard.",
             assessed_by_user_id=uuid.UUID(api_context["user_id"]),
         )
         db.add(operator_assessment)
@@ -21126,6 +21127,43 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert blank_assessment_follow_up_action_filter.status_code == 422
+
+    operator_assessment_evidence_summary_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_evidence_summary_contains": " OBSERVED REVERSING ",
+                "include_history": True},
+    )
+    assert operator_assessment_evidence_summary_filter.status_code == 200, operator_assessment_evidence_summary_filter.text
+    assert [row["id"] for row in operator_assessment_evidence_summary_filter.json()] == [assignment_id]
+    supervisor_assessment_evidence_summary_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_evidence_summary_contains": "observed reversing",
+                "include_history": True},
+    )
+    assert supervisor_assessment_evidence_summary_filter.status_code == 200, supervisor_assessment_evidence_summary_filter.text
+    assert [row["id"] for row in supervisor_assessment_evidence_summary_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_assessment_evidence_summary_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_evidence_summary_contains": "not recorded",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_evidence_summary_filter.status_code == 200
+    assert nonmatching_assessment_evidence_summary_filter.json() == []
+    wildcard_assessment_evidence_summary_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_evidence_summary_contains": "%reversing%",
+                "include_history": True},
+    )
+    assert wildcard_assessment_evidence_summary_filter.status_code == 200
+    assert wildcard_assessment_evidence_summary_filter.json() == []
+    blank_assessment_evidence_summary_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_evidence_summary_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_evidence_summary_filter.status_code == 422
 
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,
