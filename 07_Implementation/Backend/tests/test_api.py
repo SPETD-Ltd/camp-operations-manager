@@ -20426,6 +20426,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             assessed_level="independent",
             next_review_date=today + timedelta(days=30),
             findings="Operator demonstrated safe machinery operation.",
+            observed_conditions="Dry gravel yard; clear visibility.",
             assessed_by_user_id=uuid.UUID(api_context["user_id"]),
         )
         db.add(operator_assessment)
@@ -20890,6 +20891,43 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert blank_assessment_findings_filter.status_code == 422
+
+    operator_assessment_observed_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_observed_conditions_contains": " GRAVEL YARD ",
+                "include_history": True},
+    )
+    assert operator_assessment_observed_conditions_filter.status_code == 200, operator_assessment_observed_conditions_filter.text
+    assert [row["id"] for row in operator_assessment_observed_conditions_filter.json()] == [assignment_id]
+    supervisor_assessment_observed_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_observed_conditions_contains": "gravel yard",
+                "include_history": True},
+    )
+    assert supervisor_assessment_observed_conditions_filter.status_code == 200, supervisor_assessment_observed_conditions_filter.text
+    assert [row["id"] for row in supervisor_assessment_observed_conditions_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_assessment_observed_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_observed_conditions_contains": "wet concrete",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_observed_conditions_filter.status_code == 200
+    assert nonmatching_assessment_observed_conditions_filter.json() == []
+    wildcard_assessment_observed_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_observed_conditions_contains": "%gravel%",
+                "include_history": True},
+    )
+    assert wildcard_assessment_observed_conditions_filter.status_code == 200
+    assert wildcard_assessment_observed_conditions_filter.json() == []
+    blank_assessment_observed_conditions_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_observed_conditions_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_observed_conditions_filter.status_code == 422
 
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,

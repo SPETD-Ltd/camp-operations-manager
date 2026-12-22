@@ -2076,3 +2076,8 @@ The company-wide machinery operator assignment roster can separately filter by t
 ### Machinery operator roster supporting-assessment findings filters
 
 The company-wide machinery operator assignment roster can separately search case-insensitive substrings in the `findings` field of the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Leading and trailing whitespace is ignored, whitespace-only values are rejected, and SQL wildcard characters are treated literally. A grant without a linked supporting assessment does not match. The filter locates recorded assessment evidence only; it does not interpret the findings as an authorisation decision or change the underlying assessment.
+
+
+### Machinery operator roster: supporting-assessment observed-conditions filters
+
+The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `observed_conditions` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. Recorded observed conditions remain evidence context only; the filter does not infer competence, site conditions, or authorisation validity.

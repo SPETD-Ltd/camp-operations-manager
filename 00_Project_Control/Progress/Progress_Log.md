@@ -2617,3 +2617,23 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 14.58s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery operator assessment observed-conditions search (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-observed-conditions-search`; base: `feat/machinery-operator-assessment-findings-search`.
+- Added separate operator and nominated-supervisor case-insensitive substring filters for the `observed_conditions` field on the exact competency assessment linked through each role's authorisation grant.
+- Leading/trailing whitespace is trimmed; whitespace-only values return HTTP 422. SQL wildcard characters are escaped and treated literally. Grants without linked supporting assessments do not match.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, case-insensitive matching, non-match, literal wildcard handling and blank-value rejection. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
+
+
+### 23 December 2026: machinery operator assessment observed-conditions search validated
+
+- Branch: `feat/machinery-operator-assessment-observed-conditions-search`; base: `feat/machinery-operator-assessment-findings-search`.
+- The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `observed_conditions` text on the exact supporting competency assessment linked by each role's authorisation grant.
+- Surrounding whitespace is trimmed; whitespace-only input returns HTTP 422. SQL wildcard characters are escaped and treated literally. Grants without linked supporting assessments do not match. No migration required.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering both role paths, case-insensitive matching, non-match, literal wildcard handling and blank-value rejection. API and data-model documentation updated.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 14.61s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
