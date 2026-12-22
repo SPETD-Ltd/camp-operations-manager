@@ -2479,3 +2479,12 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 253 deselected in 8.46s**.
 - Database safety check passed: database `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
 - Status: green; validation recorded on the feature branch.
+
+
+## 23 December 2026 — Machinery operator authorisation assessment review-date filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-authorisation-assessment-review-date-filters`; base: `feat/machinery-operator-authorisation-assessment-level-filters`.
+- Added separate inclusive lower and upper review-date filters for operator and nominated-supervisor assignment authorisation evidence. Each evaluates `next_review_date` on the exact competency assessment referenced by the corresponding linked grant's `supporting_assessment_id`.
+- Reversed per-role date ranges return HTTP 422. Assessments without a next review date and grants without a linked assessment do not match. No review date is inferred, and the filters do not schedule reviews, create reminders or determine authorisation validity.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for operator and supervisor inclusive bounds, out-of-range non-matches and reversed-range rejection.
+- API and data-model documentation updated. No migration required. Focused guarded local validation pending.
