@@ -777,6 +777,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_competency_definition_id: UUID | None = None,
     operator_authorisation_assessment_competency_definition_code: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_assessment_competency_definition_code: str | None = Query(default=None, min_length=1, max_length=50),
+    operator_authorisation_assessment_findings_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    supervisor_authorisation_assessment_findings_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_assessor_user_id: UUID | None = None,
     supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
     operator_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
@@ -1011,6 +1013,16 @@ def list_company_machinery_operator_assignments(
         operator_authorisation_assessment_competency_definition_code = operator_authorisation_assessment_competency_definition_code.strip()
     if supervisor_authorisation_assessment_competency_definition_code is not None:
         supervisor_authorisation_assessment_competency_definition_code = supervisor_authorisation_assessment_competency_definition_code.strip()
+    for label, value in (
+        ("operator_authorisation_assessment_findings_contains", operator_authorisation_assessment_findings_contains),
+        ("supervisor_authorisation_assessment_findings_contains", supervisor_authorisation_assessment_findings_contains),
+    ):
+        if value is not None and not value.strip():
+            raise HTTPException(status_code=422, detail=f"The {label} filter must contain non-whitespace text.")
+    if operator_authorisation_assessment_findings_contains is not None:
+        operator_authorisation_assessment_findings_contains = operator_authorisation_assessment_findings_contains.strip()
+    if supervisor_authorisation_assessment_findings_contains is not None:
+        supervisor_authorisation_assessment_findings_contains = supervisor_authorisation_assessment_findings_contains.strip()
     for label, site_id in (("operator_authorisation_site_id", operator_authorisation_site_id), ("supervisor_authorisation_site_id", supervisor_authorisation_site_id)):
         if site_id is not None and db.scalar(select(Site.id).where(Site.id == site_id, Site.company_id == company_id)) is None:
             raise HTTPException(status_code=404, detail=f"The {label} site was not found.")
@@ -1126,6 +1138,24 @@ def list_company_machinery_operator_assignments(
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     CompetencyDefinition.code == competency_definition_code,
+                )
+            ))
+    for grant_column, assessment_findings in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_findings_contains),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_findings_contains),
+    ):
+        if assessment_findings is not None:
+            escaped_findings = assessment_findings.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.findings.ilike(f"%{escaped_findings}%", escape="\\"),
                 )
             ))
     for grant_column, assessor_user_id in (
