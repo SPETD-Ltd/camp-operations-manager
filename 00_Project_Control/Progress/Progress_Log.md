@@ -2520,3 +2520,12 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.37s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## Current feature — 23 December 2026
+
+- Branch: `feat/machinery-operator-assessment-assessor-account-status-filters`; base: `feat/machinery-operator-assessment-assessor-identity-search`.
+- Scope: add separate boolean current-account-status filters for the recorded assessor on the exact operator and nominated-supervisor supporting competency assessments. Resolve the assessor through the assessment linked by the corresponding grant and constrain the lookup to company membership.
+- Historical assignment results continue to report the assessor's current account status; no historical account state is inferred, and existing assessment attribution is preserved.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for active and inactive matches on both operator and supervisor evidence. API and data-model documentation updated. No migration required.
+- Focused local guarded validation pending.
