@@ -20854,6 +20854,43 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_competency_code_filter.status_code == 422
 
+    operator_assessment_findings_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_findings_contains": " SAFE MACHINERY ",
+                "include_history": True},
+    )
+    assert operator_assessment_findings_filter.status_code == 200, operator_assessment_findings_filter.text
+    assert [row["id"] for row in operator_assessment_findings_filter.json()] == [assignment_id]
+    supervisor_assessment_findings_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_findings_contains": "safe machinery",
+                "include_history": True},
+    )
+    assert supervisor_assessment_findings_filter.status_code == 200, supervisor_assessment_findings_filter.text
+    assert [row["id"] for row in supervisor_assessment_findings_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_assessment_findings_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_findings_contains": "not recorded in findings",
+                "include_history": True},
+    )
+    assert nonmatching_assessment_findings_filter.status_code == 200
+    assert nonmatching_assessment_findings_filter.json() == []
+    wildcard_assessment_findings_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_findings_contains": "%machinery%",
+                "include_history": True},
+    )
+    assert wildcard_assessment_findings_filter.status_code == 200
+    assert wildcard_assessment_findings_filter.json() == []
+    blank_assessment_findings_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_findings_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_findings_filter.status_code == 422
+
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_assessor_user_id": api_context["user_id"],
