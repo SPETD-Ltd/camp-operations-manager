@@ -2579,3 +2579,11 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
 
+
+
+## 23 December 2026 — Machinery operator assessment competency-definition code filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-competency-definition-code-filters`; base: `feat/machinery-operator-assessment-competency-definition-filters`.
+- Added separate exact-match filters for the competency-definition code recorded on the supporting assessment linked through the operator or nominated-supervisor authorisation grant. Matching is case-sensitive and company-scoped; surrounding whitespace is trimmed and blank values are rejected.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, whitespace trimming, non-matching codes and blank input. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
