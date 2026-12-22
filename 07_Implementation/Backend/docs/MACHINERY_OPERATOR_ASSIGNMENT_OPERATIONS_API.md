@@ -129,3 +129,8 @@ The company-wide roster accepts optional `operator_authorisation_assessment_leve
 ## Authorisation supporting-assessment review-date filters
 
 The company-wide roster accepts optional `operator_authorisation_assessment_review_on_or_after`, `operator_authorisation_assessment_review_on_or_before`, `supervisor_authorisation_assessment_review_on_or_after` and `supervisor_authorisation_assessment_review_on_or_before` ISO-date filters. Each filter evaluates the `next_review_date` recorded on the competency assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. Bounds are inclusive. If both bounds are supplied for one role, the lower date must not be later than the upper date or the request returns HTTP 422. Assessments with no next review date, and grants without a linked supporting assessment, do not match. These filters expose the recorded review date only; they do not schedule a review, create a reminder, or determine authorisation validity.
+
+
+## Authorisation supporting-assessment assessor filters
+
+The company-wide roster accepts optional `operator_authorisation_assessment_assessor_user_id` and `supervisor_authorisation_assessment_assessor_user_id` UUID filters. Each filter matches the `assessed_by_user_id` recorded on the competency assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. The assessor must have a company membership record; historical inactive memberships remain valid for attribution. A user without a membership in the requested company returns HTTP 404. These filters identify the recorded assessor only and do not imply an assessment authority hierarchy or independently establish an authorisation decision.
