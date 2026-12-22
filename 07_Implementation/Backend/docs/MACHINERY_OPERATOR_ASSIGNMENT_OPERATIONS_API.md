@@ -153,3 +153,8 @@ The company-wide roster accepts optional boolean `operator_authorisation_assessm
 ## Authorisation supporting-assessment competency-definition filters
 
 The company-wide roster accepts optional UUID filters `operator_authorisation_assessment_competency_definition_id` and `supervisor_authorisation_assessment_competency_definition_id`. Each identifier must refer to a competency definition belonging to the requested company or the request returns HTTP 404. Each filter matches the competency definition recorded on the supporting assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. A grant without a linked supporting assessment does not match. These filters identify the competency evidence category and do not infer competency equivalence, assessment hierarchy or an authorisation decision.
+
+
+## Authorisation supporting-assessment competency-definition code filters
+
+The company-wide roster accepts optional exact-match filters `operator_authorisation_assessment_competency_definition_code` and `supervisor_authorisation_assessment_competency_definition_code` (1–50 characters). Each compares the supplied code with the company-scoped competency definition recorded on the supporting assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. Matching is exact and case-sensitive. A grant without a linked supporting assessment does not match. Codes are company-defined identifiers and do not imply competency equivalence or an authorisation decision.
