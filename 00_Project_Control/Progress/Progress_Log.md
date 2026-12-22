@@ -2646,3 +2646,10 @@ A completed design does not automatically mean the software has been implemented
 - Matching is case-insensitive; surrounding whitespace is trimmed and whitespace-only values return HTTP 422. Grants without linked supporting assessments do not match. No migration required.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, case normalization, non-match and blank-value rejection. API and data-model documentation updated.
 - Focused guarded local validation pending.
+
+
+### Machinery operator assessment competency category filters
+
+- Added role-specific operator and supervisor roster filters for the `category_code` of the exact competency definition referenced by each authorisation grant's supporting assessment. Matching is company-scoped and case-insensitive after trimming; whitespace-only input is rejected with HTTP 422. Grants without a linked supporting assessment do not match. No migration.
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` returned **1 passed, 252 deselected in 14.38s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: green; draft PR stacked on `feat/machinery-operator-assessment-observed-conditions-search`.
