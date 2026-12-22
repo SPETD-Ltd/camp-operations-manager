@@ -778,6 +778,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
     operator_authorisation_assessment_assessor_is_active: bool | None = None,
     supervisor_authorisation_assessment_assessor_is_active: bool | None = None,
+    operator_authorisation_assessment_assessor_membership_is_active: bool | None = None,
+    supervisor_authorisation_assessment_assessor_membership_is_active: bool | None = None,
     operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     operator_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
@@ -1130,6 +1132,30 @@ def list_company_machinery_operator_assignments(
                     User.is_active.is_(assessor_is_active),
                 )
             ))
+    for grant_column, assessor_membership_is_active in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_assessor_membership_is_active),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessor_membership_is_active),
+    ):
+        if assessor_membership_is_active is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).join(
+                    CompanyMembership,
+                    and_(
+                        CompanyMembership.user_id == EmployeeCompetencyAssessment.assessed_by_user_id,
+                        CompanyMembership.company_id == EmployeeCompetencyAssessment.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    CompanyMembership.is_active.is_(assessor_membership_is_active),
+                )
+            ))
+
     for grant_column, assessment_outcome in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_outcome),
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_outcome),
