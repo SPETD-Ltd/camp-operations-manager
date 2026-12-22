@@ -218,3 +218,8 @@ The company-wide roster accepts optional boolean filters `operator_authorisation
 ## Supporting competency-definition description filters
 
 The company-wide roster accepts `operator_authorisation_assessment_competency_definition_description_contains` and `supervisor_authorisation_assessment_competency_definition_description_contains`. Each performs a case-insensitive literal substring search against the description of the competency definition attached to the exact supporting assessment linked through the corresponding role-specific authorisation grant. Surrounding whitespace is trimmed; blank values return HTTP 422; SQL wildcard characters are treated literally. Matching remains company-scoped. A missing supporting assessment or a definition without a matching description does not match.
+
+
+## Authorisation supporting-assessment review-date presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_next_review_date` and `supervisor_authorisation_assessment_has_next_review_date`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a recorded `next_review_date`. A value of `true` selects assessments with a date; `false` selects assessments where the date is null. Grants without a linked supporting assessment do not match either value. These filters report recorded review-date presence only; they do not schedule reviews, create reminders or determine authorisation validity.
