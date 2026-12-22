@@ -20403,6 +20403,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             code=competency_definition_code,
             name="Machinery practical operation",
             category_code="MACHINERY",
+            description="Practical assessment of equipment operation and safe handling.",
         )
         db.add(competency)
         db.flush()
@@ -20923,6 +20924,29 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert blank_assessment_competency_name_filter.status_code == 422
+
+    operator_assessment_competency_description_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_description_contains": "EQUIPMENT operation",
+                "include_history": True},
+    )
+    assert operator_assessment_competency_description_filter.status_code == 200, operator_assessment_competency_description_filter.text
+    assert [row["id"] for row in operator_assessment_competency_description_filter.json()] == [assignment_id]
+    supervisor_assessment_competency_description_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_description_contains": "EQUIPMENT operation",
+                "include_history": True},
+    )
+    assert supervisor_assessment_competency_description_filter.status_code == 200, supervisor_assessment_competency_description_filter.text
+    assert [row["id"] for row in supervisor_assessment_competency_description_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    blank_assessment_competency_description_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_description_contains": "   ",
+                "include_history": True},
+    )
+    assert blank_assessment_competency_description_filter.status_code == 422
 
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_competency_definition_is_active", assignment_id),
