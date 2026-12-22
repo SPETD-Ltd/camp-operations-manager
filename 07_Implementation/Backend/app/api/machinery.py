@@ -795,6 +795,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_follow_up_action_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_assessment_evidence_summary_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_assessment_evidence_summary_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_assessment_previous_assessment_id: UUID | None = None,
+    supervisor_authorisation_assessment_previous_assessment_id: UUID | None = None,
     operator_authorisation_assessment_assessor_user_id: UUID | None = None,
     supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
     operator_authorisation_assessment_assessor_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
@@ -1010,6 +1012,15 @@ def list_company_machinery_operator_assignments(
             EmployeeCompetencyAssessment.company_id == company_id,
         )) is None:
             raise HTTPException(status_code=404, detail=f"The {label} assessment was not found.")
+    for label, previous_assessment_id in (
+        ("operator_authorisation_assessment_previous_assessment_id", operator_authorisation_assessment_previous_assessment_id),
+        ("supervisor_authorisation_assessment_previous_assessment_id", supervisor_authorisation_assessment_previous_assessment_id),
+    ):
+        if previous_assessment_id is not None and db.scalar(select(EmployeeCompetencyAssessment.id).where(
+            EmployeeCompetencyAssessment.id == previous_assessment_id,
+            EmployeeCompetencyAssessment.company_id == company_id,
+        )) is None:
+            raise HTTPException(status_code=404, detail=f"The {label} assessment was not found.")
     for label, competency_definition_id in (
         ("operator_authorisation_assessment_competency_definition_id", operator_authorisation_assessment_competency_definition_id),
         ("supervisor_authorisation_assessment_competency_definition_id", supervisor_authorisation_assessment_competency_definition_id),
@@ -1194,6 +1205,23 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeOperationalAuthorisation.supporting_assessment_id == assessment_id,
+                )
+            ))
+    for grant_column, previous_assessment_id in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_previous_assessment_id),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_previous_assessment_id),
+    ):
+        if previous_assessment_id is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.previous_assessment_id == previous_assessment_id,
                 )
             ))
     for grant_column, competency_definition_id in (

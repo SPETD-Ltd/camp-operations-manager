@@ -203,3 +203,8 @@ The company-wide roster accepts optional case-insensitive substring filters `ope
 ## Authorisation supporting-assessment evidence-summary filters
 
 The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_evidence_summary_contains` and `supervisor_authorisation_assessment_evidence_summary_contains` (1–200 characters). Each filter searches the `evidence_summary` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded evidence summaries only; they do not independently assess evidence sufficiency, competence or authorisation validity.
+
+
+## Authorisation supporting-assessment predecessor filters
+
+The company-wide roster accepts optional exact UUID filters `operator_authorisation_assessment_previous_assessment_id` and `supervisor_authorisation_assessment_previous_assessment_id`. Each filter matches assignments whose exact role-specific authorisation grant links to a current supporting competency assessment whose `previous_assessment_id` equals the supplied assessment UUID. The referenced predecessor must exist within the requested company or the request returns HTTP 404. A predecessor is a recorded assessment-history link only; it does not imply that the current assessment supersedes, invalidates or confirms the predecessor beyond the stored relationship.

@@ -20416,10 +20416,23 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.add(other_competency)
         db.flush()
         other_competency_definition_id = str(other_competency.id)
+        prior_operator_assessment = EmployeeCompetencyAssessment(
+            company_id=uuid.UUID(company_id),
+            employee_id=uuid.UUID(employee_id),
+            competency_definition_id=competency.id,
+            assessed_at=now - timedelta(days=30),
+            assessment_method="direct_observation",
+            outcome="developing",
+            findings="Earlier observation identified reversing practice for further development.",
+            assessed_by_user_id=uuid.UUID(api_context["user_id"]),
+        )
+        db.add(prior_operator_assessment)
+        db.flush()
         operator_assessment = EmployeeCompetencyAssessment(
             company_id=uuid.UUID(company_id),
             employee_id=uuid.UUID(employee_id),
             competency_definition_id=competency.id,
+            previous_assessment_id=prior_operator_assessment.id,
             assessed_at=now,
             assessment_method="practical_demonstration",
             outcome="demonstrated",
@@ -20441,6 +20454,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         ).update({EmployeeOperationalAuthorisation.supporting_assessment_id: operator_assessment.id})
         db.commit()
         operator_assessment_id = str(operator_assessment.id)
+    prior_operator_assessment_id = str(prior_operator_assessment.id)
 
     with SessionLocal() as db:
         db.query(EmployeeOperationalAuthorisation).filter(
@@ -21164,6 +21178,29 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert blank_assessment_evidence_summary_filter.status_code == 422
+
+    operator_assessment_previous_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
+                "include_history": True},
+    )
+    assert operator_assessment_previous_filter.status_code == 200, operator_assessment_previous_filter.text
+    assert [row["id"] for row in operator_assessment_previous_filter.json()] == [assignment_id]
+    supervisor_assessment_previous_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
+                "include_history": True},
+    )
+    assert supervisor_assessment_previous_filter.status_code == 200, supervisor_assessment_previous_filter.text
+    assert [row["id"] for row in supervisor_assessment_previous_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    unknown_assessment_previous_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_previous_assessment_id": str(uuid.uuid4()),
+                "include_history": True},
+    )
+    assert unknown_assessment_previous_filter.status_code == 404
 
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,

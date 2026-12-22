@@ -2768,3 +2768,23 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 15.27s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery operator supporting-assessment predecessor filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-predecessor-filters`; base: `feat/machinery-operator-assessment-evidence-summary-search`.
+- Added separate operator and nominated-supervisor exact UUID filters for the `previous_assessment_id` recorded on the current supporting competency assessment linked through each role's exact authorisation grant.
+- The supplied predecessor must exist within the requested company; unknown or cross-company IDs return HTTP 404. Query matching is company-scoped and follows the stored assessment-history link only. It does not infer assessment equivalence, supersession, competence or authorisation validity.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` with a linked predecessor, positive operator match, supervisor non-match and unknown-ID rejection. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
+
+
+### 23 December 2026: machinery operator supporting-assessment predecessor filters validated
+
+- Branch: `feat/machinery-operator-assessment-predecessor-filters`; base: `feat/machinery-operator-assessment-evidence-summary-search`.
+- The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor exact UUID filters against the `previous_assessment_id` recorded on the exact supporting competency assessment linked by each role's authorisation grant.
+- The supplied predecessor must exist within the requested company; unknown or cross-company IDs return HTTP 404. Matching is company-scoped and follows the stored assessment-history link only. It does not infer assessment equivalence, supersession, competence or authorisation validity. No migration required.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering a linked predecessor, positive operator match, supervisor non-match and unknown-ID rejection. API and data-model documentation updated.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.78s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
