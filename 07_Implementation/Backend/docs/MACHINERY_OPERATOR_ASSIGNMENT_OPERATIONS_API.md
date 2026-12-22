@@ -138,3 +138,8 @@ The company-wide roster accepts optional `operator_authorisation_assessment_asse
 ## Authorisation supporting-assessment assessor username filters
 
 The company-wide roster accepts optional `operator_authorisation_assessment_assessor_username_contains` and `supervisor_authorisation_assessment_assessor_username_contains` filters (1–80 characters). Each performs a case-insensitive substring search against the username of the assessor recorded on the competency assessment linked through the exact corresponding operator or supervisor grant. The query is constrained to company memberships for the requested company, so usernames from unrelated companies cannot identify matching assignments. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. These filters expose the assessor account username only and do not infer assessment authority or change authorisation decisions.
+
+
+## Authorisation supporting-assessment assessor account-status filters
+
+The company-wide roster accepts optional boolean `operator_authorisation_assessment_assessor_is_active` and `supervisor_authorisation_assessment_assessor_is_active` filters. Each evaluates the current `is_active` value of the user recorded as assessor on the competency assessment linked through the exact corresponding authorisation grant. The lookup is constrained to the requested company's membership records. These filters describe current account status, including when viewing historical assignments; they do not reconstruct the assessor's account status at the time of assessment or invalidate historical assessment attribution.

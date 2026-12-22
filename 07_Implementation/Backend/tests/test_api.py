@@ -20841,6 +20841,37 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessor_username_filter.status_code == 422
 
+    operator_assessor_active_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_is_active": True,
+                "include_history": True},
+    )
+    assert operator_assessor_active_filter.status_code == 200, operator_assessor_active_filter.text
+    assert [row["id"] for row in operator_assessor_active_filter.json()] == [assignment_id]
+    operator_assessor_inactive_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_is_active": False,
+                "include_history": True},
+    )
+    assert operator_assessor_inactive_filter.status_code == 200, operator_assessor_inactive_filter.text
+    assert operator_assessor_inactive_filter.json() == []
+    supervisor_assessor_active_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_assessor_is_active": True,
+                "include_history": True},
+    )
+    assert supervisor_assessor_active_filter.status_code == 200, supervisor_assessor_active_filter.text
+    assert [row["id"] for row in supervisor_assessor_active_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    supervisor_assessor_inactive_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_assessor_is_active": False,
+                "include_history": True},
+    )
+    assert supervisor_assessor_inactive_filter.status_code == 200, supervisor_assessor_inactive_filter.text
+    assert supervisor_assessor_inactive_filter.json() == []
+
     operator_assessment_outcome_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_outcome": "demonstrated",

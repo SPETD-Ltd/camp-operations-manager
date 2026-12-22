@@ -2520,3 +2520,23 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.37s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## Current feature — 23 December 2026
+
+- Branch: `feat/machinery-operator-assessment-assessor-account-status-filters`; base: `feat/machinery-operator-assessment-assessor-identity-search`.
+- Scope: add separate boolean current-account-status filters for the recorded assessor on the exact operator and nominated-supervisor supporting competency assessments. Resolve the assessor through the assessment linked by the corresponding grant and constrain the lookup to company membership.
+- Historical assignment results continue to report the assessor's current account status; no historical account state is inferred, and existing assessment attribution is preserved.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for active and inactive matches on both operator and supervisor evidence. API and data-model documentation updated. No migration required.
+- Focused local guarded validation pending.
+
+### 23 December 2026: machinery operator assessment assessor account-status filters validated
+
+- Branch: `feat/machinery-operator-assessment-assessor-account-status-filters`; base: `feat/machinery-operator-assessment-assessor-identity-search`.
+- Added separate `operator_authorisation_assessment_assessor_is_active` and `supervisor_authorisation_assessment_assessor_is_active` boolean filters to the company-wide machinery operator assignment roster. Each resolves the recorded assessor through the exact supporting competency assessment linked by the corresponding operator or nominated-supervisor authorisation grant, then applies the assessor's current `User.is_active` value within the requested company's membership scope.
+- These filters describe current account status, including when viewing historical assignment rows. They do not reconstruct historical account status, change assessment attribution, establish an assessor hierarchy, or affect authorisation decisions. No migration required.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for active and inactive assessor matching on both operator and supervisor evidence. API and data-model documentation updated.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.34s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
+
