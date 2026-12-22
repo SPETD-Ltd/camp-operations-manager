@@ -188,3 +188,8 @@ The company-wide machinery operator-assignment roster accepts optional boolean f
 ## Authorisation supporting-assessment limitations filters
 
 The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_limitations_contains` and `supervisor_authorisation_assessment_limitations_contains` (1–200 characters). Each filter searches the `limitations` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded assessment limitations; they do not independently determine operational restrictions or authorisation validity.
+
+
+## Authorisation supporting-assessment recommended-development filters
+
+The company-wide roster accepts optional case-insensitive substring filters `operator_authorisation_assessment_recommended_development_contains` and `supervisor_authorisation_assessment_recommended_development_contains` (1–200 characters). Each filter searches the `recommended_development` text on the competency assessment referenced by `supporting_assessment_id` on the exact corresponding operator or supervisor authorisation grant. Leading and trailing whitespace is ignored; whitespace-only values return HTTP 422. SQL wildcard characters in the supplied text are treated literally. Grants without a linked supporting assessment do not match. These filters locate recorded development recommendations only; they do not establish competence or authorisation validity.

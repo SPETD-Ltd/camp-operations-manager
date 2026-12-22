@@ -2101,3 +2101,8 @@ The company-wide machinery operator assignment roster can separately filter by t
 ### Machinery operator roster supporting-assessment limitations filters
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `limitations` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. The filter locates recorded assessment limitations only; it does not independently determine operational restrictions, competence or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster supporting-assessment recommended-development filters
+
+The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `recommended_development` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. The filter locates recorded development recommendations only; it does not establish competence or authorisation validity. No schema or migration change is required.
