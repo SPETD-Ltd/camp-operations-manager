@@ -208,3 +208,8 @@ The company-wide roster accepts optional case-insensitive substring filters `ope
 ## Authorisation supporting-assessment predecessor filters
 
 The company-wide roster accepts optional exact UUID filters `operator_authorisation_assessment_previous_assessment_id` and `supervisor_authorisation_assessment_previous_assessment_id`. Each filter matches assignments whose exact role-specific authorisation grant links to a current supporting competency assessment whose `previous_assessment_id` equals the supplied assessment UUID. The referenced predecessor must exist within the requested company or the request returns HTTP 404. A predecessor is a recorded assessment-history link only; it does not imply that the current assessment supersedes, invalidates or confirms the predecessor beyond the stored relationship.
+
+
+## Authorisation supporting-assessment predecessor-presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_previous_assessment` and `supervisor_authorisation_assessment_has_previous_assessment`. Each filter selects assignments whose exact role-specific supporting competency assessment either has (`true`) or does not have (`false`) a recorded `previous_assessment_id`. Grants without a linked supporting assessment do not match either value. This reports the stored history-link presence only; it does not infer assessment equivalence, supersession, competence or authorisation validity.
