@@ -2548,7 +2548,8 @@ A completed design does not automatically mean the software has been implemented
 - Added separate operator and nominated-supervisor boolean filters for the current active status of the company-membership record belonging to the assessor on the exact linked supporting competency assessment.
 - Membership status is distinct from the assessor user's account-level active status. The filters describe current membership state, including for historical assignment results, without reconstructing historical state or changing assessment attribution.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, active membership matches and inactive membership non-matches. API and data-model documentation updated. No migration required.
-- Focused guarded local validation pending.
+
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 15.12s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
 ### 23 December 2026: machinery operator assessment assessor membership-status filters validated
 
