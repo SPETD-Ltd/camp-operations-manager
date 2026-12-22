@@ -2798,3 +2798,12 @@ A completed design does not automatically mean the software has been implemented
 - `true` selects assessments with a predecessor; `false` selects assessments without one. Grants without a linked supporting assessment do not match either value.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths. API and data-model documentation updated. No migration required.
 - Focused guarded local validation pending.
+
+
+## 23 December 2026 — Machinery operator competency-definition description search (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-competency-description-search`; base: `feat/machinery-operator-assessment-predecessor-presence-filters`.
+- Added role-specific case-insensitive literal substring filters against the description of the competency definition attached to the exact linked supporting assessment.
+- Filters remain company-scoped, trim surrounding whitespace, reject blank input with HTTP 422, and escape SQL wildcard characters. Missing supporting assessments do not match.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for operator and supervisor paths. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
