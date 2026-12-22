@@ -2499,3 +2499,13 @@ A completed design does not automatically mean the software has been implemented
 - The first run exposed an `UnboundLocalError` because the review-date filter block referenced `stmt` before query initialization. The filter block was moved into the initialized query-filter section; the retest passed.
 - Review-date bounds are inclusive and scoped to the supporting assessment linked to the relevant authorisation grant. Reversed ranges return HTTP 422; absent review dates or linked assessments do not match.
 - Validation status: **GREEN**. No further retest required.
+
+### 23 December 2026: machinery operator assessment assessor filters validated
+
+- Branch: `feat/machinery-operator-assessment-assessor-filters`; base: `feat/machinery-operator-authorisation-assessment-review-date-filters`.
+- Added separate company-wide roster filters for the recorded assessor of the exact operator and nominated-supervisor supporting competency assessments. Assessor identity is resolved through the grant's `supporting_assessment_id`; users must have a membership record in the requested company. Historical inactive memberships remain attributable. No assessment authority hierarchy is implied.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering operator and supervisor matches and rejection of an unknown/non-member assessor.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 13.29s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Status: **GREEN**. No further retest required.
+
