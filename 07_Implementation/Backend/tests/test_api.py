@@ -21192,7 +21192,9 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert supervisor_assessment_previous_filter.status_code == 200, supervisor_assessment_previous_filter.text
-    assert supervisor_assessment_previous_filter.json() == []
+    assert [row["id"] for row in supervisor_assessment_previous_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
     unknown_assessment_previous_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_previous_assessment_id": str(uuid.uuid4()),
