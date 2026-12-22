@@ -2054,3 +2054,8 @@ The company-wide machinery operator assignment roster can separately filter by a
 ### Machinery operator assessment assessor account-status filters
 
 The company-wide machinery operator assignment roster can separately filter by the current `is_active` status of the user recorded as assessor on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant. Assessor resolution is constrained to company membership. The filter reports current user-account status even for historical assignment results; it does not reconstruct historical account status, remove assessment attribution or imply an authorisation decision.
+
+
+### Machinery operator assessment assessor membership-status filters
+
+The company-wide machinery operator assignment roster can separately filter by the current `is_active` status of the company-membership record belonging to the assessor recorded on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant. This is distinct from the assessor user's account-level active status. The filter reports current membership status even for historical assignment results; it does not reconstruct historical membership status or remove assessment attribution.
