@@ -20405,6 +20405,16 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         )
         db.add(competency)
         db.flush()
+        competency_definition_id = str(competency.id)
+        other_competency = CompetencyDefinition(
+            company_id=uuid.UUID(company_id),
+            code=f"OP-COMP-OTHER-{suffix}",
+            name="Other machinery competency",
+            category_code="MACHINERY",
+        )
+        db.add(other_competency)
+        db.flush()
+        other_competency_definition_id = str(other_competency.id)
         operator_assessment = EmployeeCompetencyAssessment(
             company_id=uuid.UUID(company_id),
             employee_id=uuid.UUID(employee_id),
@@ -20782,6 +20792,36 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert foreign_assessment_filter.status_code == 404
+
+    operator_assessment_competency_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_id": competency_definition_id,
+                "include_history": True},
+    )
+    assert operator_assessment_competency_filter.status_code == 200, operator_assessment_competency_filter.text
+    assert [row["id"] for row in operator_assessment_competency_filter.json()] == [assignment_id]
+    supervisor_assessment_competency_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_id": competency_definition_id,
+                "include_history": True},
+    )
+    assert supervisor_assessment_competency_filter.status_code == 200, supervisor_assessment_competency_filter.text
+    assert [row["id"] for row in supervisor_assessment_competency_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    nonmatching_operator_assessment_competency_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_competency_definition_id": other_competency_definition_id,
+                "include_history": True},
+    )
+    assert nonmatching_operator_assessment_competency_filter.status_code == 200
+    assert nonmatching_operator_assessment_competency_filter.json() == []
+    unknown_supervisor_assessment_competency_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_competency_definition_id": str(uuid.uuid4()),
+                "include_history": True},
+    )
+    assert unknown_supervisor_assessment_competency_filter.status_code == 404
 
     operator_assessment_assessor_filter = client.get(
         company_history_url, headers=headers,

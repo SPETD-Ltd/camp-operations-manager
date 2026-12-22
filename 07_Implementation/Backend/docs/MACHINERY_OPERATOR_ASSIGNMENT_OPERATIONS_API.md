@@ -148,3 +148,8 @@ The company-wide roster accepts optional boolean `operator_authorisation_assessm
 ## Authorisation supporting-assessment assessor membership-status filters
 
 The company-wide roster accepts optional boolean `operator_authorisation_assessment_assessor_membership_is_active` and `supervisor_authorisation_assessment_assessor_membership_is_active` filters. Each evaluates the current `is_active` value of the company-membership record for the assessor recorded on the competency assessment linked through the exact corresponding authorisation grant. These filters are distinct from the assessor user's account status. They report current membership status, including for historical assignment results, and do not reconstruct membership status at the time of assessment or remove historical attribution.
+
+
+## Authorisation supporting-assessment competency-definition filters
+
+The company-wide roster accepts optional UUID filters `operator_authorisation_assessment_competency_definition_id` and `supervisor_authorisation_assessment_competency_definition_id`. Each identifier must refer to a competency definition belonging to the requested company or the request returns HTTP 404. Each filter matches the competency definition recorded on the supporting assessment referenced by `supporting_assessment_id` on the exact grant linked to the corresponding assignment role. A grant without a linked supporting assessment does not match. These filters identify the competency evidence category and do not infer competency equivalence, assessment hierarchy or an authorisation decision.
