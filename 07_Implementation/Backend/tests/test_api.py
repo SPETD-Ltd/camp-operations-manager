@@ -20938,7 +20938,9 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
                 "include_history": True},
     )
     assert supervisor_assessment_competency_description_filter.status_code == 200, supervisor_assessment_competency_description_filter.text
-    assert supervisor_assessment_competency_description_filter.json() == []
+    assert [row["id"] for row in supervisor_assessment_competency_description_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
     blank_assessment_competency_description_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_competency_definition_description_contains": "   ",
