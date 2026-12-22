@@ -11,6 +11,7 @@ from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
     AuthorisationDefinition,
+    CompanyMembership,
     Employee,
     EmployeeCompetencyAssessment,
     EmployeeOperationalAuthorisation,
@@ -770,6 +771,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_definition_id: UUID | None = None,
     operator_authorisation_assessment_id: UUID | None = None,
     supervisor_authorisation_assessment_id: UUID | None = None,
+    operator_authorisation_assessment_assessor_user_id: UUID | None = None,
+    supervisor_authorisation_assessment_assessor_user_id: UUID | None = None,
     operator_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     supervisor_authorisation_assessment_outcome: str | None = Query(default=None, pattern="^(demonstrated|developing|not_demonstrated|inconclusive)$"),
     operator_authorisation_assessment_method: str | None = Query(default=None, pattern="^(direct_observation|practical_demonstration|supervised_operation|completed_work_review|technical_evaluation|formal_examination|external_qualification|team_leader_feedback|management_assessment)$"),
@@ -949,6 +952,15 @@ def list_company_machinery_operator_assignments(
                 status_code=422,
                 detail=f"The {label} authorisation assessment date range must end on or after it starts.",
             )
+    for label, assessor_user_id in (
+        ("operator_authorisation_assessment_assessor_user_id", operator_authorisation_assessment_assessor_user_id),
+        ("supervisor_authorisation_assessment_assessor_user_id", supervisor_authorisation_assessment_assessor_user_id),
+    ):
+        if assessor_user_id is not None and db.scalar(select(CompanyMembership.id).where(
+            CompanyMembership.user_id == assessor_user_id,
+            CompanyMembership.company_id == company_id,
+        )) is None:
+            raise HTTPException(status_code=404, detail=f"The {label} user was not found in this company.")
     for label, assessment_id in (
         ("operator_authorisation_assessment_id", operator_authorisation_assessment_id),
         ("supervisor_authorisation_assessment_id", supervisor_authorisation_assessment_id),
@@ -1033,6 +1045,23 @@ def list_company_machinery_operator_assignments(
                 select(EmployeeOperationalAuthorisation.id).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
                     EmployeeOperationalAuthorisation.supporting_assessment_id == assessment_id,
+                )
+            ))
+    for grant_column, assessor_user_id in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_assessor_user_id),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_assessor_user_id),
+    ):
+        if assessor_user_id is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).join(
+                    EmployeeCompetencyAssessment,
+                    and_(
+                        EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                        EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                    ),
+                ).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeCompetencyAssessment.assessed_by_user_id == assessor_user_id,
                 )
             ))
     for grant_column, assessment_outcome in (
