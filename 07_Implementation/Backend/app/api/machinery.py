@@ -1321,7 +1321,7 @@ def list_company_machinery_operator_assignments(
                     ),
                 ).where(
                     EmployeeOperationalAuthorisation.company_id == company_id,
-                    EmployeeCompetencyAssessment.limitations.ilike(f"%{escaped_limitations}%", escape="\\\\"),
+                    EmployeeCompetencyAssessment.limitations.ilike(f"%{escaped_limitations}%", escape="\\"),
                 )
             ))
     for grant_column, assessor_user_id in (
