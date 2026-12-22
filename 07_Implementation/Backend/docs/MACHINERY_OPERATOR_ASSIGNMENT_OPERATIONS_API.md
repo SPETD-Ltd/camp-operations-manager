@@ -208,3 +208,9 @@ The company-wide roster accepts optional case-insensitive substring filters `ope
 ## Authorisation supporting-assessment predecessor filters
 
 The company-wide roster accepts optional exact UUID filters `operator_authorisation_assessment_previous_assessment_id` and `supervisor_authorisation_assessment_previous_assessment_id`. Each filter matches assignments whose exact role-specific authorisation grant links to a current supporting competency assessment whose `previous_assessment_id` equals the supplied assessment UUID. The referenced predecessor must exist within the requested company or the request returns HTTP 404. A predecessor is a recorded assessment-history link only; it does not imply that the current assessment supersedes, invalidates or confirms the predecessor beyond the stored relationship.
+
+
+
+## Authorisation supporting-assessment assessment-timestamp filters
+
+The company-wide roster accepts separate operator and nominated-supervisor timestamp bounds: `operator_authorisation_assessment_assessed_at_or_after`, `operator_authorisation_assessment_assessed_at_or_before`, `supervisor_authorisation_assessment_assessed_at_or_after`, and `supervisor_authorisation_assessment_assessed_at_or_before`. Values must include a timezone. Bounds are inclusive and are compared directly with the exact linked supporting assessment's `assessed_at` timestamp; a lower bound later than the upper bound returns HTTP 422. These provide timestamp precision in addition to the existing calendar-date filters. They do not infer assessment quality or authorisation validity.
