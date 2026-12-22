@@ -2559,3 +2559,12 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
 - Status: **GREEN**. No further retest required.
 
+
+
+## 23 December 2026 — Machinery operator assessment competency-definition filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-competency-definition-filters`; base: `feat/machinery-operator-assessment-assessor-membership-status-filters`.
+- Added separate operator and nominated-supervisor competency-definition UUID filters for the supporting assessment linked through each role's exact authorisation grant. The competency definition must belong to the requested company or the request returns HTTP 404. Grants without linked assessments do not match.
+- The filters identify the competency category recorded on the evidence. They do not infer competency equivalence, assessment hierarchy or authorisation validity.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, a valid non-matching competency definition and an unknown definition. API and data-model documentation updated. No migration required.
+- Focused guarded local validation pending.
