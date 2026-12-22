@@ -2587,3 +2587,13 @@ A completed design does not automatically mean the software has been implemented
 - Added separate exact-match filters for the competency-definition code recorded on the supporting assessment linked through the operator or nominated-supervisor authorisation grant. Matching is case-sensitive and company-scoped; surrounding whitespace is trimmed and blank values are rejected.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, whitespace trimming, non-matching codes and blank input. API and data-model documentation updated. No migration required.
 - Focused guarded local validation pending.
+
+
+### 23 December 2026: machinery operator assessment competency-definition code filters validated
+
+- Branch: `feat/machinery-operator-assessment-competency-definition-code-filters`; base: `feat/machinery-operator-assessment-competency-definition-filters`.
+- The company-wide machinery operator assignment roster supports separate exact-match operator and nominated-supervisor competency-definition code filters against the definition linked through each exact role grant's supporting assessment. Matching is case-sensitive and company-scoped; surrounding whitespace is trimmed and whitespace-only values return HTTP 422. Grants without linked assessments do not match.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation`, covering both role paths, whitespace trimming, non-matching codes and blank-value rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 8.82s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+- Status: **GREEN**. No further retest required.
