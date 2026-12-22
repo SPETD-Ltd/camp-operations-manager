@@ -2040,3 +2040,7 @@ The company-wide machinery operator assignment roster can filter by inclusive lo
 ### Machinery operator authorisation assessment level filters
 
 The company-wide machinery operator assignment roster can separately filter by the case-insensitive exact `assessed_level` on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. Leading and trailing whitespace is ignored and whitespace-only values are rejected. Grants without linked assessments and assessments without an assessed level do not match. Assessed levels remain evidence labels; no hierarchy or authorisation decision is inferred.
+
+### Machinery operator authorisation assessment assessor filters
+
+The company-wide machinery operator assignment roster can separately filter by the recorded `assessed_by_user_id` on the competency assessment linked through the exact operator or nominated-supervisor authorisation grant's `supporting_assessment_id`. The assessor must have a company membership record; historical inactive memberships remain valid for attribution. A user without a membership in the requested company is rejected. The filter identifies the recorded assessor and does not imply an assessment authority hierarchy or convert assessment evidence into an authorisation decision.
