@@ -2116,3 +2116,8 @@ The company-wide machinery operator assignment roster supports separate operator
 ### Machinery operator roster supporting-assessment evidence-summary filters
 
 The company-wide machinery operator assignment roster supports separate operator and nominated-supervisor case-insensitive substring filters against the `evidence_summary` field of the competency assessment linked through the exact corresponding authorisation grant. The search is company-scoped, trims surrounding whitespace, rejects whitespace-only input, and treats SQL wildcard characters literally. A grant without a linked supporting assessment does not match. The filter locates recorded evidence summaries only; it does not determine evidence sufficiency, competence or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster supporting-assessment predecessor filters
+
+The company-wide machinery operator assignment roster supports separate exact UUID filters for the `previous_assessment_id` on the current supporting competency assessment linked through the corresponding operator or nominated-supervisor authorisation grant. The referenced predecessor must exist within the same company. The filters follow the stored assessment-history relationship only and do not infer competence, equivalence or authorisation validity. No schema or migration change is required.
