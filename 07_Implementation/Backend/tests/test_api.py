@@ -20783,6 +20783,29 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert foreign_assessment_filter.status_code == 404
 
+    operator_assessment_assessor_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_user_id": api_context["user_id"],
+                "include_history": True},
+    )
+    assert operator_assessment_assessor_filter.status_code == 200, operator_assessment_assessor_filter.text
+    assert [row["id"] for row in operator_assessment_assessor_filter.json()] == [assignment_id]
+    supervisor_assessment_assessor_filter = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_assessment_assessor_user_id": api_context["user_id"],
+                "include_history": True},
+    )
+    assert supervisor_assessment_assessor_filter.status_code == 200, supervisor_assessment_assessor_filter.text
+    assert [row["id"] for row in supervisor_assessment_assessor_filter.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    unknown_assessment_assessor_filter = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_assessment_assessor_user_id": str(uuid.uuid4()),
+                "include_history": True},
+    )
+    assert unknown_assessment_assessor_filter.status_code == 404
+
     operator_assessment_outcome_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_outcome": "demonstrated",
