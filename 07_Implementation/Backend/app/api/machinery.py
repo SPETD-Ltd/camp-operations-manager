@@ -837,6 +837,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_has_observed_conditions: bool | None = None,
     operator_authorisation_assessment_has_findings: bool | None = None,
     supervisor_authorisation_assessment_has_findings: bool | None = None,
+    operator_authorisation_assessment_review_is_overdue: bool | None = None,
+    supervisor_authorisation_assessment_review_is_overdue: bool | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -885,6 +887,29 @@ def list_company_machinery_operator_assignments(
                 status_code=422,
                 detail=f"The {label} filter must contain a non-whitespace authorisation level.",
             )
+    for grant_column, review_is_overdue in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_is_overdue),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_review_is_overdue),
+    ):
+        if review_is_overdue is not None:
+            review_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                (
+                    EmployeeCompetencyAssessment.next_review_date < date.today()
+                    if review_is_overdue
+                    else (
+                        EmployeeCompetencyAssessment.next_review_date.is_(None)
+                        | (EmployeeCompetencyAssessment.next_review_date >= date.today())
+                    )
+                ),
+            )
+            stmt = stmt.where(grant_column.in_(review_query))
     if operator_authorisation_level is not None:
         operator_authorisation_level = operator_authorisation_level.strip().upper()
     if supervisor_authorisation_level is not None:
