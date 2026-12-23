@@ -2136,3 +2136,8 @@ The roster supports separate operator and nominated-supervisor case-insensitive 
 ### Machinery operator roster supporting-assessment review-date presence filters
 
 The roster supports separate operator and nominated-supervisor boolean filters for whether the exact supporting competency assessment linked through the corresponding authorisation grant has a non-null `next_review_date`. Grants without linked supporting assessments do not match either value. This exposes only the presence or absence of a recorded review date and does not schedule reviews or affect authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster supporting-assessment follow-up-action presence filters
+
+Separate operator and nominated-supervisor boolean filters expose whether the exact supporting competency assessment linked through the corresponding authorisation grant has a non-null `follow_up_action`. Grants without linked supporting assessments match neither value. These filters report the stored field's presence only; they do not create or schedule follow-up work. No schema or migration change is required.
