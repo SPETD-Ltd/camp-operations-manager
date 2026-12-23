@@ -2164,3 +2164,8 @@ Separate operator and nominated-supervisor boolean filters expose whether the ex
 ### Machinery operator roster supporting-assessment findings presence filters
 
 Separate operator and nominated-supervisor boolean filters expose whether the exact supporting competency assessment linked through the corresponding authorisation grant has non-blank `findings` text. `false` selects grants without a linked supporting assessment. Findings are mandatory non-blank text on every valid assessment, so absence is represented by the absence of a linked supporting assessment. These filters locate recorded assessment findings only; they do not establish competence, evidence sufficiency or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster supporting-assessment overdue review filters
+
+Separate operator and nominated-supervisor boolean filters identify assignments whose exact supporting competency assessment has an overdue next_review_date. Overdue means the recorded review date is earlier than the current server date. A false value selects linked assessments with no review date or a review date today or later; assignments without a linked supporting assessment do not match either value. These filters identify review timing only and do not change assessment outcomes, competence or authorisation validity. No schema or migration change is required.
