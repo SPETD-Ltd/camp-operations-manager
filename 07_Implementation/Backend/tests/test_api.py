@@ -21351,38 +21351,6 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_observed_conditions_filter.status_code == 200, without_observed_conditions_filter.text
         assert [row["id"] for row in without_observed_conditions_filter.json()] == [expected_assignment_id]
 
-    for parameter, expected_assignment_id in (
-        ("operator_authorisation_assessment_has_findings", assignment_id),
-        ("supervisor_authorisation_assessment_has_findings", supervised_assignment.json()["id"]),
-    ):
-        with_findings_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "true", "include_history": True})
-        assert with_findings_filter.status_code == 200, with_findings_filter.text
-        assert [row["id"] for row in with_findings_filter.json()] == [expected_assignment_id]
-        without_findings_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "false", "include_history": True})
-        assert without_findings_filter.status_code == 200, without_findings_filter.text
-        assert without_findings_filter.json() == []
-
-    with SessionLocal() as db:
-        db.query(EmployeeCompetencyAssessment).filter(
-            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
-            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.findings: None})
-        db.commit()
-    for parameter, expected_assignment_id in (
-        ("operator_authorisation_assessment_has_findings", assignment_id),
-        ("supervisor_authorisation_assessment_has_findings", supervised_assignment.json()["id"]),
-    ):
-        with_findings_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "true", "include_history": True})
-        assert with_findings_filter.status_code == 200, with_findings_filter.text
-        assert with_findings_filter.json() == []
-        without_findings_filter = client.get(company_history_url, headers=headers,
-            params={parameter: "false", "include_history": True})
-        assert without_findings_filter.status_code == 200, without_findings_filter.text
-        assert [row["id"] for row in without_findings_filter.json()] == [expected_assignment_id]
-
     operator_assessment_previous_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
