@@ -21166,6 +21166,38 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_follow_up_action_filter.status_code == 422
 
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_follow_up_action", assignment_id),
+        ("supervisor_authorisation_assessment_has_follow_up_action", supervised_assignment.json()["id"]),
+    ):
+        with_action_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert with_action_filter.status_code == 200, with_action_filter.text
+        assert [row["id"] for row in with_action_filter.json()] == [expected_assignment_id]
+        without_action_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert without_action_filter.status_code == 200, without_action_filter.text
+        assert without_action_filter.json() == []
+
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.follow_up_action: None})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_follow_up_action", assignment_id),
+        ("supervisor_authorisation_assessment_has_follow_up_action", supervised_assignment.json()["id"]),
+    ):
+        with_action_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert with_action_filter.status_code == 200, with_action_filter.text
+        assert with_action_filter.json() == []
+        without_action_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert without_action_filter.status_code == 200, without_action_filter.text
+        assert [row["id"] for row in without_action_filter.json()] == [expected_assignment_id]
+
     operator_assessment_evidence_summary_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_evidence_summary_contains": " OBSERVED REVERSING ",
