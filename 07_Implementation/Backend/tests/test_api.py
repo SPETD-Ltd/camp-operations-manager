@@ -21368,7 +21368,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.query(EmployeeCompetencyAssessment).filter(
             EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
             EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
-        ).update({EmployeeCompetencyAssessment.findings: ""})
+        ).update({EmployeeCompetencyAssessment.findings: None})
         db.commit()
     for parameter, expected_assignment_id in (
         ("operator_authorisation_assessment_has_findings", assignment_id),
