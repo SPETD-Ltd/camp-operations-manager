@@ -3,7 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -858,6 +858,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_expires_on_or_before: date | None = None,
     operator_authorisation_has_expiry: bool | None = None,
     supervisor_authorisation_has_expiry: bool | None = None,
+    operator_authorisation_is_expired: bool | None = None,
+    supervisor_authorisation_is_expired: bool | None = None,
     operator_authorisation_effective_on_or_after: date | None = None,
     supervisor_authorisation_effective_on_or_after: date | None = None,
     operator_authorisation_effective_on_or_before: date | None = None,
@@ -1979,6 +1981,25 @@ def list_company_machinery_operator_assignments(
                 expiry_predicate,
             )
         ))
+    for grant_column, is_expired in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_is_expired),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_is_expired),
+    ):
+        if is_expired is not None:
+            expiry_predicate = (
+                EmployeeOperationalAuthorisation.expiry_date < date.today()
+                if is_expired
+                else or_(
+                    EmployeeOperationalAuthorisation.expiry_date.is_(None),
+                    EmployeeOperationalAuthorisation.expiry_date >= date.today(),
+                )
+            )
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    expiry_predicate,
+                )
+            ))
     for grant_column, threshold, comparison in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_effective_on_or_after, "after"),
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_effective_on_or_after, "after"),

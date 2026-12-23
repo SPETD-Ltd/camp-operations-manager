@@ -2994,3 +2994,14 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 19.80s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026: Machinery operator assignment authorisation expiry-status filters
+
+- Branch: `feat/machinery-operator-assignment-authorisation-expiry-status-filters`; base: `feat/machinery-operator-assignment-supervisor-authorisation-presence-filter`.
+- Added independent company-wide roster filters for whether the linked operator or supervisor authorisation grant is expired, and whether each grant has an expiry date.
+- Expiry is determined from the linked grant's recorded expiry date against the server calendar date. A grant expiring today is not expired; when filtering for not expired, grants without an expiry date are included. These filters do not override grant status or independently determine operational eligibility.
+- Extended the focused machinery operator assignment regression for expired, non-expired, boundary-date and no-expiry cases. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 15.54s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.

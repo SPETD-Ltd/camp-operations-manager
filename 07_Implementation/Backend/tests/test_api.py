@@ -20799,7 +20799,57 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.query(EmployeeOperationalAuthorisation).filter(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
-        ).update({EmployeeOperationalAuthorisation.expiry_date: None})
+        ).update({
+                EmployeeOperationalAuthorisation.effective_start_date: today - timedelta(days=30),
+                EmployeeOperationalAuthorisation.expiry_date: today - timedelta(days=1),
+            })
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_is_expired", assignment_id),
+        ("supervisor_authorisation_is_expired", supervised_assignment.json()["id"]),
+    ):
+        expired_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: True, "include_history": True},
+        )
+        assert expired_filter.status_code == 200, expired_filter.text
+        assert [row["id"] for row in expired_filter.json()] == [expected_assignment_id]
+        not_expired_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: False, "include_history": True},
+        )
+        assert not_expired_filter.status_code == 200, not_expired_filter.text
+        assert not_expired_filter.json() == []
+    with SessionLocal() as db:
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({EmployeeOperationalAuthorisation.expiry_date: today})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_is_expired", assignment_id),
+        ("supervisor_authorisation_is_expired", supervised_assignment.json()["id"]),
+    ):
+        not_expired_on_boundary = client.get(
+            company_history_url, headers=headers,
+            params={parameter: False, "include_history": True},
+        )
+        assert not_expired_on_boundary.status_code == 200, not_expired_on_boundary.text
+        assert [row["id"] for row in not_expired_on_boundary.json()] == [expected_assignment_id]
+        expired_on_boundary = client.get(
+            company_history_url, headers=headers,
+            params={parameter: True, "include_history": True},
+        )
+        assert expired_on_boundary.status_code == 200, expired_on_boundary.text
+        assert expired_on_boundary.json() == []
+    with SessionLocal() as db:
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({
+                EmployeeOperationalAuthorisation.effective_start_date: today,
+                EmployeeOperationalAuthorisation.expiry_date: None,
+            })
         db.commit()
     operator_has_expiry = client.get(
         company_history_url, headers=headers,
