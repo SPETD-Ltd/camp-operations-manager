@@ -765,6 +765,9 @@ def list_company_machinery_operator_assignments(
     supervisor_employee_id: UUID | None = None,
     machinery_asset_id: UUID | None = None,
     machinery_type_id: UUID | None = None,
+    assigned_by_user_id: UUID | None = None,
+    created_on_or_after: date | None = None,
+    created_on_or_before: date | None = None,
     operator_is_active: bool | None = None,
     supervisor_is_active: bool | None = None,
     authorisation_id: UUID | None = None,
@@ -934,6 +937,13 @@ def list_company_machinery_operator_assignments(
         operator_authorisation_scope_code = operator_authorisation_scope_code.strip()
     if supervisor_authorisation_scope_code is not None:
         supervisor_authorisation_scope_code = supervisor_authorisation_scope_code.strip()
+    if created_on_or_after is not None and created_on_or_before is not None and created_on_or_after > created_on_or_before:
+        raise HTTPException(status_code=422, detail="The operator assignment creation-date range must end on or after it starts.")
+    if assigned_by_user_id is not None and db.scalar(select(CompanyMembership.id).where(
+        CompanyMembership.user_id == assigned_by_user_id,
+        CompanyMembership.company_id == company_id,
+    )) is None:
+        raise HTTPException(status_code=404, detail="The operator assignment creator was not found in this company.")
     if employee_id is not None:
         employee_exists = db.scalar(select(Employee.id).where(
             Employee.id == employee_id, Employee.company_id == company_id
@@ -1184,6 +1194,12 @@ def list_company_machinery_operator_assignments(
     stmt = select(MachineryOperatorAssignment).where(
         MachineryOperatorAssignment.company_id == company_id,
     )
+    if assigned_by_user_id is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.assigned_by_user_id == assigned_by_user_id)
+    if created_on_or_after is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.created_at >= datetime.combine(created_on_or_after, time.min, tzinfo=timezone.utc))
+    if created_on_or_before is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.created_at < datetime.combine(created_on_or_before + timedelta(days=1), time.min, tzinfo=timezone.utc))
 
     for grant_column, review_is_overdue in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_is_overdue),

@@ -2169,3 +2169,8 @@ Separate operator and nominated-supervisor boolean filters expose whether the ex
 ### Machinery operator roster supporting-assessment overdue review filters
 
 Separate operator and nominated-supervisor boolean filters identify assignments whose exact supporting competency assessment has an overdue next_review_date. Overdue means the recorded review date is earlier than the current server date. A false value selects linked assessments with no review date or a review date today or later; assignments without a linked supporting assessment do not match either value. These filters identify review timing only and do not change assessment outcomes, competence or authorisation validity. No schema or migration change is required.
+
+
+### Machinery operator roster assignment audit filters
+
+The company-wide machinery operator assignment roster supports an exact `assigned_by_user_id` filter and inclusive `created_on_or_after` / `created_on_or_before` date filters against the assignment record's `created_at` timestamp. Creator identifiers must belong to the requested company. Date bounds are interpreted as UTC calendar dates, with the upper date inclusive. These filters expose record creation provenance only; they do not change the assignment's operational start/end period or establish who physically carried out the work. No schema or migration change is required.

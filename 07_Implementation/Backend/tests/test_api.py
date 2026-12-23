@@ -20379,6 +20379,28 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert after_assignment.json() == []
 
     company_history_url = f"/api/v1/companies/{company_id}/machinery/operator-assignments"
+    creator_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_user_id": api_context["user_id"], "include_history": True},
+    )
+    assert creator_filtered_history.status_code == 200, creator_filtered_history.text
+    assert [row["id"] for row in creator_filtered_history.json()] == [assignment_id]
+    created_today_history = client.get(
+        company_history_url, headers=headers,
+        params={"created_on_or_after": today.isoformat(), "created_on_or_before": today.isoformat(), "include_history": True},
+    )
+    assert created_today_history.status_code == 200, created_today_history.text
+    assert [row["id"] for row in created_today_history.json()] == [assignment_id]
+    invalid_creator = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_user_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert invalid_creator.status_code == 404
+    invalid_creation_range = client.get(
+        company_history_url, headers=headers,
+        params={"created_on_or_after": (today + timedelta(days=1)).isoformat(), "created_on_or_before": today.isoformat(), "include_history": True},
+    )
+    assert invalid_creation_range.status_code == 422
     supervised_operator = client.post(
         "/api/v1/employees", headers=headers,
         json={"company_id": company_id, "employee_number": f"OP-SUP-{suffix}",
