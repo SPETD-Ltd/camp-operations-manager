@@ -2163,4 +2163,4 @@ Separate operator and nominated-supervisor boolean filters expose whether the ex
 
 ### Machinery operator roster supporting-assessment findings presence filters
 
-Separate operator and nominated-supervisor boolean filters expose whether the exact supporting competency assessment linked through the corresponding authorisation grant has a non-null `findings` value. Grants without linked supporting assessments match neither value. These filters locate recorded assessment findings only; they do not establish competence, evidence sufficiency or authorisation validity. No schema or migration change is required.
+Separate operator and nominated-supervisor boolean filters expose whether the exact supporting competency assessment linked through the corresponding authorisation grant has non-blank `findings` text. `false` includes empty or whitespace-only text; grants without linked supporting assessments match neither value. These filters locate recorded assessment findings only; they do not establish competence, evidence sufficiency or authorisation validity. No schema or migration change is required.
