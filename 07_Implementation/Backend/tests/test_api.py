@@ -20846,7 +20846,10 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.query(EmployeeOperationalAuthorisation).filter(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
-        ).update({EmployeeOperationalAuthorisation.expiry_date: None})
+        ).update({
+                EmployeeOperationalAuthorisation.effective_start_date: today,
+                EmployeeOperationalAuthorisation.expiry_date: None,
+            })
         db.commit()
     operator_has_expiry = client.get(
         company_history_url, headers=headers,
