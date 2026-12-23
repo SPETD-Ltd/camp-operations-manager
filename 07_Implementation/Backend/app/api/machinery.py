@@ -887,29 +887,6 @@ def list_company_machinery_operator_assignments(
                 status_code=422,
                 detail=f"The {label} filter must contain a non-whitespace authorisation level.",
             )
-    for grant_column, review_is_overdue in (
-        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_is_overdue),
-        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_review_is_overdue),
-    ):
-        if review_is_overdue is not None:
-            review_query = select(EmployeeOperationalAuthorisation.id).join(
-                EmployeeCompetencyAssessment,
-                and_(
-                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
-                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
-                ),
-            ).where(
-                EmployeeOperationalAuthorisation.company_id == company_id,
-                (
-                    EmployeeCompetencyAssessment.next_review_date < date.today()
-                    if review_is_overdue
-                    else (
-                        EmployeeCompetencyAssessment.next_review_date.is_(None)
-                        | (EmployeeCompetencyAssessment.next_review_date >= date.today())
-                    )
-                ),
-            )
-            stmt = stmt.where(grant_column.in_(review_query))
     if operator_authorisation_level is not None:
         operator_authorisation_level = operator_authorisation_level.strip().upper()
     if supervisor_authorisation_level is not None:
@@ -1207,6 +1184,30 @@ def list_company_machinery_operator_assignments(
     stmt = select(MachineryOperatorAssignment).where(
         MachineryOperatorAssignment.company_id == company_id,
     )
+
+    for grant_column, review_is_overdue in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_is_overdue),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_review_is_overdue),
+    ):
+        if review_is_overdue is not None:
+            review_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                (
+                    EmployeeCompetencyAssessment.next_review_date < date.today()
+                    if review_is_overdue
+                    else (
+                        EmployeeCompetencyAssessment.next_review_date.is_(None)
+                        | (EmployeeCompetencyAssessment.next_review_date >= date.today())
+                    )
+                ),
+            )
+            stmt = stmt.where(grant_column.in_(review_query))
     if employee_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.employee_id == employee_id)
     if supervisor_employee_id is not None:
