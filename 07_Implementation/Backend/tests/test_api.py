@@ -20674,6 +20674,28 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"supervisor_authorisation_id": str(uuid.uuid4()), "include_history": True},
     )
     assert foreign_supervisor_authorisation_filter.status_code == 404
+    operator_grantor_history = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_by_user_id": api_context["user_id"], "include_history": True},
+    )
+    assert operator_grantor_history.status_code == 200, operator_grantor_history.text
+    assert [row["id"] for row in operator_grantor_history.json()] == [assignment_id]
+    supervisor_grantor_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_granted_by_user_id": api_context["user_id"], "include_history": True},
+    )
+    assert supervisor_grantor_history.status_code == 200, supervisor_grantor_history.text
+    assert [row["id"] for row in supervisor_grantor_history.json()] == [supervised_assignment.json()["id"]]
+    foreign_operator_grantor = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_by_user_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_operator_grantor.status_code == 404
+    foreign_supervisor_grantor = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_granted_by_user_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_supervisor_grantor.status_code == 404
 
     operator_authorisation_active_filter = client.get(
         company_history_url, headers=headers,
