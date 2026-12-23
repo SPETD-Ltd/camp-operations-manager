@@ -2902,3 +2902,14 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 16.32s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026: Machinery operator assessment findings presence filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-findings-presence`; base: `feat/machinery-operator-assessment-observed-conditions-presence`.
+- Added separate operator and nominated-supervisor boolean roster filters for whether the exact role-specific supporting competency assessment has a non-null `findings` value.
+- Filters join through the corresponding authorisation grant and exact `supporting_assessment_id`, preserving company scoping. Grants without linked supporting assessments match neither value.
+- Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, including changing the supporting assessment's findings value to null.
+- Restored the fixture's assessed level before the later assessment-level assertions so the earlier presence-filter nullability check cannot contaminate that independent regression.
+- Updated API and data-model documentation. No migration required.
+- Focused local validation pending.
