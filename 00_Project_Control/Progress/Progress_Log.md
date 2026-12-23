@@ -3005,3 +3005,14 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 15.54s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026: Machinery operator assignment authorisation expiry date-range filters
+
+- Branch: `feat/machinery-operator-assignment-authorisation-expiry-date-range-filters`; base: `feat/machinery-operator-assignment-authorisation-expiry-status-filters`.
+- Added inclusive lower-bound filters for the linked operator and supervisor authorisation expiry dates, complementing the existing upper-bound filters.
+- Reversed lower/upper date ranges return HTTP 422. Grants without expiry dates do not match date-bound filters. No schema or migration change is required.
+- Extended the focused regression for both lower-bound filters and reversed-range rejection; updated machinery data-model documentation.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 20.44s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
