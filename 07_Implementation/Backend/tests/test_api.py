@@ -20377,7 +20377,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert ended_today.status_code == 200, ended_today.text
     assert [row["id"] for row in ended_today.json()] == [ended_assignment_id]
     invalid_end_range = client.get(
-        url, headers=headers,
+        company_history_url, headers=headers,
         params={"ended_on_or_after": (today + timedelta(days=1)).isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
     )
     assert invalid_end_range.status_code == 422
