@@ -767,6 +767,8 @@ def list_company_machinery_operator_assignments(
     machinery_type_id: UUID | None = None,
     assigned_by_user_id: UUID | None = None,
     assigned_by_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
+    assigned_by_user_is_active: bool | None = None,
+    assigned_by_membership_is_active: bool | None = None,
     created_on_or_after: date | None = None,
     created_on_or_before: date | None = None,
     operator_is_active: bool | None = None,
@@ -1209,6 +1211,15 @@ def list_company_machinery_operator_assignments(
             func.lower(User.username).contains(assigned_by_username_contains.lower()),
         )
         stmt = stmt.where(MachineryOperatorAssignment.assigned_by_user_id.in_(creator_user_ids))
+    if assigned_by_user_is_active is not None or assigned_by_membership_is_active is not None:
+        creator_status_query = select(CompanyMembership.user_id).join(
+            User, User.id == CompanyMembership.user_id
+        ).where(CompanyMembership.company_id == company_id)
+        if assigned_by_user_is_active is not None:
+            creator_status_query = creator_status_query.where(User.is_active.is_(assigned_by_user_is_active))
+        if assigned_by_membership_is_active is not None:
+            creator_status_query = creator_status_query.where(CompanyMembership.is_active.is_(assigned_by_membership_is_active))
+        stmt = stmt.where(MachineryOperatorAssignment.assigned_by_user_id.in_(creator_status_query))
     if created_on_or_after is not None:
         stmt = stmt.where(MachineryOperatorAssignment.created_at >= datetime.combine(created_on_or_after, time.min, tzinfo=timezone.utc))
     if created_on_or_before is not None:

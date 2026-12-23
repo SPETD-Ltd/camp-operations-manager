@@ -2589,7 +2589,9 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-assessment-competency-definition-code-filters`; base: `feat/machinery-operator-assessment-competency-definition-filters`.
 - Added separate exact-match filters for the competency-definition code recorded on the supporting assessment linked through the operator or nominated-supervisor authorisation grant. Matching is case-sensitive and company-scoped; surrounding whitespace is trimmed and blank values are rejected.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, whitespace trimming, non-matching codes and blank input. API and data-model documentation updated. No migration required.
-- Focused guarded local validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 20.00s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ### 23 December 2026: machinery operator assessment competency-definition code filters validated
@@ -2947,5 +2949,15 @@ A completed design does not automatically mean the software has been implemented
 - Added a case-insensitive substring filter for the recorded assignment creator username on the company-wide operator assignment roster.
 - Creator matching is limited to users with a membership in the requested company. The filter does not expose account details from unrelated memberships or imply who physically carried out the assignment.
 - Extended the focused operator assignment regression for case-insensitive matching and a no-match result.
+- Updated API and machinery data-model documentation. No migration required.
+- Focused guarded local validation pending.
+
+
+## 23 December 2026: Machinery operator assignment creator status filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-creator-status-filters`; base: `feat/machinery-operator-assignment-creator-username-filter`.
+- Added independent filters for the recorded assignment creator account active status and company-membership active status.
+- When both filters are supplied, both must match the creator membership within the requested company. The filters intentionally report current account and membership states, not historical snapshots.
+- Extended the focused operator assignment regression for active creator matching and inactive no-match cases.
 - Updated API and machinery data-model documentation. No migration required.
 - Focused guarded local validation pending.
