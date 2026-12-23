@@ -2851,3 +2851,7 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, including changing the recorded limitations value to null.
 - Updated API and data-model documentation. No migration required.
 - Focused local validation pending.
+
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 17.05s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
