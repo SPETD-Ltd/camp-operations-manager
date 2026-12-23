@@ -835,6 +835,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_has_recommended_development: bool | None = None,
     operator_authorisation_assessment_has_observed_conditions: bool | None = None,
     supervisor_authorisation_assessment_has_observed_conditions: bool | None = None,
+    operator_authorisation_assessment_has_findings: bool | None = None,
+    supervisor_authorisation_assessment_has_findings: bool | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
