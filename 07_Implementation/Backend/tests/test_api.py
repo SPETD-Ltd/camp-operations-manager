@@ -21597,6 +21597,13 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert invalid_assessment_method_filter.status_code == 422
 
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.assessed_level: "independent"})
+        db.commit()
+
     operator_assessment_level_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_level": "  independent  ",
