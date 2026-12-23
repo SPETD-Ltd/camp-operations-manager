@@ -773,6 +773,7 @@ def list_company_machinery_operator_assignments(
     created_on_or_before: date | None = None,
     has_end_at: bool | None = None,
     has_supervisor: bool | None = None,
+    has_supervisor_authorisation: bool | None = None,
     ended_on_or_after: date | None = None,
     ended_on_or_before: date | None = None,
     operator_is_active: bool | None = None,
@@ -1239,6 +1240,11 @@ def list_company_machinery_operator_assignments(
         stmt = stmt.where(
             MachineryOperatorAssignment.supervisor_employee_id.is_not(None)
             if has_supervisor else MachineryOperatorAssignment.supervisor_employee_id.is_(None)
+        )
+    if has_supervisor_authorisation is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.supervisor_authorisation_id.is_not(None)
+            if has_supervisor_authorisation else MachineryOperatorAssignment.supervisor_authorisation_id.is_(None)
         )
     if ended_on_or_after is not None:
         stmt = stmt.where(

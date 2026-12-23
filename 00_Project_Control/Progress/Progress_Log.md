@@ -2983,3 +2983,14 @@ A completed design does not automatically mean the software has been implemented
 - The filter reports the presence or absence of the recorded supervisor identifier only; it does not establish physical presence or actual supervision.
 - Focused regression: `machinery_operator_assignment_requires_current_equipment_authorisation` passed (1 passed, 252 deselected) on 23 December 2026.
 - No database migration required.
+
+
+## 23 December 2026: Machinery operator assignment supervisor-authorisation presence filter
+
+- Branch: `feat/machinery-operator-assignment-supervisor-authorisation-presence-filter`; base: `feat/machinery-operator-assignment-supervisor-presence-filter`.
+- Added the company-wide roster `has_supervisor_authorisation` boolean filter for whether an assignment records a supervisor authorisation identifier. True selects recorded identifiers; false selects null identifiers.
+- Kept this distinct from `has_supervisor`, which reports whether a nominated supervisor employee is recorded. Neither filter establishes authorisation validity, competency, attendance or actual supervision.
+- Extended the focused machinery operator assignment regression for the recorded/null cases. Updated API and machinery data-model documentation. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 19.80s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
