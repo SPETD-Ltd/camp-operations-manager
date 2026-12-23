@@ -2866,3 +2866,13 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, including changing the recorded evidence summary to null.
 - Updated API and data-model documentation. No migration required.
 - Focused local validation pending.
+
+
+## 23 December 2026: Machinery operator assessment recommended-development presence filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assessment-recommended-development-presence`; base: `feat/machinery-operator-assessment-evidence-summary-presence`.
+- Added separate operator and nominated-supervisor boolean roster filters for whether the exact role-specific supporting competency assessment has a non-null `recommended_development` value.
+- Filters join through the corresponding authorisation grant and exact `supporting_assessment_id`, preserving company scoping. Grants without linked supporting assessments match neither value.
+- Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, then set the operator assessment's recommended-development value to null and verify both outcomes again.
+- Updated API and data-model documentation. No migration required.
+- Focused local validation pending.
