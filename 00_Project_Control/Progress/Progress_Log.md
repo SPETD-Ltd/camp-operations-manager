@@ -2570,7 +2570,7 @@ A completed design does not automatically mean the software has been implemented
 - Added separate operator and nominated-supervisor competency-definition UUID filters for the supporting assessment linked through each role's exact authorisation grant. The competency definition must belong to the requested company or the request returns HTTP 404. Grants without linked assessments do not match.
 - The filters identify the competency category recorded on the evidence. They do not infer competency equivalence, assessment hierarchy or authorisation validity.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, a valid non-matching competency definition and an unknown definition. API and data-model documentation updated. No migration required.
-- Focused guarded local validation pending.
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: `1 passed, 252 deselected in 17.57s`; database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 
 ## 23 December 2026 — Machinery operator assessment competency-definition filters validated
 
