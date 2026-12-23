@@ -856,6 +856,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
     operator_authorisation_expires_on_or_before: date | None = None,
     supervisor_authorisation_expires_on_or_before: date | None = None,
+    operator_authorisation_expires_on_or_after: date | None = None,
+    supervisor_authorisation_expires_on_or_after: date | None = None,
     operator_authorisation_has_expiry: bool | None = None,
     supervisor_authorisation_has_expiry: bool | None = None,
     operator_authorisation_is_expired: bool | None = None,
@@ -1939,6 +1941,28 @@ def list_company_machinery_operator_assignments(
             select(EmployeeOperationalAuthorisation.id).where(
                 EmployeeOperationalAuthorisation.company_id == company_id,
                 EmployeeOperationalAuthorisation.status == supervisor_authorisation_status,
+            )
+        ))
+    for label, lower, upper in (
+        ("operator", operator_authorisation_expires_on_or_after, operator_authorisation_expires_on_or_before),
+        ("supervisor", supervisor_authorisation_expires_on_or_after, supervisor_authorisation_expires_on_or_before),
+    ):
+        if lower is not None and upper is not None and lower > upper:
+            raise HTTPException(status_code=422, detail=f"{label.capitalize()} authorisation expiry date range is reversed.")
+    if operator_authorisation_expires_on_or_after is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.expiry_date.is_not(None),
+                EmployeeOperationalAuthorisation.expiry_date >= operator_authorisation_expires_on_or_after,
+            )
+        ))
+    if supervisor_authorisation_expires_on_or_after is not None:
+        stmt = stmt.where(MachineryOperatorAssignment.supervisor_authorisation_id.in_(
+            select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeOperationalAuthorisation.expiry_date.is_not(None),
+                EmployeeOperationalAuthorisation.expiry_date >= supervisor_authorisation_expires_on_or_after,
             )
         ))
     if operator_authorisation_expires_on_or_before is not None:
