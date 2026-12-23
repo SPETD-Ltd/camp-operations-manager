@@ -2826,3 +2826,6 @@ A completed design does not automatically mean the software has been implemented
 - Extended the machinery operator assignment API regression to verify both role-specific paths for true and false values, including changing the recorded assessment review date from present to null.
 - Updated the machinery operator assignment API documentation and machinery data model documentation. No migration required.
 - Local focused validation pending.
+
+
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: **1 passed, 252 deselected in 15.58s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
