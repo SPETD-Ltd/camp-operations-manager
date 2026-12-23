@@ -21267,6 +21267,25 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert blank_assessment_evidence_summary_filter.status_code == 422
 
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.evidence_summary: None})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_evidence_summary", assignment_id),
+        ("supervisor_authorisation_assessment_has_evidence_summary", supervised_assignment.json()["id"]),
+    ):
+        with_evidence_summary_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert with_evidence_summary_filter.status_code == 200, with_evidence_summary_filter.text
+        assert with_evidence_summary_filter.json() == []
+        without_evidence_summary_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert without_evidence_summary_filter.status_code == 200, without_evidence_summary_filter.text
+        assert [row["id"] for row in without_evidence_summary_filter.json()] == [expected_assignment_id]
+
     operator_assessment_previous_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
