@@ -2949,3 +2949,13 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused operator assignment regression for case-insensitive matching and a no-match result.
 - Updated API and machinery data-model documentation. No migration required.
 - Focused guarded local validation pending.
+
+
+## 23 December 2026: Machinery operator assignment creator status filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-creator-status-filters`; base: `feat/machinery-operator-assignment-creator-username-filter`.
+- Added independent filters for the recorded assignment creator account active status and company-membership active status.
+- When both filters are supplied, both must match the creator membership within the requested company. The filters intentionally report current account and membership states, not historical snapshots.
+- Extended the focused operator assignment regression for active creator matching and inactive no-match cases.
+- Updated API and machinery data-model documentation. No migration required.
+- Focused guarded local validation pending.
