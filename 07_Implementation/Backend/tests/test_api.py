@@ -21364,6 +21364,39 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_findings_filter.status_code == 200, without_findings_filter.text
         assert without_findings_filter.json() == []
 
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_review_is_overdue", assignment_id),
+        ("supervisor_authorisation_assessment_review_is_overdue", supervised_assignment.json()["id"]),
+    ):
+        not_overdue_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert not_overdue_filter.status_code == 200, not_overdue_filter.text
+        assert [row["id"] for row in not_overdue_filter.json()] == [expected_assignment_id]
+
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.next_review_date: today - timedelta(days=1)},
+                 synchronize_session=False)
+        db.commit()
+
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_review_is_overdue", assignment_id),
+        ("supervisor_authorisation_assessment_review_is_overdue", supervised_assignment.json()["id"]),
+    ):
+        overdue_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert overdue_filter.status_code == 200, overdue_filter.text
+        assert [row["id"] for row in overdue_filter.json()] == [expected_assignment_id]
+
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.next_review_date: today + timedelta(days=30)},
+                 synchronize_session=False)
+        db.commit()
     operator_assessment_previous_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_previous_assessment_id": prior_operator_assessment_id,
