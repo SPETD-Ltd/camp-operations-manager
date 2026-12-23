@@ -20382,6 +20382,18 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert unsupervised_filter.status_code == 200, unsupervised_filter.text
     assert [row["id"] for row in unsupervised_filter.json()] == [ended_assignment_id]
+    supervisor_authorisation_filter = client.get(
+        company_history_url, headers=headers,
+        params={"has_supervisor_authorisation": True, "include_history": True},
+    )
+    assert supervisor_authorisation_filter.status_code == 200, supervisor_authorisation_filter.text
+    assert supervisor_authorisation_filter.json() == []
+    no_supervisor_authorisation_filter = client.get(
+        company_history_url, headers=headers,
+        params={"has_supervisor_authorisation": False, "include_history": True},
+    )
+    assert no_supervisor_authorisation_filter.status_code == 200, no_supervisor_authorisation_filter.text
+    assert [row["id"] for row in no_supervisor_authorisation_filter.json()] == [ended_assignment_id]
     ended_today = client.get(
         company_history_url, headers=headers,
         params={"ended_on_or_after": today.isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
