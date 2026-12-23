@@ -574,3 +574,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-authorisation-effective-date-filters`; base: `feat/machinery-operator-authorisation-expiry-presence-filters`.
 - Scope: add inclusive `effective_start_date` bounds for the exact operator and nominated-supervisor authorisation grants on the company-wide machinery operator roster. These filters expose current stored grant dates, including for historical assignment results; they do not reconstruct historical grant metadata or independently determine validity.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for both roles, inclusive lower/upper bounds and invalid date input. No migration required. Local guarded validation pending.
+
+
+## Current feature — 23 December 2026
+
+- Branch: `feat/machinery-operator-assignment-audit-filters`; base: `feat/machinery-operator-assessment-overdue-review-filters`.
+- Scope: add company-wide machinery operator assignment roster filters for the recorded creator user and inclusive UTC creation-date bounds. Creator membership is validated within the requested company. These fields expose assignment record provenance only and do not alter operational start/end periods or establish who physically performed work.
+- Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for creator matching, inclusive creation-date matching, unknown/foreign creator rejection and invalid date ranges. No migration required. Focused local guarded validation pending.
