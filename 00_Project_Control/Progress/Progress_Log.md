@@ -2971,3 +2971,9 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused machinery operator assignment regression for ended/not-ended results, matching inclusive end-date bounds and rejection of a reversed date range.
 - Updated API and machinery data-model documentation. No migration required.
 - Focused guarded local validation pending.
+
+### Machinery operator assignment end-date filters
+- Added company-wide operator assignment roster filters for recorded end-date presence and inclusive UTC end-date bounds.
+- Reversed end-date ranges are rejected with HTTP 422. These filters do not alter effective-period overlap semantics or infer the reason an assignment ended.
+- Focused regression: `machinery_operator_assignment_requires_current_equipment_authorisation` passed (1 passed, 252 deselected) on 23 December 2026.
+- No database migration required.
