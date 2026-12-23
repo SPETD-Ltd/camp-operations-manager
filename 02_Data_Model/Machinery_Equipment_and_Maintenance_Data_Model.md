@@ -2174,3 +2174,8 @@ Separate operator and nominated-supervisor boolean filters identify assignments 
 ### Machinery operator roster assignment audit filters
 
 The company-wide machinery operator assignment roster supports an exact `assigned_by_user_id` filter and inclusive `created_on_or_after` / `created_on_or_before` date filters against the assignment record's `created_at` timestamp. Creator identifiers must belong to the requested company. Date bounds are interpreted as UTC calendar dates, with the upper date inclusive. These filters expose record creation provenance only; they do not change the assignment's operational start/end period or establish who physically carried out the work. No schema or migration change is required.
+
+
+### Machinery operator assignment creator username filter
+
+The company-wide machinery operator assignment roster supports a case-insensitive substring filter against the username of the recorded assignment creator. Creator resolution is constrained to users with a membership in the requested company. The filter exposes account attribution only and does not infer the identity of the person who physically performed the assignment. No schema or migration change is required.

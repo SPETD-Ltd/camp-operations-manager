@@ -766,6 +766,7 @@ def list_company_machinery_operator_assignments(
     machinery_asset_id: UUID | None = None,
     machinery_type_id: UUID | None = None,
     assigned_by_user_id: UUID | None = None,
+    assigned_by_username_contains: str | None = Query(default=None, min_length=1, max_length=80),
     created_on_or_after: date | None = None,
     created_on_or_before: date | None = None,
     operator_is_active: bool | None = None,
@@ -939,6 +940,10 @@ def list_company_machinery_operator_assignments(
         supervisor_authorisation_scope_code = supervisor_authorisation_scope_code.strip()
     if created_on_or_after is not None and created_on_or_before is not None and created_on_or_after > created_on_or_before:
         raise HTTPException(status_code=422, detail="The operator assignment creation-date range must end on or after it starts.")
+    if assigned_by_username_contains is not None:
+        if not assigned_by_username_contains.strip():
+            raise HTTPException(status_code=422, detail="The assignment creator username filter must contain non-whitespace text.")
+        assigned_by_username_contains = assigned_by_username_contains.strip()
     if assigned_by_user_id is not None and db.scalar(select(CompanyMembership.id).where(
         CompanyMembership.user_id == assigned_by_user_id,
         CompanyMembership.company_id == company_id,
@@ -1196,6 +1201,14 @@ def list_company_machinery_operator_assignments(
     )
     if assigned_by_user_id is not None:
         stmt = stmt.where(MachineryOperatorAssignment.assigned_by_user_id == assigned_by_user_id)
+    if assigned_by_username_contains is not None:
+        creator_user_ids = select(CompanyMembership.user_id).join(
+            User, User.id == CompanyMembership.user_id
+        ).where(
+            CompanyMembership.company_id == company_id,
+            func.lower(User.username).contains(assigned_by_username_contains.lower()),
+        )
+        stmt = stmt.where(MachineryOperatorAssignment.assigned_by_user_id.in_(creator_user_ids))
     if created_on_or_after is not None:
         stmt = stmt.where(MachineryOperatorAssignment.created_at >= datetime.combine(created_on_or_after, time.min, tzinfo=timezone.utc))
     if created_on_or_before is not None:

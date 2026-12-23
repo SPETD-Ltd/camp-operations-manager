@@ -20385,6 +20385,21 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert creator_filtered_history.status_code == 200, creator_filtered_history.text
     assert [row["id"] for row in creator_filtered_history.json()] == [assignment_id]
+    from app.models import User
+    with SessionLocal() as db:
+        creator_username = db.scalar(select(User.username).where(User.id == uuid.UUID(api_context["user_id"])))
+    creator_username_filtered_history = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_username_contains": creator_username[:5].upper(), "include_history": True},
+    )
+    assert creator_username_filtered_history.status_code == 200, creator_username_filtered_history.text
+    assert [row["id"] for row in creator_username_filtered_history.json()] == [assignment_id]
+    unknown_creator_username = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_username_contains": "no-such-account-username", "include_history": True},
+    )
+    assert unknown_creator_username.status_code == 200, unknown_creator_username.text
+    assert unknown_creator_username.json() == []
     created_today_history = client.get(
         company_history_url, headers=headers,
         params={"created_on_or_after": today.isoformat(), "created_on_or_before": today.isoformat(), "include_history": True},

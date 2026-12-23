@@ -2570,7 +2570,7 @@ A completed design does not automatically mean the software has been implemented
 - Added separate operator and nominated-supervisor competency-definition UUID filters for the supporting assessment linked through each role's exact authorisation grant. The competency definition must belong to the requested company or the request returns HTTP 404. Grants without linked assessments do not match.
 - The filters identify the competency category recorded on the evidence. They do not infer competency equivalence, assessment hierarchy or authorisation validity.
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` for both role paths, a valid non-matching competency definition and an unknown definition. API and data-model documentation updated. No migration required.
-- Focused guarded local validation pending.
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: `1 passed, 252 deselected in 17.57s`; database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 
 ## 23 December 2026 — Machinery operator assessment competency-definition filters validated
 
@@ -2939,3 +2939,13 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused operator assignment regression for matching, inclusive date bounds, unknown creator and reversed date range cases.
 - Updated API implementation, machinery data-model documentation and development handover. No migration required.
 - Focused local guarded validation pending.
+
+
+## 23 December 2026: Machinery operator assignment creator username filter (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-creator-username-filter`; base: `feat/machinery-operator-assignment-audit-filters`.
+- Added a case-insensitive substring filter for the recorded assignment creator username on the company-wide operator assignment roster.
+- Creator matching is limited to users with a membership in the requested company. The filter does not expose account details from unrelated memberships or imply who physically carried out the assignment.
+- Extended the focused operator assignment regression for case-insensitive matching and a no-match result.
+- Updated API and machinery data-model documentation. No migration required.
+- Focused guarded local validation pending.
