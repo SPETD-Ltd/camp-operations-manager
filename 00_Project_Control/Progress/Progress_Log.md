@@ -2977,3 +2977,9 @@ A completed design does not automatically mean the software has been implemented
 - Reversed end-date ranges are rejected with HTTP 422. These filters do not alter effective-period overlap semantics or infer the reason an assignment ended.
 - Focused regression: `machinery_operator_assignment_requires_current_equipment_authorisation` passed (1 passed, 252 deselected) on 23 December 2026.
 - No database migration required.
+
+### Machinery operator assignment supervisor-presence filter
+- Added the company-wide roster `has_supervisor` boolean filter for whether an assignment records a nominated supervisor.
+- The filter reports the presence or absence of the recorded supervisor identifier only; it does not establish physical presence or actual supervision.
+- Focused regression: `machinery_operator_assignment_requires_current_equipment_authorisation` passed (1 passed, 252 deselected) on 23 December 2026.
+- No database migration required.
