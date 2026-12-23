@@ -20394,6 +20394,24 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert creator_username_filtered_history.status_code == 200, creator_username_filtered_history.text
     assert [row["id"] for row in creator_username_filtered_history.json()] == [assignment_id]
+    creator_status_filters = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_user_is_active": True, "assigned_by_membership_is_active": True, "include_history": True},
+    )
+    assert creator_status_filters.status_code == 200, creator_status_filters.text
+    assert [row["id"] for row in creator_status_filters.json()] == [assignment_id]
+    inactive_creator_user = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_user_is_active": False, "include_history": True},
+    )
+    assert inactive_creator_user.status_code == 200, inactive_creator_user.text
+    assert inactive_creator_user.json() == []
+    inactive_creator_membership = client.get(
+        company_history_url, headers=headers,
+        params={"assigned_by_membership_is_active": False, "include_history": True},
+    )
+    assert inactive_creator_membership.status_code == 200, inactive_creator_membership.text
+    assert inactive_creator_membership.json() == []
     unknown_creator_username = client.get(
         company_history_url, headers=headers,
         params={"assigned_by_username_contains": "no-such-account-username", "include_history": True},
