@@ -2927,3 +2927,13 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused machinery operator assignment regression to cover both role paths for overdue and not-overdue assessments, restoring the fixture date before subsequent assertions.
 - Updated API implementation and machinery data-model documentation. No migration required.
 - Focused local validation pending.
+
+
+## 23 December 2026: Machinery operator assignment audit filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-audit-filters`; base: `feat/machinery-operator-assessment-overdue-review-filters`.
+- Added company-wide roster filters for the recorded assignment creator and inclusive UTC creation-date bounds.
+- Creator IDs are validated against company membership. Creation dates filter the assignment record's `created_at`, not its operational start/end timestamps.
+- Extended the focused operator assignment regression for matching, inclusive date bounds, unknown creator and reversed date range cases.
+- Updated API implementation, machinery data-model documentation and development handover. No migration required.
+- Focused local guarded validation pending.
