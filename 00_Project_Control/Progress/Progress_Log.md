@@ -2659,7 +2659,9 @@ A completed design does not automatically mean the software has been implemented
 ### Machinery operator assessment competency definition name search
 
 - Added role-specific operator and supervisor roster substring filters for the competency definition name on the exact supporting assessment linked to each authorisation grant. Matching is company-scoped, case-insensitive, whitespace-trimmed, and SQL wildcard characters are escaped; whitespace-only input returns HTTP 422. Grants without linked supporting assessments do not match. No migration.
-- Focused local validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 16.07s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ### 23 December 2026: machinery operator assessment competency definition name search validated
