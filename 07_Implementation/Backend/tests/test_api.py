@@ -20789,6 +20789,31 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert [row["id"] for row in supervisor_expiry_filter.json()] == [
         supervised_assignment.json()["id"]
     ]
+    operator_grant_created_range = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_on_or_after": today.isoformat(),
+                "operator_authorisation_granted_on_or_before": today.isoformat(),
+                "include_history": True},
+    )
+    assert operator_grant_created_range.status_code == 200, operator_grant_created_range.text
+    assert [row["id"] for row in operator_grant_created_range.json()] == [assignment_id]
+    supervisor_grant_created_range = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_granted_on_or_after": today.isoformat(),
+                "supervisor_authorisation_granted_on_or_before": today.isoformat(),
+                "include_history": True},
+    )
+    assert supervisor_grant_created_range.status_code == 200, supervisor_grant_created_range.text
+    assert [row["id"] for row in supervisor_grant_created_range.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    reversed_operator_grant_created_range = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_on_or_after": (today + timedelta(days=1)).isoformat(),
+                "operator_authorisation_granted_on_or_before": today.isoformat(),
+                "include_history": True},
+    )
+    assert reversed_operator_grant_created_range.status_code == 422
     operator_expiry_lower_bound = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_expires_on_or_after": (today + timedelta(days=30)).isoformat(),
