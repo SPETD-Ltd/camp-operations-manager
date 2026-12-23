@@ -1809,10 +1809,12 @@ def list_company_machinery_operator_assignments(
                 ),
             ).where(
                 EmployeeOperationalAuthorisation.company_id == company_id,
-                func.length(func.trim(EmployeeCompetencyAssessment.findings)) > 0
-                if has_findings else func.length(func.trim(EmployeeCompetencyAssessment.findings)) == 0,
+                func.length(func.trim(EmployeeCompetencyAssessment.findings)) > 0,
             )
-            stmt = stmt.where(grant_column.in_(assessment_query))
+            stmt = stmt.where(
+                grant_column.in_(assessment_query) if has_findings
+                else grant_column.not_in(assessment_query)
+            )
     if operator_authorisation_level is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
             select(EmployeeOperationalAuthorisation.id).where(
