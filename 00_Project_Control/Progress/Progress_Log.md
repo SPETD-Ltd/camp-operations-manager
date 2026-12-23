@@ -2220,7 +2220,9 @@ A completed design does not automatically mean the software has been implemented
 - Added optional `authorisation_id` and `supervisor_authorisation_id` filters to the company-wide operator assignment roster. Each ID is validated against an authorisation record in the requested company; unknown or foreign IDs return HTTP 404.
 - The filters match the exact operator or supervisor authorisation identifier recorded on the assignment. They do not recalculate grant validity or establish attendance or actual supervision.
 - Regression covers both positive matches and unknown identifiers. API, data-model and interface documentation updated. No migration required.
-- Focused local guarded validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 18.72s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ## 21 December 2026 — Machinery operator current authorisation-status roster filters (implementation checkpoint)
