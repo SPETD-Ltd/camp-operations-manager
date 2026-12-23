@@ -2188,3 +2188,5 @@ The company-wide operator-assignment roster supports an explicit `has_end_at` fi
 ## Machinery operator assignment creator status filters
 
 The company-wide machinery operator assignment roster can independently filter the recorded creator by the current user-account active status and the current company-membership active status. When both filters are supplied, both conditions must match the creator membership in the requested company. These are current account and membership states, not historical snapshots of their state when the assignment was created. No schema or migration change is required.
+
+The company-wide machinery operator assignment roster supports a `has_supervisor` boolean filter. It matches assignments with a recorded `supervisor_employee_id` when true and assignments without a nominated supervisor when false. This reports only whether a supervisor was recorded on the assignment; it does not establish physical presence, actual supervision or the supervisor's performance. No schema or migration change is required.
