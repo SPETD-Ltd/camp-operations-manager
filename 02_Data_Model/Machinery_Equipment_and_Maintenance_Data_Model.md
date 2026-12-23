@@ -2181,6 +2181,10 @@ The company-wide machinery operator assignment roster supports an exact `assigne
 The company-wide machinery operator assignment roster supports a case-insensitive substring filter against the username of the recorded assignment creator. Creator resolution is constrained to users with a membership in the requested company. The filter exposes account attribution only and does not infer the identity of the person who physically performed the assignment. No schema or migration change is required.
 
 
-### Machinery operator assignment creator status filters
+### Machinery operator assignment end-date filters
+
+The company-wide operator-assignment roster supports an explicit `has_end_at` filter and inclusive UTC calendar-date filters for the recorded `end_at` timestamp (`ended_on_or_after` and `ended_on_or_before`). These filters describe the recorded assignment end timestamp; they do not change effective-period overlap filtering or infer why an assignment ended.
+
+## Machinery operator assignment creator status filters
 
 The company-wide machinery operator assignment roster can independently filter the recorded creator by the current user-account active status and the current company-membership active status. When both filters are supplied, both conditions must match the creator membership in the requested company. These are current account and membership states, not historical snapshots of their state when the assignment was created. No schema or migration change is required.

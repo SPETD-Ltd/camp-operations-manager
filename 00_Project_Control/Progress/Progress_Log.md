@@ -2961,3 +2961,19 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused operator assignment regression for active creator matching and inactive no-match cases.
 - Updated API and machinery data-model documentation. No migration required.
 - Focused guarded local validation pending.
+
+
+## 23 December 2026: Machinery operator assignment end-date filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-end-date-filters`; base: `feat/machinery-operator-assignment-creator-status-filters`.
+- Added a boolean roster filter for whether an assignment has a recorded end timestamp, plus inclusive UTC calendar-date bounds for the recorded `end_at` timestamp.
+- The end-date filters are independent of effective-period overlap filtering and do not infer why an assignment ended.
+- Extended the focused machinery operator assignment regression for ended/not-ended results, matching inclusive end-date bounds and rejection of a reversed date range.
+- Updated API and machinery data-model documentation. No migration required.
+- Focused guarded local validation pending.
+
+### Machinery operator assignment end-date filters
+- Added company-wide operator assignment roster filters for recorded end-date presence and inclusive UTC end-date bounds.
+- Reversed end-date ranges are rejected with HTTP 422. These filters do not alter effective-period overlap semantics or infer the reason an assignment ended.
+- Focused regression: `machinery_operator_assignment_requires_current_equipment_authorisation` passed (1 passed, 252 deselected) on 23 December 2026.
+- No database migration required.
