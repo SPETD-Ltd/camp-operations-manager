@@ -2939,3 +2939,13 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused operator assignment regression for matching, inclusive date bounds, unknown creator and reversed date range cases.
 - Updated API implementation, machinery data-model documentation and development handover. No migration required.
 - Focused local guarded validation pending.
+
+
+## 23 December 2026: Machinery operator assignment creator username filter (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-creator-username-filter`; base: `feat/machinery-operator-assignment-audit-filters`.
+- Added a case-insensitive substring filter for the recorded assignment creator username on the company-wide operator assignment roster.
+- Creator matching is limited to users with a membership in the requested company. The filter does not expose account details from unrelated memberships or imply who physically carried out the assignment.
+- Extended the focused operator assignment regression for case-insensitive matching and a no-match result.
+- Updated API and machinery data-model documentation. No migration required.
+- Focused guarded local validation pending.
