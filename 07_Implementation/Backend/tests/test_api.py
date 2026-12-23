@@ -20357,20 +20357,21 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert len(history.json()) == 1
     assert history.json()[0]["end_at"] is not None
     ended_assignment_id = history.json()[0]["id"]
+    company_history_url = f"/api/v1/companies/{company_id}/machinery/operator-assignments"
     has_end_date = client.get(
-        url, headers=headers,
+        company_history_url, headers=headers,
         params={"has_end_at": True, "include_history": True},
     )
     assert has_end_date.status_code == 200, has_end_date.text
     assert [row["id"] for row in has_end_date.json()] == [ended_assignment_id]
     no_end_date = client.get(
-        url, headers=headers,
+        company_history_url, headers=headers,
         params={"has_end_at": False, "include_history": True},
     )
     assert no_end_date.status_code == 200, no_end_date.text
     assert no_end_date.json() == []
     ended_today = client.get(
-        url, headers=headers,
+        company_history_url, headers=headers,
         params={"ended_on_or_after": today.isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
     )
     assert ended_today.status_code == 200, ended_today.text
