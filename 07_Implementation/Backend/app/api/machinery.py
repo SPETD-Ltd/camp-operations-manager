@@ -1796,6 +1796,23 @@ def list_company_machinery_operator_assignments(
                 if has_observed_conditions else EmployeeCompetencyAssessment.observed_conditions.is_(None),
             )
             stmt = stmt.where(grant_column.in_(assessment_query))
+    for grant_column, has_findings in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_has_findings),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_has_findings),
+    ):
+        if has_findings is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeCompetencyAssessment.findings.is_not(None)
+                if has_findings else EmployeeCompetencyAssessment.findings.is_(None),
+            )
+            stmt = stmt.where(grant_column.in_(assessment_query))
     if operator_authorisation_level is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
             select(EmployeeOperationalAuthorisation.id).where(
