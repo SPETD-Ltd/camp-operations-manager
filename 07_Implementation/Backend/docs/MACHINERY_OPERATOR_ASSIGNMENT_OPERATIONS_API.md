@@ -242,3 +242,8 @@ The company-wide roster accepts optional boolean filters `operator_authorisation
 ## Authorisation supporting-assessment recommended-development presence filters
 
 The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_recommended_development` and `supervisor_authorisation_assessment_has_recommended_development`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a non-null `recommended_development`. A value of `true` selects assessments with a recorded value; `false` selects assessments where the field is null. Grants without a linked supporting assessment do not match either value. These filters report recorded development guidance only; they do not create training, establish competence or determine authorisation validity.
+
+
+## Authorisation supporting-assessment observed-conditions presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_observed_conditions` and `supervisor_authorisation_assessment_has_observed_conditions`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a non-null `observed_conditions` value. A value of `true` selects assessments with recorded observed conditions; `false` selects assessments where the field is null. Grants without a linked supporting assessment do not match either value. These filters report recorded assessment context only; they do not establish competence or determine authorisation validity.
