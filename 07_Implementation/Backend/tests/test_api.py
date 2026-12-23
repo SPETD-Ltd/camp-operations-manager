@@ -20370,6 +20370,18 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert no_end_date.status_code == 200, no_end_date.text
     assert no_end_date.json() == []
+    supervised_filter = client.get(
+        company_history_url, headers=headers,
+        params={"has_supervisor": True, "include_history": True},
+    )
+    assert supervised_filter.status_code == 200, supervised_filter.text
+    assert supervised_filter.json() == []
+    unsupervised_filter = client.get(
+        company_history_url, headers=headers,
+        params={"has_supervisor": False, "include_history": True},
+    )
+    assert unsupervised_filter.status_code == 200, unsupervised_filter.text
+    assert [row["id"] for row in unsupervised_filter.json()] == [ended_assignment_id]
     ended_today = client.get(
         company_history_url, headers=headers,
         params={"ended_on_or_after": today.isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
