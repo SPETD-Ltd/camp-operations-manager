@@ -2876,3 +2876,15 @@ A completed design does not automatically mean the software has been implemented
 - Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, then set the operator assessment's recommended-development value to null and verify both outcomes again.
 - Updated API and data-model documentation. No migration required.
 - Focused local validation pending.
+
+
+## 23 December 2026: Machinery operator assessment recommended-development presence filters
+
+- Branch: `feat/machinery-operator-assessment-recommended-development-presence`; base: `feat/machinery-operator-assessment-evidence-summary-presence`.
+- Added separate operator and nominated-supervisor boolean roster filters for whether the exact role-specific supporting competency assessment has a non-null `recommended_development` value.
+- Filters join through the corresponding authorisation grant and exact `supporting_assessment_id`, preserving company scoping. Grants without linked supporting assessments match neither value.
+- Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, then set the operator assessment's recommended-development value to null and verify both outcomes again.
+- Updated API and data-model documentation. No migration required.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 16.89s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. Draft PR [#279](https://github.com/SPETD-Ltd/camp-operations-manager/pull/279) created against `feat/machinery-operator-assessment-evidence-summary-presence`. No further retest required.
