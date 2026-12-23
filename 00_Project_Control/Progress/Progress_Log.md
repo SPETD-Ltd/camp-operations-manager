@@ -3016,3 +3016,12 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 20.44s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026 — Machinery authorisation grant creation-date roster filters
+
+- Branch: `feat/machinery-operator-assignment-authorisation-grant-created-date-filters`; base: `feat/machinery-operator-assignment-authorisation-expiry-date-range-filters`.
+- Added company-wide operator and supervisor authorisation grant creation-date lower/upper bounds. Filters use inclusive UTC calendar-date boundaries against the linked grant record's `created_at` timestamp; they describe grant-record creation, not effective or approval dates. Reversed ranges return HTTP 422. No migration required.
+- Regression: `machinery_operator_assignment_requires_current_equipment_authorisation` covers both role-specific inclusive date ranges and reversed-range rejection.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 17.58s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Draft PR: pending creation; target `feat/machinery-operator-assignment-authorisation-expiry-date-range-filters`.
