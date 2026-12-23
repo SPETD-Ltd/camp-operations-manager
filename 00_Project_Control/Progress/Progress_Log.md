@@ -2817,3 +2817,15 @@ A completed design does not automatically mean the software has been implemented
 - Updated the machinery operator assignment API documentation and machinery data model documentation. No migration required.
 - Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: **1 passed, 252 deselected in 14.11s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR: pending.
+
+
+## 23 December 2026: Machinery operator assessment review-date presence filters
+
+- Added separate operator and nominated-supervisor boolean roster filters for whether the exact role-specific supporting competency assessment has a non-null `next_review_date`.
+- The filters join through the corresponding authorisation grant and its exact `supporting_assessment_id`, preserving company scoping. Grants without a linked supporting assessment match neither value.
+- Extended the machinery operator assignment API regression to verify both role-specific paths for true and false values, including changing the recorded assessment review date from present to null.
+- Updated the machinery operator assignment API documentation and machinery data model documentation. No migration required.
+- Local focused validation pending.
+
+
+- Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: **1 passed, 252 deselected in 15.58s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.

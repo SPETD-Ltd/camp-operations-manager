@@ -21539,6 +21539,46 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert reversed_assessment_review_filter.status_code == 422
 
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_next_review_date", assignment_id),
+        ("supervisor_authorisation_assessment_has_next_review_date", supervised_assignment.json()["id"]),
+    ):
+        has_review_date_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True},
+        )
+        assert has_review_date_filter.status_code == 200, has_review_date_filter.text
+        assert [row["id"] for row in has_review_date_filter.json()] == [expected_assignment_id]
+        no_review_date_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True},
+        )
+        assert no_review_date_filter.status_code == 200, no_review_date_filter.text
+        assert no_review_date_filter.json() == []
+
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.next_review_date: None})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_next_review_date", assignment_id),
+        ("supervisor_authorisation_assessment_has_next_review_date", supervised_assignment.json()["id"]),
+    ):
+        has_review_date_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True},
+        )
+        assert has_review_date_filter.status_code == 200, has_review_date_filter.text
+        assert has_review_date_filter.json() == []
+        no_review_date_filter = client.get(
+            company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True},
+        )
+        assert no_review_date_filter.status_code == 200, no_review_date_filter.text
+        assert [row["id"] for row in no_review_date_filter.json()] == [expected_assignment_id]
+
     operator_conditions_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_conditions_contains": "PRE-START INSPECTION",
