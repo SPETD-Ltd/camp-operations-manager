@@ -223,3 +223,8 @@ The company-wide roster accepts `operator_authorisation_assessment_competency_de
 ## Authorisation supporting-assessment review-date presence filters
 
 The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_next_review_date` and `supervisor_authorisation_assessment_has_next_review_date`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a recorded `next_review_date`. A value of `true` selects assessments with a date; `false` selects assessments where the date is null. Grants without a linked supporting assessment do not match either value. These filters report recorded review-date presence only; they do not schedule reviews, create reminders or determine authorisation validity.
+
+
+## Authorisation supporting-assessment follow-up-action presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_follow_up_action` and `supervisor_authorisation_assessment_has_follow_up_action`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a non-null `follow_up_action`. A value of `true` selects assessments with a recorded value; `false` selects assessments where the field is null. Grants without a linked supporting assessment do not match either value. These filters report recorded field presence only and do not create, schedule or complete follow-up work.
