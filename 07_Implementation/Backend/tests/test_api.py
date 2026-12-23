@@ -21198,6 +21198,38 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         assert without_action_filter.status_code == 200, without_action_filter.text
         assert [row["id"] for row in without_action_filter.json()] == [expected_assignment_id]
 
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_limitations", assignment_id),
+        ("supervisor_authorisation_assessment_has_limitations", supervised_assignment.json()["id"]),
+    ):
+        with_limitations_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert with_limitations_filter.status_code == 200, with_limitations_filter.text
+        assert [row["id"] for row in with_limitations_filter.json()] == [expected_assignment_id]
+        without_limitations_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert without_limitations_filter.status_code == 200, without_limitations_filter.text
+        assert without_limitations_filter.json() == []
+
+    with SessionLocal() as db:
+        db.query(EmployeeCompetencyAssessment).filter(
+            EmployeeCompetencyAssessment.id == uuid.UUID(operator_assessment_id),
+            EmployeeCompetencyAssessment.company_id == uuid.UUID(company_id),
+        ).update({EmployeeCompetencyAssessment.limitations: None})
+        db.commit()
+    for parameter, expected_assignment_id in (
+        ("operator_authorisation_assessment_has_limitations", assignment_id),
+        ("supervisor_authorisation_assessment_has_limitations", supervised_assignment.json()["id"]),
+    ):
+        with_limitations_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "true", "include_history": True})
+        assert with_limitations_filter.status_code == 200, with_limitations_filter.text
+        assert with_limitations_filter.json() == []
+        without_limitations_filter = client.get(company_history_url, headers=headers,
+            params={parameter: "false", "include_history": True})
+        assert without_limitations_filter.status_code == 200, without_limitations_filter.text
+        assert [row["id"] for row in without_limitations_filter.json()] == [expected_assignment_id]
+
     operator_assessment_evidence_summary_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_evidence_summary_contains": " OBSERVED REVERSING ",
