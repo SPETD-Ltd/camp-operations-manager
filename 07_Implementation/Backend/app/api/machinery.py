@@ -831,6 +831,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_assessment_has_limitations: bool | None = None,
     operator_authorisation_assessment_has_evidence_summary: bool | None = None,
     supervisor_authorisation_assessment_has_evidence_summary: bool | None = None,
+    operator_authorisation_assessment_has_recommended_development: bool | None = None,
+    supervisor_authorisation_assessment_has_recommended_development: bool | None = None,
     operator_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     supervisor_authorisation_level: str | None = Query(default=None, min_length=1, max_length=50),
     operator_authorisation_status: str | None = Query(default=None, pattern="^(active|suspended|withdrawn)$"),
@@ -1754,6 +1756,23 @@ def list_company_machinery_operator_assignments(
                 EmployeeOperationalAuthorisation.company_id == company_id,
                 EmployeeCompetencyAssessment.evidence_summary.is_not(None)
                 if has_evidence_summary else EmployeeCompetencyAssessment.evidence_summary.is_(None),
+            )
+            stmt = stmt.where(grant_column.in_(assessment_query))
+    for grant_column, has_recommended_development in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_has_recommended_development),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_assessment_has_recommended_development),
+    ):
+        if has_recommended_development is not None:
+            assessment_query = select(EmployeeOperationalAuthorisation.id).join(
+                EmployeeCompetencyAssessment,
+                and_(
+                    EmployeeCompetencyAssessment.id == EmployeeOperationalAuthorisation.supporting_assessment_id,
+                    EmployeeCompetencyAssessment.company_id == EmployeeOperationalAuthorisation.company_id,
+                ),
+            ).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                EmployeeCompetencyAssessment.recommended_development.is_not(None)
+                if has_recommended_development else EmployeeCompetencyAssessment.recommended_development.is_(None),
             )
             stmt = stmt.where(grant_column.in_(assessment_query))
     if operator_authorisation_level is not None:

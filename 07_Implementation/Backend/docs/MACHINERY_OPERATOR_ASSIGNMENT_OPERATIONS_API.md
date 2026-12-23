@@ -237,3 +237,8 @@ The company-wide roster accepts optional boolean filters `operator_authorisation
 ## Authorisation supporting-assessment evidence-summary presence filters
 
 The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_evidence_summary` and `supervisor_authorisation_assessment_has_evidence_summary`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a non-null `evidence_summary`. A value of `true` selects assessments with a recorded summary; `false` selects assessments where the field is null. Grants without a linked supporting assessment do not match either value. These filters report recorded evidence-summary presence only and do not assess evidence quality or determine competence or authorisation validity.
+
+
+## Authorisation supporting-assessment recommended-development presence filters
+
+The company-wide roster accepts optional boolean filters `operator_authorisation_assessment_has_recommended_development` and `supervisor_authorisation_assessment_has_recommended_development`. Each evaluates whether the exact role-specific supporting competency assessment linked through the corresponding authorisation grant has a non-null `recommended_development`. A value of `true` selects assessments with a recorded value; `false` selects assessments where the field is null. Grants without a linked supporting assessment do not match either value. These filters report recorded development guidance only; they do not create training, establish competence or determine authorisation validity.
