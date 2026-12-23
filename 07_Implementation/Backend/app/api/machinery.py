@@ -771,6 +771,9 @@ def list_company_machinery_operator_assignments(
     assigned_by_membership_is_active: bool | None = None,
     created_on_or_after: date | None = None,
     created_on_or_before: date | None = None,
+    has_end_at: bool | None = None,
+    ended_on_or_after: date | None = None,
+    ended_on_or_before: date | None = None,
     operator_is_active: bool | None = None,
     supervisor_is_active: bool | None = None,
     authorisation_id: UUID | None = None,
@@ -942,6 +945,8 @@ def list_company_machinery_operator_assignments(
         supervisor_authorisation_scope_code = supervisor_authorisation_scope_code.strip()
     if created_on_or_after is not None and created_on_or_before is not None and created_on_or_after > created_on_or_before:
         raise HTTPException(status_code=422, detail="The operator assignment creation-date range must end on or after it starts.")
+    if ended_on_or_after is not None and ended_on_or_before is not None and ended_on_or_after > ended_on_or_before:
+        raise HTTPException(status_code=422, detail="The operator assignment end-date range must end on or after it starts.")
     if assigned_by_username_contains is not None:
         if not assigned_by_username_contains.strip():
             raise HTTPException(status_code=422, detail="The assignment creator username filter must contain non-whitespace text.")
@@ -1224,6 +1229,19 @@ def list_company_machinery_operator_assignments(
         stmt = stmt.where(MachineryOperatorAssignment.created_at >= datetime.combine(created_on_or_after, time.min, tzinfo=timezone.utc))
     if created_on_or_before is not None:
         stmt = stmt.where(MachineryOperatorAssignment.created_at < datetime.combine(created_on_or_before + timedelta(days=1), time.min, tzinfo=timezone.utc))
+    if has_end_at is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.end_at.is_not(None)
+            if has_end_at else MachineryOperatorAssignment.end_at.is_(None)
+        )
+    if ended_on_or_after is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.end_at >= datetime.combine(ended_on_or_after, time.min, tzinfo=timezone.utc)
+        )
+    if ended_on_or_before is not None:
+        stmt = stmt.where(
+            MachineryOperatorAssignment.end_at < datetime.combine(ended_on_or_before + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
 
     for grant_column, review_is_overdue in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_assessment_review_is_overdue),
