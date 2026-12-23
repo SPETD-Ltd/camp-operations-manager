@@ -2915,3 +2915,13 @@ A completed design does not automatically mean the software has been implemented
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 18.05s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 23 December 2026: Machinery operator assessment overdue-review filters (implementation checkpoint)
+
+- Branch: feat/machinery-operator-assessment-overdue-review-filters; base: feat/machinery-operator-assessment-findings-presence.
+- Added separate operator and nominated-supervisor boolean filters for whether the exact supporting competency assessment's next_review_date is overdue.
+- Overdue means the recorded date is earlier than the current server date. False selects linked assessments with no review date or a date today or later; grants without a linked supporting assessment match neither value.
+- Extended the focused machinery operator assignment regression to cover both role paths for overdue and not-overdue assessments, restoring the fixture date before subsequent assertions.
+- Updated API implementation and machinery data-model documentation. No migration required.
+- Focused local validation pending.
