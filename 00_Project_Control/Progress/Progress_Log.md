@@ -2829,3 +2829,12 @@ A completed design does not automatically mean the software has been implemented
 
 
 - Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` passed: **1 passed, 252 deselected in 15.58s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+
+
+## 23 December 2026: Machinery operator assessment follow-up-action presence filters
+
+- Added separate operator and nominated-supervisor boolean roster filters for whether the exact role-specific supporting competency assessment has a non-null `follow_up_action`.
+- Filters join through the corresponding authorisation grant and exact `supporting_assessment_id`, preserving company scoping. Grants without a linked supporting assessment match neither value.
+- Extended the focused machinery operator assignment regression to verify true and false for both role-specific filters, including changing the recorded action to null.
+- Updated API and data-model documentation. No migration required.
+- Local focused validation pending.
