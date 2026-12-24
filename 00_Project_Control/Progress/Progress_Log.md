@@ -3025,3 +3025,12 @@ A completed design does not automatically mean the software has been implemented
 - Regression: `machinery_operator_assignment_requires_current_equipment_authorisation` covers both role-specific inclusive date ranges and reversed-range rejection.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 17.58s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Draft PR: pending creation; target `feat/machinery-operator-assignment-authorisation-expiry-date-range-filters`.
+
+
+## 23 December 2026 — Machinery operator authorisation grantor roster filters
+
+- Branch: `feat/machinery-operator-assignment-authorisation-grantor-filters`; base: `feat/machinery-operator-assignment-authorisation-grant-created-date-filters`.
+- Scope: add separate exact-match grantor user filters for the linked operator and supervisor authorisation grants on the company-wide machinery assignment roster. Grantor users are validated through company membership; unknown or foreign-company users return HTTP 404. The filters report recorded grant attribution only and do not infer assessment, physical supervision or work performance.
+- Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` with operator and supervisor grantor matches and non-member grantor rejection. No migration required. The expiry-date portion of the regression now uses the server calendar date independently of UTC effective-date setup, avoiding a Honiara/UTC midnight boundary failure.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 16.20s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.

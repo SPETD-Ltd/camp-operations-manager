@@ -20210,6 +20210,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     suffix = uuid.uuid4().hex[:10].upper()
     now = datetime.now(timezone.utc)
     today = now.date()
+    expiry_today = date.today()
     _, machinery_type = _create_machinery_category_and_type(api_context)
     asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
@@ -20347,9 +20348,11 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "start_at": (now + timedelta(minutes=5)).isoformat()},
     )
     assert duplicate.status_code == 409
+    ended_at = now + timedelta(hours=8)
+    ended_date = ended_at.date()
     ended = client.post(
         f"{url}/{assignment_id}/end", headers=headers,
-        json={"end_at": (now + timedelta(hours=8)).isoformat()},
+        json={"end_at": ended_at.isoformat()},
     )
     assert ended.status_code == 200, ended.text
     history = client.get(url, headers=headers, params={"include_history": True})
@@ -20396,13 +20399,13 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert [row["id"] for row in no_supervisor_authorisation_filter.json()] == [ended_assignment_id]
     ended_today = client.get(
         company_history_url, headers=headers,
-        params={"ended_on_or_after": today.isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
+        params={"ended_on_or_after": ended_date.isoformat(), "ended_on_or_before": ended_date.isoformat(), "include_history": True},
     )
     assert ended_today.status_code == 200, ended_today.text
     assert [row["id"] for row in ended_today.json()] == [ended_assignment_id]
     invalid_end_range = client.get(
         company_history_url, headers=headers,
-        params={"ended_on_or_after": (today + timedelta(days=1)).isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
+        params={"ended_on_or_after": (ended_date + timedelta(days=1)).isoformat(), "ended_on_or_before": ended_date.isoformat(), "include_history": True},
     )
     assert invalid_end_range.status_code == 422
 
@@ -20674,6 +20677,28 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         params={"supervisor_authorisation_id": str(uuid.uuid4()), "include_history": True},
     )
     assert foreign_supervisor_authorisation_filter.status_code == 404
+    operator_grantor_history = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_by_user_id": api_context["user_id"], "include_history": True},
+    )
+    assert operator_grantor_history.status_code == 200, operator_grantor_history.text
+    assert [row["id"] for row in operator_grantor_history.json()] == [assignment_id]
+    supervisor_grantor_history = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_granted_by_user_id": api_context["user_id"], "include_history": True},
+    )
+    assert supervisor_grantor_history.status_code == 200, supervisor_grantor_history.text
+    assert [row["id"] for row in supervisor_grantor_history.json()] == [supervised_assignment.json()["id"]]
+    foreign_operator_grantor = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_granted_by_user_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_operator_grantor.status_code == 404
+    foreign_supervisor_grantor = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_granted_by_user_id": str(uuid.uuid4()), "include_history": True},
+    )
+    assert foreign_supervisor_grantor.status_code == 404
 
     operator_authorisation_active_filter = client.get(
         company_history_url, headers=headers,
@@ -20848,8 +20873,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
         ).update({
-                EmployeeOperationalAuthorisation.effective_start_date: today - timedelta(days=30),
-                EmployeeOperationalAuthorisation.expiry_date: today - timedelta(days=1),
+                EmployeeOperationalAuthorisation.effective_start_date: min(today, expiry_today) - timedelta(days=30),
+                EmployeeOperationalAuthorisation.expiry_date: expiry_today - timedelta(days=1),
             })
         db.commit()
     for parameter, expected_assignment_id in (
@@ -20872,7 +20897,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.query(EmployeeOperationalAuthorisation).filter(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
-        ).update({EmployeeOperationalAuthorisation.expiry_date: today})
+        ).update({EmployeeOperationalAuthorisation.expiry_date: expiry_today})
         db.commit()
     for parameter, expected_assignment_id in (
         ("operator_authorisation_is_expired", assignment_id),

@@ -860,6 +860,8 @@ def list_company_machinery_operator_assignments(
     operator_authorisation_granted_on_or_before: date | None = None,
     supervisor_authorisation_granted_on_or_after: date | None = None,
     supervisor_authorisation_granted_on_or_before: date | None = None,
+    operator_authorisation_granted_by_user_id: UUID | None = None,
+    supervisor_authorisation_granted_by_user_id: UUID | None = None,
     operator_authorisation_expires_on_or_after: date | None = None,
     supervisor_authorisation_expires_on_or_after: date | None = None,
     operator_authorisation_has_expiry: bool | None = None,
@@ -966,6 +968,15 @@ def list_company_machinery_operator_assignments(
         CompanyMembership.company_id == company_id,
     )) is None:
         raise HTTPException(status_code=404, detail="The operator assignment creator was not found in this company.")
+    for label, grantor_user_id in (
+        ("operator", operator_authorisation_granted_by_user_id),
+        ("supervisor", supervisor_authorisation_granted_by_user_id),
+    ):
+        if grantor_user_id is not None and db.scalar(select(CompanyMembership.id).where(
+            CompanyMembership.user_id == grantor_user_id,
+            CompanyMembership.company_id == company_id,
+        )) is None:
+            raise HTTPException(status_code=404, detail=f"The {label} authorisation grantor was not found in this company.")
     if employee_id is not None:
         employee_exists = db.scalar(select(Employee.id).where(
             Employee.id == employee_id, Employee.company_id == company_id
@@ -1991,6 +2002,17 @@ def list_company_machinery_operator_assignments(
                 )
             stmt = stmt.where(grant_column.in_(
                 select(EmployeeOperationalAuthorisation.id).where(*grant_created_predicates)
+            ))
+    for grant_column, grantor_user_id in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_granted_by_user_id),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_granted_by_user_id),
+    ):
+        if grantor_user_id is not None:
+            stmt = stmt.where(grant_column.in_(
+                select(EmployeeOperationalAuthorisation.id).where(
+                    EmployeeOperationalAuthorisation.company_id == company_id,
+                    EmployeeOperationalAuthorisation.granted_by_user_id == grantor_user_id,
+                )
             ))
     if operator_authorisation_expires_on_or_before is not None:
         stmt = stmt.where(MachineryOperatorAssignment.authorisation_id.in_(
