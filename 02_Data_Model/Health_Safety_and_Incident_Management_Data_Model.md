@@ -1326,3 +1326,20 @@ Future revisions must preserve the separation between operational safety informa
 - Models: `SafetyHazard`, `SafetyStopWorkAction`, `SafetyStopWorkTarget`, `SafetyOperationalRestriction`, `SafetyRestrictionTarget` in `app/models/safety.py`.
 - Migrations: `b2769a668879_add_safety_hazards_stop_work_and_.py`, `cbed6e001115_make_safety_hazard_categories_.py`.
 - Test: `test_safety_hazard_stop_work_restriction_and_machine_status_integrity`.
+
+
+## 12. Initial backend implementation — incident register foundation
+
+The first backend persistence slice is implemented on feature branch `feat/safety-incident-record-foundation`.
+
+- `safety_incidents` stores company-scoped factual incident records, occurrence and reporting timestamps, reporter and optional assignee, optional machinery/project/location links, category, severity, workflow status, factual description, immediate response and resolution evidence.
+- `safety_incident_events` stores the incident handling timeline with company-scoped incident and recorder references.
+- Database constraints enforce company ownership of linked employees, machinery, projects, locations and memberships; valid severity/status values; non-empty factual fields; and resolution evidence before resolved/closed states.
+- Incident events are protected by a database trigger against update and deletion.
+- Clinical diagnoses, treatment notes and other confidential medical records are explicitly outside this operational register.
+
+Migration: `7c2e9a4b6d10`.
+
+Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **1 passed in 9.05s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+
+This is the persistence foundation only. API endpoints, permission enforcement and operational workflow transitions remain subsequent feature work.
