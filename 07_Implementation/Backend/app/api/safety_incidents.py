@@ -1,0 +1,173 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models import (
+    Employee,
+    MachineryAsset,
+    Project,
+    ProjectLocation,
+    SafetyIncident,
+    SafetyIncidentEvent,
+)
+from app.schemas.safety_incident import (
+    SafetyIncidentCreate,
+    SafetyIncidentEventRead,
+    SafetyIncidentRead,
+)
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
+
+
+router = APIRouter(
+    prefix="/companies/{company_id}/safety/incidents",
+    tags=["Safety Incidents"],
+)
+
+
+def _incident_or_404(db: Session, company_id: UUID, incident_id: UUID) -> SafetyIncident:
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        )
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    return incident
+
+
+def _require_company_reference(db: Session, model, record_id: UUID | None, company_id: UUID, label: str) -> None:
+    if record_id is None:
+        return
+    found = db.scalar(
+        select(model.id).where(
+            model.id == record_id,
+            model.company_id == company_id,
+        )
+    )
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"{label} not found in this company.")
+
+
+def _audit(db: Session, auth: CurrentAuth, request: Request, company_id: UUID, incident: SafetyIncident) -> None:
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.created",
+        entity_type="safety_incident",
+        entity_id=incident.id,
+        details={
+            "incident_code": incident.incident_code,
+            "severity": incident.severity,
+            "status": incident.status,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+
+
+@router.get("", response_model=list[SafetyIncidentRead])
+def list_safety_incidents(
+    company_id: UUID,
+    incident_status: str | None = Query(default=None, alias="status", pattern="^(reported|acknowledged|under_investigation|action_assigned|monitoring|resolved|closed)$"),
+    severity: str | None = Query(default=None, pattern="^(critical|high|moderate|low)$"),
+    machinery_asset_id: UUID | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    statement = select(SafetyIncident).where(SafetyIncident.company_id == company_id)
+    if incident_status is not None:
+        statement = statement.where(SafetyIncident.status == incident_status)
+    if severity is not None:
+        statement = statement.where(SafetyIncident.severity == severity)
+    if machinery_asset_id is not None:
+        statement = statement.where(SafetyIncident.machinery_asset_id == machinery_asset_id)
+    return db.scalars(
+        statement.order_by(SafetyIncident.occurred_at.desc(), SafetyIncident.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+
+
+@router.post("", response_model=SafetyIncidentRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident(
+    company_id: UUID,
+    payload: SafetyIncidentCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    _require_company_reference(db, Employee, payload.reported_by_employee_id, company_id, "Reporting employee")
+    _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+    _require_company_reference(db, MachineryAsset, payload.machinery_asset_id, company_id, "Machinery asset")
+    _require_company_reference(db, Project, payload.project_id, company_id, "Project")
+    _require_company_reference(db, ProjectLocation, payload.project_location_id, company_id, "Project location")
+
+    incident = SafetyIncident(
+        company_id=company_id,
+        created_by_user_id=auth.user.id,
+        status="reported",
+        **payload.model_dump(),
+    )
+    db.add(incident)
+    try:
+        db.flush()
+        db.add(SafetyIncidentEvent(
+            company_id=company_id,
+            incident_id=incident.id,
+            event_type="reported",
+            event_at=incident.reported_at,
+            recorded_by_user_id=auth.user.id,
+            new_status="reported",
+            details="Initial incident report recorded.",
+        ))
+        _audit(db, auth, request, company_id, incident)
+        db.commit()
+        db.refresh(incident)
+        return incident
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An incident with this code already exists.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}", response_model=SafetyIncidentRead)
+def get_safety_incident(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    return _incident_or_404(db, company_id, incident_id)
+
+
+@router.get("/{incident_id}/events", response_model=list[SafetyIncidentEventRead])
+def list_safety_incident_events(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    return db.scalars(
+        select(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at, SafetyIncidentEvent.id)
+    ).all()
