@@ -1,0 +1,139 @@
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db_base import Base
+from app.models.core import TimestampMixin
+
+
+class SafetyIncident(TimestampMixin, Base):
+    """Company-scoped factual incident record, separate from clinical records."""
+
+    __tablename__ = "safety_incidents"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_safety_incident_id_company"),
+        UniqueConstraint("company_id", "incident_code", name="uq_safety_incident_company_code"),
+        ForeignKeyConstraint(
+            ["reported_by_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_reporter_company",
+        ),
+        ForeignKeyConstraint(
+            ["assigned_to_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_assignee_company",
+        ),
+        ForeignKeyConstraint(
+            ["machinery_asset_id", "company_id"],
+            ["machinery_assets.id", "machinery_assets.company_id"],
+            name="fk_safety_incident_asset_company",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "company_id"],
+            ["projects.id", "projects.company_id"],
+            name="fk_safety_incident_project_company",
+        ),
+        ForeignKeyConstraint(
+            ["project_location_id", "company_id"],
+            ["project_locations.id", "project_locations.company_id"],
+            name="fk_safety_incident_location_company",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_creator_membership",
+        ),
+        CheckConstraint("incident_code = upper(incident_code)", name="ck_safety_incident_code_upper"),
+        CheckConstraint("length(trim(category)) > 0", name="ck_safety_incident_category_nonempty"),
+        CheckConstraint("length(trim(description)) > 0", name="ck_safety_incident_description_nonempty"),
+        CheckConstraint("severity IN ('critical', 'high', 'moderate', 'low')", name="ck_safety_incident_severity"),
+        CheckConstraint(
+            "status IN ('reported', 'acknowledged', 'under_investigation', 'action_assigned', 'monitoring', 'resolved', 'closed')",
+            name="ck_safety_incident_status",
+        ),
+        CheckConstraint(
+            "status NOT IN ('resolved', 'closed') OR "
+            "(resolved_at IS NOT NULL AND resolution_notes IS NOT NULL AND length(trim(resolution_notes)) > 0)",
+            name="ck_safety_incident_resolution_evidence",
+        ),
+        CheckConstraint(
+            "resolved_at IS NULL OR resolved_at >= occurred_at",
+            name="ck_safety_incident_resolution_after_occurrence",
+        ),
+        Index("ix_safety_incident_company_status_severity", "company_id", "status", "severity"),
+        Index("ix_safety_incident_asset_status", "company_id", "machinery_asset_id", "status"),
+        Index("ix_safety_incident_occurred_at", "company_id", "occurred_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_code: Mapped[str] = mapped_column(String(60), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reported_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    assigned_to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    machinery_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    project_location_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    category: Mapped[str] = mapped_column(String(60), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="reported")
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    immediate_response: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyIncidentEvent(Base):
+    """Append-only factual timeline for incident acknowledgement and handling."""
+
+    __tablename__ = "safety_incident_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["incident_id", "company_id"],
+            ["safety_incidents.id", "safety_incidents.company_id"],
+            name="fk_safety_incident_event_incident_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_event_recorder_membership",
+        ),
+        CheckConstraint(
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'note_added', 'evidence_linked', 'resolved', 'closed')",
+            name="ck_safety_incident_event_type",
+        ),
+        CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
+        CheckConstraint(
+            "previous_status IS NULL OR previous_status IN ('reported', 'acknowledged', 'under_investigation', 'action_assigned', 'monitoring', 'resolved', 'closed')",
+            name="ck_safety_incident_event_previous_status",
+        ),
+        CheckConstraint(
+            "new_status IS NULL OR new_status IN ('reported', 'acknowledged', 'under_investigation', 'action_assigned', 'monitoring', 'resolved', 'closed')",
+            name="ck_safety_incident_event_new_status",
+        ),
+        Index("ix_safety_incident_event_timeline", "company_id", "incident_id", "event_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(30))
+    new_status: Mapped[str | None] = mapped_column(String(30))
+    details: Mapped[str] = mapped_column(Text, nullable=False)
