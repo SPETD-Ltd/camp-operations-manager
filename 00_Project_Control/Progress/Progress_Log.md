@@ -3034,3 +3034,11 @@ A completed design does not automatically mean the software has been implemented
 - Regression extends `machinery_operator_assignment_requires_current_equipment_authorisation` with operator and supervisor grantor matches and non-member grantor rejection. No migration required. The expiry-date portion of the regression now uses the server calendar date independently of UTC effective-date setup, avoiding a Honiara/UTC midnight boundary failure.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 16.20s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+## 25 December 2026 — Machinery operator authorisation grant-reason presence filters (implementation checkpoint)
+
+- Branch: `feat/machinery-operator-assignment-authorisation-grant-reason-presence-filters`; base: `feat/machinery-operator-assignment-authorisation-grantor-filters`.
+- Added separate operator and supervisor boolean filters for whether the exact linked authorisation grant contains a non-whitespace `grant_reason`.
+- True matches non-whitespace rationale; false matches null, empty or whitespace-only rationale. Assignments without the corresponding linked grant do not match either value.
+- Extended the focused machinery operator assignment regression for both role paths and both boolean outcomes. Updated the machinery data model. No migration required.
+- Focused local guarded validation pending.
