@@ -149,6 +149,8 @@ PERMISSIONS = {
     "inventory.requests.approve": "Approve, partially approve or reject stock requests",
     "machinery.read": "View machinery categories, types, asset registers and lifecycle history",
     "machinery.manage": "Manage machinery categories, types, asset registration and lifecycle records",
+    "safety.incidents.read": "View factual safety incident records and their event timelines",
+    "safety.incidents.manage": "Record factual safety incidents and their initial report details",
     "fleet.read": "View fleet records",
     "fleet.manage": "Manage fleet records",
     "maintenance.read": "View maintenance records",
