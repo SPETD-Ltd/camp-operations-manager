@@ -20347,9 +20347,11 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
               "start_at": (now + timedelta(minutes=5)).isoformat()},
     )
     assert duplicate.status_code == 409
+    ended_at = now + timedelta(hours=8)
+    ended_date = ended_at.date()
     ended = client.post(
         f"{url}/{assignment_id}/end", headers=headers,
-        json={"end_at": (now + timedelta(hours=8)).isoformat()},
+        json={"end_at": ended_at.isoformat()},
     )
     assert ended.status_code == 200, ended.text
     history = client.get(url, headers=headers, params={"include_history": True})
@@ -20396,13 +20398,13 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     assert [row["id"] for row in no_supervisor_authorisation_filter.json()] == [ended_assignment_id]
     ended_today = client.get(
         company_history_url, headers=headers,
-        params={"ended_on_or_after": today.isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
+        params={"ended_on_or_after": ended_date.isoformat(), "ended_on_or_before": ended_date.isoformat(), "include_history": True},
     )
     assert ended_today.status_code == 200, ended_today.text
     assert [row["id"] for row in ended_today.json()] == [ended_assignment_id]
     invalid_end_range = client.get(
         company_history_url, headers=headers,
-        params={"ended_on_or_after": (today + timedelta(days=1)).isoformat(), "ended_on_or_before": today.isoformat(), "include_history": True},
+        params={"ended_on_or_after": (ended_date + timedelta(days=1)).isoformat(), "ended_on_or_before": ended_date.isoformat(), "include_history": True},
     )
     assert invalid_end_range.status_code == 422
 
