@@ -3052,3 +3052,13 @@ A completed design does not automatically mean the software has been implemented
 - Kept clinical medical records outside the operational incident register.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **1 passed in 9.05s**. Database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`.
 - Status: **GREEN**. API and permission implementation are subsequent work.
+
+
+## 25 December 2026 — Safety incident register API (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-api`; base: `feat/safety-incident-record-foundation`.
+- Added company-scoped incident list, creation, detail and ordered event-timeline endpoints.
+- Added distinct read/manage permissions, company validation for linked employee/machinery/project/location records, timezone validation and atomic creation of the initial report event.
+- Added focused API regression for create/list/detail/timeline behaviour and added the required test permission grants.
+- Updated DM-008 with the implemented API boundary.
+- Focused guarded local validation pending.
