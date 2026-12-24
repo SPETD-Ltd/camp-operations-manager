@@ -19,6 +19,7 @@ from app.schemas.safety_incident import (
     SafetyIncidentCreate,
     SafetyIncidentEventRead,
     SafetyIncidentRead,
+    SafetyIncidentTransition,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -171,3 +172,93 @@ def list_safety_incident_events(
             SafetyIncidentEvent.incident_id == incident_id,
         ).order_by(SafetyIncidentEvent.event_at, SafetyIncidentEvent.id)
     ).all()
+
+
+
+_ALLOWED_TRANSITIONS = {
+    "reported": {"acknowledged"},
+    "acknowledged": {"under_investigation"},
+    "under_investigation": {"action_assigned", "monitoring"},
+    "action_assigned": {"under_investigation", "monitoring"},
+    "monitoring": {"under_investigation", "resolved"},
+    "resolved": {"closed"},
+    "closed": set(),
+}
+
+
+@router.post("/{incident_id}/transitions", response_model=SafetyIncidentRead)
+def transition_safety_incident(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentTransition,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident)
+        .where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+
+    previous_status = incident.status
+    if payload.new_status not in _ALLOWED_TRANSITIONS[previous_status]:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Transition from {previous_status} to {payload.new_status} is not permitted.",
+        )
+    if payload.event_at < incident.reported_at:
+        raise HTTPException(status_code=422, detail="Transition event cannot precede the incident report.")
+
+    if payload.new_status == "resolved":
+        incident.resolved_at = payload.event_at
+        incident.resolution_notes = payload.resolution_notes
+        event_type = "resolved"
+    elif payload.new_status == "closed":
+        event_type = "closed"
+    elif payload.new_status == "acknowledged":
+        event_type = "acknowledged"
+    elif payload.new_status == "under_investigation":
+        event_type = "investigation_started"
+    else:
+        event_type = "status_changed"
+
+    incident.status = payload.new_status
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident.id,
+        event_type=event_type,
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        previous_status=previous_status,
+        new_status=payload.new_status,
+        details=payload.details,
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.status_changed",
+        entity_type="safety_incident",
+        entity_id=incident.id,
+        details={
+            "incident_code": incident.incident_code,
+            "previous_status": previous_status,
+            "new_status": payload.new_status,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(incident)
+        return incident
+    except Exception:
+        db.rollback()
+        raise

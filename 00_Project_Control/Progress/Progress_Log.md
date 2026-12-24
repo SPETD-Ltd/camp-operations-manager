@@ -3062,3 +3062,12 @@ A completed design does not automatically mean the software has been implemented
 - Added focused API regression for create/list/detail/timeline behaviour and added the required test permission grants.
 - Updated DM-008 with the implemented API boundary.
 - Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety incident lifecycle transition guards (implementation checkpoint)
+
+- Branch: `feat/safety-incident-lifecycle-transitions`; base: `feat/safety-incident-register-api`.
+- Added an explicit lifecycle transition graph, row locking against concurrent transitions, immutable timeline events and audit entries.
+- Resolution requires resolution notes; closure is only permitted from resolved; closed is terminal. Invalid transitions return HTTP 409.
+- Added focused API regression covering rejected skipped transition and the complete permitted progression.
+- Focused guarded local validation pending.

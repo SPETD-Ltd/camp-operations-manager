@@ -87,3 +87,37 @@ class SafetyIncidentEventRead(BaseModel):
     previous_status: str | None
     new_status: str | None
     details: str
+
+
+class SafetyIncidentTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "acknowledged",
+        "under_investigation",
+        "action_assigned",
+        "monitoring",
+        "resolved",
+        "closed",
+    ]
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+    resolution_notes: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_event_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Event timestamp must include a timezone")
+        return value
+
+    @field_validator("details", "resolution_notes")
+    @classmethod
+    def clean_transition_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_resolution_evidence(self):
+        if self.new_status == "resolved" and not self.resolution_notes:
+            raise ValueError("Resolution notes are required when resolving an incident")
+        return self

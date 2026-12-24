@@ -174,3 +174,85 @@ def test_safety_incident_api_creates_scoped_record_and_initial_timeline(api_cont
             Employee.company_id == company_id,
         ))
         db.commit()
+
+
+
+def test_safety_incident_lifecycle_requires_valid_order_and_resolution_evidence(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"LIFE-INC-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Lifecycle",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    payload = {
+        "incident_code": f"INC-LIFE-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "workplace",
+        "severity": "moderate",
+        "description": "Factual lifecycle transition test incident.",
+    }
+    headers = api_context["headers"]
+    created = client.post(base, json=payload, headers=headers)
+    assert created.status_code == 201, created.text
+    incident_id = created.json()["id"]
+    endpoint = f"{base}/{incident_id}/transitions"
+
+    invalid = client.post(endpoint, json={
+        "new_status": "resolved",
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Attempted to skip investigation.",
+        "resolution_notes": "Not permitted.",
+    }, headers=headers)
+    assert invalid.status_code == 409, invalid.text
+
+    transitions = [
+        ("acknowledged", 3, "Report acknowledged.", None),
+        ("under_investigation", 4, "Investigation started.", None),
+        ("monitoring", 5, "Controls implemented and monitored.", None),
+        ("resolved", 6, "Corrective action verified.", "The hazard was corrected and independently checked."),
+        ("closed", 7, "Incident formally closed.", None),
+    ]
+    for new_status, minute, details, resolution_notes in transitions:
+        response = client.post(endpoint, json={
+            "new_status": new_status,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": details,
+            "resolution_notes": resolution_notes,
+        }, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == new_status
+
+    events = client.get(f"{base}/{incident_id}/events", headers=headers)
+    assert events.status_code == 200, events.text
+    assert [event["new_status"] for event in events.json()] == [
+        "reported", "acknowledged", "under_investigation", "monitoring", "resolved", "closed"
+    ]
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == uuid.UUID(incident_id),
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == uuid.UUID(incident_id),
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
