@@ -71,13 +71,25 @@ Only after the audit findings have been addressed and the hardening work is veri
 
 ## New-conversation continuity
 
-At the beginning of a new conversation about this project:
+### When to start a new chat
+
+ChatGPT is responsible for recognising when the current conversation is becoming too long or its usable context is getting close to exhaustion. Do not wait until context is lost, instructions are forgotten, or the user has to reconstruct the project state.
+
+1. Do not start a new chat after every feature or test. Continue the normal development cycle while the conversation has sufficient context.
+2. When context is getting low, finish the current meaningful milestone first where practical. Prefer to reach a green focused test, update the relevant documentation and progress log, commit and push, and create the stacked draft PR before handing over. Do not rush or skip required work merely to reach a chat boundary.
+3. If a meaningful milestone cannot be completed before context becomes unreliable, stop at the safest point and record the exact in-progress state. Never leave the user guessing whether a change was applied, committed, pushed, tested, or still pending.
+4. Once the handover point is reached, tell the user plainly that a new chat should be started. Provide a concise, ready-to-carry-forward checkpoint containing the repository and branch, base branch/PR, worktree path, latest commit, migration state if relevant, exact latest test command and result, outstanding changes, and the single next action. Do not add a lengthy technical explanation.
+5. Do not begin another feature after deciding that a new chat is needed. Leave the project at the documented handover point for the next conversation.
+6. If the user starts a new chat before ChatGPT has prompted them, recover the state from this workflow, the progress records, and GitHub. Do not assume the previous conversation ended cleanly.
+
+### Required actions at the beginning of every new chat
 
 1. Read this workflow and treat it as the standing procedure unless the user explicitly changes it.
 2. Check the project progress log and relevant project-control records.
 3. Inspect the current GitHub branches, commits, and open draft pull requests to establish the latest completed feature and the next unfinished task.
-4. Continue from the latest unfinished work. Do not restart from an earlier feature or repeat completed tests.
-5. If the current position cannot be established reliably, ask one concise question rather than guessing or starting an audit.
+4. Recover and verify the exact active feature branch, detached worktree, latest commit, test status, and any uncommitted or unfinished work before issuing commands. Do not create a replacement branch or worktree if the existing one is the correct continuation point.
+5. Continue from the latest unfinished work. Do not restart from an earlier feature or repeat completed tests.
+6. If the current position cannot be established reliably, ask one concise question rather than guessing or starting an audit.
 
 ## Change control
 
