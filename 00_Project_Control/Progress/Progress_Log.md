@@ -3039,6 +3039,6 @@ A completed design does not automatically mean the software has been implemented
 
 - Branch: `feat/machinery-operator-assignment-authorisation-grant-reason-presence-filters`; base: `feat/machinery-operator-assignment-authorisation-grantor-filters`.
 - Added separate operator and supervisor boolean filters for whether the exact linked authorisation grant contains a non-whitespace `grant_reason`.
-- True matches non-whitespace rationale; false matches null, empty or whitespace-only rationale. Assignments without the corresponding linked grant do not match either value.
+- True matches non-whitespace rationale. False matches null, empty or whitespace-only rationale, although the existing database check constraint prevents creating such grants through normal writes; the regression therefore confirms false returns no rows for valid linked grants. Assignments without the corresponding linked grant do not match either value.
 - Extended the focused machinery operator assignment regression for both role paths and both boolean outcomes. Updated the machinery data model. No migration required.
 - Focused local guarded validation pending.
