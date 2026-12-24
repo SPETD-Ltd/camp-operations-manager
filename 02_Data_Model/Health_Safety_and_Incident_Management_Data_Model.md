@@ -1343,3 +1343,20 @@ Migration: `7c2e9a4b6d10`.
 Focused local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **1 passed in 9.05s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
 This is the persistence foundation only. API endpoints, permission enforcement and operational workflow transitions remain subsequent feature work.
+
+
+## 13. Initial safety incident API
+
+The initial incident register API is company-scoped beneath `/api/v1/companies/{company_id}/safety/incidents`.
+
+- `GET /` lists incidents with optional status, severity and machinery-asset filters, plus bounded pagination.
+- `POST /` creates a factual incident report and its initial `reported` timeline event in one database transaction.
+- `GET /{incident_id}` retrieves one incident within the requested company.
+- `GET /{incident_id}/events` retrieves the ordered incident timeline.
+- Access is controlled by separate `safety.incidents.read` and `safety.incidents.manage` company permissions.
+- Employee, machinery, project and project-location references are checked against the same company before creation. Cross-company references are not accepted.
+- Initial reporting creates status `reported`; later acknowledgement, investigation, assignment, resolution and closure transitions are separate workflow features.
+- All timestamps supplied on creation must include a timezone, and the report timestamp cannot precede the occurrence timestamp.
+- API creation and its initial timeline event are committed atomically and an audit event is recorded.
+
+The API exposes operational facts only. It does not accept or return clinical diagnosis or treatment information.
