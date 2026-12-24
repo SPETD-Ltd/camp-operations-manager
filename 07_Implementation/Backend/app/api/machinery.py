@@ -874,6 +874,8 @@ def list_company_machinery_operator_assignments(
     supervisor_authorisation_effective_on_or_before: date | None = None,
     operator_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_reason_contains: str | None = Query(default=None, min_length=1, max_length=200),
+    operator_authorisation_has_grant_reason: bool | None = None,
+    supervisor_authorisation_has_grant_reason: bool | None = None,
     operator_authorisation_conditions_contains: str | None = Query(default=None, min_length=1, max_length=200),
     supervisor_authorisation_conditions_contains: str | None = Query(default=None, min_length=1, max_length=200),
     operator_authorisation_restrictions_contains: str | None = Query(default=None, min_length=1, max_length=200),
@@ -2160,6 +2162,21 @@ def list_company_machinery_operator_assignments(
                     ),
                 )
             ))
+    for grant_column, has_grant_reason in (
+        (MachineryOperatorAssignment.authorisation_id, operator_authorisation_has_grant_reason),
+        (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_has_grant_reason),
+    ):
+        if has_grant_reason is not None:
+            grant_reason_query = select(EmployeeOperationalAuthorisation.id).where(
+                EmployeeOperationalAuthorisation.company_id == company_id,
+                func.length(func.trim(EmployeeOperationalAuthorisation.grant_reason)) > 0
+                if has_grant_reason
+                else (
+                    EmployeeOperationalAuthorisation.grant_reason.is_(None)
+                    | (func.length(func.trim(EmployeeOperationalAuthorisation.grant_reason)) == 0)
+                ),
+            )
+            stmt = stmt.where(grant_column.in_(grant_reason_query))
     for grant_column, value, text_column in (
         (MachineryOperatorAssignment.authorisation_id, operator_authorisation_conditions_contains, EmployeeOperationalAuthorisation.conditions),
         (MachineryOperatorAssignment.supervisor_authorisation_id, supervisor_authorisation_conditions_contains, EmployeeOperationalAuthorisation.conditions),
