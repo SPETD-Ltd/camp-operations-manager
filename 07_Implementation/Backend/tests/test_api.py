@@ -20210,6 +20210,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     suffix = uuid.uuid4().hex[:10].upper()
     now = datetime.now(timezone.utc)
     today = now.date()
+    expiry_today = date.today()
     _, machinery_type = _create_machinery_category_and_type(api_context)
     asset = client.post(
         f"/api/v1/companies/{company_id}/machinery/assets",
@@ -20872,8 +20873,8 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
         ).update({
-                EmployeeOperationalAuthorisation.effective_start_date: today - timedelta(days=30),
-                EmployeeOperationalAuthorisation.expiry_date: today - timedelta(days=1),
+                EmployeeOperationalAuthorisation.effective_start_date: min(today, expiry_today) - timedelta(days=30),
+                EmployeeOperationalAuthorisation.expiry_date: expiry_today - timedelta(days=1),
             })
         db.commit()
     for parameter, expected_assignment_id in (
@@ -20896,7 +20897,7 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
         db.query(EmployeeOperationalAuthorisation).filter(
             EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
             EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
-        ).update({EmployeeOperationalAuthorisation.expiry_date: today})
+        ).update({EmployeeOperationalAuthorisation.expiry_date: expiry_today})
         db.commit()
     for parameter, expected_assignment_id in (
         ("operator_authorisation_is_expired", assignment_id),
