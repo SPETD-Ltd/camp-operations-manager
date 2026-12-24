@@ -1,0 +1,89 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class SafetyIncidentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    incident_code: str = Field(min_length=1, max_length=60)
+    occurred_at: datetime
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    assigned_to_employee_id: UUID | None = None
+    machinery_asset_id: UUID | None = None
+    project_id: UUID | None = None
+    project_location_id: UUID | None = None
+    category: str = Field(min_length=1, max_length=60)
+    severity: Literal["critical", "high", "moderate", "low"]
+    description: str = Field(min_length=1, max_length=12000)
+    immediate_response: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("incident_code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("Incident code cannot be blank")
+        return value
+
+    @field_validator("category", "description", "immediate_response")
+    @classmethod
+    def clean_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("occurred_at", "reported_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Incident timestamps must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_report(self):
+        if self.reported_at < self.occurred_at:
+            raise ValueError("Reported timestamp cannot precede occurrence")
+        if not self.category or not self.description:
+            raise ValueError("Category and factual description are required")
+        return self
+
+
+class SafetyIncidentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    incident_code: str
+    occurred_at: datetime
+    reported_at: datetime
+    reported_by_employee_id: UUID
+    assigned_to_employee_id: UUID | None
+    machinery_asset_id: UUID | None
+    project_id: UUID | None
+    project_location_id: UUID | None
+    category: str
+    severity: str
+    status: str
+    description: str
+    immediate_response: str | None
+    resolved_at: datetime | None
+    resolution_notes: str | None
+    created_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class SafetyIncidentEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    event_type: str
+    event_at: datetime
+    recorded_by_user_id: UUID
+    previous_status: str | None
+    new_status: str | None
+    details: str
