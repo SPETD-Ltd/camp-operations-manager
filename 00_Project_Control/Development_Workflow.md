@@ -37,7 +37,7 @@ The user has delegated the technical development process to ChatGPT until the pr
 Within the established product scope, architecture decisions, data-model boundaries, safety constraints and recorded business decisions, ChatGPT may independently:
 - Select and sequence the next backend/database feature from the project control documents and verified dependencies.
 - Design and implement migrations, models, services, APIs, permissions, database safeguards and focused regression coverage.
-- Create and use feature branches and detached worktrees.
+- Create and use feature branches directly on GitHub. Do not create local repository copies, detached worktrees, or duplicate development checkouts. The GitHub repository is the single development workspace.
 - Update technical documentation, the database completion tracker and the progress log.
 - Commit and push completed implementation and validation records, and create stacked draft pull requests against the correct preceding feature branch.
 - Continue to the next feature after a green local test without asking for permission or sending unnecessary progress messages.
@@ -50,9 +50,9 @@ Continue backend and database development until the work reaches the client impl
 
 ## January 2027 phase: Independent audit and hardening
 
-When the user's Desktop Commander allowance is available again, change from development-first mode to the planned audit and hardening phase.
+In January 2027, change from development-first mode to the planned audit and hardening phase. The GitHub repository remains the authoritative development workspace; use the user's laptop for any required local verification. Desktop Commander is not a prerequisite for this phase.
 
-1. Arrange independent audits using Grok and Claude, with Desktop Commander available for the necessary local inspection and testing.
+1. Arrange independent audits using Grok and Claude, using the GitHub repository for inspection and the user's laptop for necessary local testing.
 2. Review the findings and identify actionable defects, risks, inconsistencies, and missing safeguards.
 3. ChatGPT implements the agreed fixes and hardening work, rather than merely producing audit commentary.
 4. Run the relevant tests, resolve failures, and update documentation and progress records as changes are completed.
@@ -87,8 +87,8 @@ ChatGPT is responsible for recognising when the current conversation is becoming
 1. Read this workflow and treat it as the standing procedure unless the user explicitly changes it.
 2. Check the project progress log and relevant project-control records.
 3. Inspect the current GitHub branches, commits, and open draft pull requests to establish the latest completed feature and the next unfinished task.
-4. Recover and verify the exact active feature branch, detached worktree, latest commit, test status, and any uncommitted or unfinished work before issuing commands. Do not create a replacement branch or worktree if the existing one is the correct continuation point.
-5. Continue from the latest unfinished work. Do not restart from an earlier feature or repeat completed tests.
+4. Recover and verify the exact active GitHub feature branch, its base branch/PR, latest commit, test status, and any unfinished changes before continuing. Do not create replacement branches or local copies when the existing branch is the correct continuation point.
+5. Continue from the latest unfinished work directly on GitHub. The user's laptop is used only to check out/update the relevant branch as needed and run the requested guarded focused tests; do not ask the user to create or maintain extra worktrees or project copies. Do not restart from an earlier feature or repeat completed tests.
 6. If the current position cannot be established reliably, ask one concise question rather than guessing or starting an audit.
 
 ## Change control
