@@ -186,6 +186,7 @@ def api_context():
         "inventory.requests.read", "inventory.requests.create",
         "inventory.requests.submit", "inventory.requests.approve",
         "machinery.read", "machinery.manage",
+        "safety.incidents.read", "safety.incidents.manage",
         "reference_data.read", "reference_data.manage",
         "employees.read",
         "employees.create",
