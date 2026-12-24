@@ -3042,3 +3042,13 @@ A completed design does not automatically mean the software has been implemented
 - True matches non-whitespace rationale. False matches null, empty or whitespace-only rationale, although the existing database check constraint prevents creating such grants through normal writes; the regression therefore confirms false returns no rows for valid linked grants. Assignments without the corresponding linked grant do not match either value.
 - Extended the focused machinery operator assignment regression for both role paths and both boolean outcomes. Updated the machinery data model. No migration required.
 - Focused local guarded validation pending.
+
+
+## 25 December 2026 — Safety incident register persistence foundation
+
+- Branch: `feat/safety-incident-record-foundation`; migration: `7c2e9a4b6d10`.
+- Added company-scoped incident records and a database-enforced append-only incident event timeline.
+- Added company-matched foreign keys for reporters, assignees, machinery, projects, project locations and recording memberships; constrained severity, status, factual text and resolution evidence.
+- Kept clinical medical records outside the operational incident register.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **1 passed in 9.05s**. Database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`.
+- Status: **GREEN**. API and permission implementation are subsequent work.
