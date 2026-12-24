@@ -1360,3 +1360,19 @@ The initial incident register API is company-scoped beneath `/api/v1/companies/{
 - API creation and its initial timeline event are committed atomically and an audit event is recorded.
 
 The API exposes operational facts only. It does not accept or return clinical diagnosis or treatment information.
+
+
+## 14. Safety incident lifecycle transitions
+
+The incident lifecycle API adds `POST /{incident_id}/transitions`, requiring `safety.incidents.manage`.
+
+Allowed progression is explicitly constrained:
+
+- `reported → acknowledged → under_investigation`
+- `under_investigation → action_assigned` or `monitoring`
+- `action_assigned → under_investigation` or `monitoring`
+- `monitoring → under_investigation` or `resolved`
+- `resolved → closed`
+- `closed` is terminal.
+
+Each accepted transition locks the incident row, changes status, appends an immutable timeline event and records an audit event in the same transaction. Invalid or out-of-order transitions return conflict without changing the record. Event timestamps must be timezone-aware and cannot precede the original report. Resolution requires explicit resolution notes and records the resolution timestamp; closure is only possible after resolution.
