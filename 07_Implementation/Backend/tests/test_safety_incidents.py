@@ -7,6 +7,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 pytest_plugins = ("test_api",)
 
+from test_api import client
+
 from app.database import SessionLocal
 from app.models import Employee, SafetyIncident, SafetyIncidentEvent
 
@@ -102,4 +104,73 @@ def test_safety_incident_record_preserves_company_scope_and_append_only_timeline
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
         db.execute(delete(SafetyIncident).where(SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
+
+def test_safety_incident_api_creates_scoped_record_and_initial_timeline(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"API-INC-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Incident",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    payload = {
+        "incident_code": f"INC-API-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=2)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "Factual API test incident.",
+        "immediate_response": "Work stopped and the area was isolated.",
+    }
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json=payload, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident = created.json()
+    incident_id = uuid.UUID(incident["id"])
+    assert incident["company_id"] == str(company_id)
+    assert incident["status"] == "reported"
+    assert incident["created_by_user_id"] == str(user_id)
+
+    listed = client.get(base, params={"status": "reported", "severity": "high"}, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == str(incident_id) for item in listed.json())
+
+    detail = client.get(f"{base}/{incident_id}", headers=api_context["headers"])
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["incident_code"] == payload["incident_code"].upper()
+
+    events = client.get(f"{base}/{incident_id}/events", headers=api_context["headers"])
+    assert events.status_code == 200, events.text
+    assert len(events.json()) == 1
+    assert events.json()[0]["event_type"] == "reported"
+    assert events.json()[0]["new_status"] == "reported"
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
         db.commit()
