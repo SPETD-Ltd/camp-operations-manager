@@ -9,7 +9,7 @@ This document is the standing operating procedure for developing the Camp Operat
 The priority is to build new functionality and move the project forward. Auditing is deliberately deferred until January 2027.
 
 1. **Develop first.** Continue implementing planned functionality. Do not spend the current development phase auditing completed modules.
-2. **Work sequentially.** Develop one feature at a time on its own GitHub feature branch, using a detached local worktree.
+2. **Work sequentially on GitHub.** Inspect the repository and carry out code changes directly through GitHub on one feature branch at a time. Keep each feature on its own branch, based on the appropriate preceding feature branch.
 3. **Work independently and quietly.** Carry implementation, documentation, progress-log updates, and commits forward without unnecessary user interruptions or status messages.
 4. **Request meaningful local tests.** When an implementation reaches a meaningful test milestone, provide the user with the necessary local test command. Do not request tests after every tiny change or run broad checks without a concrete reason.
 5. **Green means move on.** When the requested local test passes:
@@ -27,7 +27,7 @@ The priority is to build new functionality and move the project forward. Auditin
    - If red, investigate and fix the failure directly, then provide only the focused rerun command, with a brief explanation only if the user must make a decision or take a specific action.
    - Interrupt this sequence only for a genuine blocker, a material product/business decision that requires the user's input, or a meaningful test request.
    The user should not have to repeat this instruction in future conversations. This rule applies to every new chat and takes precedence over any general tendency to explain work or provide status updates.
-9. **Use local tests as the only test execution during this phase.** GitHub Actions free allowance is exhausted. Run tests only on the user's local machine using the guarded local test runners. Do not run, dispatch, re-run, request, or otherwise attempt tests or CI workflows on GitHub. Do not use GitHub Actions as a verification step, and do not ask the user to inspect or report GitHub workflow results. Treat Actions allowance failures as expected and irrelevant to feature acceptance. Avoid any unnecessary action that would trigger additional workflow runs or notification emails.
+9. **Separate GitHub development from local testing.** Repository inspection, code editing, migrations, documentation, progress-log updates, commits, pushes, and pull-request work happen directly on GitHub. The user's laptop is used to run the requested focused tests with the guarded local test runners and return the results. GitHub Actions free allowance is exhausted: do not run, dispatch, re-run, request, or otherwise attempt tests or CI workflows on GitHub. Do not use GitHub Actions as a verification step, and do not ask the user to inspect or report GitHub workflow results. Treat Actions allowance failures as expected and irrelevant to feature acceptance. Avoid unnecessary actions that trigger workflow runs or notification emails.
 10. **Do not merge during this phase.** Keep feature pull requests as drafts, open and unmerged.
 
 ## Delegated development authority and client handoff boundary
