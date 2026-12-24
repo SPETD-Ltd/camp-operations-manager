@@ -21018,6 +21018,41 @@ def test_machinery_operator_assignment_requires_current_equipment_authorisation(
     )
     assert empty_reason_filter.status_code == 422
 
+    operator_has_grant_reason = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_has_grant_reason": True, "include_history": True},
+    )
+    assert operator_has_grant_reason.status_code == 200, operator_has_grant_reason.text
+    assert [row["id"] for row in operator_has_grant_reason.json()] == [assignment_id]
+    supervisor_has_grant_reason = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_has_grant_reason": True, "include_history": True},
+    )
+    assert supervisor_has_grant_reason.status_code == 200, supervisor_has_grant_reason.text
+    assert [row["id"] for row in supervisor_has_grant_reason.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+    with SessionLocal() as db:
+        db.query(EmployeeOperationalAuthorisation).filter(
+            EmployeeOperationalAuthorisation.id == uuid.UUID(grant.json()["id"]),
+            EmployeeOperationalAuthorisation.company_id == uuid.UUID(company_id),
+        ).update({EmployeeOperationalAuthorisation.grant_reason: "   "})
+        db.commit()
+    operator_has_no_grant_reason = client.get(
+        company_history_url, headers=headers,
+        params={"operator_authorisation_has_grant_reason": False, "include_history": True},
+    )
+    assert operator_has_no_grant_reason.status_code == 200, operator_has_no_grant_reason.text
+    assert [row["id"] for row in operator_has_no_grant_reason.json()] == [assignment_id]
+    supervisor_has_no_grant_reason = client.get(
+        company_history_url, headers=headers,
+        params={"supervisor_authorisation_has_grant_reason": False, "include_history": True},
+    )
+    assert supervisor_has_no_grant_reason.status_code == 200, supervisor_has_no_grant_reason.text
+    assert [row["id"] for row in supervisor_has_no_grant_reason.json()] == [
+        supervised_assignment.json()["id"]
+    ]
+
     operator_assessment_filter = client.get(
         company_history_url, headers=headers,
         params={"operator_authorisation_assessment_id": operator_assessment_id,
