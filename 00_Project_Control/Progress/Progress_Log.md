@@ -3274,3 +3274,11 @@ A completed design does not automatically mean the software has been implemented
 - Result: **1 passed, 17 deselected in 9.39s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Formal investigation conclusion resolution gate (implementation checkpoint)
+
+- Branch: `feat/safety-incident-investigation-conclusion-closure-gate`; base: `feat/safety-incident-corrective-action-resolution-gate`.
+- Incident resolution now requires a formal investigation conclusion to exist for that incident. The conclusion remains separately recorded, immutable and restricted to the active investigation phase; its timestamp is included in the timeline chronology.
+- Extended the corrective-action resolution regression to record its conclusion before testing the action-effectiveness gate, and added focused coverage proving resolution is rejected without a conclusion and succeeds after one is recorded.
+- No migration required. Focused guarded local validation pending.
