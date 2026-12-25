@@ -185,6 +185,7 @@ class SafetyIncidentActionTransition(BaseModel):
     event_at: datetime
     details: str = Field(min_length=1, max_length=6000)
     completion_notes: str | None = Field(default=None, max_length=6000)
+    cancellation_reason: str | None = Field(default=None, max_length=6000)
 
     @field_validator("event_at")
     @classmethod
@@ -193,7 +194,7 @@ class SafetyIncidentActionTransition(BaseModel):
             raise ValueError("Corrective action event timestamp must include a timezone")
         return value
 
-    @field_validator("details", "completion_notes")
+    @field_validator("details", "completion_notes", "cancellation_reason")
     @classmethod
     def clean_action_transition_text(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
@@ -202,6 +203,8 @@ class SafetyIncidentActionTransition(BaseModel):
     def require_completion_evidence(self):
         if self.new_status == "completed" and not self.completion_notes:
             raise ValueError("Completion notes are required when completing a corrective action")
+        if self.new_status == "cancelled" and not self.cancellation_reason:
+            raise ValueError("A cancellation reason is required when cancelling a corrective action")
         return self
 
 
@@ -217,6 +220,7 @@ class SafetyIncidentActionRead(BaseModel):
     status: str
     completed_at: datetime | None
     completion_notes: str | None
+    cancellation_reason: str | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
