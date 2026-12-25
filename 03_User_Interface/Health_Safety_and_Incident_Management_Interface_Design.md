@@ -1359,3 +1359,7 @@ Users should be able to sort incident register results by occurrence date, repor
 ### Incident register pagination information
 
 The incident register should expose the total number of records matching the current filters separately from the current page of results. The interface can use this value with the page limit and offset to show the number of matching incidents and navigate through pages, including when the final page is partially filled. The existing incident-list response format should remain compatible with clients that do not use pagination metadata.
+
+### Safety dashboard incident overview
+
+The safety dashboard obtains a company-scoped summary of total and unresolved incidents, critical unresolved incidents, new reports, acknowledged matters, investigation/action work, monitoring matters and resolved/closed incidents. Workflow-state counts remain separately available so users can distinguish new reports from acknowledged, active, monitoring and resolved matters. Critical unresolved matters must remain prominent and cannot be hidden by ordinary dashboard filters. The summary contains operational counts only and must not expose confidential medical information.
