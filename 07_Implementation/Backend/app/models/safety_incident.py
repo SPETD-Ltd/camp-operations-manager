@@ -106,6 +106,7 @@ class SafetyIncidentAction(TimestampMixin, Base):
         UniqueConstraint("id", "company_id", "incident_id", name="uq_safety_incident_action_scope"),
         ForeignKeyConstraint(["incident_id", "company_id"], ["safety_incidents.id", "safety_incidents.company_id"], name="fk_safety_incident_action_incident_company"),
         ForeignKeyConstraint(["assigned_to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_incident_action_assignee_company"),
+        ForeignKeyConstraint(["completed_by_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_incident_action_completer_company"),
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_incident_action_creator_membership"),
         CheckConstraint("status IN ('open', 'in_progress', 'completed', 'cancelled')", name="ck_safety_incident_action_status"),
         CheckConstraint("length(trim(title)) > 0", name="ck_safety_incident_action_title_nonempty"),
@@ -124,6 +125,7 @@ class SafetyIncidentAction(TimestampMixin, Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="open")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_by_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     completion_notes: Mapped[str | None] = mapped_column(Text)
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
