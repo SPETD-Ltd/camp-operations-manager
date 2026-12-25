@@ -1434,3 +1434,8 @@ Cancelling an open or in-progress corrective action requires a specific, non-emp
 ### Corrective action completion attribution
 
 Completing a corrective action requires the identity of an active employee in the same company who performed the work. The completing employee is recorded separately from the assigned employee and from the company member who records the API event. The employee identity is returned with the action and included in the immutable incident timeline and audit record. Historical completed actions retain a null completing-employee value where the original actor was not captured; the new requirement applies to completion transitions recorded after this change. Composite foreign-key scope prevents attribution to an employee from another company.
+
+
+### Corrective action progress updates
+
+Open and in-progress corrective actions support a chronological progress log. Each update records a concise work summary, optional blockers and next steps, the reporting employee, timestamp and recording company member. Reporting employees must be active and belong to the incident's company. Updates are rejected for completed or cancelled actions and for resolved or closed incidents, and timestamps cannot precede action creation or the latest incident timeline event. Progress history is append-only at the database level and each entry is also recorded in the incident timeline and audit log. Progress reporting does not itself change the action status, due date or completion evidence.
