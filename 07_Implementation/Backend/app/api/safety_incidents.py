@@ -180,8 +180,17 @@ def assign_safety_incident(
         raise HTTPException(status_code=404, detail="Safety incident not found.")
     if incident.status in {"resolved", "closed"}:
         raise HTTPException(status_code=409, detail="Resolved or closed incidents cannot be reassigned.")
-    if payload.event_at < incident.reported_at:
-        raise HTTPException(status_code=422, detail="Assignment event cannot precede the incident report.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at)
+        .where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        )
+        .order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc())
+        .limit(1)
+    )
+    if payload.event_at < max(incident.reported_at, latest_event_at or incident.reported_at):
+        raise HTTPException(status_code=422, detail="Assignment event cannot precede the latest incident timeline event.")
     _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
     previous_assignee_id = incident.assigned_to_employee_id
     if previous_assignee_id == payload.assigned_to_employee_id:
