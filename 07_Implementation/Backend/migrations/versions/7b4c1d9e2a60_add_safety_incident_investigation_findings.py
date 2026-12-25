@@ -36,11 +36,11 @@ def upgrade() -> None:
     op.create_index("ix_safety_incident_finding_timeline", "safety_incident_findings", ["company_id", "incident_id", "recorded_at", "id"])
     op.execute("""
         CREATE FUNCTION prevent_safety_incident_finding_mutation()
-        RETURNS trigger LANGUAGE plpgsql AS $
+        RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             RAISE EXCEPTION 'Safety incident findings are append-only';
         END;
-        $
+        $$
     """)
     op.execute("""
         CREATE TRIGGER trg_safety_incident_findings_append_only
