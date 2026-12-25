@@ -254,3 +254,13 @@
 - Result: **1 passed, 30 deselected in 7.32s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #325 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 26 December 2026 — Safety dashboard suspended machinery authorisation oversight (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-suspended-machinery-authorisations`; base: `feat/safety-dashboard-location-trends`.
+- Extended the company-scoped safety dashboard summary with current suspended machinery operator authorisation totals grouped by central DM-018 authorisation definition.
+- Reuses employee operational authorisations and machinery-type authorisation requirements; no duplicate authorisation catalogue or suspension records are created.
+- Counts only suspended, currently effective, unexpired grants for required operator authorisations on active machinery types. Expired, future-effective, active and unrelated activity authorisations are excluded.
+- The dashboard summary exposes aggregate counts only and does not change suspension/restoration permissions or operational status.
+- Added focused regression coverage for grouping, date effectiveness, status filtering and machinery requirement linkage. No migration required. Focused guarded local validation pending.
