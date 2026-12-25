@@ -235,7 +235,7 @@ class SafetyIncidentEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
     incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    event_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
     event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     previous_status: Mapped[str | None] = mapped_column(String(30))
