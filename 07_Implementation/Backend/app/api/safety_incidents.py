@@ -300,6 +300,27 @@ def get_safety_incident_dashboard_summary(
     }
     unresolved_count = sum(status_counts[value] for value in unresolved_statuses)
     assessment_at = datetime.now(timezone.utc)
+    category_window_start = assessment_at - timedelta(days=30)
+    category_rows = db.execute(
+        select(SafetyIncident.category, func.count(SafetyIncident.id))
+        .where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.occurred_at >= category_window_start,
+            SafetyIncident.occurred_at <= assessment_at,
+        )
+        .group_by(SafetyIncident.category)
+        .order_by(func.count(SafetyIncident.id).desc(), SafetyIncident.category.asc())
+    ).all()
+    incident_category_trends = {
+        "period_days": 30,
+        "window_start": category_window_start.isoformat(),
+        "window_end": assessment_at.isoformat(),
+        "reported_events": sum(count for _, count in category_rows),
+        "by_category": [
+            {"category": category, "count": count}
+            for category, count in category_rows
+        ],
+    }
     unresolved_reported_at = db.scalars(
         select(SafetyIncident.reported_at).where(
             SafetyIncident.company_id == company_id,
@@ -406,6 +427,7 @@ def get_safety_incident_dashboard_summary(
         "critical_active_hazards": critical_active_hazards,
         "active_stop_work_actions": active_stop_work_actions,
         "active_operational_restrictions": active_restrictions,
+        "incident_category_trends": incident_category_trends,
         "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }

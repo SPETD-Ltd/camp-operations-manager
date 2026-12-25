@@ -1378,3 +1378,7 @@ The safety dashboard should make outstanding corrective work visible by showing 
 ### Safety dashboard operational hazard controls
 
 The safety dashboard summary includes active hazards, critical active hazards, active stop-work actions and active operational restrictions. These figures must remain visible until the corresponding records reach their documented terminal states. Dashboard counts are oversight indicators; they do not themselves clear restrictions or authorise work to resume.
+
+### Safety dashboard incident category trends
+
+Management can view a rolling 30-day breakdown of recorded incident reports by category to help identify recurring problem areas. The display must state the reporting window and distinguish report counts from verified investigation findings or conclusions. It must not present incident counts as a measure of individual employee performance. Selecting a category should lead to the underlying company-scoped incident records.
