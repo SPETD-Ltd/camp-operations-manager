@@ -397,6 +397,24 @@ def get_safety_incident_dashboard_summary(
         )
     ) or 0
 
+    serious_incident_rows = db.execute(
+        select(SafetyIncident.severity, func.count(SafetyIncident.id))
+        .where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.severity.in_({"critical", "high"}),
+            SafetyIncident.status.in_(unresolved_statuses),
+        )
+        .group_by(SafetyIncident.severity)
+        .order_by(SafetyIncident.severity.asc())
+    ).all()
+    serious_unresolved_incidents = {
+        "total": sum(count for _, count in serious_incident_rows),
+        "by_severity": [
+            {"severity": severity, "count": count}
+            for severity, count in serious_incident_rows
+        ],
+    }
+
     action_rows = db.execute(
         select(SafetyIncidentAction.status, SafetyIncidentAction.due_at, SafetyIncidentAction.assigned_to_employee_id)
         .join(
@@ -511,6 +529,7 @@ def get_safety_incident_dashboard_summary(
         "total_incidents": sum(status_counts.values()),
         "unresolved_incidents": unresolved_count,
         "critical_unresolved_incidents": critical_unresolved_count,
+        "serious_unresolved_incidents": serious_unresolved_incidents,
         "new_reports": status_counts["reported"],
         "acknowledged_incidents": status_counts["acknowledged"],
         "actions_in_progress": status_counts["under_investigation"] + status_counts["action_assigned"],
