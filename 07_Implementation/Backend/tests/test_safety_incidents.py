@@ -3075,6 +3075,46 @@ def test_safety_incident_emergency_contact_notifications_are_timezone_safe_and_a
     assert listed.status_code == 200, listed.text
     assert [item["id"] for item in listed.json()] == [event["id"]]
 
+    action_endpoint = f"{base}/{incident_id}/emergency-actions"
+    invalid_action = client.post(action_endpoint, json={
+        "action_type": "evacuation",
+        "action_taken": "Moved people to the recorded assembly location.",
+        "action_at": (now + timedelta(minutes=1)).replace(tzinfo=None).isoformat(),
+        "details": "Naive timestamp must be rejected.",
+    }, headers=api_context["headers"])
+    assert invalid_action.status_code == 422
+
+    action = client.post(action_endpoint, json={
+        "action_type": "evacuation",
+        "action_taken": "Moved people to the recorded assembly location.",
+        "action_at": (now + timedelta(minutes=3)).isoformat(),
+        "people_affected_summary": "Four employees present; no clinical details recorded.",
+        "people_accounted_for_status": "all_accounted_for",
+        "management_contact": "Duty operations manager",
+        "arrangement_details": "Company transport actually used; no external provider activation claimed.",
+        "evidence_reference": "INCIDENT-LOG-001",
+        "follow_up": "Confirm assembly location review.",
+        "details": "Action completed and headcount confirmed by the duty supervisor.",
+    }, headers=api_context["headers"])
+    assert action.status_code == 201, action.text
+    action_event = action.json()
+    assert action_event["event_type"] == "emergency_action_recorded"
+    assert action_event["recorded_by_user_id"] == api_context["user_id"]
+    assert "all_accounted_for" in action_event["details"]
+    assert "Company transport actually used" in action_event["details"]
+
+    action_list = client.get(action_endpoint, headers=api_context["headers"])
+    assert action_list.status_code == 200, action_list.text
+    assert [item["id"] for item in action_list.json()] == [action_event["id"]]
+
+    too_early = client.post(action_endpoint, json={
+        "action_type": "other",
+        "action_taken": "Chronology check.",
+        "action_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Cannot precede the latest timeline event.",
+    }, headers=api_context["headers"])
+    assert too_early.status_code == 422
+
     with SessionLocal() as db:
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(
