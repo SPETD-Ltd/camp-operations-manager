@@ -3087,34 +3087,23 @@ A completed design does not automatically mean the software has been implemented
 - Status: **GREEN**. No further retest required.
 
 
-## 25 December 2026 — Safety incident documentary evidence linkage (implementation checkpoint)
+## 25 December 2026 — Safety incident documentary evidence linkage (GREEN)
 
 - Branch: `feat/safety-incident-evidence-linkage`; base: `feat/safety-incident-assignment-history`.
-- Extended the managed document attachment target resolver to support company-scoped safety incidents, gated by `safety.incidents.read` and `safety.incidents.manage` in addition to document permissions.
-- Added incident-specific evidence purposes. Linking a verified document version with a verified primary storage copy appends an `evidence_linked` event; detaching retains the attachment history and appends a factual timeline note. Existing document confidentiality, scanning, storage and download controls remain in force.
-- Added focused regression coverage for incident-target document visibility and company-scoped access. No migration required.
-- Focused local guarded validation pending.
+- Managed document attachment linkage is company-scoped and permission-gated. Verified evidence linking and detaching are recorded in the immutable incident timeline.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.17s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
 
-
-## 25 December 2026 — Safety incident corrective action register (implementation checkpoint)
+## 25 December 2026 — Safety incident corrective action register (GREEN)
 
 - Branch: `feat/safety-incident-corrective-actions`; base: `feat/safety-incident-evidence-linkage`.
-- Added a company-scoped corrective action register with responsible employee, due timestamp, factual description and guarded lifecycle (open, in progress, completed, cancelled). Completed/cancelled actions are terminal; completion requires timestamped completion notes.
-- Creation and status changes are row-locked, company-scoped, audited and appended to the incident's immutable timeline. Cross-company assignees, backdated timeline entries and action creation against resolved/closed incidents are rejected.
-- Added focused API regression for action creation/listing, status progression, required completion evidence and timeline events.
-- Migration: `6e2a9c4f1b80`, down revision `4d8a1c6f2b90`.
-- Focused local guarded validation pending.
+- Added a company-scoped corrective action register with responsible employee, due timestamp, factual description and guarded lifecycle. Completion requires timestamped evidence; terminal actions cannot be reopened or overwritten.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.08s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
-
-## 25 December 2026 — Safety incident investigation findings (implementation checkpoint)
+## 25 December 2026 — Safety incident investigation findings (GREEN)
 
 - Branch: `feat/safety-incident-investigation-findings`; base: `feat/safety-incident-corrective-actions`.
-- Added immutable, company-scoped investigation finding records with explicit classifications for confirmed facts, witness statements, preliminary observations, unverified assumptions and unresolved questions.
-- Added company-scoped create/list APIs, timezone and chronology guards, audit attribution and an incident timeline event. Findings can only be recorded while an incident is under investigation, action-assigned or monitoring.
-- Added database trigger protection against updates and deletion, plus focused regression coverage for classification, chronology, listing and append-only enforcement.
-- Migration: `7b4c1d9e2a60`, down revision `6e2a9c4f1b80`.
-- Focused local guarded validation pending.
-
+- Added immutable, company-scoped investigation findings with explicit evidence classifications, recorder attribution, chronology guards and incident timeline events.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.41s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
 ## 25 December 2026 — Safety incident finding review history (implementation checkpoint)
 
