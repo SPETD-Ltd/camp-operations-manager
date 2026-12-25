@@ -606,3 +606,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_evacuation_activation_records_preserve_classification_and_evidence -q` — **1 passed, 39 deselected in 7.76s**. Safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
 - PR #335 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
 - Next: continue DM-008 emergency/evacuation lifecycle coverage from the existing data model and project-control roadmap. Preserve explicit evidence and verification boundaries; do not infer provider, aircraft, landing-zone, route or service availability.
+
+
+### Current feature — 26 December 2026
+
+- Branch: `feat/safety-emergency-arrangement-current-status`; base: `feat/safety-incident-evacuation-activation-records`.
+- Scope: expose a read-only company-scoped verification-currency view for emergency evacuation arrangements. Date-aware states distinguish unverified, retired, review-required, expired and review-due records from records whose verification has not passed the dates actually recorded. Missing validity/review dates remain explicit; they are not interpreted as unlimited coverage.
+- The response includes its evaluation date and `availability_confirmed: false`. This is not a live provider availability, dispatch acceptance, capacity or transport suitability check. No migration required.
+- Focused regression: `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency`. Await the guarded local result before documenting green and opening the draft PR.
