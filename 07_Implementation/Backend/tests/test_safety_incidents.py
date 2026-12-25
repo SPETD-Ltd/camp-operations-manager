@@ -1034,3 +1034,59 @@ def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_app
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.id == employee_id))
         db.commit()
+
+
+
+def test_safety_incident_overdue_corrective_action_register_is_scoped_and_excludes_terminal_records(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    cutoff = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"OVERDUE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Action", last_name="Owner", is_active=True,
+        ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident_response = client.post(base, json={
+        "incident_code": f"INC-OVERDUE-{uuid.uuid4().hex[:8]}",
+        "occurred_at": (cutoff - timedelta(days=10)).isoformat(),
+        "reported_at": (cutoff - timedelta(days=9)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "workplace",
+        "severity": "moderate", "description": "Overdue corrective action register test.",
+    }, headers=api_context["headers"])
+    assert incident_response.status_code == 201, incident_response.text
+    incident_id = uuid.UUID(incident_response.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    overdue_response = client.post(actions_url, json={
+        "title": "Repair damaged handrail", "description": "Replace and secure the damaged handrail.",
+        "assigned_to_employee_id": str(employee_id), "due_at": (cutoff - timedelta(days=2)).isoformat(),
+        "event_at": (cutoff - timedelta(days=8)).isoformat(), "details": "Assign handrail repair.",
+    }, headers=api_context["headers"])
+    assert overdue_response.status_code == 201, overdue_response.text
+    future_response = client.post(actions_url, json={
+        "title": "Inspect replacement handrail", "description": "Inspect the replacement after installation.",
+        "assigned_to_employee_id": str(employee_id), "due_at": (cutoff + timedelta(days=2)).isoformat(),
+        "event_at": (cutoff - timedelta(days=7)).isoformat(), "details": "Schedule follow-up inspection.",
+    }, headers=api_context["headers"])
+    assert future_response.status_code == 201, future_response.text
+    register = client.get(
+        f"{base}/corrective-actions/overdue",
+        params={"as_of": cutoff.isoformat()}, headers=api_context["headers"],
+    )
+    assert register.status_code == 200, register.text
+    assert [item["id"] for item in register.json()] == [overdue_response.json()["id"]]
+    naive_cutoff = client.get(
+        f"{base}/corrective-actions/overdue",
+        params={"as_of": cutoff.replace(tzinfo=None).isoformat()}, headers=api_context["headers"],
+    )
+    assert naive_cutoff.status_code == 422, naive_cutoff.text
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id))
+        db.commit()
