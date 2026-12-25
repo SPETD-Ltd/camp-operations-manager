@@ -114,3 +114,61 @@ class SafetyEmergencyLandingZone(TimestampMixin, Base):
     review_due_date: Mapped[date | None] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyEmergencyEvacuationArrangement(TimestampMixin, Base):
+    """Company emergency transport/evacuation arrangement with provider-backed verification."""
+
+    __tablename__ = "safety_emergency_evacuation_arrangements"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["verified_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_evacuation_arrangement_verifier_membership",
+        ),
+        CheckConstraint(
+            "arrangement_type IN ('medical', 'helicopter', 'ground_transport', 'marine_transport', 'other')",
+            name="ck_safety_evacuation_arrangement_type",
+        ),
+        CheckConstraint(
+            "verification_status IN ('unverified', 'verified', 'review_required', 'retired')",
+            name="ck_safety_evacuation_arrangement_status",
+        ),
+        CheckConstraint("length(trim(arrangement_name)) > 0", name="ck_safety_evacuation_arrangement_name"),
+        CheckConstraint(
+            "(verification_status = 'verified' AND verified_at IS NOT NULL AND verified_by_user_id IS NOT NULL "
+            "AND verification_evidence IS NOT NULL AND length(trim(verification_evidence)) > 0 "
+            "AND provider_confirmed_by IS NOT NULL AND length(trim(provider_confirmed_by)) > 0 "
+            "AND provider_confirmation_reference IS NOT NULL AND length(trim(provider_confirmation_reference)) > 0 "
+            "AND provider_name IS NOT NULL AND length(trim(provider_name)) > 0 "
+            "AND activation_instructions IS NOT NULL AND length(trim(activation_instructions)) > 0) "
+            "OR verification_status <> 'verified'",
+            name="ck_safety_evacuation_arrangement_verified_evidence",
+        ),
+        Index("ix_safety_evacuation_arrangement_company_type_status", "company_id", "arrangement_type", "verification_status"),
+        Index("ix_safety_evacuation_arrangement_company_review", "company_id", "review_due_date"),
+        Index("ix_safety_evacuation_arrangement_company_validity", "company_id", "valid_until"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    arrangement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    arrangement_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    provider_name: Mapped[str | None] = mapped_column(String(200))
+    service_or_contract_reference: Mapped[str | None] = mapped_column(String(500))
+    primary_emergency_number: Mapped[str | None] = mapped_column(String(80))
+    alternative_emergency_number: Mapped[str | None] = mapped_column(String(80))
+    operational_contact: Mapped[str | None] = mapped_column(String(200))
+    activation_instructions: Mapped[str | None] = mapped_column(Text)
+    coverage_or_limitations: Mapped[str | None] = mapped_column(Text)
+    company_coverage_details: Mapped[str | None] = mapped_column(Text)
+    verification_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unverified", server_default="unverified")
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    verification_evidence: Mapped[str | None] = mapped_column(Text)
+    provider_confirmed_by: Mapped[str | None] = mapped_column(String(200))
+    provider_confirmation_reference: Mapped[str | None] = mapped_column(String(500))
+    valid_until: Mapped[date | None] = mapped_column(Date)
+    review_due_date: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
