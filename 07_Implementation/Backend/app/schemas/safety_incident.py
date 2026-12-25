@@ -146,3 +146,77 @@ class SafetyIncidentTransition(BaseModel):
         if self.new_status == "resolved" and not self.resolution_notes:
             raise ValueError("Resolution notes are required when resolving an incident")
         return self
+
+
+class SafetyIncidentActionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=8000)
+    assigned_to_employee_id: UUID | None = None
+    due_at: datetime
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("title", "description", "details")
+    @classmethod
+    def clean_action_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Corrective action text cannot be blank")
+        return value
+
+    @field_validator("due_at", "event_at")
+    @classmethod
+    def require_action_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Corrective action timestamps must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def due_after_creation(self):
+        if self.due_at < self.event_at:
+            raise ValueError("Corrective action due date cannot precede its creation")
+        return self
+
+
+class SafetyIncidentActionTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_status: Literal["in_progress", "completed", "cancelled"]
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+    completion_notes: str | None = Field(default=None, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_action_event_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Corrective action event timestamp must include a timezone")
+        return value
+
+    @field_validator("details", "completion_notes")
+    @classmethod
+    def clean_action_transition_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_completion_evidence(self):
+        if self.new_status == "completed" and not self.completion_notes:
+            raise ValueError("Completion notes are required when completing a corrective action")
+        return self
+
+
+class SafetyIncidentActionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    title: str
+    description: str
+    assigned_to_employee_id: UUID | None
+    due_at: datetime
+    status: str
+    completed_at: datetime | None
+    completion_notes: str | None
+    created_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
