@@ -562,7 +562,7 @@ def create_safety_incident_finding(
     db.add(SafetyIncidentEvent(
         company_id=company_id,
         incident_id=incident_id,
-        event_type="investigation_finding_recorded",
+        event_type="finding_recorded",
         event_at=payload.event_at,
         recorded_by_user_id=auth.user.id,
         details=f"{payload.details} (finding {finding.id}: {payload.finding_type})",
