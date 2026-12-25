@@ -513,6 +513,22 @@ def get_safety_incident_dashboard_summary(
         ],
     }
 
+    overdue_high_risk_incident_actions = db.scalar(
+        select(func.count(SafetyIncidentAction.id))
+        .join(
+            SafetyIncident,
+            (SafetyIncident.id == SafetyIncidentAction.incident_id)
+            & (SafetyIncident.company_id == SafetyIncidentAction.company_id),
+        )
+        .where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.status.in_({"open", "in_progress"}),
+            SafetyIncidentAction.due_at < assessment_at,
+            SafetyIncident.severity.in_({"high", "critical"}),
+            SafetyIncident.status.in_(unresolved_statuses),
+        )
+    ) or 0
+
     corrective_action_counts = {
         "outstanding": len(action_rows),
         "open": 0,
@@ -551,6 +567,7 @@ def get_safety_incident_dashboard_summary(
         "incident_category_trends": incident_category_trends,
         "incident_location_trends": incident_location_trends,
         "corrective_actions": corrective_action_counts,
+        "overdue_high_risk_incident_actions": overdue_high_risk_incident_actions,
         "status_counts": status_counts,
     }
 
