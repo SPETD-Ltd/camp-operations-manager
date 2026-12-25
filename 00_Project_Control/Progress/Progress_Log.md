@@ -131,3 +131,12 @@
 - Result: **1 passed, 22 deselected in 7.23s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #317 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+
+## 25 December 2026 — Safety incident register sort controls (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-sort-controls`; base: `feat/safety-incident-register-text-search`.
+- Added allow-listed ascending/descending sorting by occurrence timestamp, report timestamp, severity, status, category and incident code. The default remains newest occurrence first; incident ID is an ascending deterministic tie-breaker for stable pagination.
+- Sorting composes with all existing register filters and bounded pagination. Unsupported sort fields and directions are rejected by request validation.
+- Added focused regression coverage for ascending/descending order, filter composition and invalid sort inputs. No migration required. Focused guarded local validation pending.

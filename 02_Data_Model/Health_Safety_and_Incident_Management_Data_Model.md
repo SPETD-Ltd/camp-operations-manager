@@ -1473,3 +1473,8 @@ The company-scoped incident register supports exact category filtering and separ
 ### Safety incident register text search
 
 The company-scoped incident register supports an optional case-insensitive substring search across the incident code and factual description. Search input is trimmed and must contain at least two non-whitespace characters, with a maximum length of 100 characters. Search composes with all existing register filters and bounded pagination; it is read-only and cannot expose incidents belonging to another company.
+
+
+### Safety incident register sorting
+
+The company-scoped incident register supports allow-listed sorting by occurrence timestamp, report timestamp, severity, status, category or incident code, in ascending or descending order. The default remains newest occurrence first. Every sort uses the incident identifier as a stable ascending tie-breaker so pagination does not arbitrarily reorder records with equal primary sort values. Sorting composes with all register filters and bounded pagination; unsupported sort fields or directions are rejected.

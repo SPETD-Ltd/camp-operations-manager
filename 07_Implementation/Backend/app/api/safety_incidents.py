@@ -122,6 +122,8 @@ def list_safety_incidents(
     occurred_to: datetime | None = Query(default=None),
     reported_from: datetime | None = Query(default=None),
     reported_to: datetime | None = Query(default=None),
+    sort_by: str = Query(default="occurred_at", pattern="^(occurred_at|reported_at|severity|status|category|incident_code)$"),
+    sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -169,8 +171,18 @@ def list_safety_incidents(
             SafetyIncident.incident_code.ilike(pattern, escape="\\"),
             SafetyIncident.description.ilike(pattern, escape="\\"),
         ))
+    sort_columns = {
+        "occurred_at": SafetyIncident.occurred_at,
+        "reported_at": SafetyIncident.reported_at,
+        "severity": SafetyIncident.severity,
+        "status": SafetyIncident.status,
+        "category": SafetyIncident.category,
+        "incident_code": SafetyIncident.incident_code,
+    }
+    sort_column = sort_columns[sort_by]
+    sort_expression = sort_column.desc() if sort_order == "desc" else sort_column.asc()
     return db.scalars(
-        statement.order_by(SafetyIncident.occurred_at.desc(), SafetyIncident.id)
+        statement.order_by(sort_expression, SafetyIncident.id.asc())
         .offset(offset)
         .limit(limit)
     ).all()
