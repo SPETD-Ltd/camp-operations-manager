@@ -197,3 +197,12 @@
 - Counts include only open/in-progress actions attached to unresolved incidents. Completed/cancelled actions and actions attached to resolved/closed incidents are excluded. Due dates are assessed against request-time UTC.
 - Added focused regression coverage for status grouping, overdue/due-soon boundaries, unassigned actions and exclusion of completed and resolved-incident actions.
 - No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety dashboard corrective-action oversight validated (GREEN)
+
+- Branch: `feat/safety-dashboard-corrective-action-oversight`; base: `feat/safety-incident-dashboard-aging`; draft PR #322.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_outstanding_corrective_action_oversight -q`.
+- Result: **1 passed, 27 deselected in 6.84s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #322 remains open and unmerged. Green checkpoint accepted; no retest required.
