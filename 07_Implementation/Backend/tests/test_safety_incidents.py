@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure, SafetyEmergencyEvacuationArrangement)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -3214,3 +3214,60 @@ def test_safety_incident_emergency_actions_are_timezone_safe_and_append_only(api
         ))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+def test_safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"
+    today = date.today()
+    arrangement_ids = {}
+
+    def create_arrangement(label):
+        response = client.post(base, json={
+            "arrangement_type": "ground_transport",
+            "arrangement_name": f"Status test {label} {uuid.uuid4().hex[:6]}",
+            "notes": "Test-only status record; no service availability is asserted.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    arrangement_ids["unverified"] = create_arrangement("unverified")
+    arrangement_ids["expired"] = create_arrangement("expired")
+    arrangement_ids["review_due"] = create_arrangement("review-due")
+    arrangement_ids["current"] = create_arrangement("current")
+
+    def verify(arrangement_id, valid_until, review_due_date):
+        response = client.post(f"{base}/{arrangement_id}/verify", json={
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "verification_evidence": "Test-only provider confirmation evidence.",
+            "provider_name": "Test provider",
+            "service_or_contract_reference": "TEST-STATUS-SERVICE",
+            "provider_confirmed_by": "Test representative",
+            "provider_confirmation_reference": f"TEST-{uuid.uuid4().hex[:10]}",
+            "activation_instructions": "Test-only activation instructions.",
+            "valid_until": valid_until.isoformat() if valid_until else None,
+            "review_due_date": review_due_date.isoformat() if review_due_date else None,
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+
+    verify(arrangement_ids["expired"], today - timedelta(days=1), today + timedelta(days=30))
+    verify(arrangement_ids["review_due"], today + timedelta(days=30), today)
+    verify(arrangement_ids["current"], today + timedelta(days=30), today + timedelta(days=15))
+
+    status_response = client.get(f"{base}/status", headers=api_context["headers"])
+    assert status_response.status_code == 200, status_response.text
+    by_id = {item["id"]: item for item in status_response.json()}
+    assert by_id[arrangement_ids["unverified"]]["verification_currency"] == "unverified"
+    assert by_id[arrangement_ids["expired"]]["verification_currency"] == "expired"
+    assert by_id[arrangement_ids["review_due"]]["verification_currency"] == "review_due"
+    assert by_id[arrangement_ids["current"]]["verification_currency"] == "verified_not_past_recorded_dates"
+    assert all(item["availability_confirmed"] is False for item in by_id.values())
+    assert all(item["as_of_date"] == today.isoformat() for item in by_id.values())
+
+    with SessionLocal() as db:
+        db.execute(
+            text("DELETE FROM safety_emergency_evacuation_arrangements WHERE id = ANY(:ids)"),
+            {"ids": [uuid.UUID(value) for value in arrangement_ids.values()]},
+        )
+        db.commit()
+
