@@ -364,10 +364,21 @@ def transition_safety_incident(
             raise HTTPException(status_code=422, detail="Reopening timestamp cannot precede the latest incident timeline event.")
 
     if payload.new_status == "resolved":
-        conclusion_id = db.scalar(select(SafetyIncidentInvestigationConclusion.id).where(
+        latest_reopening_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+            SafetyIncidentEvent.event_type == "reopened",
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+        conclusion_query = select(SafetyIncidentInvestigationConclusion.id).where(
             SafetyIncidentInvestigationConclusion.company_id == company_id,
             SafetyIncidentInvestigationConclusion.incident_id == incident_id,
-        ))
+        )
+        if latest_reopening_at is not None:
+            conclusion_query = conclusion_query.where(SafetyIncidentInvestigationConclusion.recorded_at > latest_reopening_at)
+        conclusion_id = db.scalar(conclusion_query.order_by(
+            SafetyIncidentInvestigationConclusion.recorded_at.desc(),
+            SafetyIncidentInvestigationConclusion.id.desc(),
+        ).limit(1))
         if conclusion_id is None:
             raise HTTPException(status_code=409, detail="A formal investigation conclusion must be recorded before the incident can be resolved.")
         latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
@@ -1269,9 +1280,20 @@ def create_safety_incident_investigation_conclusion(
         raise HTTPException(status_code=404, detail="Safety incident not found.")
     if incident.status not in {"under_investigation", "action_assigned", "monitoring"}:
         raise HTTPException(status_code=409, detail="An investigation conclusion can only be recorded while the investigation is active.")
-    existing = db.scalar(select(SafetyIncidentInvestigationConclusion.id).where(SafetyIncidentInvestigationConclusion.incident_id == incident_id))
+    latest_reopening_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+        SafetyIncidentEvent.event_type == "reopened",
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    existing_query = select(SafetyIncidentInvestigationConclusion.id).where(
+        SafetyIncidentInvestigationConclusion.company_id == company_id,
+        SafetyIncidentInvestigationConclusion.incident_id == incident_id,
+    )
+    if latest_reopening_at is not None:
+        existing_query = existing_query.where(SafetyIncidentInvestigationConclusion.recorded_at > latest_reopening_at)
+    existing = db.scalar(existing_query.limit(1))
     if existing is not None:
-        raise HTTPException(status_code=409, detail="An investigation conclusion has already been recorded.")
+        raise HTTPException(status_code=409, detail="An investigation conclusion has already been recorded for the current investigation cycle.")
     latest = db.scalar(select(SafetyIncidentEvent.event_at).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
     if latest is not None and payload.event_at < latest:
         raise HTTPException(status_code=422, detail="Conclusion timestamp cannot precede the latest incident timeline event.")
@@ -1300,7 +1322,7 @@ def get_safety_incident_investigation_conclusion(
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.read")
     _incident_or_404(db, company_id, incident_id)
-    record = db.scalar(select(SafetyIncidentInvestigationConclusion).where(SafetyIncidentInvestigationConclusion.company_id == company_id, SafetyIncidentInvestigationConclusion.incident_id == incident_id))
+    record = db.scalar(select(SafetyIncidentInvestigationConclusion).where(SafetyIncidentInvestigationConclusion.company_id == company_id, SafetyIncidentInvestigationConclusion.incident_id == incident_id).order_by(SafetyIncidentInvestigationConclusion.recorded_at.desc(), SafetyIncidentInvestigationConclusion.id.desc()).limit(1))
     if record is None:
         raise HTTPException(status_code=404, detail="Investigation conclusion not found.")
     return record
