@@ -2231,7 +2231,8 @@ A completed design does not automatically mean the software has been implemented
 - Added `operator_authorisation_status` and `supervisor_authorisation_status` filters to the company-wide assignment roster, restricted to current stored grant statuses `active`, `suspended` and `withdrawn`.
 - Regression covers active operator and supervisor grants, no match for suspended status, and HTTP 422 for unsupported status. API, data-model and interface documentation updated. No migration required.
 - These filters report current grant status and do not reconstruct historical grant status or independently determine historical assignment validity.
-- Focused local guarded validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.17s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ## 21 December 2026 — Machinery operator asset lifecycle roster filter (implementation checkpoint)
