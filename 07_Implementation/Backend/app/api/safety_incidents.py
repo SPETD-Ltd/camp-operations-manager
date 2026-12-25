@@ -271,6 +271,51 @@ def list_overdue_safety_corrective_actions(
     return db.scalars(statement).all()
 
 
+@router.get("/dashboard/summary")
+def get_safety_incident_dashboard_summary(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    known_statuses = (
+        "reported", "acknowledged", "under_investigation",
+        "action_assigned", "monitoring", "resolved", "closed",
+    )
+    grouped_counts = db.execute(
+        select(SafetyIncident.status, func.count(SafetyIncident.id))
+        .where(SafetyIncident.company_id == company_id)
+        .group_by(SafetyIncident.status)
+    ).all()
+    status_counts = {incident_status: 0 for incident_status in known_statuses}
+    for incident_status, count in grouped_counts:
+        status_counts[incident_status] = count
+
+    unresolved_statuses = {
+        "reported", "acknowledged", "under_investigation",
+        "action_assigned", "monitoring",
+    }
+    unresolved_count = sum(status_counts[value] for value in unresolved_statuses)
+    critical_unresolved_count = db.scalar(
+        select(func.count(SafetyIncident.id)).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.severity == "critical",
+            SafetyIncident.status.in_(unresolved_statuses),
+        )
+    ) or 0
+    return {
+        "total_incidents": sum(status_counts.values()),
+        "unresolved_incidents": unresolved_count,
+        "critical_unresolved_incidents": critical_unresolved_count,
+        "new_reports": status_counts["reported"],
+        "acknowledged_incidents": status_counts["acknowledged"],
+        "actions_in_progress": status_counts["under_investigation"] + status_counts["action_assigned"],
+        "monitoring_incidents": status_counts["monitoring"],
+        "resolved_incidents": status_counts["resolved"] + status_counts["closed"],
+        "status_counts": status_counts,
+    }
+
+
 @router.get("/{incident_id}", response_model=SafetyIncidentRead)
 def get_safety_incident(
     company_id: UUID,
