@@ -396,3 +396,24 @@
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Approval remains explicit and evidence-backed; draft procedures are not operational instructions. No real emergency arrangements or capabilities are invented.
 - Green checkpoint accepted; no retest required. Draft PR remains open and unmerged.
+
+
+## 26 December 2026 — Incident emergency-contact notification history (implementation checkpoint)
+
+- Branch: `feat/safety-incident-emergency-action-log`; base: `feat/safety-emergency-response-procedure-register`.
+- Added a company-scoped API to record each emergency contact notification as an append-only incident timeline event and retrieve the notification history.
+- Records capture contact name, organisation, optional non-sensitive contact reference, communication method, outcome, timezone-aware notification timestamp and factual details. Recording requires incident-management permission; retrieval requires incident-read permission.
+- Notification timestamps cannot precede incident occurrence or the latest incident timeline event. The record documents contact attempts/results only and does not imply provider acceptance, service activation or evacuation availability. Telephone numbers and clinical details are not duplicated.
+- Added migration `b4c8d2e6f190` to permit the new timeline event type, schema validation, audit events and focused API regression coverage.
+- Focused guarded local migration upgrade and test pending.
+
+
+## 26 December 2026 — Emergency contact notification history validated (GREEN)
+
+- Branch: `feat/safety-incident-emergency-action-log`; base: `feat/safety-emergency-response-procedure-register`; draft PR #333.
+- Added append-only, company-scoped emergency contact notification events to the safety incident timeline. Records capture the notification attempt and factual outcome without implying provider acceptance, service activation or unverified evacuation capability.
+- Alembic migrations applied successfully through `d6e8f1a3c5b7`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_emergency_contact_notifications_are_timezone_safe_and_append_only -q`.
+- Result: **1 passed, 38 deselected in 5.83s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Draft PR #333 remains open and unmerged. Green checkpoint accepted; no retest required.

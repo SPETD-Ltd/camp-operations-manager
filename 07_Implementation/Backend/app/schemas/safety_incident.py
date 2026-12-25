@@ -583,3 +583,32 @@ class SafetyIncidentActionDueDateRevisionRead(BaseModel):
     revised_at: datetime
     reason: str
     recorded_by_user_id: UUID
+
+
+class SafetyIncidentEmergencyContactNotificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    contact_name: str = Field(min_length=1, max_length=200)
+    organisation: str | None = Field(default=None, max_length=200)
+    contact_reference: str | None = Field(default=None, max_length=200)
+    method: Literal["phone", "radio", "satellite_phone", "email", "in_person", "other"]
+    outcome: Literal["reached", "no_answer", "message_left", "declined", "unable_to_confirm"]
+    notified_at: datetime
+    details: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("contact_name", "organisation", "contact_reference", "details")
+    @classmethod
+    def clean_notification_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("notified_at")
+    @classmethod
+    def require_notification_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Contact notification timestamp must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def require_contact_name_and_details(self):
+        if not self.contact_name or not self.details:
+            raise ValueError("Contact name and notification details are required")
+        return self

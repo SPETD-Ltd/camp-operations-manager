@@ -1542,3 +1542,10 @@ Company-scoped emergency response procedures are versioned records with procedur
 Approval is a separate controlled action and requires an authenticated company member, timezone-aware approval timestamp, non-empty approval evidence and a durable approval reference. The database prevents an approved record without the complete approval evidence set. Each version is a separate record; a revised procedure must be created as a new version so the prior wording and approval history remain available. Review dates do not automatically renew approval, and review-due procedures require reconfirmation before being treated as current.
 
 This register does not invent or approve any fire, tsunami, evacuation route, assembly point, response capability or emergency responsibility. In particular, incomplete fire and tsunami arrangements remain draft until the actual procedure, routes, resources, responsibilities and validation evidence have been established and formally approved. Draft content must be visibly distinguished from approved instructions by consuming applications.
+
+
+### Incident emergency-contact notification history
+
+An incident may record each emergency contact notification as a separate append-only timeline event. Each notification records the contact name, organisation where known, a non-sensitive contact reference where available, communication method, outcome, timezone-aware notification timestamp and factual details. Outcomes distinguish successful contact from no answer, a message left, refusal or an unconfirmed result.
+
+Notifications are company-scoped and require the incident-management permission to record; readers with incident-read permission can retrieve the notification history. The notification timestamp cannot precede the incident occurrence or the latest recorded incident timeline event. The record documents that an attempt or contact occurred; it does not imply that a provider accepted responsibility, that a service was activated, or that evacuation/medical assistance is available. Telephone numbers and confidential clinical details are not duplicated into this incident timeline.
