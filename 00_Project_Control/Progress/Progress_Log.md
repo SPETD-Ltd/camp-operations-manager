@@ -3134,3 +3134,13 @@ A completed design does not automatically mean the software has been implemented
 - A conclusion remains distinct from resolution/closure and does not determine negligence, misconduct or disciplinary responsibility.
 - **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.53s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 25 December 2026 — Corrective action effectiveness verification (implementation checkpoint)
+
+- Branch: `feat/safety-incident-corrective-action-effectiveness-verification`; base: `feat/safety-incident-investigation-conclusions`.
+- Added append-only independent effectiveness assessments for completed corrective actions, with outcomes `effective`, `ineffective` and `requires_follow_up`, explanatory notes, verifier employee and recording-member attribution.
+- Verification requires an active company employee other than the assigned action owner, occurs strictly after completion and respects incident timeline chronology. Multiple assessments preserve the full verification history; they do not rewrite completion evidence or automatically resolve the incident.
+- Added company/incident/action composite scope constraints, audit and timeline events, read/create APIs, database mutation protection and focused regression coverage.
+- Migration: `b6d9e2f4a810`, down revision `a4c8e2d6f190`.
+- Focused guarded validation pending.
