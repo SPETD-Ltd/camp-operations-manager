@@ -307,3 +307,12 @@
 - Resolved parent incidents, moderate/lower-severity incidents, non-overdue actions and completed/cancelled actions are excluded.
 - This is explicitly a parent-incident risk indicator; the existing corrective-action model has no independent urgency field, so no action-priority classification is invented.
 - Added focused regression coverage. No migration required. Focused guarded local validation pending.
+
+
+## 26 December 2026 — Overdue corrective actions on high-risk incidents validated (GREEN)
+
+- Branch: `feat/safety-dashboard-overdue-urgent-actions`; base: `feat/safety-dashboard-high-risk-matters`; draft PR #328.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_overdue_actions_on_high_risk_incidents -q`.
+- Result: **1 passed, 33 deselected in 6.94s**. The repeated pasted terminal output also showed a second successful run; the first complete result is recorded here.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #328 remains open and unmerged. Green checkpoint accepted; no retest required.
