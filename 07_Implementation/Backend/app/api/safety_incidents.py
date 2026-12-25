@@ -405,7 +405,8 @@ def get_safety_incident_dashboard_summary(
         "active_hazards": active_hazards,
         "critical_active_hazards": critical_active_hazards,
         "active_stop_work_actions": active_stop_work_actions,
-        "active_operational_restrictions": active_restrictions,\n        "corrective_actions": corrective_action_counts,
+        "active_operational_restrictions": active_restrictions,
+        "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }
 
