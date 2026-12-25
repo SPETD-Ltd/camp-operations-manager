@@ -597,3 +597,10 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Migration `e7f2a9c4d610` applied successfully.
 - **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_emergency_actions_are_timezone_safe_and_append_only -q` — **1 passed, 38 deselected in 6.61s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required.
+
+
+## Live handover checkpoint — 26 December 2026
+
+- Latest validated feature: `feat/safety-incident-emergency-response-action-log`, draft PR #334; focused guarded test passed **1 passed, 38 deselected in 6.61s** on `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- Current feature: `feat/safety-incident-evacuation-activation-records`, based on `feat/safety-incident-emergency-response-action-log`. Implement DM-008 §8.4 evacuation request/activation records with explicit company-emergency versus personal/non-company versus other-authorised classification, evidenced activation and consistent cost treatment. Never infer provider, aircraft, landing-zone, route or service availability.
+- Focused regression: `tests/test_safety_incidents.py -k safety_incident_evacuation_activation_records_preserve_classification_and_evidence`. Apply migrations before the guarded test.
