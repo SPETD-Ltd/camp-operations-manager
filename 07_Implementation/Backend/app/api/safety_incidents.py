@@ -19,7 +19,8 @@ from app.models import (
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
-    SafetyIncidentFindingSupersession,\n    SafetyIncidentInvestigationConclusion,
+    SafetyIncidentFindingSupersession,
+    SafetyIncidentInvestigationConclusion,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -37,7 +38,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingReviewCreate,
     SafetyIncidentFindingReviewRead,
     SafetyIncidentFindingSupersessionCreate,
-    SafetyIncidentFindingSupersessionRead,\n    SafetyIncidentInvestigationConclusionCreate,\n    SafetyIncidentInvestigationConclusionRead,
+    SafetyIncidentFindingSupersessionRead,
+    SafetyIncidentInvestigationConclusionCreate,\n    SafetyIncidentInvestigationConclusionRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
