@@ -95,6 +95,7 @@ It should display:
 - Suspended authorisations.
 
 The dashboard should show the current total of suspended machinery operator authorisations, grouped by authorisation type. It must use the central employee authorisation records, avoid exposing employee details in the summary, and provide access to the authorised underlying records. Dashboard visibility does not itself permit suspension or restoration.
+- Unresolved serious incidents, grouped by critical and high severity.
 - Outstanding corrective actions.
 - Important safety instructions.
 - Emergency information.
