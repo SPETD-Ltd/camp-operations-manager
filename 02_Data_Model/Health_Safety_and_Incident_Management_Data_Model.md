@@ -1414,3 +1414,8 @@ A completed corrective action may receive one or more separate, append-only effe
 ### Corrective action assignment history
 
 Open and in-progress corrective actions may be reassigned or have their assignment cleared. Each change records the previous and new employee, timestamp, reason/details and recording company member in an append-only history. New assignees must be active employees in the same company. Completed and cancelled actions cannot be reassigned. The current assignee on the action record is updated atomically with the history row, incident timeline event and audit event. Company, incident, action, employee and recording-member scope is enforced by composite foreign keys; history rows cannot be updated or deleted.
+
+
+### Corrective action due-date revision history
+
+Open and in-progress corrective actions may receive a controlled due-date revision. Each revision preserves the previous and replacement due timestamps, the effective revision timestamp, a mandatory reason and the recording company member. The current action due date changes atomically with the append-only revision record, incident timeline event and audit event. Revisions are rejected when the due date is unchanged, the action is completed or cancelled, the incident is resolved or closed, or the revision timestamp precedes action creation or the latest incident timeline event. Composite foreign keys enforce company, incident, action and recording-member scope; database triggers prevent history updates and deletion.
