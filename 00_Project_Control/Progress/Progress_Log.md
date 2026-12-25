@@ -157,3 +157,9 @@
 - Added `X-Total-Count`, `X-Page-Limit` and `X-Page-Offset` response headers to the existing incident register without changing its JSON array response.
 - The total is calculated from the full company-scoped filtered query before page offset and limit, so clients can render accurate page counts even for partially filled or empty pages. Search, sorting and all existing filters remain composed.
 - Added focused regression coverage for filtered totals, page metadata and empty pages. No migration required. Focused guarded local validation pending.
+
+## 25 December 2026 — Safety incident dashboard summary (implementation checkpoint)
+
+- Branch: `feat/safety-incident-dashboard-summary`; base: `feat/safety-incident-register-total-count`.
+- Added a read-only, company-scoped dashboard summary endpoint with total, unresolved and critical-unresolved counts, per-status counts, and operational groupings for new, acknowledged, active investigation/action, monitoring and resolved/closed matters.
+- Added focused regression coverage for status grouping, critical unresolved visibility and company-scoped results. No migration required. Focused guarded local validation pending.
