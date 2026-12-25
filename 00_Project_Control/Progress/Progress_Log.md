@@ -290,3 +290,11 @@
 - DM-018 — Training, Competency, Qualifications and Authorisations.
 - UI-008 — Health, Safety and Incident Management.
 - Branch: `feat/safety-dashboard-suspended-machinery-authorisations`.
+
+
+## 26 December 2026 — Safety dashboard high-risk unresolved matters (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-high-risk-matters`; base: `feat/safety-dashboard-suspended-machinery-authorisations`.
+- Extended the company-scoped dashboard summary with separate counts for unresolved high/critical incidents, active high/critical hazards and active/review-pending high/critical operational restrictions.
+- Resolved/closed incidents and hazards, and cleared/expired/cancelled restrictions are excluded. The response keeps source-record counts separate rather than implying a deduplicated count of unique underlying events.
+- Added focused regression coverage for inclusion of active high-risk records and exclusion of resolved/cleared records. No migration required. Focused guarded local validation pending.
