@@ -16,6 +16,7 @@ from app.models import (
     SafetyIncidentAction,
     SafetyIncidentActionVerification,
     SafetyIncidentActionAssignmentEvent,
+    SafetyIncidentActionDueDateRevision,
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
@@ -29,6 +30,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentActionVerificationCreate,
     SafetyIncidentActionAssignmentCreate,
     SafetyIncidentActionAssignmentRead,
+    SafetyIncidentActionDueDateRevisionCreate,
+    SafetyIncidentActionDueDateRevisionRead,
     SafetyIncidentActionVerificationRead,
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
@@ -621,6 +624,90 @@ def list_safety_incident_action_assignments(
         SafetyIncidentActionAssignmentEvent.incident_id == incident_id,
         SafetyIncidentActionAssignmentEvent.action_id == action_id,
     ).order_by(SafetyIncidentActionAssignmentEvent.event_at, SafetyIncidentActionAssignmentEvent.id)).all()
+
+
+
+@router.post("/{incident_id}/actions/{action_id}/due-date-revisions", response_model=SafetyIncidentActionDueDateRevisionRead, status_code=status.HTTP_201_CREATED)
+def revise_safety_incident_action_due_date(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    payload: SafetyIncidentActionDueDateRevisionCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    action = db.scalar(select(SafetyIncidentAction).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    if incident.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="Due dates cannot be revised on a resolved or closed incident.")
+    if action.status not in {"open", "in_progress"}:
+        raise HTTPException(status_code=409, detail="Only open or in-progress corrective actions can have their due date revised.")
+    if payload.new_due_at == action.due_at:
+        raise HTTPException(status_code=409, detail="The revised due date must differ from the current due date.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if payload.revised_at < action.created_at or (latest_event_at is not None and payload.revised_at < latest_event_at):
+        raise HTTPException(status_code=422, detail="Due-date revision cannot precede action creation or the latest incident timeline event.")
+    record = SafetyIncidentActionDueDateRevision(
+        company_id=company_id, incident_id=incident_id, action_id=action_id,
+        previous_due_at=action.due_at, new_due_at=payload.new_due_at,
+        revised_at=payload.revised_at, reason=payload.reason,
+        recorded_by_user_id=auth.user.id,
+    )
+    action.due_at = payload.new_due_at
+    db.add(record)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id, incident_id=incident_id,
+        event_type="corrective_action_due_date_changed", event_at=payload.revised_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.reason} (corrective action {action_id}; due date {record.previous_due_at.isoformat()} -> {record.new_due_at.isoformat()})",
+    ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.corrective_action_due_date_revised",
+        entity_type="safety_incident_action_due_date_revision", entity_id=record.id,
+        details={"incident_id": str(incident_id), "action_id": str(action_id), "previous_due_at": record.previous_due_at.isoformat(), "new_due_at": record.new_due_at.isoformat()},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/actions/{action_id}/due-date-revisions", response_model=list[SafetyIncidentActionDueDateRevisionRead])
+def list_safety_incident_action_due_date_revisions(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    action = db.scalar(select(SafetyIncidentAction.id).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    return db.scalars(select(SafetyIncidentActionDueDateRevision).where(
+        SafetyIncidentActionDueDateRevision.company_id == company_id,
+        SafetyIncidentActionDueDateRevision.incident_id == incident_id,
+        SafetyIncidentActionDueDateRevision.action_id == action_id,
+    ).order_by(SafetyIncidentActionDueDateRevision.revised_at, SafetyIncidentActionDueDateRevision.id)).all()
 
 
 
