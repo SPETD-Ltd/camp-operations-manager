@@ -435,3 +435,11 @@
 - Result: **1 passed, 38 deselected in 6.61s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted. Draft PR remains open and unmerged; no retest required.
+
+
+## 26 December 2026 — Emergency evacuation activation and cost-classification log (implementation checkpoint)
+
+- Branch: `feat/safety-incident-evacuation-activation-records`; base: `feat/safety-incident-emergency-response-action-log`.
+- Added append-only, company-scoped incident timeline records for evacuation requests and actual activation outcomes, explicitly distinguishing company emergency, personal/non-company and other authorised travel. Confirmed activation requires a provider/arrangement and durable confirmation reference; cost treatment must match travel classification.
+- Added timezone-aware chronology, permissions, audit logging and migration `f8a3c6d1e920`. No provider, contract, aircraft, landing zone, route or service availability is asserted.
+- Focused guarded local migration upgrade and regression test pending.
