@@ -1382,3 +1382,7 @@ The safety dashboard summary includes active hazards, critical active hazards, a
 ### Safety dashboard incident category trends
 
 Management can view a rolling 30-day breakdown of recorded incident reports by category to help identify recurring problem areas. The display must state the reporting window and distinguish report counts from verified investigation findings or conclusions. It must not present incident counts as a measure of individual employee performance. Selecting a category should lead to the underlying company-scoped incident records.
+
+### Safety dashboard incident location trends
+
+Management can view a rolling 30-day breakdown of reported incidents by recorded project location. Each location is labelled using its registered name, with incidents lacking a linked location shown separately as "Location not recorded". The reporting window must be visible, and selecting a location should open the matching company-scoped incident records. Location trends are operational indicators, not verified findings or measures of individual employee performance.

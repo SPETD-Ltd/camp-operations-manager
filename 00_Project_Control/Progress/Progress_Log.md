@@ -239,3 +239,18 @@
 - Result: **1 passed, 29 deselected in 6.13s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #324 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+## 25 December 2026 — Safety dashboard incident location trends (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-location-trends`; base: `feat/safety-dashboard-incident-category-trends`.
+- Extended the company-scoped dashboard summary with rolling 30-day incident counts by linked project location, retaining incidents without a recorded location in an explicit group.
+- Added focused regression coverage for location grouping, ordering and unrecorded-location inclusion. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety dashboard incident location trends validated (GREEN)
+
+- Branch: `feat/safety-dashboard-location-trends`; base: `feat/safety-dashboard-incident-category-trends`; draft PR #325.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_recent_incident_location_trends -q`.
+- Result: **1 passed, 30 deselected in 7.32s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #325 remains open and unmerged. Green checkpoint accepted; no retest required.
