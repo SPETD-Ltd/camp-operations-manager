@@ -220,3 +220,44 @@ class SafetyIncidentActionRead(BaseModel):
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class SafetyIncidentFindingCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    finding_type: Literal[
+        "confirmed_fact",
+        "witness_statement",
+        "preliminary_observation",
+        "unverified_assumption",
+        "unresolved_question",
+    ]
+    statement: str = Field(min_length=1, max_length=12000)
+    source_person: str | None = Field(default=None, max_length=200)
+    observed_at: datetime | None = None
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("statement", "source_person", "details")
+    @classmethod
+    def clean_finding_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("observed_at", "event_at")
+    @classmethod
+    def require_finding_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Investigation timestamps must include a timezone")
+        return value
+
+
+class SafetyIncidentFindingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    finding_type: str
+    statement: str
+    source_person: str | None
+    observed_at: datetime | None
+    recorded_at: datetime
+    recorded_by_user_id: UUID
