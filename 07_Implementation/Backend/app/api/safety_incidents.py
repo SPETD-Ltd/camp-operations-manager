@@ -1343,8 +1343,8 @@ def create_safety_incident_closure_review(
         SafetyIncidentEvent.company_id == company_id,
         SafetyIncidentEvent.incident_id == incident_id,
     ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
-    if payload.event_at < incident.resolved_at or (latest_event_at is not None and payload.event_at < latest_event_at):
-        raise HTTPException(status_code=422, detail="Closure review timestamp cannot precede incident resolution or the latest timeline event.")
+    if payload.event_at < incident.resolved_at or (latest_event_at is not None and payload.event_at < latest_event_at) or (latest_reopening_at is not None and payload.event_at <= latest_reopening_at):
+        raise HTTPException(status_code=422, detail="Closure review timestamp must follow incident resolution, the latest timeline event and any reopening.")
     review = SafetyIncidentClosureReview(
         company_id=company_id,
         incident_id=incident_id,
