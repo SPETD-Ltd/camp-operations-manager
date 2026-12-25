@@ -221,7 +221,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'closure_review_recorded', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'closure_review_recorded', 'reopened', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
@@ -467,7 +467,6 @@ class SafetyIncidentClosureReview(Base):
             "management_decision IS NOT NULL OR lower(trim(outstanding_actions_summary)) IN ('none', 'nil', 'no outstanding actions')",
             name="ck_safety_incident_closure_review_outstanding_decision",
         ),
-        UniqueConstraint("incident_id", name="uq_safety_incident_closure_review_once"),
         Index("ix_safety_incident_closure_review_timeline", "company_id", "incident_id", "reviewed_at", "id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
