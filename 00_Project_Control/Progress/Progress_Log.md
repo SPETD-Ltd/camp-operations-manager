@@ -3123,4 +3123,4 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/safety-incident-finding-supersession-history`; base: `feat/safety-incident-finding-review-history`.
 - Added explicit append-only links allowing a later investigation finding to supersede an earlier finding without changing either record. Each supersession retains a reason, timestamp and company-member attribution.
 - Company/incident scope is enforced by composite foreign keys. Each finding can be superseded once and each replacement finding can be used once. Active-investigation and chronology guards apply; the incident timeline and audit log record the supersession.
-- Migration: `9d2f6a1c4e80`, down revision `8c5e2a7d1b40`. Focused guarded validation pending.
+- Migration: `9d2f6a1c4e80`, down revision `8c5e2a7d1b40`. **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` returned **4 passed in 9.21s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. Status: **GREEN**.
