@@ -86,7 +86,32 @@ class SafetyIncidentEventRead(BaseModel):
     recorded_by_user_id: UUID
     previous_status: str | None
     new_status: str | None
+    previous_assigned_to_employee_id: UUID | None
+    new_assigned_to_employee_id: UUID | None
     details: str
+
+
+class SafetyIncidentAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assigned_to_employee_id: UUID | None
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_assignment_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Assignment timestamp must include a timezone")
+        return value
+
+    @field_validator("details")
+    @classmethod
+    def clean_assignment_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Assignment details cannot be blank")
+        return value
 
 
 class SafetyIncidentTransition(BaseModel):
