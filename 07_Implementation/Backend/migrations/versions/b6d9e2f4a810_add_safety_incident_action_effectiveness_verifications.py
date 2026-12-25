@@ -16,6 +16,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.alter_column("safety_incident_events", "event_type", existing_type=sa.String(length=30), type_=sa.String(length=50), existing_nullable=False)
     op.create_unique_constraint(
         "uq_safety_incident_action_scope",
         "safety_incident_actions",
@@ -65,3 +66,4 @@ def downgrade() -> None:
     op.drop_index("ix_safety_incident_action_verification_timeline", table_name="safety_incident_action_verifications")
     op.drop_table("safety_incident_action_verifications")
     op.drop_constraint("uq_safety_incident_action_scope", "safety_incident_actions", type_="unique")
+    op.alter_column("safety_incident_events", "event_type", existing_type=sa.String(length=50), type_=sa.String(length=30), existing_nullable=False)
