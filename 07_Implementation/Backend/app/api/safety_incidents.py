@@ -17,6 +17,7 @@ from app.models import (
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
+    SafetyIncidentFindingSupersession,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -29,6 +30,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingRead,
     SafetyIncidentFindingReviewCreate,
     SafetyIncidentFindingReviewRead,
+    SafetyIncidentFindingSupersessionCreate,
+    SafetyIncidentFindingSupersessionRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -606,6 +609,137 @@ def list_safety_incident_findings(
         ).order_by(SafetyIncidentFinding.recorded_at, SafetyIncidentFinding.id)
     ).all()
 
+
+
+@router.post("/{incident_id}/findings/{finding_id}/supersessions", response_model=SafetyIncidentFindingSupersessionRead, status_code=status.HTTP_201_CREATED)
+def supersede_safety_incident_finding(
+    company_id: UUID,
+    incident_id: UUID,
+    finding_id: UUID,
+    payload: SafetyIncidentFindingSupersessionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ).with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status not in {"under_investigation", "action_assigned", "monitoring"}:
+        raise HTTPException(status_code=409, detail="Findings can only be superseded while the incident is under investigation or monitoring.")
+    original = db.scalar(
+        select(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.id == finding_id,
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        ).with_for_update()
+    )
+    if original is None:
+        raise HTTPException(status_code=404, detail="Investigation finding not found.")
+    already_superseded = db.scalar(
+        select(SafetyIncidentFindingSupersession.id).where(
+            SafetyIncidentFindingSupersession.company_id == company_id,
+            SafetyIncidentFindingSupersession.incident_id == incident_id,
+            SafetyIncidentFindingSupersession.superseded_finding_id == finding_id,
+        )
+    )
+    if already_superseded is not None:
+        raise HTTPException(status_code=409, detail="This finding has already been superseded.")
+    if payload.event_at < original.recorded_at:
+        raise HTTPException(status_code=422, detail="Finding supersession cannot precede the original finding.")
+    if payload.observed_at is not None and payload.observed_at < incident.occurred_at:
+        raise HTTPException(status_code=422, detail="Replacement finding observation cannot precede the incident occurrence.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1)
+    )
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Finding supersession cannot precede the latest incident timeline event.")
+    replacement = SafetyIncidentFinding(
+        company_id=company_id,
+        incident_id=incident_id,
+        finding_type=payload.replacement_finding_type,
+        statement=payload.replacement_statement,
+        source_person=payload.source_person,
+        observed_at=payload.observed_at,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(replacement)
+    db.flush()
+    supersession = SafetyIncidentFindingSupersession(
+        company_id=company_id,
+        incident_id=incident_id,
+        superseded_finding_id=finding_id,
+        replacement_finding_id=replacement.id,
+        reason=payload.reason,
+        superseded_by_user_id=auth.user.id,
+    )
+    db.add(supersession)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="finding_superseded",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (finding {finding_id} superseded by {replacement.id})",
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.investigation_finding_superseded",
+        entity_type="safety_incident_finding_supersession",
+        entity_id=supersession.id,
+        details={"incident_id": str(incident_id), "superseded_finding_id": str(finding_id), "replacement_finding_id": str(replacement.id)},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(supersession)
+        return supersession
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This finding has already been superseded.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/findings/{finding_id}/supersessions", response_model=list[SafetyIncidentFindingSupersessionRead])
+def list_safety_incident_finding_supersessions(
+    company_id: UUID,
+    incident_id: UUID,
+    finding_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    finding = db.scalar(
+        select(SafetyIncidentFinding.id).where(
+            SafetyIncidentFinding.id == finding_id,
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        )
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Investigation finding not found.")
+    return db.scalars(
+        select(SafetyIncidentFindingSupersession).where(
+            SafetyIncidentFindingSupersession.company_id == company_id,
+            SafetyIncidentFindingSupersession.incident_id == incident_id,
+            SafetyIncidentFindingSupersession.superseded_finding_id == finding_id,
+        ).order_by(SafetyIncidentFindingSupersession.superseded_at, SafetyIncidentFindingSupersession.id)
+    ).all()
 
 
 @router.post("/{incident_id}/findings/{finding_id}/reviews", response_model=SafetyIncidentFindingReviewRead, status_code=status.HTTP_201_CREATED)
