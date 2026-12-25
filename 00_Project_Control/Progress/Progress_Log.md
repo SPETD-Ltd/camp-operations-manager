@@ -385,3 +385,14 @@
 - Added company-scoped list/create/approve endpoints, permission checks, audit events, migration `9a3e7c1d5b20` and focused regression coverage.
 - Draft procedures are not operational instructions. No fire or tsunami plan, route, assembly point, response capability or responsibility is invented or approved by this register. Revised procedures must be new versions; review dates do not silently renew approval.
 - Focused guarded local validation pending; apply migrations before testing.
+
+
+## 26 December 2026 — Emergency response procedure register validated (GREEN)
+
+- Branch: `feat/safety-emergency-response-procedure-register`; base: `feat/safety-emergency-evacuation-arrangements`.
+- Migration `9a3e7c1d5b20` applied successfully from `8d2f6a1c4e90`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedures_require_explicit_approval_and_preserve_company_scope -q`.
+- Result: **1 passed, 37 deselected in 8.03s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Approval remains explicit and evidence-backed; draft procedures are not operational instructions. No real emergency arrangements or capabilities are invented.
+- Green checkpoint accepted; no retest required. Draft PR remains open and unmerged.
