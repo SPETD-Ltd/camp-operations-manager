@@ -172,3 +172,53 @@ class SafetyEmergencyEvacuationArrangement(TimestampMixin, Base):
     review_due_date: Mapped[date | None] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyEmergencyResponseProcedure(TimestampMixin, Base):
+    """Versioned company emergency procedure; approval is explicit and evidence-backed."""
+
+    __tablename__ = "safety_emergency_response_procedures"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["approved_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_emergency_procedure_approver_membership",
+        ),
+        CheckConstraint(
+            "procedure_type IN ('fire', 'tsunami', 'medical_emergency', 'evacuation', 'communications_failure', 'severe_weather', 'security', 'other')",
+            name="ck_safety_emergency_procedure_type",
+        ),
+        CheckConstraint(
+            "approval_status IN ('draft', 'unverified', 'approved', 'review_required', 'retired')",
+            name="ck_safety_emergency_procedure_status",
+        ),
+        CheckConstraint("length(trim(procedure_name)) > 0 AND length(trim(procedure_content)) > 0", name="ck_safety_emergency_procedure_content"),
+        CheckConstraint("version_number > 0", name="ck_safety_emergency_procedure_version"),
+        CheckConstraint(
+            "(approval_status = 'approved' AND approved_at IS NOT NULL AND approved_by_user_id IS NOT NULL "
+            "AND approval_evidence IS NOT NULL AND length(trim(approval_evidence)) > 0 "
+            "AND approval_reference IS NOT NULL AND length(trim(approval_reference)) > 0) "
+            "OR approval_status <> 'approved'",
+            name="ck_safety_emergency_procedure_approval_evidence",
+        ),
+        CheckConstraint("review_due_date IS NULL OR effective_from IS NULL OR review_due_date >= effective_from", name="ck_safety_emergency_procedure_review_date"),
+        Index("uq_safety_emergency_procedure_company_version", "company_id", "procedure_type", "procedure_name", "version_number", unique=True),
+        Index("ix_safety_emergency_procedure_company_status", "company_id", "approval_status", "procedure_type"),
+        Index("ix_safety_emergency_procedure_company_review", "company_id", "review_due_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    procedure_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    procedure_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    version_number: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
+    scope_or_location: Mapped[str | None] = mapped_column(String(300))
+    procedure_content: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", server_default="draft")
+    effective_from: Mapped[date | None] = mapped_column(Date)
+    review_due_date: Mapped[date | None] = mapped_column(Date)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    approval_evidence: Mapped[str | None] = mapped_column(Text)
+    approval_reference: Mapped[str | None] = mapped_column(String(500))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
