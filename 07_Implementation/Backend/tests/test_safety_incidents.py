@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact, SafetyEmergencyResponseProcedure)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -2960,4 +2960,58 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
 
     with SessionLocal() as db:
         db.execute(text("DELETE FROM safety_emergency_evacuation_arrangements WHERE id = :id"), {"id": uuid.UUID(arrangement_id)})
+        db.commit()
+
+
+
+def test_safety_emergency_response_procedures_require_explicit_approval_and_preserve_company_scope(api_context):
+    company_id = api_context["company"]["id"]
+    user_id = uuid.UUID(api_context["user_id"])
+    procedure_name = f"Test fire response {uuid.uuid4().hex[:8]}"
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+
+    created = client.post(endpoint, json={
+        "procedure_type": "fire",
+        "procedure_name": procedure_name,
+        "version_number": 1,
+        "scope_or_location": "Test-only location",
+        "procedure_content": "Draft test content. This is not an approved operational instruction.",
+        "effective_from": "2026-12-26",
+        "review_due_date": "2027-01-26",
+    })
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record["approval_status"] == "draft"
+    assert record["approved_at"] is None
+    assert record["approved_by_user_id"] is None
+
+    listed = client.get(endpoint)
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == record["id"] for item in listed.json())
+
+    approval_url = f"{endpoint}/{record['id']}/approve"
+    invalid = client.post(approval_url, json={
+        "approved_at": "2026-12-26T09:00:00",
+        "approval_evidence": "Evidence without timezone should be rejected",
+        "approval_reference": "TEST-APPROVAL-INVALID",
+    })
+    assert invalid.status_code == 422
+
+    approved = client.post(approval_url, json={
+        "approved_at": "2026-12-26T09:00:00+11:00",
+        "approval_evidence": "Test-only management approval evidence",
+        "approval_reference": "TEST-APPROVAL-001",
+        "effective_from": "2026-12-26",
+        "review_due_date": "2027-01-26",
+    })
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approval_status"] == "approved"
+    assert approved.json()["approved_by_user_id"] == str(user_id)
+    assert approved.json()["approval_reference"] == "TEST-APPROVAL-001"
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id == uuid.UUID(record["id"]),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
         db.commit()
