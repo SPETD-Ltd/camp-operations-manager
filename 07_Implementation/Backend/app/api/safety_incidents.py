@@ -402,7 +402,10 @@ def get_safety_incident_dashboard_summary(
         "resolved_incidents": status_counts["resolved"] + status_counts["closed"],
         "unresolved_aging": aging_counts,
         "oldest_unresolved_age_days": oldest_unresolved_age_days,
-        "active_hazards": active_hazards,\n        "critical_active_hazards": critical_active_hazards,\n        "active_stop_work_actions": active_stop_work_actions,\n        "active_operational_restrictions": active_restrictions,\n        "corrective_actions": corrective_action_counts,
+        "active_hazards": active_hazards,
+        "critical_active_hazards": critical_active_hazards,
+        "active_stop_work_actions": active_stop_work_actions,
+        "active_operational_restrictions": active_restrictions,\n        "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }
 
