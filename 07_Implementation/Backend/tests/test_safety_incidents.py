@@ -1922,3 +1922,59 @@ def test_safety_incident_register_text_search_is_case_insensitive_and_company_sc
         ))
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_incident_register_sort_controls_are_allowlisted_and_stable(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(3)]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    severities = ["low", "critical", "high"]
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"REG-SORT-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Sort", last_name="Reporter", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_id, company_id=company_id,
+                incident_code=f"INC-SORT-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now + timedelta(minutes=index),
+                reported_at=now + timedelta(minutes=2 - index),
+                reported_by_employee_id=reporter_id, category="sorting",
+                severity=severity, status="reported",
+                description=f"Sort control fixture {index}.",
+                created_by_user_id=user_id,
+            )
+            for index, (incident_id, severity) in enumerate(zip(incident_ids, severities))
+        ])
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    ascending = client.get(base, params={"search": "Sort control fixture", "sort_by": "severity", "sort_order": "asc"}, headers=api_context["headers"])
+    assert ascending.status_code == 200, ascending.text
+    ascending_ids = [uuid.UUID(item["id"]) for item in ascending.json()]
+    assert ascending_ids == [incident_ids[1], incident_ids[2], incident_ids[0]]
+
+    descending = client.get(base, params={"search": "Sort control fixture", "sort_by": "severity", "sort_order": "desc"}, headers=api_context["headers"])
+    assert descending.status_code == 200, descending.text
+    descending_ids = [uuid.UUID(item["id"]) for item in descending.json()]
+    assert descending_ids == [incident_ids[0], incident_ids[2], incident_ids[1]]
+
+    invalid_sort = client.get(base, params={"sort_by": "created_by_user_id"}, headers=api_context["headers"])
+    assert invalid_sort.status_code == 422, invalid_sort.text
+    invalid_order = client.get(base, params={"sort_order": "sideways"}, headers=api_context["headers"])
+    assert invalid_order.status_code == 422, invalid_order.text
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
