@@ -152,7 +152,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
