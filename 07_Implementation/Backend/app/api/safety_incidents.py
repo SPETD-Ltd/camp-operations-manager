@@ -353,6 +353,8 @@ def transition_safety_incident(
         )
     if payload.event_at < incident.reported_at:
         raise HTTPException(status_code=422, detail="Transition event cannot precede the incident report.")
+    if previous_status != "closed" and payload.reopening_reason is not None:
+        raise HTTPException(status_code=422, detail="A reopening reason may only be supplied when reopening a closed incident.")
     if previous_status == "closed":
         if not payload.reopening_reason:
             raise HTTPException(status_code=422, detail="A specific reopening reason is required.")
@@ -434,6 +436,9 @@ def transition_safety_incident(
         event_type = "status_changed"
 
     incident.status = payload.new_status
+    if previous_status == "closed":
+        incident.resolved_at = None
+        incident.resolution_notes = None
     db.add(SafetyIncidentEvent(
         company_id=company_id,
         incident_id=incident.id,
