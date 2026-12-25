@@ -1404,3 +1404,8 @@ A recorded finding is never edited or deleted to correct a mistake. A later find
 ### Formal investigation conclusions
 
 A formal conclusion is a single immutable record per incident, captured separately from lifecycle resolution or closure. Its classification is substantiated, partially substantiated, not substantiated or inconclusive. The record requires a factual summary, the basis for the conclusion and explicit limitations or evidence gaps. It is company-scoped, attributed to the recording member, timestamped against the incident timeline and protected against update/delete. Recording a conclusion does not itself close or resolve the incident and does not determine negligence, misconduct or disciplinary responsibility.
+
+
+### Corrective action effectiveness verification
+
+A completed corrective action may receive one or more separate, append-only effectiveness assessments. Each verification records an outcome (effective, ineffective or requires follow-up), explanatory notes, timestamp, verifying employee and recording company member. Verification is permitted only after the action has been completed, must be later than the completion timestamp and later than the latest incident timeline event, and must be performed by an active employee other than the action's assigned employee. Verification does not rewrite the completion record or automatically resolve the incident. Every verification is recorded in the incident timeline and audit log. Company, incident and action linkage is enforced by composite foreign keys; database triggers prevent verification history from being updated or deleted.
