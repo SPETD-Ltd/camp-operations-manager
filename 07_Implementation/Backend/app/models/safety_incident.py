@@ -97,6 +97,35 @@ class SafetyIncident(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+
+class SafetyIncidentAction(TimestampMixin, Base):
+    """Company-scoped corrective action with auditable status history."""
+    __tablename__ = "safety_incident_actions"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_safety_incident_action_id_company"),
+        ForeignKeyConstraint(["incident_id", "company_id"], ["safety_incidents.id", "safety_incidents.company_id"], name="fk_safety_incident_action_incident_company"),
+        ForeignKeyConstraint(["assigned_to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_incident_action_assignee_company"),
+        ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_incident_action_creator_membership"),
+        CheckConstraint("status IN ('open', 'in_progress', 'completed', 'cancelled')", name="ck_safety_incident_action_status"),
+        CheckConstraint("length(trim(title)) > 0", name="ck_safety_incident_action_title_nonempty"),
+        CheckConstraint("length(trim(description)) > 0", name="ck_safety_incident_action_description_nonempty"),
+        CheckConstraint("status != 'completed' OR (completed_at IS NOT NULL AND completion_notes IS NOT NULL AND length(trim(completion_notes)) > 0)", name="ck_safety_incident_action_completion_evidence"),
+        Index("ix_safety_incident_action_company_incident_status", "company_id", "incident_id", "status"),
+        Index("ix_safety_incident_action_due", "company_id", "status", "due_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    assigned_to_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="open")
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completion_notes: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyIncidentEvent(Base):
     """Append-only factual timeline for incident acknowledgement and handling."""
 
@@ -123,7 +152,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
