@@ -206,3 +206,11 @@
 - Result: **1 passed, 27 deselected in 6.84s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #322 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Safety dashboard operational hazard controls (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-hazard-stop-work-restriction-oversight`; base: `feat/safety-dashboard-corrective-action-oversight`.
+- Extended the company-scoped safety dashboard summary with active hazard totals, critical active hazard totals, active stop-work actions and active operational restrictions.
+- Counts include only non-terminal operational records; resolved hazards, resumed stop-work actions and cleared restrictions are excluded. No confidential medical information is exposed and no operational status is changed by the dashboard.
+- Added focused regression coverage for active and terminal records. No migration required. Focused guarded local validation pending.
