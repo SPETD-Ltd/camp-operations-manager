@@ -1341,3 +1341,8 @@ Any inconsistency should be referred to the relevant requirements, architecture 
 ### Incident register date filtering
 
 The incident register supports separate inclusive date-time ranges for when an incident occurred and when it was reported. Users should be able to set either range independently. Date-time values must retain their timezone, and reversed ranges should be rejected with a clear validation message. Filtering is read-only and does not change incident records or their timeline.
+
+
+### Incident register category and responsibility filters
+
+The incident register should allow users to narrow results by incident category, reporting employee and assigned employee. These filters can be combined with status, severity, machinery asset and date-time ranges. The register remains company-scoped and read-only.
