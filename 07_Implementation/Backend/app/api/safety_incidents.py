@@ -114,13 +114,35 @@ def list_safety_incidents(
     incident_status: str | None = Query(default=None, alias="status", pattern="^(reported|acknowledged|under_investigation|action_assigned|monitoring|resolved|closed)$"),
     severity: str | None = Query(default=None, pattern="^(critical|high|moderate|low)$"),
     machinery_asset_id: UUID | None = None,
+    occurred_from: datetime | None = Query(default=None),
+    occurred_to: datetime | None = Query(default=None),
+    reported_from: datetime | None = Query(default=None),
+    reported_to: datetime | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.read")
+    for label, value in (
+        ("occurred_from", occurred_from), ("occurred_to", occurred_to),
+        ("reported_from", reported_from), ("reported_to", reported_to),
+    ):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise HTTPException(status_code=422, detail=f"{label} must include a timezone.")
+    if occurred_from is not None and occurred_to is not None and occurred_from > occurred_to:
+        raise HTTPException(status_code=422, detail="Occurrence date range is invalid.")
+    if reported_from is not None and reported_to is not None and reported_from > reported_to:
+        raise HTTPException(status_code=422, detail="Report date range is invalid.")
     statement = select(SafetyIncident).where(SafetyIncident.company_id == company_id)
+    if occurred_from is not None:
+        statement = statement.where(SafetyIncident.occurred_at >= occurred_from)
+    if occurred_to is not None:
+        statement = statement.where(SafetyIncident.occurred_at <= occurred_to)
+    if reported_from is not None:
+        statement = statement.where(SafetyIncident.reported_at >= reported_from)
+    if reported_to is not None:
+        statement = statement.where(SafetyIncident.reported_at <= reported_to)
     if incident_status is not None:
         statement = statement.where(SafetyIncident.status == incident_status)
     if severity is not None:
