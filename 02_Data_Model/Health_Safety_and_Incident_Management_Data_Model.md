@@ -1492,3 +1492,8 @@ The company-scoped safety dashboard summary reports total incidents, unresolved 
 ### Safety dashboard unresolved incident aging
 
 The company-scoped safety dashboard groups unresolved incidents by elapsed time since they were reported: less than one day, one to less than seven days, seven to less than thirty days, and thirty days or more. Resolved and closed incidents are excluded. The dashboard also reports the age in whole days of the oldest unresolved report, or null when no unresolved incidents exist. Aging is calculated at request time in UTC from the report timestamp, is read-only, and remains company-scoped. This keeps older unresolved hazards visible without changing incident status or chronology.
+
+
+### Safety dashboard corrective-action oversight
+
+The company-scoped safety dashboard summarises corrective actions attached to incidents that remain unresolved. It reports the outstanding total, open and in-progress counts, overdue actions, actions due within the next seven days, and outstanding actions without an assignee. Only open and in-progress actions linked to unresolved incidents are included; completed and cancelled actions, and actions attached to resolved or closed incidents, are excluded. Due-date indicators are assessed against the UTC request time. The summary is read-only and does not change action status, assignment, due dates or incident history.
