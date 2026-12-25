@@ -34,7 +34,7 @@
 - Incident closure is blocked until the review exists; closure timestamps must follow the latest timeline event. The review does not silently complete or cancel outstanding corrective actions.
 - Added focused regression coverage for the closure gate, missing management decision and successful review/closure sequence.
 - No database migration required; the existing append-only timeline event table is used.
-- Focused guarded local validation pending.
+- Focused validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_high_risk_unresolved_matters -q` — **1 passed, 32 deselected in 6.21s**. Database safety check passed (`camp_operations_test`, `campops_test`, `127.0.0.1:5433`).
 
 
 ## 25 December 2026 — Formal safety incident closure review implemented
@@ -290,3 +290,11 @@
 - DM-018 — Training, Competency, Qualifications and Authorisations.
 - UI-008 — Health, Safety and Incident Management.
 - Branch: `feat/safety-dashboard-suspended-machinery-authorisations`.
+
+
+## 26 December 2026 — Safety dashboard high-risk unresolved matters (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-high-risk-matters`; base: `feat/safety-dashboard-suspended-machinery-authorisations`.
+- Extended the company-scoped dashboard summary with separate counts for unresolved high/critical incidents, active high/critical hazards and active/review-pending high/critical operational restrictions.
+- Resolved/closed incidents and hazards, and cleared/expired/cancelled restrictions are excluded. The response keeps source-record counts separate rather than implying a deduplicated count of unique underlying events.
+- Added focused regression coverage for inclusion of active high-risk records and exclusion of resolved/cleared records. No migration required. Focused guarded local validation pending.
