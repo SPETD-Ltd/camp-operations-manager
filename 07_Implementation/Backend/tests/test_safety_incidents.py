@@ -2978,14 +2978,14 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         "procedure_content": "Draft test content. This is not an approved operational instruction.",
         "effective_from": "2026-12-26",
         "review_due_date": "2027-01-26",
-    })
+    }, headers=api_context["headers"])
     assert created.status_code == 201, created.text
     record = created.json()
     assert record["approval_status"] == "draft"
     assert record["approved_at"] is None
     assert record["approved_by_user_id"] is None
 
-    listed = client.get(endpoint)
+    listed = client.get(endpoint, headers=api_context["headers"])
     assert listed.status_code == 200, listed.text
     assert any(item["id"] == record["id"] for item in listed.json())
 
@@ -2994,7 +2994,7 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         "approved_at": "2026-12-26T09:00:00",
         "approval_evidence": "Evidence without timezone should be rejected",
         "approval_reference": "TEST-APPROVAL-INVALID",
-    })
+    }, headers=api_context["headers"])
     assert invalid.status_code == 422
 
     approved = client.post(approval_url, json={
@@ -3003,7 +3003,7 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         "approval_reference": "TEST-APPROVAL-001",
         "effective_from": "2026-12-26",
         "review_due_date": "2027-01-26",
-    })
+    }, headers=api_context["headers"])
     assert approved.status_code == 200, approved.text
     assert approved.json()["approval_status"] == "approved"
     assert approved.json()["approved_by_user_id"] == str(user_id)
