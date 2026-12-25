@@ -222,6 +222,42 @@ class SafetyIncidentActionRead(BaseModel):
     updated_at: datetime
 
 
+
+class SafetyIncidentActionAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_employee_id: UUID | None = Field(...)
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_assignment_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Assignment event timestamp must include a timezone")
+        return value
+
+    @field_validator("details")
+    @classmethod
+    def clean_assignment_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Assignment details cannot be blank")
+        return value
+
+
+class SafetyIncidentActionAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    action_id: UUID
+    previous_employee_id: UUID | None
+    new_employee_id: UUID | None
+    event_at: datetime
+    details: str
+    recorded_by_user_id: UUID
+
+
 class SafetyIncidentActionVerificationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     outcome: Literal["effective", "ineffective", "requires_follow_up"]
