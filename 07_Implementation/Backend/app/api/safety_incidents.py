@@ -437,6 +437,30 @@ def get_safety_incident_dashboard_summary(
         )
     ) or 0
 
+    high_risk_unresolved_matters = {
+        "incidents": db.scalar(
+            select(func.count(SafetyIncident.id)).where(
+                SafetyIncident.company_id == company_id,
+                SafetyIncident.severity.in_({"critical", "high"}),
+                SafetyIncident.status.in_(unresolved_statuses),
+            )
+        ) or 0,
+        "hazards": db.scalar(
+            select(func.count(SafetyHazard.id)).where(
+                SafetyHazard.company_id == company_id,
+                SafetyHazard.severity.in_({"critical", "high"}),
+                SafetyHazard.status.in_(active_hazard_statuses),
+            )
+        ) or 0,
+        "operational_restrictions": db.scalar(
+            select(func.count(SafetyOperationalRestriction.id)).where(
+                SafetyOperationalRestriction.company_id == company_id,
+                SafetyOperationalRestriction.severity.in_({"critical", "high"}),
+                SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+            )
+        ) or 0,
+    }
+
     machinery_authorisation_definition_ids = select(
         MachineryTypeAuthorisationRequirement.authorisation_definition_id
     ).join(
@@ -522,6 +546,7 @@ def get_safety_incident_dashboard_summary(
         "critical_active_hazards": critical_active_hazards,
         "active_stop_work_actions": active_stop_work_actions,
         "active_operational_restrictions": active_restrictions,
+        "high_risk_unresolved_matters": high_risk_unresolved_matters,
         "suspended_machinery_authorisations": suspended_machinery_authorisations,
         "incident_category_trends": incident_category_trends,
         "incident_location_trends": incident_location_trends,
