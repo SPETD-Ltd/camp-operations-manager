@@ -1469,3 +1469,7 @@ The company-scoped incident register supports inclusive lower and upper timestam
 ### Safety incident register category and attribution filters
 
 The company-scoped incident register supports exact category filtering and separate reporter and assigned-investigator employee filters. These filters may be combined with the existing severity, status, machinery asset and occurrence/report timestamp filters. All results remain restricted to the requested company and retain bounded pagination.
+
+### Safety incident register text search
+
+The company-scoped incident register supports an optional case-insensitive substring search across the incident code and factual description. Search input is trimmed and must contain at least two non-whitespace characters, with a maximum length of 100 characters. Search composes with all existing register filters and bounded pagination; it is read-only and cannot expose incidents belonging to another company.

@@ -2,7 +2,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -117,6 +117,7 @@ def list_safety_incidents(
     category: str | None = Query(default=None, min_length=1, max_length=60),
     reported_by_employee_id: UUID | None = None,
     assigned_to_employee_id: UUID | None = None,
+    search_term: str | None = Query(default=None, alias="search", min_length=2, max_length=100),
     occurred_from: datetime | None = Query(default=None),
     occurred_to: datetime | None = Query(default=None),
     reported_from: datetime | None = Query(default=None),
@@ -158,6 +159,16 @@ def list_safety_incidents(
         statement = statement.where(SafetyIncident.reported_by_employee_id == reported_by_employee_id)
     if assigned_to_employee_id is not None:
         statement = statement.where(SafetyIncident.assigned_to_employee_id == assigned_to_employee_id)
+    if search_term is not None:
+        normalized_search = search_term.strip()
+        if len(normalized_search) < 2:
+            raise HTTPException(status_code=422, detail="search must contain at least 2 non-whitespace characters.")
+        escaped_search = normalized_search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped_search}%"
+        statement = statement.where(or_(
+            SafetyIncident.incident_code.ilike(pattern, escape="\\"),
+            SafetyIncident.description.ilike(pattern, escape="\\"),
+        ))
     return db.scalars(
         statement.order_by(SafetyIncident.occurred_at.desc(), SafetyIncident.id)
         .offset(offset)
