@@ -1516,3 +1516,13 @@ The company-scoped safety dashboard reports the number of recorded incident even
 ### Safety dashboard incident location trends
 
 The company-scoped safety dashboard reports recorded incident events by linked project location over the same rolling 30-day occurrence window used for category trends. Counts are grouped by the company-scoped project location record and ordered by frequency. Incidents without a linked project location are retained in a clearly labelled "Location not recorded" group rather than silently omitted. The summary is read-only, includes the reporting window and does not expose confidential medical information.
+
+
+### Emergency contact reference register
+
+Company-scoped emergency contact records store contact type, person/service name, organisation, role, primary and alternate telephone numbers, email, activation instructions, coverage/limitations, notes and a review due date. Supported contact types include camp management, medical, emergency services, evacuation operators and transport.
+
+Every record defaults to **unverified**. Verification is a separate controlled action and must capture a timezone-aware verification timestamp, the authenticated company member who performed the check, and non-empty verification evidence. A verified record cannot exist without this evidence. Records may remain unverified while external details are being confirmed; the register must not imply that a provider, telephone number, contract, coverage or activation arrangement is current merely because a placeholder record exists. Review dates support periodic reconfirmation. No operational contact records are pre-seeded.
+
+The register is company-scoped and must be available to authorised users for emergency reference. Personal/non-company travel arrangements must not be represented as company emergency coverage. Helicopter landing-zone suitability remains a separate operator-verification matter and is not established by an emergency contact record.
+

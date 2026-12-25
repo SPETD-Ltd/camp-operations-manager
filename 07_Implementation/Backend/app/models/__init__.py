@@ -29,6 +29,7 @@ from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
+from app.models.safety_emergency import SafetyEmergencyContact
 from app.models.safety_incident import SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyIncidentClosureReview
 from app.models.machinery import (
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
@@ -155,6 +156,7 @@ __all__ = [
     "MachineryRepairPartDisposition",
     "MachineryFuelIssue",
     "MachineryExternalServiceRecord",
+    "SafetyEmergencyContact",
     "SafetyHazard",
     "SafetyStopWorkAction",
     "SafetyStopWorkTarget",
