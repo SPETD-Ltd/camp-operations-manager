@@ -16,6 +16,7 @@ from app.models import (
     SafetyIncidentEvent,
 )
 from app.schemas.safety_incident import (
+    SafetyIncidentAssignment,
     SafetyIncidentCreate,
     SafetyIncidentEventRead,
     SafetyIncidentRead,
@@ -155,6 +156,78 @@ def get_safety_incident(
 ):
     require_company_permission(db, auth, company_id, "safety.incidents.read")
     return _incident_or_404(db, company_id, incident_id)
+
+
+@router.post("/{incident_id}/assignment", response_model=SafetyIncidentRead)
+def assign_safety_incident(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentAssignment,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident)
+        .where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        )
+        .with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="Resolved or closed incidents cannot be reassigned.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at)
+        .where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        )
+        .order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc())
+        .limit(1)
+    )
+    if payload.event_at < max(incident.reported_at, latest_event_at or incident.reported_at):
+        raise HTTPException(status_code=422, detail="Assignment event cannot precede the latest incident timeline event.")
+    _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+    previous_assignee_id = incident.assigned_to_employee_id
+    if previous_assignee_id == payload.assigned_to_employee_id:
+        raise HTTPException(status_code=409, detail="The incident is already assigned to this employee.")
+    incident.assigned_to_employee_id = payload.assigned_to_employee_id
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident.id,
+        event_type="assignment_changed",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        previous_assigned_to_employee_id=previous_assignee_id,
+        new_assigned_to_employee_id=payload.assigned_to_employee_id,
+        details=payload.details,
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.assignment_changed",
+        entity_type="safety_incident",
+        entity_id=incident.id,
+        details={
+            "incident_code": incident.incident_code,
+            "previous_assigned_to_employee_id": str(previous_assignee_id) if previous_assignee_id else None,
+            "new_assigned_to_employee_id": str(payload.assigned_to_employee_id) if payload.assigned_to_employee_id else None,
+        },
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(incident)
+        return incident
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/{incident_id}/events", response_model=list[SafetyIncidentEventRead])
