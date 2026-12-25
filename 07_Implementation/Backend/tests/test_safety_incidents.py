@@ -108,6 +108,82 @@ def test_safety_incident_record_preserves_company_scope_and_append_only_timeline
 
 
 
+def test_safety_incident_assignment_changes_are_company_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_ids = [uuid.uuid4(), uuid.uuid4()]
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        for index, employee_id in enumerate(employee_ids):
+            db.add(Employee(
+                id=employee_id,
+                company_id=company_id,
+                employee_number=f"ASG-INC-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Incident",
+                last_name=f"Assignee{index}",
+                is_active=True,
+            ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-ASG-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": now.isoformat(),
+        "reported_by_employee_id": str(employee_ids[0]),
+        "category": "workplace",
+        "severity": "moderate",
+        "description": "Assignment history regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+
+    first = client.post(f"{base}/{incident_id}/assignment", json={
+        "assigned_to_employee_id": str(employee_ids[0]),
+        "event_at": (now + timedelta(minutes=1)).isoformat(),
+        "details": "Initial responsible person assigned.",
+    }, headers=api_context["headers"])
+    assert first.status_code == 200, first.text
+    assert first.json()["assigned_to_employee_id"] == str(employee_ids[0])
+
+    second = client.post(f"{base}/{incident_id}/assignment", json={
+        "assigned_to_employee_id": str(employee_ids[1]),
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Responsibility transferred to the next supervisor.",
+    }, headers=api_context["headers"])
+    assert second.status_code == 200, second.text
+    assert second.json()["assigned_to_employee_id"] == str(employee_ids[1])
+
+    events = client.get(f"{base}/{incident_id}/events", headers=api_context["headers"])
+    assert events.status_code == 200, events.text
+    assignment_events = [event for event in events.json() if event["event_type"] == "assignment_changed"]
+    assert len(assignment_events) == 2
+    assert assignment_events[0]["previous_assigned_to_employee_id"] is None
+    assert assignment_events[0]["new_assigned_to_employee_id"] == str(employee_ids[0])
+    assert assignment_events[1]["previous_assigned_to_employee_id"] == str(employee_ids[0])
+    assert assignment_events[1]["new_assigned_to_employee_id"] == str(employee_ids[1])
+
+    duplicate = client.post(f"{base}/{incident_id}/assignment", json={
+        "assigned_to_employee_id": str(employee_ids[1]),
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Duplicate assignment must be rejected.",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(Employee.id.in_(employee_ids), Employee.company_id == company_id))
+        db.commit()
+
+
 def test_safety_incident_api_creates_scoped_record_and_initial_timeline(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
