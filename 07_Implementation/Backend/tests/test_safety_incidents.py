@@ -1574,6 +1574,51 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "closed"
 
+    missing_reopening_reason = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "under_investigation",
+        "event_at": (now + timedelta(minutes=10)).isoformat(),
+        "details": "Reopen after new evidence.",
+    }, headers=api_context["headers"])
+    assert missing_reopening_reason.status_code == 422, missing_reopening_reason.text
+
+    reopened = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "under_investigation",
+        "event_at": (now + timedelta(minutes=10)).isoformat(),
+        "details": "Reopen after new evidence.",
+        "reopening_reason": "New witness evidence materially changes the original incident assessment.",
+    }, headers=api_context["headers"])
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "under_investigation"
+
+    second_review = client.post(f"{base}/{incident_id}/closure-review", json={
+        "reviewer_employee_id": str(employee_id),
+        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "findings_summary": "The reopened investigation was reviewed.",
+        "completed_actions_summary": "No additional corrective actions were required.",
+        "outstanding_actions_summary": "No outstanding actions",
+    }, headers=api_context["headers"])
+    assert second_review.status_code == 201, second_review.text
+    latest_review = client.get(f"{base}/{incident_id}/closure-review", headers=api_context["headers"])
+    assert latest_review.status_code == 200, latest_review.text
+    assert latest_review.json()["id"] == second_review.json()["id"]
+
+    reclosed = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "closed",
+        "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "details": "Close after the reopened investigation review.",
+    }, headers=api_context["headers"])
+    assert reclosed.status_code == 200, reclosed.text
+    assert reclosed.json()["status"] == "closed"
+
+    with SessionLocal() as db:
+        reopen_event = db.scalar(select(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+            SafetyIncidentEvent.event_type == "reopened",
+        ))
+        assert reopen_event is not None
+        assert "New witness evidence materially changes" in reopen_event.details
+
     with SessionLocal() as db:
         db.execute(text("ALTER TABLE safety_incident_closure_reviews DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentClosureReview).where(
