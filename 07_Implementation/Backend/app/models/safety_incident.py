@@ -282,7 +282,6 @@ class SafetyIncidentInvestigationConclusion(Base):
         CheckConstraint("length(trim(summary)) > 0", name="ck_safety_incident_conclusion_summary_nonempty"),
         CheckConstraint("length(trim(basis)) > 0", name="ck_safety_incident_conclusion_basis_nonempty"),
         CheckConstraint("length(trim(limitations)) > 0", name="ck_safety_incident_conclusion_limitations_nonempty"),
-        UniqueConstraint("incident_id", name="uq_safety_incident_conclusion_once"),
         Index("ix_safety_incident_conclusion_company_recorded", "company_id", "recorded_at", "id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
