@@ -3183,3 +3183,20 @@ A completed design does not automatically mean the software has been implemented
 - The timezone-normalized assertions and dependent-record cleanup were corrected before this successful run.
 - Migration `d3a7c9e1b520` is applied locally; feature branch head: `8659059354518982687433c685cdb6a00dedd4c9`.
 - Draft PR #306 remains open and unmerged, based on `feat/safety-incident-corrective-action-assignment-history`.
+
+
+## 25 December 2026 — Overdue safety corrective action register implementation
+
+- Added a company-wide read-only register for overdue corrective actions across unresolved safety incidents.
+- Includes only open/in-progress actions with due timestamps earlier than the assessment time; excludes resolved/closed incidents and terminal actions.
+- Supports a timezone-aware reproducible `as_of` timestamp, deterministic due-date ordering and bounded pagination. Defaults to current UTC time.
+- Does not mutate action/incident records or send notifications; notification delivery remains a separate communications workflow.
+- Added focused coverage for overdue versus future actions and rejection of timezone-naive assessment timestamps.
+- No migration required. Focused local validation pending.
+
+
+## 25 December 2026 — Overdue safety corrective action register validated
+
+- Focused guarded local test: `tests/test_safety_incidents.py -k safety_incident_overdue_corrective_action_register_is_scoped_and_excludes_terminal_records -q`.
+- Result: **1 passed, 13 deselected in 6.95s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Green checkpoint accepted; no retest required.
