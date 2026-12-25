@@ -557,6 +557,9 @@ Verification requirements depend on the nature and severity of the hazard.
 
 ### 7.5 Overdue actions
 
+The safety dashboard separately counts overdue open or in-progress corrective actions attached to unresolved high- or critical-severity incidents. This is a risk-based dashboard indicator derived from the parent incident severity; it does not create or imply a separate action-priority classification.
+
+
 Overdue high-priority and urgent safety actions must appear on management dashboards.
 
 The system should retain the original target date when an authorised person changes a deadline.

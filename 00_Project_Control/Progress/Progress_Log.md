@@ -298,3 +298,21 @@
 - Extended the company-scoped dashboard summary with separate counts for unresolved high/critical incidents, active high/critical hazards and active/review-pending high/critical operational restrictions.
 - Resolved/closed incidents and hazards, and cleared/expired/cancelled restrictions are excluded. The response keeps source-record counts separate rather than implying a deduplicated count of unique underlying events.
 - Added focused regression coverage for inclusion of active high-risk records and exclusion of resolved/cleared records. No migration required. Focused guarded local validation pending.
+
+
+## 26 December 2026 — Overdue corrective actions on high-risk incidents (implementation checkpoint)
+
+- Branch: `feat/safety-dashboard-overdue-urgent-actions`; base: `feat/safety-dashboard-high-risk-matters`.
+- Added a separate dashboard count of overdue open/in-progress corrective actions attached to unresolved high- or critical-severity incidents.
+- Resolved parent incidents, moderate/lower-severity incidents, non-overdue actions and completed/cancelled actions are excluded.
+- This is explicitly a parent-incident risk indicator; the existing corrective-action model has no independent urgency field, so no action-priority classification is invented.
+- Added focused regression coverage. No migration required. Focused guarded local validation pending.
+
+
+## 26 December 2026 — Overdue corrective actions on high-risk incidents validated (GREEN)
+
+- Branch: `feat/safety-dashboard-overdue-urgent-actions`; base: `feat/safety-dashboard-high-risk-matters`; draft PR #328.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_overdue_actions_on_high_risk_incidents -q`.
+- Result: **1 passed, 33 deselected in 6.94s**. The repeated pasted terminal output also showed a second successful run; the first complete result is recorded here.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #328 remains open and unmerged. Green checkpoint accepted; no retest required.
