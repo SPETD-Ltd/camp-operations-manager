@@ -1,8 +1,8 @@
 from uuid import UUID
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -126,6 +126,7 @@ def list_safety_incidents(
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    response: Response = None,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -171,6 +172,10 @@ def list_safety_incidents(
             SafetyIncident.incident_code.ilike(pattern, escape="\\"),
             SafetyIncident.description.ilike(pattern, escape="\\"),
         ))
+    total_count = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
+    response.headers["X-Total-Count"] = str(total_count)
+    response.headers["X-Page-Limit"] = str(limit)
+    response.headers["X-Page-Offset"] = str(offset)
     sort_columns = {
         "occurred_at": SafetyIncident.occurred_at,
         "reported_at": SafetyIncident.reported_at,

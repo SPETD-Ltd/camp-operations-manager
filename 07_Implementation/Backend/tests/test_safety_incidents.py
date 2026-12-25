@@ -1925,6 +1925,66 @@ def test_safety_incident_register_text_search_is_case_insensitive_and_company_sc
 
 
 
+def test_safety_incident_register_returns_filtered_total_and_page_metadata(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(3)]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"REG-COUNT-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Count", last_name="Reporter", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_id, company_id=company_id,
+                incident_code=f"INC-COUNT-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now + timedelta(minutes=index),
+                reported_at=now + timedelta(minutes=index),
+                reported_by_employee_id=reporter_id, category="counting",
+                severity="high" if index < 2 else "low", status="reported",
+                description="Register count fixture.",
+                created_by_user_id=user_id,
+            )
+            for index, incident_id in enumerate(incident_ids)
+        ])
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    response = client.get(
+        base,
+        params={"search": "Register count fixture", "severity": "high", "limit": 1, "offset": 1},
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == 1
+    assert response.headers["X-Total-Count"] == "2"
+    assert response.headers["X-Page-Limit"] == "1"
+    assert response.headers["X-Page-Offset"] == "1"
+
+    empty_page = client.get(
+        base,
+        params={"search": "Register count fixture", "severity": "high", "limit": 1, "offset": 5},
+        headers=api_context["headers"],
+    )
+    assert empty_page.status_code == 200, empty_page.text
+    assert empty_page.json() == []
+    assert empty_page.headers["X-Total-Count"] == "2"
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
+
+
+
 def test_safety_incident_register_sort_controls_are_allowlisted_and_stable(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])

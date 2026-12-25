@@ -1478,3 +1478,8 @@ The company-scoped incident register supports an optional case-insensitive subst
 ### Safety incident register sorting
 
 The company-scoped incident register supports allow-listed sorting by occurrence timestamp, report timestamp, severity, status, category or incident code, in ascending or descending order. The default remains newest occurrence first. Every sort uses the incident identifier as a stable ascending tie-breaker so pagination does not arbitrarily reorder records with equal primary sort values. Sorting composes with all register filters and bounded pagination; unsupported sort fields or directions are rejected.
+
+
+### Safety incident register pagination metadata
+
+The company-scoped incident register returns the total number of records matching the active filters in the `X-Total-Count` response header. The count is calculated before applying the requested page limit and offset, so clients can determine the total number of matching records even when a page is partially filled or empty. `X-Page-Limit` and `X-Page-Offset` echo the effective bounded page values. The existing JSON array response remains unchanged, and counts retain the same company scope, filters and search criteria as the returned page.

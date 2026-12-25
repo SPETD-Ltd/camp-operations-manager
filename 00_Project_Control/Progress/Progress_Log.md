@@ -140,3 +140,20 @@
 - Added allow-listed ascending/descending sorting by occurrence timestamp, report timestamp, severity, status, category and incident code. The default remains newest occurrence first; incident ID is an ascending deterministic tie-breaker for stable pagination.
 - Sorting composes with all existing register filters and bounded pagination. Unsupported sort fields and directions are rejected by request validation.
 - Added focused regression coverage for ascending/descending order, filter composition and invalid sort inputs. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety incident register sort controls validated (GREEN)
+
+- Branch: `feat/safety-incident-register-sort-controls`; base: `feat/safety-incident-register-text-search`; draft PR #318.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_register_sort_controls_are_allowlisted_and_stable -q`.
+- Result: **1 passed, 23 deselected in 6.40s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #318 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Safety incident register total-count metadata (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-total-count`; base: `feat/safety-incident-register-sort-controls`.
+- Added `X-Total-Count`, `X-Page-Limit` and `X-Page-Offset` response headers to the existing incident register without changing its JSON array response.
+- The total is calculated from the full company-scoped filtered query before page offset and limit, so clients can render accurate page counts even for partially filled or empty pages. Search, sorting and all existing filters remain composed.
+- Added focused regression coverage for filtered totals, page metadata and empty pages. No migration required. Focused guarded local validation pending.
