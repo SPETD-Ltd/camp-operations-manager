@@ -214,3 +214,12 @@
 - Extended the company-scoped safety dashboard summary with active hazard totals, critical active hazard totals, active stop-work actions and active operational restrictions.
 - Counts include only non-terminal operational records; resolved hazards, resumed stop-work actions and cleared restrictions are excluded. No confidential medical information is exposed and no operational status is changed by the dashboard.
 - Added focused regression coverage for active and terminal records. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety dashboard operational hazard controls validated (GREEN)
+
+- Branch: `feat/safety-dashboard-hazard-stop-work-restriction-oversight`; base: `feat/safety-dashboard-corrective-action-oversight`; draft PR #323.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_active_hazards_stop_work_and_restrictions -q`.
+- Result: **1 passed, 28 deselected in 5.72s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #323 remains open and unmerged. Green checkpoint accepted; no retest required.
