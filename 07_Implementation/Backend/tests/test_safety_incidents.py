@@ -3015,3 +3015,76 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
             SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
         ))
         db.commit()
+
+
+def test_safety_incident_emergency_contact_notifications_are_timezone_safe_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"EMERG-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Emergency",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-EMERG-{uuid.uuid4().hex[:8].upper()}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "medical_emergency",
+        "severity": "critical",
+        "description": "Test emergency requiring contact notification.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = created.json()["id"]
+    endpoint = f"{base}/{incident_id}/emergency-contact-notifications"
+
+    invalid = client.post(endpoint, json={
+        "contact_name": "Test emergency contact",
+        "method": "phone",
+        "outcome": "no_answer",
+        "notified_at": (now + timedelta(minutes=2)).replace(tzinfo=None).isoformat(),
+        "details": "Timezone omission must be rejected.",
+    }, headers=api_context["headers"])
+    assert invalid.status_code == 422
+
+    recorded = client.post(endpoint, json={
+        "contact_name": "Test emergency contact",
+        "organisation": "Test response provider",
+        "contact_reference": "TEST-CONTACT-01",
+        "method": "radio",
+        "outcome": "reached",
+        "notified_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Provider acknowledged the notification.",
+    }, headers=api_context["headers"])
+    assert recorded.status_code == 201, recorded.text
+    event = recorded.json()
+    assert event["event_type"] == "emergency_contact_notified"
+    assert event["recorded_by_user_id"] == api_context["user_id"]
+    assert "Test emergency contact" in event["details"]
+    assert "Provider acknowledged" in event["details"]
+
+    listed = client.get(endpoint, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [event["id"]]
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == uuid.UUID(incident_id),
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id == uuid.UUID(incident_id),
+        ))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
