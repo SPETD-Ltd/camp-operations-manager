@@ -640,19 +640,17 @@ Potential helicopter landing zones must be recorded with their location and oper
 Each landing zone should contain:
 
 - Location name.
-- GPS coordinates, where available.
+- GPS coordinates, where available, with latitude and longitude recorded together and validated.
 - Access information.
 - Physical description.
 - Known hazards or obstructions.
-- Verification status.
-- Verification date.
-- Person or organisation confirming suitability.
+- Verification status and review due date.
+- Verification date and the authenticated company member recording the verification.
+- Suitability confirmation from the evacuation operator, including the confirming representative and a durable confirmation reference/evidence.
 
-The beach must not be represented as an approved helicopter landing zone until its suitability has been confirmed by the evacuation operator.
+Potential landing zones are stored separately from emergency contacts. New records remain `unverified`, including when coordinates are present. A record can become `verified` only when an authenticated company member records verification evidence and the evacuation operator's suitability confirmation and reference. Coordinates alone never establish operational suitability.
 
-Unverified locations must be clearly identified as unverified.
-
-The system must not imply that a recorded location is safe for helicopter operations merely because GPS coordinates exist.
+The beach must not be represented as an approved helicopter landing zone until its suitability has been confirmed by the evacuation operator. No actual landing location or operator approval is pre-seeded.
 
 ### 8.4 Evacuation activation and cost classification
 

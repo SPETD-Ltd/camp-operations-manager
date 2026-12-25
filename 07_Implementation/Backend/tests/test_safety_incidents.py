@@ -2837,3 +2837,60 @@ def test_safety_emergency_contacts_require_explicit_verification_and_are_company
     with SessionLocal() as db:
         db.delete(db.get(SafetyEmergencyContact, uuid.UUID(contact_id)))
         db.commit()
+
+
+
+def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not_infer_suitability(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+
+    partial_coordinates = client.post(base, json={
+        "location_name": "Potential coastal landing area",
+        "latitude": -9.4,
+        "longitude": None,
+    }, headers=api_context["headers"])
+    assert partial_coordinates.status_code == 422, partial_coordinates.text
+
+    created = client.post(base, json={
+        "location_name": "Potential coastal landing area",
+        "latitude": -9.4,
+        "longitude": 160.0,
+        "access_information": "Access details pending field confirmation.",
+        "physical_description": "Physical characteristics not yet assessed.",
+        "hazards_or_obstructions": "Hazards and obstructions not yet assessed.",
+        "notes": "Placeholder only. Not approved for helicopter operations.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    landing_zone_id = created.json()["id"]
+    assert created.json()["verification_status"] == "unverified"
+    assert created.json()["verified_at"] is None
+    assert created.json()["operator_confirmed_by"] is None
+
+    listed = client.get(base, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == landing_zone_id for item in listed.json())
+
+    rejected = client.post(f"{base}/{landing_zone_id}/verify", json={
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verification_evidence": "Coordinates alone are not suitability evidence.",
+        "operator_confirmed_by": "Not supplied",
+        "operator_confirmation_reference": "",
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert rejected.status_code == 422, rejected.text
+
+    verified = client.post(f"{base}/{landing_zone_id}/verify", json={
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verification_evidence": "Test-only evidence of operator suitability confirmation.",
+        "operator_confirmed_by": "Test helicopter operator representative",
+        "operator_confirmation_reference": "TEST-OPERATOR-CONFIRMATION-001",
+        "review_due_date": (date.today() + timedelta(days=90)).isoformat(),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["verification_status"] == "verified"
+    assert verified.json()["verified_by_user_id"] == api_context["user_id"]
+    assert verified.json()["operator_confirmed_by"] == "Test helicopter operator representative"
+
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": uuid.UUID(landing_zone_id)})
+        db.commit()
