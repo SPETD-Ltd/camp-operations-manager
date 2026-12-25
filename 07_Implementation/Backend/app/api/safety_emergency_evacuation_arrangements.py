@@ -1,0 +1,125 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement
+from app.schemas.safety_emergency import (
+    SafetyEmergencyEvacuationArrangementCreate,
+    SafetyEmergencyEvacuationArrangementRead,
+    SafetyEmergencyEvacuationArrangementVerification,
+)
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
+
+
+router = APIRouter(
+    prefix="/companies/{company_id}/safety/emergency-evacuation-arrangements",
+    tags=["Safety Emergency Information"],
+)
+
+
+@router.get("", response_model=list[SafetyEmergencyEvacuationArrangementRead])
+def list_emergency_evacuation_arrangements(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    return list(db.scalars(
+        select(SafetyEmergencyEvacuationArrangement)
+        .where(SafetyEmergencyEvacuationArrangement.company_id == company_id)
+        .order_by(
+            SafetyEmergencyEvacuationArrangement.arrangement_type,
+            SafetyEmergencyEvacuationArrangement.arrangement_name,
+            SafetyEmergencyEvacuationArrangement.id,
+        )
+    ).all())
+
+
+@router.post("", response_model=SafetyEmergencyEvacuationArrangementRead, status_code=status.HTTP_201_CREATED)
+def create_emergency_evacuation_arrangement(
+    company_id: UUID,
+    payload: SafetyEmergencyEvacuationArrangementCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = SafetyEmergencyEvacuationArrangement(
+        company_id=company_id,
+        **payload.model_dump(),
+        created_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    db.flush()
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety.emergency_evacuation_arrangement.created",
+        entity_type="safety_emergency_evacuation_arrangement", entity_id=record.id,
+        details={"arrangement_type": record.arrangement_type, "verification_status": "unverified"},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Emergency evacuation arrangement could not be recorded.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/{arrangement_id}/verify", response_model=SafetyEmergencyEvacuationArrangementRead)
+def verify_emergency_evacuation_arrangement(
+    company_id: UUID,
+    arrangement_id: UUID,
+    payload: SafetyEmergencyEvacuationArrangementVerification,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+    record.provider_name = payload.provider_name
+    record.service_or_contract_reference = payload.service_or_contract_reference
+    record.provider_confirmed_by = payload.provider_confirmed_by
+    record.provider_confirmation_reference = payload.provider_confirmation_reference
+    record.activation_instructions = payload.activation_instructions
+    record.verification_status = "verified"
+    record.verified_at = payload.verified_at
+    record.verified_by_user_id = auth.user.id
+    record.verification_evidence = payload.verification_evidence
+    record.valid_until = payload.valid_until
+    record.review_due_date = payload.review_due_date
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety.emergency_evacuation_arrangement.verified",
+        entity_type="safety_emergency_evacuation_arrangement", entity_id=record.id,
+        details={
+            "verified_at": payload.verified_at.isoformat(),
+            "provider_name": payload.provider_name,
+            "valid_until": payload.valid_until.isoformat() if payload.valid_until else None,
+            "review_due_date": payload.review_due_date.isoformat() if payload.review_due_date else None,
+        },
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise

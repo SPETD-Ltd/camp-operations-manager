@@ -2894,3 +2894,70 @@ def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not
     with SessionLocal() as db:
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": uuid.UUID(landing_zone_id)})
         db.commit()
+
+
+
+def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"
+
+    created = client.post(base, json={
+        "arrangement_type": "helicopter",
+        "arrangement_name": "Medical helicopter evacuation arrangement pending confirmation",
+        "provider_name": None,
+        "service_or_contract_reference": None,
+        "primary_emergency_number": None,
+        "alternative_emergency_number": None,
+        "operational_contact": None,
+        "activation_instructions": "Activation process not yet confirmed.",
+        "coverage_or_limitations": "Coverage and availability not yet verified.",
+        "company_coverage_details": "Company coverage remains unconfirmed.",
+        "valid_until": None,
+        "review_due_date": None,
+        "notes": "Placeholder only. No 24-hour contract or provider is asserted.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    arrangement_id = created.json()["id"]
+    assert created.json()["verification_status"] == "unverified"
+    assert created.json()["provider_name"] is None
+    assert created.json()["verified_at"] is None
+
+    listed = client.get(base, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == arrangement_id for item in listed.json())
+
+    missing_provider_confirmation = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verification_evidence": "Test evidence only.",
+        "provider_name": "Test provider",
+        "service_or_contract_reference": "TEST-SERVICE-001",
+        "provider_confirmed_by": "Test representative",
+        "provider_confirmation_reference": "",
+        "activation_instructions": "Call the test number and request dispatch.",
+        "valid_until": None,
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert missing_provider_confirmation.status_code == 422, missing_provider_confirmation.text
+
+    verified_at = datetime.now(timezone.utc)
+    verified = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": verified_at.isoformat(),
+        "verification_evidence": "Test-only evidence: provider confirmation checked for this test record.",
+        "provider_name": "Test evacuation provider",
+        "service_or_contract_reference": "TEST-SERVICE-001",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-CONFIRMATION-001",
+        "activation_instructions": "Test-only instruction: call the verified test contact and request dispatch.",
+        "valid_until": (date.today() + timedelta(days=180)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=90)).isoformat(),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["verification_status"] == "verified"
+    assert verified.json()["verified_by_user_id"] == api_context["user_id"]
+    assert verified.json()["provider_name"] == "Test evacuation provider"
+    assert verified.json()["service_or_contract_reference"] == "TEST-SERVICE-001"
+    assert verified.json()["valid_until"] == (date.today() + timedelta(days=180)).isoformat()
+
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM safety_emergency_evacuation_arrangements WHERE id = :id"), {"id": uuid.UUID(arrangement_id)})
+        db.commit()
