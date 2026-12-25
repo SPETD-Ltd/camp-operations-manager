@@ -3217,3 +3217,14 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Migration `e4b7c9d2a610` applied successfully. Draft PR #308 remains open and unmerged.
 - Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Corrective action completion attribution (implementation checkpoint)
+
+- Require an explicitly identified completing employee when a corrective action is marked completed.
+- Validate that the completing employee is active and belongs to the incident's company; keep the completing employee distinct from the assigned employee and the recording company member.
+- Preserve completion attribution on the action and in the incident timeline and audit record.
+- Historical completed actions remain readable with null attribution because their original completing employee may not have been captured.
+- Add focused regression coverage for missing and inactive employee rejection and successful attribution.
+- Migration: `f2a8c4d1e690`, down revision `e4b7c9d2a610`.
+- Focused local validation pending.
