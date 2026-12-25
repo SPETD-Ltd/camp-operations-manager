@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -900,4 +900,72 @@ def test_safety_incident_corrective_action_effectiveness_requires_independent_po
         db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_([assignee_id, verifier_id])))
+        db.commit()
+
+
+def test_safety_incident_corrective_action_reassignment_is_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    first_id, second_id = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        for employee_id, prefix in [(first_id, "ASGN-A"), (second_id, "ASGN-B")]:
+            db.add(Employee(
+                id=employee_id, company_id=company_id,
+                employee_number=f"{prefix}-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Action", last_name="Assignee", is_active=True,
+            ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident_response = client.post(base, json={
+        "incident_code": f"INC-ASGN-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(first_id), "category": "workplace",
+        "severity": "moderate", "description": "Corrective action assignment history test.",
+    }, headers=api_context["headers"])
+    assert incident_response.status_code == 201, incident_response.text
+    incident_id = uuid.UUID(incident_response.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action_response = client.post(actions_url, json={
+        "title": "Replace damaged handrail", "description": "Replace and secure the damaged handrail.",
+        "assigned_to_employee_id": str(first_id),
+        "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign handrail repair.",
+    }, headers=api_context["headers"])
+    assert action_response.status_code == 201, action_response.text
+    action_id = uuid.UUID(action_response.json()["id"])
+    assignment_url = f"{actions_url}/{action_id}/assignments"
+    reassignment = client.post(assignment_url, json={
+        "new_employee_id": str(second_id),
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Transfer work due to roster change.",
+    }, headers=api_context["headers"])
+    assert reassignment.status_code == 201, reassignment.text
+    assert reassignment.json()["previous_employee_id"] == str(first_id)
+    assert reassignment.json()["new_employee_id"] == str(second_id)
+    action_after = client.get(f"{base}/{incident_id}", headers=api_context["headers"])
+    assert action_after.status_code == 200
+    action_list = client.get(actions_url, headers=api_context["headers"])
+    assert action_list.status_code == 200
+    assert next(item for item in action_list.json() if item["id"] == str(action_id))["assigned_to_employee_id"] == str(second_id)
+    duplicate = client.post(assignment_url, json={
+        "new_employee_id": str(second_id),
+        "event_at": (now + timedelta(minutes=4)).isoformat(), "details": "Duplicate transfer.",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+    history = client.get(assignment_url, headers=api_context["headers"])
+    assert history.status_code == 200 and len(history.json()) == 1
+    assert history.json()[0]["id"] == reassignment.json()["id"]
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE safety_incident_action_assignment_events SET details='rewritten' WHERE id=:id"), {"id": reassignment.json()["id"]})
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_action_assignment_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentActionAssignmentEvent).where(SafetyIncidentActionAssignmentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_action_assignment_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
+        db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_([first_id, second_id])))
         db.commit()
