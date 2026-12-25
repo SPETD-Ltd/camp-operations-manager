@@ -820,3 +820,84 @@ def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_
         db.execute(delete(SafetyIncident).where(SafetyIncident.id==incident_id))
         db.execute(delete(Employee).where(Employee.id==employee_id,Employee.company_id==company_id))
         db.commit()
+
+
+
+def test_safety_incident_corrective_action_effectiveness_requires_independent_post_completion_verification(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    assignee_id, verifier_id = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        for employee_id, number, first in [
+            (assignee_id, "ACTV-A", "Action"),
+            (verifier_id, "ACTV-V", "Independent"),
+        ]:
+            db.add(Employee(
+                id=employee_id, company_id=company_id,
+                employee_number=f"{number}-{uuid.uuid4().hex[:8].upper()}",
+                first_name=first, last_name="Employee", is_active=True,
+            ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident_response = client.post(base, json={
+        "incident_code": f"INC-ACTV-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(assignee_id), "category": "workplace",
+        "severity": "moderate", "description": "Corrective action effectiveness verification test.",
+    }, headers=api_context["headers"])
+    assert incident_response.status_code == 201, incident_response.text
+    incident_id = uuid.UUID(incident_response.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action_response = client.post(actions_url, json={
+        "title": "Repair damaged guard", "description": "Replace the damaged guard and secure its mounting.",
+        "assigned_to_employee_id": str(assignee_id),
+        "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Corrective work assigned.",
+    }, headers=api_context["headers"])
+    assert action_response.status_code == 201, action_response.text
+    action_id = uuid.UUID(action_response.json()["id"])
+    verify_url = f"{actions_url}/{action_id}/verifications"
+    premature = client.post(verify_url, json={
+        "outcome": "effective", "notes": "Not yet completed.",
+        "verified_at": (now + timedelta(minutes=3)).isoformat(),
+        "verified_by_employee_id": str(verifier_id), "details": "Premature verification.",
+    }, headers=api_context["headers"])
+    assert premature.status_code == 409, premature.text
+    completed = client.post(f"{actions_url}/{action_id}/transitions", json={
+        "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Repair completed.", "completion_notes": "Replacement guard fitted and fasteners secured.",
+    }, headers=api_context["headers"])
+    assert completed.status_code == 200, completed.text
+    self_verification = client.post(verify_url, json={
+        "outcome": "effective", "notes": "Assignee cannot verify own work.",
+        "verified_at": (now + timedelta(minutes=4)).isoformat(),
+        "verified_by_employee_id": str(assignee_id), "details": "Self-verification rejected.",
+    }, headers=api_context["headers"])
+    assert self_verification.status_code == 409, self_verification.text
+    verification = client.post(verify_url, json={
+        "outcome": "requires_follow_up",
+        "notes": "Guard is secure, but the vibration test requires a further observation period.",
+        "verified_at": (now + timedelta(minutes=4)).isoformat(),
+        "verified_by_employee_id": str(verifier_id),
+        "details": "Independent effectiveness review recorded.",
+    }, headers=api_context["headers"])
+    assert verification.status_code == 201, verification.text
+    assert verification.json()["outcome"] == "requires_follow_up"
+    assert verification.json()["verified_by_employee_id"] == str(verifier_id)
+    listed = client.get(verify_url, headers=api_context["headers"])
+    assert listed.status_code == 200 and len(listed.json()) == 1
+    assert listed.json()[0]["id"] == verification.json()["id"]
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE safety_incident_action_verifications SET notes='rewritten' WHERE id=:id"), {"id": verification.json()["id"]})
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_action_verifications DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentActionVerification).where(SafetyIncidentActionVerification.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_action_verifications ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
+        db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_([assignee_id, verifier_id])))
+        db.commit()
