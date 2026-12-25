@@ -39,7 +39,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingReviewRead,
     SafetyIncidentFindingSupersessionCreate,
     SafetyIncidentFindingSupersessionRead,
-    SafetyIncidentInvestigationConclusionCreate,\n    SafetyIncidentInvestigationConclusionRead,
+    SafetyIncidentInvestigationConclusionCreate,
+    SafetyIncidentInvestigationConclusionRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
