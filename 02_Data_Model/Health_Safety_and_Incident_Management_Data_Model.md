@@ -1459,3 +1459,8 @@ A resolved incident requires a separate formal closure review before it can be c
 ### Controlled reopening of closed incidents
 
 A closed safety incident may be reopened only through an explicit transition back to investigation. Reopening requires a specific reason and a timestamp no earlier than the latest incident timeline event. The reopening is retained in the append-only timeline and audit log, including the reason and the company member who records it. A reopened incident must record a new formal investigation conclusion before it can be resolved again, and must pass the corrective-action completion and effectiveness gates again. Previous conclusions and closure reviews remain immutable history, but cannot authorize a later resolution or closure cycle: a new conclusion and a new formal closure review must be recorded after the latest reopening. Multiple conclusions and closure reviews are retained as history, and their read endpoints return the latest records. This preserves each investigation and closure decision rather than overwriting it.
+
+
+### Safety incident register date filters
+
+The company-scoped incident register supports inclusive lower and upper timestamp bounds for both occurrence time and report time. Each supplied bound must include a timezone, and each lower bound must not exceed its corresponding upper bound. Filters are applied to the stored occurrence and report timestamps without changing incident chronology, reconstructing local dates or modifying records. Existing company scope, status/severity/asset filters and bounded pagination remain in force.
