@@ -1341,7 +1341,7 @@ def create_safety_incident_closure_review(
         action="safety_incident.closure_review_recorded",
         entity_type="safety_incident", entity_id=incident.id,
         details={"reviewer_employee_id": str(reviewer.id), "event_at": payload.event_at.isoformat()},
-        request=request,
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
     db.commit()
     db.refresh(event)
