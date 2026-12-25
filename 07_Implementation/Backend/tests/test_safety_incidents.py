@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import delete, select, text
@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -2475,3 +2475,128 @@ def test_safety_incident_dashboard_summary_reports_recent_incident_location_tren
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
 
+
+
+def test_safety_incident_dashboard_summary_reports_current_suspended_machinery_authorisations(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    today = datetime.now(timezone.utc).date()
+    employee_ids = [uuid.uuid4() for _ in range(6)]
+    category_id = uuid.uuid4()
+    machinery_type_ids = [uuid.uuid4(), uuid.uuid4()]
+    machinery_definition_id = uuid.uuid4()
+    unrelated_definition_id = uuid.uuid4()
+
+    with SessionLocal() as db:
+        db.add_all([
+            Employee(
+                id=employee_id, company_id=company_id,
+                employee_number=f"DASHAUTH-{index}-{uuid.uuid4().hex[:6].upper()}",
+                first_name="Authorisation", last_name=f"Operator {index}",
+                is_active=True,
+            )
+            for index, employee_id in enumerate(employee_ids)
+        ])
+        db.add(MachineryCategory(
+            id=category_id, company_id=company_id,
+            code=f"DASHAUTH-{uuid.uuid4().hex[:6].upper()}",
+            name="Dashboard machinery category", created_by_user_id=user_id,
+        ))
+        db.add_all([
+            MachineryType(
+                id=type_id, company_id=company_id, category_id=category_id,
+                code=f"DASHAUTH-TYPE-{index}-{uuid.uuid4().hex[:4].upper()}",
+                name=f"Dashboard machinery type {index}",
+                requires_operator_authorisation=True, created_by_user_id=user_id,
+            )
+            for index, type_id in enumerate(machinery_type_ids)
+        ])
+        db.add_all([
+            AuthorisationDefinition(
+                id=machinery_definition_id, company_id=company_id,
+                code=f"DASHAUTH-MACH-{uuid.uuid4().hex[:6].upper()}",
+                name="Heavy machinery operator", scope_type="equipment_type",
+                is_active=True,
+            ),
+            AuthorisationDefinition(
+                id=unrelated_definition_id, company_id=company_id,
+                code=f"DASHAUTH-OTHER-{uuid.uuid4().hex[:6].upper()}",
+                name="General activity authorisation", scope_type="activity",
+                is_active=True,
+            ),
+        ])
+        db.flush()
+        db.add_all([
+            MachineryTypeAuthorisationRequirement(
+                company_id=company_id, machinery_type_id=type_id,
+                authorisation_definition_id=machinery_definition_id,
+                minimum_authorisation_level="independent",
+                is_required=True, created_by_user_id=user_id,
+            )
+            for type_id in machinery_type_ids
+        ])
+        db.flush()
+
+        records = [
+            (0, machinery_definition_id, "suspended", today - timedelta(days=30), today + timedelta(days=30)),
+            (1, machinery_definition_id, "suspended", today - timedelta(days=10), None),
+            (2, machinery_definition_id, "suspended", today - timedelta(days=30), today - timedelta(days=1)),
+            (3, machinery_definition_id, "suspended", today + timedelta(days=1), None),
+            (4, machinery_definition_id, "active", today - timedelta(days=30), None),
+            (5, unrelated_definition_id, "suspended", today - timedelta(days=30), None),
+        ]
+        db.add_all([
+            EmployeeOperationalAuthorisation(
+                company_id=company_id, employee_id=employee_ids[index],
+                authorisation_definition_id=definition_id,
+                scope_type="equipment_type" if definition_id == machinery_definition_id else "activity",
+                scope_code=f"TEST-SCOPE-{index}",
+                authorisation_level="independent",
+                effective_start_date=start_date, expiry_date=expiry_date,
+                grant_reason="Dashboard test fixture.",
+                granted_at=datetime.now(timezone.utc),
+                granted_by_user_id=user_id, status=record_status,
+            )
+            for index, definition_id, record_status, start_date, expiry_date in records
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    suspended = response.json()["suspended_machinery_authorisations"]
+    assert suspended["total"] == 2
+    assert suspended["by_authorisation"] == [{
+        "authorisation_code": db_code,
+        "authorisation_name": "Heavy machinery operator",
+        "count": 2,
+    }] if (db_code := suspended["by_authorisation"][0]["authorisation_code"]) else False
+
+    with SessionLocal() as db:
+        db.execute(delete(EmployeeOperationalAuthorisation).where(
+            EmployeeOperationalAuthorisation.company_id == company_id,
+            EmployeeOperationalAuthorisation.employee_id.in_(employee_ids),
+        ))
+        db.execute(delete(MachineryTypeAuthorisationRequirement).where(
+            MachineryTypeAuthorisationRequirement.company_id == company_id,
+            MachineryTypeAuthorisationRequirement.machinery_type_id.in_(machinery_type_ids),
+        ))
+        db.execute(delete(MachineryType).where(
+            MachineryType.company_id == company_id,
+            MachineryType.id.in_(machinery_type_ids),
+        ))
+        db.execute(delete(MachineryCategory).where(
+            MachineryCategory.company_id == company_id,
+            MachineryCategory.id == category_id,
+        ))
+        db.execute(delete(AuthorisationDefinition).where(
+            AuthorisationDefinition.company_id == company_id,
+            AuthorisationDefinition.id.in_([machinery_definition_id, unrelated_definition_id]),
+        ))
+        db.execute(delete(Employee).where(
+            Employee.company_id == company_id,
+            Employee.id.in_(employee_ids),
+        ))
+        db.commit()
