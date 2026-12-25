@@ -164,6 +164,7 @@ __all__ = [
     "SafetyIncidentEvent",
     "SafetyIncidentFinding",
     "SafetyIncidentFindingReview",
+    "SafetyIncidentFindingSupersession",
     "InventoryItem",
     "InventoryLocation",
     "InventoryStockTransaction",
