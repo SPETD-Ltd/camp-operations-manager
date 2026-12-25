@@ -1354,3 +1354,8 @@ The incident register should allow users to narrow results by incident category,
 ### Incident register sorting
 
 Users should be able to sort incident register results by occurrence date, report date, severity, status, category or incident reference, in ascending or descending order. The default view should show the newest occurrence first. Equal sort values must have a consistent order when users move between result pages. Sorting must compose with search and filters without changing incident records.
+
+
+### Incident register pagination information
+
+The incident register should expose the total number of records matching the current filters separately from the current page of results. The interface can use this value with the page limit and offset to show the number of matching incidents and navigate through pages, including when the final page is partially filled. The existing incident-list response format should remain compatible with clients that do not use pagination metadata.
