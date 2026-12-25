@@ -3265,9 +3265,11 @@ def test_safety_emergency_evacuation_arrangement_status_exposes_expiry_and_revie
     assert all(item["as_of_date"] == today.isoformat() for item in by_id.values())
 
     with SessionLocal() as db:
-        db.execute(
-            text("DELETE FROM safety_emergency_evacuation_arrangements WHERE id = ANY(:ids)"),
-            {"ids": [uuid.UUID(value) for value in arrangement_ids.values()]},
-        )
+        db.execute(delete(SafetyEmergencyEvacuationArrangement).where(
+            SafetyEmergencyEvacuationArrangement.id.in_(
+                [uuid.UUID(value) for value in arrangement_ids.values()]
+            ),
+            SafetyEmergencyEvacuationArrangement.company_id == company_id,
+        ))
         db.commit()
 
