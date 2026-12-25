@@ -1524,3 +1524,12 @@ Every record defaults to **unverified**. Verification is a separate controlled a
 
 The register is company-scoped and must be available to authorised users for emergency reference. Personal/non-company travel arrangements must not be represented as company emergency coverage. Helicopter landing-zone suitability remains a separate operator-verification matter and is not established by an emergency contact record.
 
+
+
+### Emergency evacuation arrangement register
+
+Company-scoped evacuation arrangement records distinguish medical evacuation, helicopter, ground transport, marine transport and other emergency transport services. Records capture provider identity, service/contract reference, primary and alternate emergency numbers, operational contact, activation instructions, coverage and limitations, company coverage details, validity date, review date and notes. A record is not evidence that a contract or service exists or is available.
+
+New arrangements default to **unverified**. Verification requires a timezone-aware timestamp, authenticated company-member verifier, non-empty evidence, provider identity, service/contract reference, named provider representative, durable provider confirmation reference and explicit activation instructions. Database constraints enforce the required verification evidence. Validity and review dates are kept separate: a verified historical record is not automatically proof of current availability after its validity date or review date has passed. Consumers must visibly treat expired or review-due records as requiring reconfirmation. Company emergency coverage must be recorded explicitly and must not be inferred from a provider's existence or a personal travel arrangement.
+
+No actual helicopter provider, 24-hour contract, emergency number, coverage commitment or activation procedure is pre-seeded or asserted. The outstanding claimed 24-hour helicopter evacuation contract remains unconfirmed until documentary and provider confirmation is recorded.
