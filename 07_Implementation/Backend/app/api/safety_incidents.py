@@ -352,6 +352,26 @@ def transition_safety_incident(
         raise HTTPException(status_code=422, detail="Transition event cannot precede the incident report.")
 
     if payload.new_status == "resolved":
+        latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+        if latest_event_at is not None and payload.event_at < latest_event_at:
+            raise HTTPException(status_code=422, detail="Resolution timestamp cannot precede the latest incident timeline event.")
+        actions = db.scalars(select(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.incident_id == incident_id,
+        ).order_by(SafetyIncidentAction.id)).all()
+        for action in actions:
+            if action.status != "completed":
+                raise HTTPException(status_code=409, detail=f"Corrective action {action.id} must be completed before the incident can be resolved.")
+            latest_verification = db.scalar(select(SafetyIncidentActionVerification).where(
+                SafetyIncidentActionVerification.company_id == company_id,
+                SafetyIncidentActionVerification.incident_id == incident_id,
+                SafetyIncidentActionVerification.action_id == action.id,
+            ).order_by(SafetyIncidentActionVerification.verified_at.desc(), SafetyIncidentActionVerification.id.desc()).limit(1))
+            if latest_verification is None or latest_verification.outcome != "effective":
+                raise HTTPException(status_code=409, detail=f"Corrective action {action.id} requires a latest independent effectiveness verification with outcome effective before the incident can be resolved.")
         incident.resolved_at = payload.event_at
         incident.resolution_notes = payload.resolution_notes
         event_type = "resolved"
