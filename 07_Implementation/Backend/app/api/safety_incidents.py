@@ -533,6 +533,8 @@ def transition_safety_incident_action(
     if payload.event_at < action.created_at or (latest_event_at is not None and payload.event_at < latest_event_at):
         raise HTTPException(status_code=422, detail="Corrective action event cannot precede its creation or the latest incident timeline event.")
     action.status = payload.new_status
+    if payload.new_status == "cancelled":
+        action.cancellation_reason = payload.cancellation_reason
     if payload.new_status == "completed":
         action.completed_at = payload.event_at
         action.completion_notes = payload.completion_notes
@@ -545,7 +547,7 @@ def transition_safety_incident_action(
         event_type=event_type,
         event_at=payload.event_at,
         recorded_by_user_id=auth.user.id,
-        details=f"{payload.details} (corrective action {action.id}: {action.title}; {previous_status} -> {payload.new_status})",
+        details=f"{payload.details} (corrective action {action.id}: {action.title}; {previous_status} -> {payload.new_status})" + (f" Cancellation reason: {payload.cancellation_reason}" if payload.new_status == "cancelled" else ""),
     ))
     record_audit_event(
         db,
@@ -554,7 +556,7 @@ def transition_safety_incident_action(
         action="safety_incident.corrective_action_status_changed",
         entity_type="safety_incident_action",
         entity_id=action.id,
-        details={"incident_id": str(incident_id), "previous_status": previous_status, "new_status": payload.new_status},
+        details={"incident_id": str(incident_id), "previous_status": previous_status, "new_status": payload.new_status, "cancellation_reason": payload.cancellation_reason if payload.new_status == "cancelled" else None},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
