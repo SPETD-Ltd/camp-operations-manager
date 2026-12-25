@@ -1090,3 +1090,63 @@ def test_safety_incident_overdue_corrective_action_register_is_scoped_and_exclud
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.id == employee_id))
         db.commit()
+
+
+def test_safety_incident_corrective_action_cancellation_requires_and_preserves_reason(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"CANCEL-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Action", last_name="Owner", is_active=True,
+        ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident = client.post(base, json={
+        "incident_code": f"INC-CANCEL-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "workplace",
+        "severity": "moderate", "description": "Cancellation reason regression incident.",
+    }, headers=api_context["headers"])
+    assert incident.status_code == 201, incident.text
+    incident_id = uuid.UUID(incident.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action = client.post(actions_url, json={
+        "title": "Install temporary barrier", "description": "Install a temporary barrier around the hazard.",
+        "assigned_to_employee_id": str(employee_id), "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Create temporary barrier action.",
+    }, headers=api_context["headers"])
+    assert action.status_code == 201, action.text
+    action_id = uuid.UUID(action.json()["id"])
+    transition_url = f"{actions_url}/{action_id}/transitions"
+    missing_reason = client.post(transition_url, json={
+        "new_status": "cancelled", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Cancel the action without a reason.",
+    }, headers=api_context["headers"])
+    assert missing_reason.status_code == 422, missing_reason.text
+    reason = "The hazard was eliminated by an independently approved permanent redesign; this temporary barrier is no longer required."
+    cancelled = client.post(transition_url, json={
+        "new_status": "cancelled", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Cancel the superseded temporary control.", "cancellation_reason": reason,
+    }, headers=api_context["headers"])
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["cancellation_reason"] == reason
+    terminal = client.post(transition_url, json={
+        "new_status": "in_progress", "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Attempt to reopen a cancelled action.",
+    }, headers=api_context["headers"])
+    assert terminal.status_code == 409, terminal.text
+    events = client.get(f"{base}/{incident_id}/events", headers=api_context["headers"])
+    assert events.status_code == 200, events.text
+    assert any("Cancellation reason:" in event["details"] and reason in event["details"] for event in events.json())
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
