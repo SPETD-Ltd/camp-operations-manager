@@ -1544,6 +1544,12 @@ Approval is a separate controlled action and requires an authenticated company m
 This register does not invent or approve any fire, tsunami, evacuation route, assembly point, response capability or emergency responsibility. In particular, incomplete fire and tsunami arrangements remain draft until the actual procedure, routes, resources, responsibilities and validation evidence have been established and formally approved. Draft content must be visibly distinguished from approved instructions by consuming applications.
 
 
+### Emergency evacuation activation and cost classification
+
+Each evacuation request, activation, cancellation, refusal, non-activation or completion may be recorded as an append-only incident timeline event. Every entry explicitly distinguishes company emergency evacuation, personal/non-company travel and other authorised arrangements. It records the event status and timezone-aware event timestamp, provider or arrangement where known, service reference, activation confirmation reference, cost treatment, optional cost reference and factual details.
+
+A request is not an activation. A record marked activated or completed requires the actual provider/arrangement and a durable confirmation reference. Cost treatment must agree with the travel classification; personal/non-company travel cannot be classified as a company emergency cost. Company emergency costs may remain pending classification until supported by evidence. This log does not assert that a contract, provider, aircraft, landing zone, route or service is available or suitable. It records only the arrangement and confirmation actually evidenced. The API is company-scoped, permission-controlled, audited and append-only; event timestamps cannot precede the incident or latest timeline event.
+
 ### Incident emergency action and response history
 
 An incident may record each factual emergency action taken as a separate append-only timeline event. Records capture the action category and description, timezone-aware action timestamp, concise people-affected summary, explicit people-accountability state, responsible management contact where recorded, evacuation/assistance/transport arrangements actually undertaken, evidence reference and follow-up. People-accountability states distinguish not assessed, all accounted for, people unaccounted for and not applicable. A summary is required when people remain unaccounted for.
