@@ -36,19 +36,21 @@ def upgrade() -> None:
     op.create_index("ix_safety_incident_finding_timeline", "safety_incident_findings", ["company_id", "incident_id", "recorded_at", "id"])
     op.execute("""
         CREATE FUNCTION prevent_safety_incident_finding_mutation()
-        RETURNS trigger LANGUAGE plpgsql AS $$
+        RETURNS trigger LANGUAGE plpgsql AS $
         BEGIN
             RAISE EXCEPTION 'Safety incident findings are append-only';
         END;
-        $$;
+        $
+    """)
+    op.execute("""
         CREATE TRIGGER trg_safety_incident_findings_append_only
         BEFORE UPDATE OR DELETE ON safety_incident_findings
-        FOR EACH ROW EXECUTE FUNCTION prevent_safety_incident_finding_mutation();
+        FOR EACH ROW EXECUTE FUNCTION prevent_safety_incident_finding_mutation()
     """)
     op.drop_constraint("ck_safety_incident_event_type", "safety_incident_events", type_="check")
     op.create_check_constraint(
         "ck_safety_incident_event_type", "safety_incident_events",
-        "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'investigation_finding_recorded', 'resolved', 'closed')",
+        "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'resolved', 'closed')",
     )
 
 
