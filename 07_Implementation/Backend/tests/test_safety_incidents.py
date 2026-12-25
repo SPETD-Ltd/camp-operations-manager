@@ -169,6 +169,13 @@ def test_safety_incident_assignment_changes_are_company_scoped_and_append_only(a
     }, headers=api_context["headers"])
     assert duplicate.status_code == 409
 
+    backdated = client.post(f"{base}/{incident_id}/assignment", json={
+        "assigned_to_employee_id": str(employee_ids[0]),
+        "event_at": (now + timedelta(seconds=30)).isoformat(),
+        "details": "Backdated assignment must be rejected.",
+    }, headers=api_context["headers"])
+    assert backdated.status_code == 422
+
     with SessionLocal() as db:
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(
