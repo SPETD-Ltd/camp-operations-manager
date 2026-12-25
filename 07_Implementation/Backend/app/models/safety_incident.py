@@ -217,7 +217,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
@@ -366,4 +366,33 @@ class SafetyIncidentActionAssignmentEvent(Base):
     new_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     details: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyIncidentActionDueDateRevision(Base):
+    """Append-only record of a corrective action due-date change."""
+    __tablename__ = "safety_incident_action_due_date_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["action_id", "company_id", "incident_id"],
+            ["safety_incident_actions.id", "safety_incident_actions.company_id", "safety_incident_actions.incident_id"],
+            name="fk_safety_incident_action_due_revision_action_scope",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_action_due_revision_actor_membership",
+        ),
+        CheckConstraint("previous_due_at <> new_due_at", name="ck_safety_incident_action_due_revision_changed"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_safety_incident_action_due_revision_reason_nonempty"),
+        Index("ix_safety_incident_action_due_revision_timeline", "company_id", "incident_id", "action_id", "revised_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    new_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)

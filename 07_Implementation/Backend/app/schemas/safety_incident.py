@@ -447,3 +447,38 @@ class SafetyIncidentInvestigationConclusionRead(BaseModel):
     limitations: str
     recorded_at: datetime
     recorded_by_user_id: UUID
+
+
+class SafetyIncidentActionDueDateRevisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_due_at: datetime
+    revised_at: datetime
+    reason: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("new_due_at", "revised_at")
+    @classmethod
+    def require_due_revision_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Due-date revision timestamps must include a timezone")
+        return value
+
+    @field_validator("reason")
+    @classmethod
+    def clean_due_revision_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A reason is required for a due-date revision")
+        return value
+
+
+class SafetyIncidentActionDueDateRevisionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    action_id: UUID
+    previous_due_at: datetime
+    new_due_at: datetime
+    revised_at: datetime
+    reason: str
+    recorded_by_user_id: UUID

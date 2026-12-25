@@ -3163,3 +3163,23 @@ A completed design does not automatically mean the software has been implemented
 - Focused guarded validation: `APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_corrective_action_reassignment_is_scoped_and_append_only -q`.
 - Result: **1 passed, 11 deselected in 6.01s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Corrected a literal escaped-newline syntax defect in the API import block during validation; final focused test is green.
+
+
+## 25 December 2026 — Corrective action due-date revision history
+
+- Added controlled due-date revisions for open and in-progress safety incident corrective actions.
+- Each revision preserves the previous and new due timestamps, revision timestamp, mandatory reason and recording member in an append-only, company/action/incident-scoped history.
+- The current due date, revision row, incident timeline event and audit event are committed atomically.
+- Resolved/closed incidents, completed/cancelled actions, unchanged due dates and out-of-chronology revisions are rejected.
+- Added focused regression coverage for successful revision, current due-date update, duplicate rejection, history listing and database-enforced append-only protection.
+- Migration: `d3a7c9e1b520` (down revision `c8e4a1d7b290`).
+- Validation: awaiting focused local test.
+
+
+## 25 December 2026 — Corrective action due-date revision history validated
+
+- Focused guarded local test: `tests/test_safety_incidents.py -k safety_incident_corrective_action_due_date_revisions_are_scoped_and_append_only -q`.
+- Result: **1 passed, 12 deselected in 6.62s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- The timezone-normalized assertions and dependent-record cleanup were corrected before this successful run.
+- Migration `d3a7c9e1b520` is applied locally; feature branch head: `8659059354518982687433c685cdb6a00dedd4c9`.
+- Draft PR #306 remains open and unmerged, based on `feat/safety-incident-corrective-action-assignment-history`.
