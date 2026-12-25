@@ -15,6 +15,7 @@ from app.models import (
     SafetyIncident,
     SafetyIncidentAction,
     SafetyIncidentEvent,
+    SafetyIncidentFinding,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -23,6 +24,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
     SafetyIncidentEventRead,
+    SafetyIncidentFindingCreate,
+    SafetyIncidentFindingRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -510,3 +513,92 @@ def transition_safety_incident_action(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.post("/{incident_id}/findings", response_model=SafetyIncidentFindingRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_finding(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentFindingCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ).with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status not in {"under_investigation", "action_assigned", "monitoring"}:
+        raise HTTPException(status_code=409, detail="Investigation findings can only be recorded while the incident is under investigation or monitoring.")
+    if payload.event_at < incident.reported_at:
+        raise HTTPException(status_code=422, detail="Finding event cannot precede the incident report.")
+    if payload.observed_at is not None and payload.observed_at < incident.occurred_at:
+        raise HTTPException(status_code=422, detail="Finding observation cannot precede the incident occurrence.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1)
+    )
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Finding event cannot precede the latest incident timeline event.")
+    finding = SafetyIncidentFinding(
+        company_id=company_id,
+        incident_id=incident_id,
+        finding_type=payload.finding_type,
+        statement=payload.statement,
+        source_person=payload.source_person,
+        observed_at=payload.observed_at,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(finding)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="investigation_finding_recorded",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (finding {finding.id}: {payload.finding_type})",
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.investigation_finding_recorded",
+        entity_type="safety_incident_finding",
+        entity_id=finding.id,
+        details={"incident_id": str(incident_id), "finding_type": payload.finding_type},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(finding)
+        return finding
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/findings", response_model=list[SafetyIncidentFindingRead])
+def list_safety_incident_findings(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    return db.scalars(
+        select(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        ).order_by(SafetyIncidentFinding.recorded_at, SafetyIncidentFinding.id)
+    ).all()
