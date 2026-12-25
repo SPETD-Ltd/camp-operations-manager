@@ -1150,3 +1150,71 @@ def test_safety_incident_corrective_action_cancellation_requires_and_preserves_r
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_incident_corrective_action_completion_requires_active_company_employee_attribution(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    completing_employee_id = uuid.uuid4()
+    inactive_employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add_all([
+            Employee(
+                id=completing_employee_id, company_id=company_id,
+                employee_number=f"COMPLETE-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Completion", last_name="Worker", is_active=True,
+            ),
+            Employee(
+                id=inactive_employee_id, company_id=company_id,
+                employee_number=f"INACTIVE-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Inactive", last_name="Worker", is_active=False,
+            ),
+        ])
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident = client.post(base, json={
+        "incident_code": f"INC-COMPLETE-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(completing_employee_id), "category": "workplace",
+        "severity": "moderate", "description": "Completion attribution regression incident.",
+    }, headers=api_context["headers"])
+    assert incident.status_code == 201, incident.text
+    incident_id = uuid.UUID(incident.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action = client.post(actions_url, json={
+        "title": "Replace damaged guardrail", "description": "Replace and inspect the damaged guardrail.",
+        "assigned_to_employee_id": str(completing_employee_id), "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign guardrail replacement.",
+    }, headers=api_context["headers"])
+    assert action.status_code == 201, action.text
+    action_id = uuid.UUID(action.json()["id"])
+    transition_url = f"{actions_url}/{action_id}/transitions"
+    missing_actor = client.post(transition_url, json={
+        "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Complete without identifying the worker.", "completion_notes": "Guardrail replaced and inspected.",
+    }, headers=api_context["headers"])
+    assert missing_actor.status_code == 422, missing_actor.text
+    inactive_actor = client.post(transition_url, json={
+        "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Attempt completion with inactive employee.", "completion_notes": "Guardrail replaced and inspected.",
+        "completed_by_employee_id": str(inactive_employee_id),
+    }, headers=api_context["headers"])
+    assert inactive_actor.status_code == 404, inactive_actor.text
+    completed = client.post(transition_url, json={
+        "new_status": "completed", "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Complete guardrail replacement.", "completion_notes": "Guardrail replaced, fasteners torqued and area inspected.",
+        "completed_by_employee_id": str(completing_employee_id),
+    }, headers=api_context["headers"])
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["completed_by_employee_id"] == str(completing_employee_id)
+    assert completed.json()["completion_notes"] == "Guardrail replaced, fasteners torqued and area inspected."
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id.in_([completing_employee_id, inactive_employee_id]), Employee.company_id == company_id))
+        db.commit()
