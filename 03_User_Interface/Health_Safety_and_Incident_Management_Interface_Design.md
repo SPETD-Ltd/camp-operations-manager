@@ -1368,3 +1368,8 @@ The safety dashboard obtains a company-scoped summary of total and unresolved in
 ### Safety dashboard unresolved incident aging
 
 The safety dashboard should make unresolved reports harder to overlook by showing aging groups based on the time the report was received: less than one day, one to less than seven days, seven to less than thirty days, and thirty days or more. It should also show the age of the oldest unresolved report. Resolved and closed matters are excluded from these indicators. The values are operational summaries only and do not change incident status or hide older unresolved hazards.
+
+
+### Safety dashboard corrective-action oversight
+
+The safety dashboard should make outstanding corrective work visible by showing the total open workload, separating open from in-progress actions, highlighting overdue actions and actions due within seven days, and identifying unassigned actions. Only outstanding work attached to unresolved incidents contributes to these indicators. Completed or cancelled actions and actions belonging to resolved or closed incidents must not inflate the outstanding workload. The dashboard indicators are summaries; users open the underlying corrective-action records to review details and take action.
