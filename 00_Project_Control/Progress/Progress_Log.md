@@ -396,3 +396,13 @@
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Approval remains explicit and evidence-backed; draft procedures are not operational instructions. No real emergency arrangements or capabilities are invented.
 - Green checkpoint accepted; no retest required. Draft PR remains open and unmerged.
+
+
+## 26 December 2026 — Incident emergency-contact notification history (implementation checkpoint)
+
+- Branch: `feat/safety-incident-emergency-action-log`; base: `feat/safety-emergency-response-procedure-register`.
+- Added a company-scoped API to record each emergency contact notification as an append-only incident timeline event and retrieve the notification history.
+- Records capture contact name, organisation, optional non-sensitive contact reference, communication method, outcome, timezone-aware notification timestamp and factual details. Recording requires incident-management permission; retrieval requires incident-read permission.
+- Notification timestamps cannot precede incident occurrence or the latest incident timeline event. The record documents contact attempts/results only and does not imply provider acceptance, service activation or evacuation availability. Telephone numbers and clinical details are not duplicated.
+- Added migration `b4c8d2e6f190` to permit the new timeline event type, schema validation, audit events and focused API regression coverage.
+- Focused guarded local migration upgrade and test pending.
