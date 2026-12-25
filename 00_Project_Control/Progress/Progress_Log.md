@@ -122,3 +122,12 @@
 - Added case-insensitive substring search across incident code and factual description. Input is trimmed, constrained to 2–100 non-whitespace characters, and safely treats SQL wildcard characters as literal search content.
 - Search composes with the existing company-scoped register filters and bounded pagination.
 - Added focused regression coverage for code search, description search, case-insensitivity, whitespace handling and validation. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety incident register text search validated (GREEN)
+
+- Branch: `feat/safety-incident-register-text-search`; base: `feat/safety-incident-register-attribution-filters`; draft PR #317.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_register_text_search_is_case_insensitive_and_company_scoped -q`.
+- Result: **1 passed, 22 deselected in 7.23s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #317 remains open and unmerged. Green checkpoint accepted; no retest required.
