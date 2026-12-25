@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import (
+    AuthorisationDefinition,
     Employee,
+    EmployeeOperationalAuthorisation,
+    MachineryType,
+    MachineryTypeAuthorisationRequirement,
     MachineryAsset,
     Project,
     ProjectLocation,
@@ -433,6 +437,58 @@ def get_safety_incident_dashboard_summary(
         )
     ) or 0
 
+    machinery_authorisation_definition_ids = select(
+        MachineryTypeAuthorisationRequirement.authorisation_definition_id
+    ).join(
+        MachineryType,
+        (MachineryType.id == MachineryTypeAuthorisationRequirement.machinery_type_id)
+        & (MachineryType.company_id == MachineryTypeAuthorisationRequirement.company_id),
+    ).where(
+        MachineryTypeAuthorisationRequirement.company_id == company_id,
+        MachineryTypeAuthorisationRequirement.is_required.is_(True),
+        MachineryType.requires_operator_authorisation.is_(True),
+        AuthorisationDefinition.id == MachineryTypeAuthorisationRequirement.authorisation_definition_id,
+    )
+    suspended_machinery_authorisation_rows = db.execute(
+        select(
+            AuthorisationDefinition.code,
+            AuthorisationDefinition.name,
+            func.count(EmployeeOperationalAuthorisation.id),
+        )
+        .join(
+            EmployeeOperationalAuthorisation,
+            (EmployeeOperationalAuthorisation.authorisation_definition_id == AuthorisationDefinition.id)
+            & (EmployeeOperationalAuthorisation.company_id == AuthorisationDefinition.company_id),
+        )
+        .where(
+            AuthorisationDefinition.company_id == company_id,
+            AuthorisationDefinition.scope_type == "equipment_type",
+            AuthorisationDefinition.id.in_(machinery_authorisation_definition_ids),
+            EmployeeOperationalAuthorisation.status == "suspended",
+            EmployeeOperationalAuthorisation.effective_start_date <= assessment_at.date(),
+            or_(
+                EmployeeOperationalAuthorisation.expiry_date.is_(None),
+                EmployeeOperationalAuthorisation.expiry_date >= assessment_at.date(),
+            ),
+        )
+        .group_by(AuthorisationDefinition.code, AuthorisationDefinition.name)
+        .order_by(
+            func.count(EmployeeOperationalAuthorisation.id).desc(),
+            AuthorisationDefinition.code.asc(),
+        )
+    ).all()
+    suspended_machinery_authorisations = {
+        "total": sum(count for _, _, count in suspended_machinery_authorisation_rows),
+        "by_authorisation": [
+            {
+                "authorisation_code": code,
+                "authorisation_name": name,
+                "count": count,
+            }
+            for code, name, count in suspended_machinery_authorisation_rows
+        ],
+    }
+
     corrective_action_counts = {
         "outstanding": len(action_rows),
         "open": 0,
@@ -466,6 +522,7 @@ def get_safety_incident_dashboard_summary(
         "critical_active_hazards": critical_active_hazards,
         "active_stop_work_actions": active_stop_work_actions,
         "active_operational_restrictions": active_restrictions,
+        "suspended_machinery_authorisations": suspended_machinery_authorisations,
         "incident_category_trends": incident_category_trends,
         "incident_location_trends": incident_location_trends,
         "corrective_actions": corrective_action_counts,
