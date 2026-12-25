@@ -1787,7 +1787,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
 
 
-def test_safety_incident_register_category_and_attribution_filters_are_company_scoped(api_context):
+def test_safety_incident_register_category_and_attribution_filters(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
     reporter_one, reporter_two, assignee_one, assignee_two = [uuid.uuid4() for _ in range(4)]
