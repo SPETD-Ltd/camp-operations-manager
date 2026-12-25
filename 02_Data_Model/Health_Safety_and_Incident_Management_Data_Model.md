@@ -1439,3 +1439,8 @@ Completing a corrective action requires the identity of an active employee in th
 ### Corrective action progress updates
 
 Open and in-progress corrective actions support a chronological progress log. Each update records a concise work summary, optional blockers and next steps, the reporting employee, timestamp and recording company member. Reporting employees must be active and belong to the incident's company. Updates are rejected for completed or cancelled actions and for resolved or closed incidents, and timestamps cannot precede action creation or the latest incident timeline event. Progress history is append-only at the database level and each entry is also recorded in the incident timeline and audit log. Progress reporting does not itself change the action status, due date or completion evidence.
+
+
+### Corrective action resolution gate
+
+An incident with one or more corrective actions can be resolved only after every action is completed and its latest independent effectiveness verification has the outcome `effective`. Missing verification, an `ineffective` result or `requires_follow_up` blocks resolution until a later effective assessment is recorded. Incidents without corrective actions retain the existing resolution workflow. Resolution timestamps must not precede the latest incident timeline event. This gate does not automatically close the incident.
