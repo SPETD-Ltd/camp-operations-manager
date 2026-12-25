@@ -114,3 +114,11 @@
 - Result: **1 passed, 21 deselected in 7.51s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #316 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Safety incident register text search (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-text-search`; base: `feat/safety-incident-register-attribution-filters`.
+- Added case-insensitive substring search across incident code and factual description. Input is trimmed, constrained to 2–100 non-whitespace characters, and safely treats SQL wildcard characters as literal search content.
+- Search composes with the existing company-scoped register filters and bounded pagination.
+- Added focused regression coverage for code search, description search, case-insensitivity, whitespace handling and validation. No migration required. Focused guarded local validation pending.
