@@ -3144,3 +3144,11 @@ A completed design does not automatically mean the software has been implemented
 - Added company/incident/action composite scope constraints, audit and timeline events, read/create APIs, database mutation protection and focused regression coverage.
 - Migration: `b6d9e2f4a810`, down revision `a4c8e2d6f190`.
 - Focused guarded validation pending.
+
+
+## 25 December 2026 — Corrective action effectiveness verification (GREEN)
+
+- Branch: `feat/safety-incident-corrective-action-effectiveness-verification`; base: `feat/safety-incident-investigation-conclusions`; draft PR #304.
+- Focused validation: `APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q`.
+- Result: **4 passed in 9.10s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted. No retest required.
