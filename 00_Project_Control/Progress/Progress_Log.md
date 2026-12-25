@@ -3193,3 +3193,10 @@ A completed design does not automatically mean the software has been implemented
 - Does not mutate action/incident records or send notifications; notification delivery remains a separate communications workflow.
 - Added focused coverage for overdue versus future actions and rejection of timezone-naive assessment timestamps.
 - No migration required. Focused local validation pending.
+
+
+## 25 December 2026 — Overdue safety corrective action register validated
+
+- Focused guarded local test: `tests/test_safety_incidents.py -k safety_incident_overdue_corrective_action_register_is_scoped_and_excludes_terminal_records -q`.
+- Result: **1 passed, 13 deselected in 6.95s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Green checkpoint accepted; no retest required.
