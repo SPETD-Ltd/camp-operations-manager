@@ -931,6 +931,8 @@ The dashboard should highlight:
 - Emergency events.
 - Active stop-work restrictions.
 - Suspended machinery or operator authorisations.
+
+The dashboard derives this indicator from the central DM-018 employee operational authorisation records. It counts only currently effective suspended authorisations for required operator authorisations on active machinery types, grouped by authorisation definition. It must not create a duplicate authorisation register, expose individual employee details in the aggregate, or grant, suspend or restore an authorisation itself.
 - Overdue urgent corrective actions.
 - Unresolved high-risk matters.
 - Emergency arrangements requiring review.

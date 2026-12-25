@@ -93,6 +93,8 @@ It should display:
 - Work stoppages.
 - Restricted equipment or work areas.
 - Suspended authorisations.
+
+The dashboard should show the current total of suspended machinery operator authorisations, grouped by authorisation type. It must use the central employee authorisation records, avoid exposing employee details in the summary, and provide access to the authorised underlying records. Dashboard visibility does not itself permit suspension or restoration.
 - Outstanding corrective actions.
 - Important safety instructions.
 - Emergency information.
