@@ -520,6 +520,9 @@ def api_context():
         db.execute(delete(Position).where(Position.company_id == company_id))
         db.execute(delete(Department).where(Department.company_id == company_id))
         db.execute(delete(Site).where(Site.company_id == company_id))
+        # Remove safety incident timeline rows and parents before their reporter employees.
+        db.execute(text("DELETE FROM safety_incident_events WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("DELETE FROM safety_incidents WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(
             delete(Employee).where(Employee.company_id == company_id)
         )
