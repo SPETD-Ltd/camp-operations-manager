@@ -546,6 +546,8 @@ def reassign_safety_incident_action(
     ).with_for_update())
     if action is None:
         raise HTTPException(status_code=404, detail="Corrective action not found.")
+    if incident.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="Corrective actions cannot be reassigned on a resolved or closed incident.")
     if action.status not in {"open", "in_progress"}:
         raise HTTPException(status_code=409, detail="Only open or in-progress corrective actions can be reassigned.")
     if payload.event_at < action.created_at:
