@@ -98,3 +98,19 @@
 - Result: **1 passed, 20 deselected in 6.42s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #315 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Safety incident register category and attribution filters (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-attribution-filters`; base: `feat/safety-incident-register-date-filters`.
+- Added exact category, reporting employee and assigned employee filters to the company-scoped incident register. These compose with existing status, severity, machinery asset and timestamp filters.
+- Added focused regression coverage for each new filter. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety incident register category and attribution filters validated (GREEN)
+
+- Branch: `feat/safety-incident-register-attribution-filters`; base: `feat/safety-incident-register-date-filters`; draft PR #316.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_register_category_and_attribution_filters -q`.
+- Result: **1 passed, 21 deselected in 7.51s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #316 remains open and unmerged. Green checkpoint accepted; no retest required.

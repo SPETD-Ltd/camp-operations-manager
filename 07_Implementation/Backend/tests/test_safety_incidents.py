@@ -1784,3 +1784,68 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_incident_register_category_and_attribution_filters(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_one, reporter_two, assignee_one, assignee_two = [uuid.uuid4() for _ in range(4)]
+    incident_one, incident_two = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    with SessionLocal() as db:
+        db.add_all([
+            Employee(
+                id=employee_id, company_id=company_id,
+                employee_number=f"REG-FILTER-{uuid.uuid4().hex[:8].upper()}",
+                first_name="Register", last_name=f"Person{i}", is_active=True,
+            )
+            for i, employee_id in enumerate([reporter_one, reporter_two, assignee_one, assignee_two])
+        ])
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_one, company_id=company_id,
+                incident_code=f"INC-REG-FILTER-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now + timedelta(minutes=1),
+                reported_by_employee_id=reporter_one, assigned_to_employee_id=assignee_one,
+                category="machinery", severity="high", status="reported",
+                description="Machinery incident for register filtering.",
+                created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=incident_two, company_id=company_id,
+                incident_code=f"INC-REG-FILTER-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now + timedelta(minutes=2), reported_at=now + timedelta(minutes=3),
+                reported_by_employee_id=reporter_two, assigned_to_employee_id=assignee_two,
+                category="workplace", severity="moderate", status="reported",
+                description="Workplace incident for register filtering.",
+                created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    checks = [
+        ({"category": "machinery"}, incident_one, incident_two),
+        ({"reported_by_employee_id": str(reporter_two)}, incident_two, incident_one),
+        ({"assigned_to_employee_id": str(assignee_one)}, incident_one, incident_two),
+    ]
+    for params, included_id, excluded_id in checks:
+        response = client.get(base, params=params, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+        result_ids = {uuid.UUID(item["id"]) for item in response.json()}
+        assert included_id in result_ids
+        assert excluded_id not in result_ids
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_([incident_one, incident_two]),
+        ))
+        db.execute(delete(Employee).where(
+            Employee.company_id == company_id,
+            Employee.id.in_([reporter_one, reporter_two, assignee_one, assignee_two]),
+        ))
+        db.commit()
