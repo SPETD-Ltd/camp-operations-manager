@@ -1373,3 +1373,8 @@ The safety dashboard should make unresolved reports harder to overlook by showin
 ### Safety dashboard corrective-action oversight
 
 The safety dashboard should make outstanding corrective work visible by showing the total open workload, separating open from in-progress actions, highlighting overdue actions and actions due within seven days, and identifying unassigned actions. Only outstanding work attached to unresolved incidents contributes to these indicators. Completed or cancelled actions and actions belonging to resolved or closed incidents must not inflate the outstanding workload. The dashboard indicators are summaries; users open the underlying corrective-action records to review details and take action.
+
+
+### Safety dashboard operational hazard controls
+
+The safety dashboard summary includes active hazards, critical active hazards, active stop-work actions and active operational restrictions. These figures must remain visible until the corresponding records reach their documented terminal states. Dashboard counts are oversight indicators; they do not themselves clear restrictions or authorise work to resume.
