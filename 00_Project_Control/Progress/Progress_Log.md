@@ -345,3 +345,13 @@
 - Added company-scoped list/create/verify endpoints, audit events, migration `7c4e1a9d2b60`, and regression coverage for coordinate pairing, unverified defaults, listing and operator-confirmation requirements.
 - No real landing location or operator approval is seeded or asserted. The beach remains unapproved until the evacuation operator confirms suitability.
 - Focused guarded local validation pending; apply migrations before testing.
+
+
+## 26 December 2026 — Emergency landing-zone reference register validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-register`; base: `feat/safety-emergency-reference-register`.
+- Applied migration `7c4e1a9d2b60` successfully using `APP_ENV=development alembic upgrade heads` after sourcing `.env.test`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zones_require_operator_confirmation_and_do_not_infer_suitability -q`.
+- Result: **1 passed, 35 deselected in 11.08s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No real landing location or operator approval is seeded or asserted. Green checkpoint accepted; no retest required.
