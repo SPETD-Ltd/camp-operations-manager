@@ -364,3 +364,14 @@
 - New records remain unverified. Verification requires authenticated company membership, timezone-aware evidence, provider identity, service reference, named provider representative, durable provider confirmation reference and explicit activation instructions; database constraints enforce the evidence set.
 - Added company-scoped list/create/verify API endpoints, audit events, migration `8d2f6a1c4e90` and focused regression coverage. No real provider, contract, emergency number or 24-hour availability is asserted.
 - Focused guarded local validation pending; apply migrations before testing.
+
+
+## 26 December 2026 — Emergency evacuation arrangement register validated (GREEN)
+
+- Branch: `feat/safety-emergency-evacuation-arrangements`; base: `feat/safety-emergency-landing-zone-register`.
+- Applied migration `8d2f6a1c4e90` successfully from `7c4e1a9d2b60`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope -q`.
+- Result: **1 passed, 36 deselected in 7.44s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No real provider, contract, emergency number or 24-hour availability is asserted. Green checkpoint accepted; no retest required.
+- Draft PR remains open and unmerged.
