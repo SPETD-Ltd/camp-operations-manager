@@ -66,7 +66,7 @@
 
 - Branch: `feat/safety-incident-controlled-reopening`; base: `feat/safety-incident-formal-closure-review` (draft PR to be created after implementation).
 - Added a controlled transition from closed back to under investigation. Reopening requires a non-empty reason and a timestamp that follows the latest incident timeline event; the reason is preserved in the append-only timeline and audit record.
-- A reopened incident must pass the existing formal investigation conclusion and corrective-action resolution gates again. A new closure review is required for every subsequent closure cycle; prior reviews remain immutable history, and the read endpoint returns the latest review.
+- A reopened incident must record a fresh formal investigation conclusion before it can be resolved again, and must pass corrective-action completion and effectiveness gates again. A fresh closure review is required for every subsequent closure cycle; prior conclusions and reviews remain immutable history, and read endpoints return the latest records.
 - Removed the one-review-per-incident uniqueness restriction and added the `reopened` timeline event type through migration `c4e8a1d7b291` (down revision `b8d3e6f1a920`).
 - Added regression coverage for missing reopening reason, successful reopening, mandatory fresh closure review, latest-review retrieval and a subsequent reclosure.
 - Focused guarded local validation pending.
