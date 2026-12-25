@@ -275,3 +275,22 @@ class SafetyEmergencyResponseProcedureRead(BaseModel):
     approval_evidence: str | None
     approval_reference: str | None
     created_by_user_id: UUID
+
+
+class SafetyEmergencyEvacuationArrangementStatusRead(BaseModel):
+    """Date-aware record currency; never a statement of live provider availability."""
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    arrangement_type: str
+    arrangement_name: str
+    verification_status: str
+    verification_currency: Literal[
+        "unverified", "retired", "review_required", "expired", "review_due",
+        "verified_not_past_recorded_dates",
+    ]
+    as_of_date: date
+    valid_until: date | None
+    review_due_date: date | None
+    availability_confirmed: Literal[False] = False
+
