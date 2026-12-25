@@ -3200,3 +3200,20 @@ A completed design does not automatically mean the software has been implemented
 - Focused guarded local test: `tests/test_safety_incidents.py -k safety_incident_overdue_corrective_action_register_is_scoped_and_excludes_terminal_records -q`.
 - Result: **1 passed, 13 deselected in 6.95s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Corrective action cancellation reason implementation
+
+- Require a specific cancellation reason when a safety corrective action is cancelled.
+- Preserve the reason on the terminal action record and include it in the incident timeline and audit event.
+- Enforce cancellation evidence with a database check constraint; existing historical cancellations receive an explicit legacy marker during migration rather than an invented reason.
+- Added focused API regression coverage for missing reason rejection, reason preservation, timeline traceability and terminal-state enforcement.
+- Focused local validation pending.
+
+## 25 December 2026 — Corrective action cancellation reason validated (GREEN)
+
+- Focused guarded local validation: `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_corrective_action_cancellation_requires_and_preserves_reason -q`.
+- Result: **1 passed, 14 deselected in 6.85s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Migration `e4b7c9d2a610` applied successfully. Draft PR #308 remains open and unmerged.
+- Green checkpoint accepted; no retest required.

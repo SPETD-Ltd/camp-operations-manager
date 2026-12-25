@@ -111,6 +111,7 @@ class SafetyIncidentAction(TimestampMixin, Base):
         CheckConstraint("length(trim(title)) > 0", name="ck_safety_incident_action_title_nonempty"),
         CheckConstraint("length(trim(description)) > 0", name="ck_safety_incident_action_description_nonempty"),
         CheckConstraint("status != 'completed' OR (completed_at IS NOT NULL AND completion_notes IS NOT NULL AND length(trim(completion_notes)) > 0)", name="ck_safety_incident_action_completion_evidence"),
+        CheckConstraint("status != 'cancelled' OR (cancellation_reason IS NOT NULL AND length(trim(cancellation_reason)) > 0)", name="ck_safety_incident_action_cancellation_evidence"),
         Index("ix_safety_incident_action_company_incident_status", "company_id", "incident_id", "status"),
         Index("ix_safety_incident_action_due", "company_id", "status", "due_at"),
     )
@@ -124,6 +125,7 @@ class SafetyIncidentAction(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="open")
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completion_notes: Mapped[str | None] = mapped_column(Text)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
