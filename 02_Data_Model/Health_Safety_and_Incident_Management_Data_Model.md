@@ -1464,3 +1464,8 @@ A closed safety incident may be reopened only through an explicit transition bac
 ### Safety incident register date filters
 
 The company-scoped incident register supports inclusive lower and upper timestamp bounds for both occurrence time and report time. Each supplied bound must include a timezone, and each lower bound must not exceed its corresponding upper bound. Filters are applied to the stored occurrence and report timestamps without changing incident chronology, reconstructing local dates or modifying records. Existing company scope, status/severity/asset filters and bounded pagination remain in force.
+
+
+### Safety incident register category and attribution filters
+
+The company-scoped incident register supports exact category filtering and separate reporter and assigned-investigator employee filters. These filters may be combined with the existing severity, status, machinery asset and occurrence/report timestamp filters. All results remain restricted to the requested company and retain bounded pagination.
