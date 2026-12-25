@@ -1343,6 +1343,10 @@ Any inconsistency should be referred to the relevant requirements, architecture 
 The incident register supports separate inclusive date-time ranges for when an incident occurred and when it was reported. Users should be able to set either range independently. Date-time values must retain their timezone, and reversed ranges should be rejected with a clear validation message. Filtering is read-only and does not change incident records or their timeline.
 
 
+### Incident register text search
+
+Users should be able to search the incident register by a case-insensitive text fragment appearing in either the incident reference/code or the incident description. Leading and trailing whitespace should be ignored. Search terms must contain at least two non-whitespace characters and be limited to 100 characters. Text search should compose with category, responsibility, status, severity, machinery asset and date-time filters while preserving company scope and read-only behaviour.
+
 ### Incident register category and responsibility filters
 
 The incident register should allow users to narrow results by incident category, reporting employee and assigned employee. These filters can be combined with status, severity, machinery asset and date-time ranges. The register remains company-scoped and read-only.
