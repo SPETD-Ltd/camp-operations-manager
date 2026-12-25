@@ -1941,7 +1941,7 @@ def test_safety_incident_register_returns_filtered_total_and_page_metadata(api_c
         db.flush()
         db.add_all([
             SafetyIncident(
-                id=incident_id, company_id=company_id,
+                id=incident_ids[index], company_id=company_id,
                 incident_code=f"INC-COUNT-{index}-{uuid.uuid4().hex[:6].upper()}",
                 occurred_at=now + timedelta(minutes=index),
                 reported_at=now + timedelta(minutes=index),
