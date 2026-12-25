@@ -447,7 +447,7 @@ def get_safety_incident_dashboard_summary(
         MachineryTypeAuthorisationRequirement.company_id == company_id,
         MachineryTypeAuthorisationRequirement.is_required.is_(True),
         MachineryType.requires_operator_authorisation.is_(True),
-        AuthorisationDefinition.id == MachineryTypeAuthorisationRequirement.authorisation_definition_id,
+        MachineryType.is_active.is_(True),
     )
     suspended_machinery_authorisation_rows = db.execute(
         select(
