@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -2401,6 +2401,76 @@ def test_safety_incident_dashboard_summary_reports_recent_incident_category_tren
         db.execute(delete(SafetyIncident).where(
             SafetyIncident.company_id == company_id,
             SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
+
+
+def test_safety_incident_dashboard_summary_reports_recent_incident_location_trends(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    location_ids = [uuid.uuid4(), uuid.uuid4()]
+    incident_ids = [uuid.uuid4() for _ in range(4)]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASHLOC-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Location", is_active=True,
+        ))
+        db.add_all([
+            ProjectLocation(
+                id=location_ids[0], company_id=company_id, code=f"LOC-A-{uuid.uuid4().hex[:5].upper()}",
+                name="Workshop", recorded_by_user_id=user_id,
+            ),
+            ProjectLocation(
+                id=location_ids[1], company_id=company_id, code=f"LOC-B-{uuid.uuid4().hex[:5].upper()}",
+                name="Fuel Store", recorded_by_user_id=user_id,
+            ),
+        ])
+        db.flush()
+        fixtures = [
+            (location_ids[0], now - timedelta(days=2)),
+            (location_ids[0], now - timedelta(days=8)),
+            (location_ids[1], now - timedelta(days=4)),
+            (None, now - timedelta(days=3)),
+        ]
+        db.add_all([
+            SafetyIncident(
+                id=incident_ids[index], company_id=company_id,
+                incident_code=f"INC-LOC-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=occurred_at, reported_at=now,
+                reported_by_employee_id=reporter_id, project_location_id=location_id,
+                category="site-safety", severity="moderate", status="reported",
+                description=f"Dashboard location trend fixture {index}.",
+                created_by_user_id=user_id,
+            )
+            for index, (location_id, occurred_at) in enumerate(fixtures)
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    trends = response.json()["incident_location_trends"]
+    assert trends["period_days"] == 30
+    assert trends["reported_events"] == 4
+    assert [(item["location_name"], item["count"]) for item in trends["by_location"]] == [
+        ("Workshop", 2), ("Fuel Store", 1), ("Location not recorded", 1),
+    ]
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(ProjectLocation).where(
+            ProjectLocation.company_id == company_id,
+            ProjectLocation.id.in_(location_ids),
         ))
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
