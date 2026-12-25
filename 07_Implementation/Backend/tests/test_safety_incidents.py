@@ -712,3 +712,72 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
             Employee.company_id == company_id,
         ))
         db.commit()
+
+
+
+def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(id=employee_id, company_id=company_id,
+            employee_number=f"SUP-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Finding", last_name="Author", is_active=True))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-SUP-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "machinery",
+        "severity": "moderate", "description": "Finding supersession regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+        response = client.post(f"{base}/{incident_id}/transitions", json={
+            "new_status": status_value, "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Incident {status_value}."
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+    finding_ids = []
+    for minute, statement in [(4, "Initial preliminary observation."), (5, "Corrected observation based on additional evidence.")]:
+        response = client.post(f"{base}/{incident_id}/findings", json={
+            "finding_type": "preliminary_observation", "statement": statement,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(), "details": "Finding recorded."
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        finding_ids.append(response.json()["id"])
+    url = f"{base}/{incident_id}/findings/{finding_ids[0]}/supersessions"
+    response = client.post(url, json={
+        "replacement_finding_id": finding_ids[1],
+        "reason": "Additional inspection evidence corrected the earlier observation.",
+        "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "details": "Earlier finding superseded by the later recorded finding."
+    }, headers=api_context["headers"])
+    assert response.status_code == 201, response.text
+    assert response.json()["superseded_finding_id"] == finding_ids[0]
+    assert response.json()["replacement_finding_id"] == finding_ids[1]
+    listed = client.get(f"{base}/{incident_id}/finding-supersessions", headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 1
+    duplicate = client.post(url, json={
+        "replacement_finding_id": finding_ids[1], "reason": "Duplicate supersession attempt.",
+        "event_at": (now + timedelta(minutes=7)).isoformat(), "details": "Must be rejected."
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE safety_incident_finding_supersessions SET reason = 'rewritten' WHERE superseded_finding_id = :finding_id"), {"finding_id": finding_ids[0]})
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_finding_supersessions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFindingSupersession).where(SafetyIncidentFindingSupersession.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_finding_supersessions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFinding).where(SafetyIncidentFinding.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
