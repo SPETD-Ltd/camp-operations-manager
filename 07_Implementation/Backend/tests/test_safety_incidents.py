@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -590,6 +590,113 @@ def test_safety_incident_investigation_findings_preserve_evidence_classification
             SafetyIncidentEvent.incident_id == incident_id,
         ))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
+
+
+
+def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"REV-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Finding",
+            last_name="Reviewer",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-REV-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "Finding review regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+    transitions = f"{base}/{incident_id}/transitions"
+    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+        response = client.post(transitions, json={
+            "new_status": status_value,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Incident {status_value}.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+
+    finding_response = client.post(f"{base}/{incident_id}/findings", json={
+        "finding_type": "preliminary_observation",
+        "statement": "A loose mounting bracket was observed after the machine stopped.",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Preliminary observation entered for review.",
+    }, headers=api_context["headers"])
+    assert finding_response.status_code == 201, finding_response.text
+    finding_id = uuid.UUID(finding_response.json()["id"])
+    reviews_url = f"{base}/{incident_id}/findings/{finding_id}/reviews"
+
+    review_response = client.post(reviews_url, json={
+        "review_outcome": "corroborated",
+        "review_notes": "The bracket condition was independently confirmed during inspection.",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "details": "Finding reviewed against inspection evidence.",
+    }, headers=api_context["headers"])
+    assert review_response.status_code == 201, review_response.text
+    review_id = uuid.UUID(review_response.json()["id"])
+    assert review_response.json()["review_outcome"] == "corroborated"
+    assert review_response.json()["reviewed_by_user_id"] == api_context["user_id"]
+
+    listed = client.get(reviews_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [str(review_id)]
+
+    backdated = client.post(reviews_url, json={
+        "review_outcome": "disputed",
+        "review_notes": "This review predates the finding review event.",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Must be rejected.",
+    }, headers=api_context["headers"])
+    assert backdated.status_code == 422, backdated.text
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_incident_finding_reviews SET review_notes = 'rewritten' WHERE id = :id"),
+                {"id": review_id},
+            )
+            db.flush()
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_finding_reviews DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFindingReview).where(
+            SafetyIncidentFindingReview.company_id == company_id,
+            SafetyIncidentFindingReview.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_finding_reviews ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentFinding).where(
             SafetyIncidentFinding.company_id == company_id,
