@@ -3017,6 +3017,92 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         db.commit()
 
 
+def test_safety_incident_evacuation_activation_records_preserve_classification_and_evidence(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"EVAC-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Evacuation", last_name="Reporter", is_active=True,
+        ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-EVAC-{uuid.uuid4().hex[:8].upper()}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "medical_emergency",
+        "severity": "critical", "description": "Test evacuation request and activation record.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = created.json()["id"]
+    endpoint = f"{base}/{incident_id}/evacuation-activations"
+    naive = client.post(endpoint, json={
+        "travel_classification": "company_emergency", "activation_status": "requested",
+        "event_at": (now + timedelta(minutes=2)).replace(tzinfo=None).isoformat(),
+        "cost_treatment": "pending", "details": "Naive timestamp rejected.",
+    }, headers=api_context["headers"])
+    assert naive.status_code == 422
+    unsupported = client.post(endpoint, json={
+        "travel_classification": "company_emergency", "activation_status": "activated",
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "cost_treatment": "company_emergency",
+        "provider_or_arrangement": "Unverified provider", "details": "No confirmation reference.",
+    }, headers=api_context["headers"])
+    assert unsupported.status_code == 422
+    requested = client.post(endpoint, json={
+        "travel_classification": "company_emergency", "activation_status": "requested",
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "provider_or_arrangement": "Provider name as reported", "service_reference": "SERVICE-REF-01",
+        "cost_treatment": "pending",
+        "details": "Request submitted; provider acceptance and activation not confirmed.",
+    }, headers=api_context["headers"])
+    assert requested.status_code == 201, requested.text
+    request_event = requested.json()
+    assert request_event["event_type"] == "emergency_evacuation_recorded"
+    assert "company_emergency" in request_event["details"] and "pending" in request_event["details"]
+    activated = client.post(endpoint, json={
+        "travel_classification": "company_emergency", "activation_status": "activated",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "provider_or_arrangement": "Confirmed transport arrangement",
+        "activation_confirmation_reference": "PROVIDER-CONFIRM-001",
+        "cost_treatment": "company_emergency", "cost_reference": "COST-RECORD-001",
+        "details": "Activation confirmed by the recorded arrangement; no claim about aircraft or landing-zone suitability.",
+    }, headers=api_context["headers"])
+    assert activated.status_code == 201, activated.text
+    activation_event = activated.json()
+    assert activation_event["recorded_by_user_id"] == api_context["user_id"]
+    assert "PROVIDER-CONFIRM-001" in activation_event["details"]
+    personal = client.post(endpoint, json={
+        "travel_classification": "personal_non_company", "activation_status": "completed",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "provider_or_arrangement": "Personal travel arrangement",
+        "activation_confirmation_reference": "PERSONAL-REF-001",
+        "cost_treatment": "personal_non_company",
+        "details": "Recorded separately from company emergency evacuation costs.",
+    }, headers=api_context["headers"])
+    assert personal.status_code == 201, personal.text
+    assert "personal_non_company" in personal.json()["details"]
+    mismatch = client.post(endpoint, json={
+        "travel_classification": "personal_non_company", "activation_status": "requested",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "cost_treatment": "company_emergency", "details": "Classification mismatch rejected.",
+    }, headers=api_context["headers"])
+    assert mismatch.status_code == 422
+    listed = client.get(endpoint, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [x["id"] for x in listed.json()] == [request_event["id"], activation_event["id"], personal.json()["id"]]
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == uuid.UUID(incident_id),
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.company_id == company_id, SafetyIncident.id == uuid.UUID(incident_id)))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
 def test_safety_incident_emergency_actions_are_timezone_safe_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()

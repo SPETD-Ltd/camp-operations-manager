@@ -60,6 +60,7 @@ from app.schemas.safety_incident import (
     SafetyIncidentClosureReviewRead,
     SafetyIncidentEmergencyContactNotificationCreate,
     SafetyIncidentEmergencyActionCreate,
+    SafetyIncidentEvacuationActivationCreate,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -656,6 +657,78 @@ def assign_safety_incident(
         db.rollback()
         raise
 
+
+
+@router.post("/{incident_id}/evacuation-activations", response_model=SafetyIncidentEventRead, status_code=status.HTTP_201_CREATED)
+def record_safety_incident_evacuation_activation(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentEvacuationActivationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id,
+        SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if payload.event_at < incident.occurred_at:
+        raise HTTPException(status_code=422, detail="Evacuation event cannot precede the incident occurrence.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Evacuation event must not precede the latest incident timeline event.")
+    details = "; ".join([
+        f"Travel classification: {payload.travel_classification}",
+        f"Request/activation status: {payload.activation_status}",
+        f"Provider or arrangement: {payload.provider_or_arrangement or 'Not recorded'}",
+        f"Service reference: {payload.service_reference or 'Not recorded'}",
+        f"Activation confirmation reference: {payload.activation_confirmation_reference or 'Not recorded'}",
+        f"Cost treatment: {payload.cost_treatment}",
+        f"Cost reference: {payload.cost_reference or 'Not recorded'}",
+        f"Details: {payload.details}",
+    ])
+    event = SafetyIncidentEvent(
+        company_id=company_id, incident_id=incident_id,
+        event_type="emergency_evacuation_recorded", event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id, details=details,
+    )
+    db.add(event)
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.emergency_evacuation_recorded",
+        entity_type="safety_incident", entity_id=incident_id,
+        details={"travel_classification": payload.travel_classification, "activation_status": payload.activation_status, "cost_treatment": payload.cost_treatment, "event_at": payload.event_at.isoformat()},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(event)
+        return event
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/evacuation-activations", response_model=list[SafetyIncidentEventRead])
+def list_safety_incident_evacuation_activations(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    return db.scalars(select(SafetyIncidentEvent).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+        SafetyIncidentEvent.event_type == "emergency_evacuation_recorded",
+    ).order_by(SafetyIncidentEvent.event_at, SafetyIncidentEvent.id)).all()
 
 
 @router.post("/{incident_id}/emergency-actions", response_model=SafetyIncidentEventRead, status_code=status.HTTP_201_CREATED)
