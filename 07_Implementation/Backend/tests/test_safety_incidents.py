@@ -3017,7 +3017,7 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         db.commit()
 
 
-def test_safety_incident_emergency_contact_notifications_are_timezone_safe_and_append_only(api_context):
+def test_safety_incident_emergency_actions_are_timezone_safe_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
     now = datetime.now(timezone.utc).replace(microsecond=0)
