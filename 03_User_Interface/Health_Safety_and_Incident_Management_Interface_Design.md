@@ -1350,3 +1350,7 @@ Users should be able to search the incident register by a case-insensitive text 
 ### Incident register category and responsibility filters
 
 The incident register should allow users to narrow results by incident category, reporting employee and assigned employee. These filters can be combined with status, severity, machinery asset and date-time ranges. The register remains company-scoped and read-only.
+
+### Incident register sorting
+
+Users should be able to sort incident register results by occurrence date, report date, severity, status, category or incident reference, in ascending or descending order. The default view should show the newest occurrence first. Equal sort values must have a consistent order when users move between result pages. Sorting must compose with search and filters without changing incident records.
