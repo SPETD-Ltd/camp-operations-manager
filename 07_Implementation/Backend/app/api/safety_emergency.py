@@ -53,6 +53,7 @@ def create_emergency_contact(
         created_by_user_id=auth.user.id,
     )
     db.add(record)
+    db.flush()
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety.emergency_contact.created",
