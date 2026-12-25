@@ -3320,7 +3320,7 @@ A completed design does not automatically mean the software has been implemented
 
 **Status:** Implemented on a stacked feature branch; focused guarded local validation pending.
 
-- Branch: `feat/safety-incident-formal-closure-review`; base: `feat/safety-incident-investigation-conclusion-closure-gate`; draft PR pending.
+- Branch: `feat/safety-incident-formal-closure-review`; base: `feat/safety-incident-investigation-conclusion-closure-gate`; draft PR #313.
 - Replaced the preliminary free-text timeline-note approach with a dedicated company-scoped `safety_incident_closure_reviews` record. The record captures the active reviewer employee, review timestamp, findings summary, completed corrective-action summary, outstanding matters, optional management decision and recording member.
 - A resolved incident can receive one formal closure review. Outstanding matters require an explicit management decision. The review is append-only at the database boundary and is linked to the incident timeline and audit log.
 - Incident closure now requires the dedicated review record and a closure timestamp no earlier than the latest timeline event. Added a read endpoint for the formal review.
@@ -3329,4 +3329,4 @@ A completed design does not automatically mean the software has been implemented
 
 **Validation:** Pending focused guarded local migration upgrade and tests.
 
-**Next:** Run the focused closure-review and lifecycle transition regressions, record the exact result, then continue the next safety incident workflow feature.
+**Pull request:** #313, stacked on PR #312, draft and unmerged.\n\n**Next:** Run the focused closure-review and lifecycle transition regressions, record the exact result, then continue the next safety incident workflow feature.
