@@ -179,3 +179,12 @@
 - Extended the company-scoped dashboard summary with unresolved incident age bands measured from report receipt: under one day, one to less than seven days, seven to less than thirty days, and thirty days or more.
 - Added the whole-day age of the oldest unresolved report; resolved and closed incidents are excluded, and an empty unresolved set returns null.
 - Added focused regression coverage for all age bands, oldest age and exclusion of a resolved older incident. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety dashboard unresolved incident aging validated (GREEN)
+
+- Branch: `feat/safety-incident-dashboard-aging`; base: `feat/safety-incident-dashboard-summary`; draft PR #321.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_age -q`.
+- Result: **1 passed, 26 deselected in 6.67s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #321 remains open and unmerged. Green checkpoint accepted; no retest required.
