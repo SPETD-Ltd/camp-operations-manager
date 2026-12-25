@@ -536,7 +536,15 @@ def transition_safety_incident_action(
     if payload.new_status == "cancelled":
         action.cancellation_reason = payload.cancellation_reason
     if payload.new_status == "completed":
+        completing_employee = db.scalar(select(Employee).where(
+            Employee.id == payload.completed_by_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if completing_employee is None:
+            raise HTTPException(status_code=404, detail="Active completing employee not found in this company.")
         action.completed_at = payload.event_at
+        action.completed_by_employee_id = completing_employee.id
         action.completion_notes = payload.completion_notes
         event_type = "corrective_action_completed"
     else:
@@ -547,7 +555,7 @@ def transition_safety_incident_action(
         event_type=event_type,
         event_at=payload.event_at,
         recorded_by_user_id=auth.user.id,
-        details=f"{payload.details} (corrective action {action.id}: {action.title}; {previous_status} -> {payload.new_status})" + (f" Cancellation reason: {payload.cancellation_reason}" if payload.new_status == "cancelled" else ""),
+        details=f"{payload.details} (corrective action {action.id}: {action.title}; {previous_status} -> {payload.new_status})" + (f" Completed by employee: {payload.completed_by_employee_id}" if payload.new_status == "completed" else "") + (f" Cancellation reason: {payload.cancellation_reason}" if payload.new_status == "cancelled" else ""),
     ))
     record_audit_event(
         db,
@@ -556,7 +564,7 @@ def transition_safety_incident_action(
         action="safety_incident.corrective_action_status_changed",
         entity_type="safety_incident_action",
         entity_id=action.id,
-        details={"incident_id": str(incident_id), "previous_status": previous_status, "new_status": payload.new_status, "cancellation_reason": payload.cancellation_reason if payload.new_status == "cancelled" else None},
+        details={"incident_id": str(incident_id), "previous_status": previous_status, "new_status": payload.new_status, "completed_by_employee_id": str(payload.completed_by_employee_id) if payload.new_status == "completed" else None, "cancellation_reason": payload.cancellation_reason if payload.new_status == "cancelled" else None},
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
     )
