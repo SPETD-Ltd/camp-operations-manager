@@ -3256,3 +3256,21 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Migration `a7c4e2d9f610` applied successfully. Draft PR #310 remains open and unmerged.
 - Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Corrective action effectiveness resolution gate (implementation checkpoint)
+
+- Branch: `feat/safety-incident-corrective-action-resolution-gate`; base: `feat/safety-incident-corrective-action-progress-updates`.
+- Incident resolution now requires every linked corrective action to be completed and to have a latest independent effectiveness verification with outcome `effective`. Missing, ineffective or follow-up-required verification blocks resolution. Incidents without corrective actions retain the existing workflow.
+- Resolution timestamps are also checked against the latest incident timeline event.
+- Added focused API regression coverage for missing verification, ineffective latest assessment, subsequent effective verification and successful resolution.
+- No migration required. Focused local validation pending.
+
+
+## 25 December 2026 — Corrective action effectiveness resolution gate validated (GREEN)
+
+- Branch: `feat/safety-incident-corrective-action-resolution-gate`; base: `feat/safety-incident-corrective-action-progress-updates`; draft PR #311.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_resolution_requires_completed_and_effective_corrective_actions -q`.
+- Result: **1 passed, 17 deselected in 9.39s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Green checkpoint accepted; no retest required.
