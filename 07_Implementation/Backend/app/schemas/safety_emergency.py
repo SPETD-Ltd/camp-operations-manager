@@ -208,3 +208,70 @@ class SafetyEmergencyEvacuationArrangementRead(BaseModel):
     valid_until: date | None
     review_due_date: date | None
     notes: str | None
+
+
+class SafetyEmergencyResponseProcedureCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    procedure_type: Literal["fire", "tsunami", "medical_emergency", "evacuation", "communications_failure", "severe_weather", "security", "other"]
+    procedure_name: str = Field(min_length=1, max_length=200)
+    version_number: int = Field(default=1, ge=1)
+    scope_or_location: str | None = Field(default=None, max_length=300)
+    procedure_content: str = Field(min_length=1, max_length=30000)
+    effective_from: date | None = None
+    review_due_date: date | None = None
+
+    @field_validator("procedure_name", "scope_or_location", "procedure_content")
+    @classmethod
+    def trim_procedure_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_content_and_valid_review_date(self):
+        if not self.procedure_content:
+            raise ValueError("Procedure content cannot be blank")
+        if self.effective_from and self.review_due_date and self.review_due_date < self.effective_from:
+            raise ValueError("Review date cannot precede the effective date")
+        return self
+
+
+class SafetyEmergencyResponseProcedureApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_at: datetime
+    approval_evidence: str = Field(min_length=1, max_length=8000)
+    approval_reference: str = Field(min_length=1, max_length=500)
+    effective_from: date | None = None
+    review_due_date: date | None = None
+
+    @field_validator("approved_at")
+    @classmethod
+    def require_procedure_approval_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Approval timestamp must include a timezone")
+        return value
+
+    @field_validator("approval_evidence", "approval_reference")
+    @classmethod
+    def require_procedure_approval_evidence(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Approval evidence and reference cannot be blank")
+        return value
+
+
+class SafetyEmergencyResponseProcedureRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    procedure_type: str
+    procedure_name: str
+    version_number: int
+    scope_or_location: str | None
+    procedure_content: str
+    approval_status: str
+    effective_from: date | None
+    review_due_date: date | None
+    approved_at: datetime | None
+    approved_by_user_id: UUID | None
+    approval_evidence: str | None
+    approval_reference: str | None
+    created_by_user_id: UUID
