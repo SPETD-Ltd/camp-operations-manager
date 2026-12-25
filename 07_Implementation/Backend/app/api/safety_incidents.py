@@ -13,9 +13,13 @@ from app.models import (
     Project,
     ProjectLocation,
     SafetyIncident,
+    SafetyIncidentAction,
     SafetyIncidentEvent,
 )
 from app.schemas.safety_incident import (
+    SafetyIncidentActionCreate,
+    SafetyIncidentActionRead,
+    SafetyIncidentActionTransition,
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
     SafetyIncidentEventRead,
@@ -332,6 +336,177 @@ def transition_safety_incident(
         db.commit()
         db.refresh(incident)
         return incident
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/{incident_id}/actions", response_model=SafetyIncidentActionRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_action(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentActionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ).with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="Corrective actions cannot be added to a resolved or closed incident.")
+    if payload.event_at < incident.reported_at:
+        raise HTTPException(status_code=422, detail="Corrective action event cannot precede the incident report.")
+    if payload.assigned_to_employee_id is not None:
+        _require_company_reference(db, Employee, payload.assigned_to_employee_id, company_id, "Assigned employee")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1)
+    )
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Corrective action event cannot precede the latest incident timeline event.")
+    action = SafetyIncidentAction(
+        company_id=company_id,
+        incident_id=incident_id,
+        title=payload.title,
+        description=payload.description,
+        assigned_to_employee_id=payload.assigned_to_employee_id,
+        due_at=payload.due_at,
+        status="open",
+        created_by_user_id=auth.user.id,
+    )
+    db.add(action)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="corrective_action_created",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (corrective action {action.id}: {action.title})",
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.corrective_action_created",
+        entity_type="safety_incident_action",
+        entity_id=action.id,
+        details={"incident_id": str(incident_id), "assigned_to_employee_id": str(payload.assigned_to_employee_id) if payload.assigned_to_employee_id else None},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(action)
+        return action
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/actions", response_model=list[SafetyIncidentActionRead])
+def list_safety_incident_actions(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    return db.scalars(
+        select(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.incident_id == incident_id,
+        ).order_by(SafetyIncidentAction.due_at, SafetyIncidentAction.created_at, SafetyIncidentAction.id)
+    ).all()
+
+
+_ACTION_TRANSITIONS = {
+    "open": {"in_progress", "completed", "cancelled"},
+    "in_progress": {"completed", "cancelled"},
+    "completed": set(),
+    "cancelled": set(),
+}
+
+
+@router.post("/{incident_id}/actions/{action_id}/transitions", response_model=SafetyIncidentActionRead)
+def transition_safety_incident_action(
+    company_id: UUID,
+    incident_id: UUID,
+    action_id: UUID,
+    payload: SafetyIncidentActionTransition,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ).with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    action = db.scalar(
+        select(SafetyIncidentAction).where(
+            SafetyIncidentAction.id == action_id,
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.incident_id == incident_id,
+        ).with_for_update()
+    )
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    previous_status = action.status
+    if payload.new_status not in _ACTION_TRANSITIONS[previous_status]:
+        raise HTTPException(status_code=409, detail=f"Corrective action transition from {previous_status} to {payload.new_status} is not permitted.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1)
+    )
+    if payload.event_at < action.created_at or (latest_event_at is not None and payload.event_at < latest_event_at):
+        raise HTTPException(status_code=422, detail="Corrective action event cannot precede its creation or the latest incident timeline event.")
+    action.status = payload.new_status
+    if payload.new_status == "completed":
+        action.completed_at = payload.event_at
+        action.completion_notes = payload.completion_notes
+        event_type = "corrective_action_completed"
+    else:
+        event_type = "corrective_action_status_changed"
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type=event_type,
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (corrective action {action.id}: {action.title}; {previous_status} -> {payload.new_status})",
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.corrective_action_status_changed",
+        entity_type="safety_incident_action",
+        entity_id=action.id,
+        details={"incident_id": str(incident_id), "previous_status": previous_status, "new_status": payload.new_status},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(action)
+        return action
     except Exception:
         db.rollback()
         raise
