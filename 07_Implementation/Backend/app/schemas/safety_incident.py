@@ -266,6 +266,48 @@ class SafetyIncidentActionAssignmentRead(BaseModel):
     recorded_by_user_id: UUID
 
 
+
+class SafetyIncidentActionProgressCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    progress_at: datetime
+    progress_summary: str = Field(min_length=1, max_length=6000)
+    blockers: str | None = Field(default=None, max_length=6000)
+    next_steps: str | None = Field(default=None, max_length=6000)
+    reported_by_employee_id: UUID
+
+    @field_validator("progress_at")
+    @classmethod
+    def require_progress_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Progress timestamp must include a timezone")
+        return value
+
+    @field_validator("progress_summary", "blockers", "next_steps")
+    @classmethod
+    def clean_progress_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_summary(self):
+        if not self.progress_summary:
+            raise ValueError("Progress summary cannot be blank")
+        return self
+
+
+class SafetyIncidentActionProgressRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    action_id: UUID
+    progress_at: datetime
+    progress_summary: str
+    blockers: str | None
+    next_steps: str | None
+    reported_by_employee_id: UUID
+    recorded_by_user_id: UUID
+
+
 class SafetyIncidentActionVerificationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     outcome: Literal["effective", "ineffective", "requires_follow_up"]
