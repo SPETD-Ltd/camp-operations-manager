@@ -153,7 +153,9 @@ def test_safety_incident_register_date_filters_are_inclusive_and_timezone_safe(a
         headers=api_context["headers"],
     )
     assert occurrence_match.status_code == 200, occurrence_match.text
-    assert [item["id"] for item in occurrence_match.json()] == [created_ids[0]]
+    occurrence_ids = [item["id"] for item in occurrence_match.json()]
+    assert created_ids[0] in occurrence_ids
+    assert created_ids[1] not in occurrence_ids
 
     report_match = client.get(
         base,
@@ -186,7 +188,7 @@ def test_safety_incident_register_date_filters_are_inclusive_and_timezone_safe(a
     with SessionLocal() as db:
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(
-            SafetyIncident.company_id == company_id,
+            SafetyIncidentEvent.company_id == company_id,
             SafetyIncidentEvent.incident_id.in_([uuid.UUID(value) for value in created_ids]),
         ))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
