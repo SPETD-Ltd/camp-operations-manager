@@ -1385,3 +1385,10 @@ Each accepted transition locks the incident row, changes status, appends an immu
 - Assignment changes are serialized with a row lock, audited, and rejected for resolved/closed incidents, duplicate assignments, foreign-company employees or timestamps before the report.
 - Assignment does not silently alter incident lifecycle status; lifecycle transitions remain a separate explicit operation.
 
+
+
+## 26. Safety incident corrective action register
+
+Corrective actions are company-scoped work items linked to an incident. Each item records a factual description, responsible employee, due timestamp and controlled status (open, in progress, completed or cancelled). The API supports creation, ordered listing and guarded status transitions. Completion requires timestamped completion notes; completed and cancelled actions are terminal. Cross-company assignees are rejected, and new actions cannot be added after incident resolution or closure.
+
+Every action creation and status transition appends an immutable incident timeline event and an audit record in the same transaction. Action events cannot predate the latest incident timeline event. This operational register records corrective work and verification facts only, not clinical diagnosis or treatment.
