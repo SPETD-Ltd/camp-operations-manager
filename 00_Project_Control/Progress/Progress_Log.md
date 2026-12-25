@@ -417,3 +417,11 @@
 - Result: **1 passed, 38 deselected in 5.83s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR #333 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 26 December 2026 — Incident emergency action and response log (implementation checkpoint)
+
+- Branch: `feat/safety-incident-emergency-response-action-log`; base: `feat/safety-incident-emergency-action-log`.
+- Added a company-scoped append-only incident timeline API for factual emergency actions actually taken, with action category, timezone-aware timestamp, people-accountability state, responsible management contact where recorded, actual evacuation/assistance/transport arrangements, evidence reference and follow-up.
+- Added chronology validation, incident-management/read permissions, audit events and migration `e7f2a9c4d610` for the new timeline event type. No provider acceptance, helicopter capability, landing-zone suitability, route safety or unverified emergency arrangement is inferred. Personal travel and clinical details are excluded.
+- Focused guarded local migration upgrade and regression test pending.
