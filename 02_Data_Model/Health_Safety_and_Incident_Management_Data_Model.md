@@ -479,7 +479,7 @@ Investigations must distinguish confirmed facts, witness statements, preliminary
 
 Each investigation statement is retained as an immutable, individually classified record. The initial classifications are confirmed fact, witness statement, preliminary observation, unverified assumption and unresolved question. A statement's classification describes its evidential standing; it must not be interpreted as a finding of negligence or disciplinary responsibility. Statements retain their recorder, optional source-person label, observation time and incident timeline entry.
 
-The system must not automatically determine negligence or disciplinary responsibility.
+A review is a separately recorded assessment of an individual finding. Review outcomes may indicate corroboration, dispute, lack of substantiation, a need for follow-up or irrelevance. Reviews retain the reviewer, timestamp and explanatory notes as append-only history; a later review does not overwrite an earlier assessment. Review outcomes must not automatically determine negligence or disciplinary responsibility.
 
 ### 6.9 Incident closure
 
