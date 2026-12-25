@@ -2827,7 +2827,7 @@ def test_safety_emergency_contacts_require_explicit_verification_and_are_company
     verified = client.post(f"{base}/{contact_id}/verify", json={
         "verified_at": verified_at.isoformat(),
         "verification_evidence": "Test evidence: details independently checked for this test record.",
-        "review_due_date": date.today() + timedelta(days=90),
+        "review_due_date": (date.today() + timedelta(days=90)).isoformat(),
     }, headers=api_context["headers"])
     assert verified.status_code == 200, verified.text
     assert verified.json()["verification_status"] == "verified"
