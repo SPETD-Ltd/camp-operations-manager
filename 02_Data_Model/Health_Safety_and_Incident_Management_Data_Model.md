@@ -1454,3 +1454,8 @@ An incident cannot transition from monitoring to resolved until its immutable fo
 ### Formal incident closure review
 
 A resolved incident requires a separate formal closure review before it can be closed. The review records the responsible reviewer, review timestamp, findings summary, completed corrective-action summary, outstanding matters and, whenever any matter remains outstanding, an explicit management decision accepting and assigning that residual work. The reviewer must be an active employee of the incident's company. The review is retained in the append-only incident timeline and audit history; it does not complete, cancel or otherwise alter outstanding corrective actions. Closure must occur after the review in the incident chronology. The review endpoint is available only while the incident is resolved, and only one formal closure review may be recorded.
+
+
+### Controlled reopening of closed incidents
+
+A closed safety incident may be reopened only through an explicit transition back to investigation. Reopening requires a specific reason and a timestamp no earlier than the latest incident timeline event. The reopening is retained in the append-only timeline and audit log, including the reason and the company member who records it. A reopened incident must pass the existing investigation conclusion and corrective-action resolution gates again. The previous closure review remains in history, but it cannot authorize a later closure cycle: a new formal closure review must be recorded after the latest reopening. Multiple closure reviews are retained as history, and the review read endpoint returns the latest review. This preserves each closure decision rather than overwriting it.
