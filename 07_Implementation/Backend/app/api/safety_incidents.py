@@ -16,6 +16,7 @@ from app.models import (
     SafetyIncidentAction,
     SafetyIncidentEvent,
     SafetyIncidentFinding,
+    SafetyIncidentFindingReview,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -26,6 +27,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentEventRead,
     SafetyIncidentFindingCreate,
     SafetyIncidentFindingRead,
+    SafetyIncidentFindingReviewCreate,
+    SafetyIncidentFindingReviewRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -601,4 +604,111 @@ def list_safety_incident_findings(
             SafetyIncidentFinding.company_id == company_id,
             SafetyIncidentFinding.incident_id == incident_id,
         ).order_by(SafetyIncidentFinding.recorded_at, SafetyIncidentFinding.id)
+    ).all()
+
+
+
+@router.post("/{incident_id}/findings/{finding_id}/reviews", response_model=SafetyIncidentFindingReviewRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_finding_review(
+    company_id: UUID,
+    incident_id: UUID,
+    finding_id: UUID,
+    payload: SafetyIncidentFindingReviewCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(
+        select(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ).with_for_update()
+    )
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status not in {"under_investigation", "action_assigned", "monitoring"}:
+        raise HTTPException(status_code=409, detail="Finding reviews can only be recorded while the incident is under investigation or monitoring.")
+    finding = db.scalar(
+        select(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.id == finding_id,
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        )
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Investigation finding not found.")
+    if payload.event_at < finding.recorded_at:
+        raise HTTPException(status_code=422, detail="Finding review cannot precede the original finding.")
+    latest_event_at = db.scalar(
+        select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1)
+    )
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Finding review cannot precede the latest incident timeline event.")
+    review = SafetyIncidentFindingReview(
+        company_id=company_id,
+        incident_id=incident_id,
+        finding_id=finding_id,
+        review_outcome=payload.review_outcome,
+        review_notes=payload.review_notes,
+        reviewed_by_user_id=auth.user.id,
+    )
+    db.add(review)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="finding_review_recorded",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (finding {finding_id}; review {review.id}: {payload.review_outcome})",
+    ))
+    record_audit_event(
+        db,
+        actor_user_id=auth.user.id,
+        company_id=company_id,
+        action="safety_incident.investigation_finding_reviewed",
+        entity_type="safety_incident_finding_review",
+        entity_id=review.id,
+        details={"incident_id": str(incident_id), "finding_id": str(finding_id), "review_outcome": payload.review_outcome},
+        ip_address=get_client_ip(request),
+        user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(review)
+        return review
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/findings/{finding_id}/reviews", response_model=list[SafetyIncidentFindingReviewRead])
+def list_safety_incident_finding_reviews(
+    company_id: UUID,
+    incident_id: UUID,
+    finding_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    finding = db.scalar(
+        select(SafetyIncidentFinding.id).where(
+            SafetyIncidentFinding.id == finding_id,
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        )
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Investigation finding not found.")
+    return db.scalars(
+        select(SafetyIncidentFindingReview).where(
+            SafetyIncidentFindingReview.company_id == company_id,
+            SafetyIncidentFindingReview.incident_id == incident_id,
+            SafetyIncidentFindingReview.finding_id == finding_id,
+        ).order_by(SafetyIncidentFindingReview.reviewed_at, SafetyIncidentFindingReview.id)
     ).all()

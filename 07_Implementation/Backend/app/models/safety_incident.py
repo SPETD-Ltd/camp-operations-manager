@@ -145,6 +145,7 @@ class SafetyIncidentFinding(Base):
             name="ck_safety_incident_finding_type",
         ),
         CheckConstraint("length(trim(statement)) > 0", name="ck_safety_incident_finding_statement_nonempty"),
+        UniqueConstraint("id", "company_id", "incident_id", name="uq_safety_incident_finding_scope"),
         Index("ix_safety_incident_finding_timeline", "company_id", "incident_id", "recorded_at", "id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -156,6 +157,37 @@ class SafetyIncidentFinding(Base):
     observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default="now()")
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyIncidentFindingReview(Base):
+    """Append-only review assessment of an investigation finding."""
+    __tablename__ = "safety_incident_finding_reviews"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["finding_id", "company_id", "incident_id"],
+            ["safety_incident_findings.id", "safety_incident_findings.company_id", "safety_incident_findings.incident_id"],
+            name="fk_safety_incident_finding_review_finding_scope",
+        ),
+        ForeignKeyConstraint(
+            ["reviewed_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_finding_review_reviewer_membership",
+        ),
+        CheckConstraint(
+            "review_outcome IN ('corroborated', 'disputed', 'not_substantiated', 'requires_follow_up', 'not_relevant')",
+            name="ck_safety_incident_finding_review_outcome",
+        ),
+        CheckConstraint("length(trim(review_notes)) > 0", name="ck_safety_incident_finding_review_notes_nonempty"),
+        Index("ix_safety_incident_finding_review_timeline", "company_id", "incident_id", "finding_id", "reviewed_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    review_outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    review_notes: Mapped[str] = mapped_column(Text, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default="now()")
+    reviewed_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
 class SafetyIncidentEvent(Base):
@@ -184,7 +216,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'finding_review_recorded', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
