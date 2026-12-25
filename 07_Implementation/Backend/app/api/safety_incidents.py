@@ -15,16 +15,20 @@ from app.models import (
     SafetyIncident,
     SafetyIncidentAction,
     SafetyIncidentActionVerification,
+    SafetyIncidentActionAssignmentEvent,
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
-    SafetyIncidentFindingSupersession,\n    SafetyIncidentInvestigationConclusion,
+    SafetyIncidentFindingSupersession,
+    SafetyIncidentInvestigationConclusion,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
     SafetyIncidentActionRead,
     SafetyIncidentActionTransition,
     SafetyIncidentActionVerificationCreate,
+    SafetyIncidentActionAssignmentCreate,
+    SafetyIncidentActionAssignmentRead,
     SafetyIncidentActionVerificationRead,
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
@@ -34,7 +38,9 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingReviewCreate,
     SafetyIncidentFindingReviewRead,
     SafetyIncidentFindingSupersessionCreate,
-    SafetyIncidentFindingSupersessionRead,\n    SafetyIncidentInvestigationConclusionCreate,\n    SafetyIncidentInvestigationConclusionRead,
+    SafetyIncidentFindingSupersessionRead,
+    SafetyIncidentInvestigationConclusionCreate,
+    SafetyIncidentInvestigationConclusionRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -522,6 +528,100 @@ def transition_safety_incident_action(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post("/{incident_id}/actions/{action_id}/assignments", response_model=SafetyIncidentActionAssignmentRead, status_code=status.HTTP_201_CREATED)
+def reassign_safety_incident_action(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    payload: SafetyIncidentActionAssignmentCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    action = db.scalar(select(SafetyIncidentAction).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    if incident.status in {"resolved", "closed"}:
+        raise HTTPException(status_code=409, detail="Corrective actions cannot be reassigned on a resolved or closed incident.")
+    if action.status not in {"open", "in_progress"}:
+        raise HTTPException(status_code=409, detail="Only open or in-progress corrective actions can be reassigned.")
+    if payload.event_at < action.created_at:
+        raise HTTPException(status_code=422, detail="Assignment event cannot precede corrective action creation.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if latest_event_at is not None and payload.event_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Assignment event cannot precede the latest incident timeline event.")
+    if payload.new_employee_id is not None:
+        employee = db.scalar(select(Employee.id).where(
+            Employee.id == payload.new_employee_id,
+            Employee.company_id == company_id,
+            Employee.is_active.is_(True),
+        ))
+        if employee is None:
+            raise HTTPException(status_code=404, detail="Active assignee not found in this company.")
+    previous_employee_id = action.assigned_to_employee_id
+    if previous_employee_id == payload.new_employee_id:
+        raise HTTPException(status_code=409, detail="Corrective action is already assigned to that employee.")
+    record = SafetyIncidentActionAssignmentEvent(
+        company_id=company_id, incident_id=incident_id, action_id=action_id,
+        previous_employee_id=previous_employee_id, new_employee_id=payload.new_employee_id,
+        event_at=payload.event_at, details=payload.details, recorded_by_user_id=auth.user.id,
+    )
+    action.assigned_to_employee_id = payload.new_employee_id
+    db.add(record)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id, incident_id=incident_id,
+        event_type="corrective_action_assignment_changed", event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (corrective action {action_id}; assigned employee {previous_employee_id} -> {payload.new_employee_id})",
+    ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.corrective_action_reassigned",
+        entity_type="safety_incident_action", entity_id=action_id,
+        details={"incident_id": str(incident_id), "previous_employee_id": str(previous_employee_id) if previous_employee_id else None, "new_employee_id": str(payload.new_employee_id) if payload.new_employee_id else None},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/actions/{action_id}/assignments", response_model=list[SafetyIncidentActionAssignmentRead])
+def list_safety_incident_action_assignments(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    action = db.scalar(select(SafetyIncidentAction.id).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    return db.scalars(select(SafetyIncidentActionAssignmentEvent).where(
+        SafetyIncidentActionAssignmentEvent.company_id == company_id,
+        SafetyIncidentActionAssignmentEvent.incident_id == incident_id,
+        SafetyIncidentActionAssignmentEvent.action_id == action_id,
+    ).order_by(SafetyIncidentActionAssignmentEvent.event_at, SafetyIncidentActionAssignmentEvent.id)).all()
+
 
 
 @router.post("/{incident_id}/actions/{action_id}/verifications", response_model=SafetyIncidentActionVerificationRead, status_code=status.HTTP_201_CREATED)

@@ -3152,3 +3152,14 @@ A completed design does not automatically mean the software has been implemented
 - Focused validation: `APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q`.
 - Result: **4 passed in 9.10s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted. No retest required.
+
+
+## 25 December 2026 — Corrective action assignment history (GREEN)
+
+- Branch: `feat/safety-incident-corrective-action-assignment-history`; base: `feat/safety-incident-corrective-action-effectiveness-verification`; draft PR #305.
+- Added controlled reassignment and clearing of open/in-progress corrective action assignees, preserving immutable previous/new employee history with timestamp and details.
+- Active same-company employee validation, company/action/incident scope constraints, chronology guard, incident timeline and audit events; terminal actions and resolved/closed incidents cannot be reassigned.
+- Migration: `c8e4a1d7b290`, down revision `b6d9e2f4a810`.
+- Focused guarded validation: `APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_corrective_action_reassignment_is_scoped_and_append_only -q`.
+- Result: **1 passed, 11 deselected in 6.01s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Corrected a literal escaped-newline syntax defect in the API import block during validation; final focused test is green.
