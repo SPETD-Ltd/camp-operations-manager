@@ -1429,3 +1429,8 @@ The company-wide overdue corrective action register is a read-only operational v
 ### Corrective action cancellation evidence
 
 Cancelling an open or in-progress corrective action requires a specific, non-empty cancellation reason. The reason is stored on the terminal action record, returned by the API and included in the immutable incident timeline and audit record. Database constraints prevent a cancelled action from existing without a reason. Historical actions cancelled before this evidence requirement receive an explicit legacy marker during migration; the marker is not represented as a contemporaneously recorded explanation.
+
+
+### Corrective action completion attribution
+
+Completing a corrective action requires the identity of an active employee in the same company who performed the work. The completing employee is recorded separately from the assigned employee and from the company member who records the API event. The employee identity is returned with the action and included in the immutable incident timeline and audit record. Historical completed actions retain a null completing-employee value where the original actor was not captured; the new requirement applies to completion transitions recorded after this change. Composite foreign-key scope prevents attribution to an employee from another company.

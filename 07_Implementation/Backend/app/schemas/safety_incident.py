@@ -185,6 +185,7 @@ class SafetyIncidentActionTransition(BaseModel):
     event_at: datetime
     details: str = Field(min_length=1, max_length=6000)
     completion_notes: str | None = Field(default=None, max_length=6000)
+    completed_by_employee_id: UUID | None = None
     cancellation_reason: str | None = Field(default=None, max_length=6000)
 
     @field_validator("event_at")
@@ -203,6 +204,8 @@ class SafetyIncidentActionTransition(BaseModel):
     def require_completion_evidence(self):
         if self.new_status == "completed" and not self.completion_notes:
             raise ValueError("Completion notes are required when completing a corrective action")
+        if self.new_status == "completed" and self.completed_by_employee_id is None:
+            raise ValueError("A completing employee is required when completing a corrective action")
         if self.new_status == "cancelled" and not self.cancellation_reason:
             raise ValueError("A cancellation reason is required when cancelling a corrective action")
         return self
@@ -219,6 +222,7 @@ class SafetyIncidentActionRead(BaseModel):
     due_at: datetime
     status: str
     completed_at: datetime | None
+    completed_by_employee_id: UUID | None
     completion_notes: str | None
     cancellation_reason: str | None
     created_by_user_id: UUID
