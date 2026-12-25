@@ -935,6 +935,7 @@ The dashboard should highlight:
 The dashboard derives this indicator from the central DM-018 employee operational authorisation records. It counts only currently effective suspended authorisations for required operator authorisations on active machinery types, grouped by authorisation definition. It must not create a duplicate authorisation register, expose individual employee details in the aggregate, or grant, suspend or restore an authorisation itself.
 - Overdue urgent corrective actions.
 - Unresolved high-risk matters.
+  The summary separates unresolved high-severity incidents, active high-severity hazards and active high-severity operational restrictions. These are source-record counts, not a deduplicated count of unique underlying events.
 - Emergency arrangements requiring review.
 - Significant incidents awaiting investigation.
 
