@@ -585,6 +585,47 @@ class SafetyIncidentActionDueDateRevisionRead(BaseModel):
     recorded_by_user_id: UUID
 
 
+class SafetyIncidentEvacuationActivationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    travel_classification: Literal["company_emergency", "personal_non_company", "other_authorised"]
+    activation_status: Literal["requested", "activated", "declined", "cancelled", "completed", "not_activated", "unable_to_confirm"]
+    event_at: datetime
+    provider_or_arrangement: str | None = Field(default=None, max_length=250)
+    service_reference: str | None = Field(default=None, max_length=300)
+    activation_confirmation_reference: str | None = Field(default=None, max_length=300)
+    cost_treatment: Literal["company_emergency", "personal_non_company", "other_authorised", "pending", "not_applicable"]
+    cost_reference: str | None = Field(default=None, max_length=300)
+    details: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("provider_or_arrangement", "service_reference", "activation_confirmation_reference", "cost_reference", "details")
+    @classmethod
+    def clean_evacuation_record_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("event_at")
+    @classmethod
+    def require_evacuation_event_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Evacuation event timestamp must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_evacuation_activation_evidence(self):
+        if not self.details:
+            raise ValueError("Factual evacuation record details are required")
+        if self.activation_status in {"activated", "completed"}:
+            if not self.provider_or_arrangement or not self.activation_confirmation_reference:
+                raise ValueError("Confirmed activation requires the actual provider/arrangement and confirmation reference")
+        expected = {
+            "company_emergency": {"company_emergency", "pending", "not_applicable"},
+            "personal_non_company": {"personal_non_company", "not_applicable"},
+            "other_authorised": {"other_authorised", "pending", "not_applicable"},
+        }
+        if self.cost_treatment not in expected[self.travel_classification]:
+            raise ValueError("Cost treatment must be consistent with the travel classification")
+        return self
+
+
 class SafetyIncidentEmergencyActionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action_type: Literal["immediate_response", "evacuation", "assistance", "people_accountability", "isolation", "transport", "other"]
