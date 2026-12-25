@@ -24,6 +24,7 @@ from app.models import (
     SafetyIncidentFindingReview,
     SafetyIncidentFindingSupersession,
     SafetyIncidentInvestigationConclusion,
+    SafetyIncidentClosureReview,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -47,7 +48,9 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingSupersessionCreate,
     SafetyIncidentFindingSupersessionRead,
     SafetyIncidentInvestigationConclusionCreate,
+    SafetyIncidentClosureReviewCreate,
     SafetyIncidentInvestigationConclusionRead,
+    SafetyIncidentClosureReviewRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -382,6 +385,18 @@ def transition_safety_incident(
         incident.resolution_notes = payload.resolution_notes
         event_type = "resolved"
     elif payload.new_status == "closed":
+        closure_review = db.scalar(select(SafetyIncidentClosureReview.id).where(
+            SafetyIncidentClosureReview.company_id == company_id,
+            SafetyIncidentClosureReview.incident_id == incident_id,
+        ))
+        if closure_review is None:
+            raise HTTPException(status_code=409, detail="A formal closure review must be recorded before the incident can be closed.")
+        latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+        if latest_event_at is not None and payload.event_at < latest_event_at:
+            raise HTTPException(status_code=422, detail="Closure timestamp cannot precede the latest incident timeline event.")
         event_type = "closed"
     elif payload.new_status == "acknowledged":
         event_type = "acknowledged"
@@ -1271,3 +1286,92 @@ def get_safety_incident_investigation_conclusion(
     if record is None:
         raise HTTPException(status_code=404, detail="Investigation conclusion not found.")
     return record
+
+
+@router.post("/{incident_id}/closure-review", response_model=SafetyIncidentClosureReviewRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_closure_review(
+    company_id: UUID, incident_id: UUID, payload: SafetyIncidentClosureReviewCreate,
+    request: Request, db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id,
+        SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status != "resolved":
+        raise HTTPException(status_code=409, detail="A closure review can only be recorded for a resolved incident.")
+    reviewer = db.scalar(select(Employee).where(
+        Employee.id == payload.reviewer_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if reviewer is None:
+        raise HTTPException(status_code=404, detail="Active closure reviewer not found in this company.")
+    existing = db.scalar(select(SafetyIncidentClosureReview.id).where(
+        SafetyIncidentClosureReview.company_id == company_id,
+        SafetyIncidentClosureReview.incident_id == incident_id,
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="A formal closure review has already been recorded for this incident.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if payload.event_at < incident.resolved_at or (latest_event_at is not None and payload.event_at < latest_event_at):
+        raise HTTPException(status_code=422, detail="Closure review timestamp cannot precede incident resolution or the latest timeline event.")
+    review = SafetyIncidentClosureReview(
+        company_id=company_id,
+        incident_id=incident_id,
+        reviewer_employee_id=reviewer.id,
+        reviewed_at=payload.event_at,
+        findings_summary=payload.findings_summary,
+        completed_actions_summary=payload.completed_actions_summary,
+        outstanding_actions_summary=payload.outstanding_actions_summary,
+        management_decision=payload.management_decision,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(review)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="closure_review_recorded",
+        event_at=payload.event_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"Formal closure review recorded by employee {reviewer.id} (review {review.id}).",
+    ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.closure_review_recorded",
+        entity_type="safety_incident_closure_review", entity_id=review.id,
+        details={"incident_id": str(incident_id), "reviewer_employee_id": str(reviewer.id), "reviewed_at": payload.event_at.isoformat()},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(review)
+        return review
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A formal closure review already exists for this incident.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/closure-review", response_model=SafetyIncidentClosureReviewRead)
+def get_safety_incident_closure_review(
+    company_id: UUID, incident_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    review = db.scalar(select(SafetyIncidentClosureReview).where(
+        SafetyIncidentClosureReview.company_id == company_id,
+        SafetyIncidentClosureReview.incident_id == incident_id,
+    ))
+    if review is None:
+        raise HTTPException(status_code=404, detail="Formal closure review not found.")
+    return review

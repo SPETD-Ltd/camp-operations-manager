@@ -114,6 +114,56 @@ class SafetyIncidentAssignment(BaseModel):
         return value
 
 
+
+class SafetyIncidentClosureReviewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reviewer_employee_id: UUID
+    event_at: datetime
+    findings_summary: str = Field(min_length=1, max_length=12000)
+    completed_actions_summary: str = Field(min_length=1, max_length=8000)
+    outstanding_actions_summary: str = Field(min_length=1, max_length=8000)
+    management_decision: str | None = Field(default=None, max_length=8000)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_closure_review_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Closure review timestamp must include a timezone")
+        return value
+
+    @field_validator("findings_summary", "completed_actions_summary", "outstanding_actions_summary")
+    @classmethod
+    def clean_required_closure_review_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Closure review summaries cannot be blank")
+        return value
+
+    @field_validator("management_decision")
+    @classmethod
+    def clean_optional_closure_review_decision(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def require_management_decision_for_outstanding_actions(self):
+        if self.outstanding_actions_summary.strip().lower() not in {"none", "nil", "no outstanding actions"} and not self.management_decision:
+            raise ValueError("A management decision is required when outstanding matters remain")
+        return self
+
+class SafetyIncidentClosureReviewRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    reviewer_employee_id: UUID
+    reviewed_at: datetime
+    findings_summary: str
+    completed_actions_summary: str
+    outstanding_actions_summary: str
+    management_decision: str | None
+    recorded_by_user_id: UUID
+
+
 class SafetyIncidentTransition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
