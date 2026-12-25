@@ -325,3 +325,13 @@
 - Added focused API regression coverage for unverified defaults, listing, rejection of naive timestamps and evidence-backed verification.
 - Migration: `6f2a9c4d1e80_add_safety_emergency_contacts.py`. Focused guarded local validation pending; apply migrations before running the test.
 
+
+
+## 26 December 2026 — Company-scoped emergency contact register validated (GREEN)
+
+- Branch: `feat/safety-emergency-reference-register`; base: `feat/safety-dashboard-overdue-urgent-actions`; draft PR #329.
+- Applied migration `6f2a9c4d1e80` successfully using `set -a && source .env.test && set +a && APP_ENV=development alembic upgrade heads`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_contacts_require_explicit_verification_and_are_company_scoped -q`.
+- Result: **1 passed, 34 deselected in 10.95s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- The initial run exposed two test-fixture issues (date JSON serialization and company teardown ordering); both were corrected on the feature branch before the green run. No further validation required before January review.
+- Draft PR #329 remains open and unmerged.
