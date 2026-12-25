@@ -290,3 +290,25 @@
 - DM-018 — Training, Competency, Qualifications and Authorisations.
 - UI-008 — Health, Safety and Incident Management.
 - Branch: `feat/safety-dashboard-suspended-machinery-authorisations`.
+
+
+### 26 December 2026 — Safety dashboard serious incident oversight
+
+**Status:** Implemented; focused guarded local validation pending.
+
+**Work performed:**
+- Extended the company-scoped safety dashboard summary with unresolved serious incident totals grouped by critical and high severity.
+- Includes only unresolved workflow states and excludes resolved or closed incidents.
+- Preserves the existing critical-only metric for compatibility. The new indicator is read-only and does not expose clinical information or imply fault or liability.
+
+**Result:**
+- Added focused regression coverage for critical/high severity grouping and exclusion of resolved/closed incidents.
+- No database migration required.
+
+**Outstanding matters:**
+- Run the focused guarded local regression, record the result and create the stacked draft pull request if green.
+
+**Related references:**
+- SAF-004 — Record significant incidents, injuries and follow-up actions.
+- DM-008 — Health, Safety and Incident Management.
+- Branch: `feat/safety-dashboard-serious-incident-oversight`.
