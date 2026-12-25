@@ -455,3 +455,11 @@
 - Result: **1 passed, 39 deselected in 7.76s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 26 December 2026 — Emergency evacuation arrangement verification currency (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-arrangement-current-status`; base: `feat/safety-incident-evacuation-activation-records`.
+- Added a read-only, company-scoped status view for evacuation arrangements. It distinguishes unverified, retired, review-required, expired and review-due records from records whose verification has not passed their recorded dates.
+- The response includes its evaluation date and explicitly reports `availability_confirmed: false`; record currency is not live provider availability, dispatch acceptance, capacity or transport suitability.
+- No migration required. Focused guarded local regression pending.
