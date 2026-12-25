@@ -2109,6 +2109,73 @@ def test_safety_incident_dashboard_summary_is_company_scoped_and_distinguishes_w
 
 
 
+def test_safety_incident_dashboard_summary_reports_unresolved_serious_incidents_by_severity(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(6)]
+    now = datetime.now(timezone.utc)
+    fixtures = [
+        ("reported", "critical", False),
+        ("acknowledged", "high", False),
+        ("under_investigation", "high", False),
+        ("resolved", "critical", True),
+        ("closed", "high", True),
+        ("monitoring", "moderate", False),
+    ]
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASHSERIOUS-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Serious incidents", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_ids[index], company_id=company_id,
+                incident_code=f"INC-SERIOUS-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now - timedelta(minutes=index),
+                reported_at=now - timedelta(minutes=index),
+                reported_by_employee_id=reporter_id,
+                category="dashboard-serious",
+                severity=severity,
+                status=incident_status,
+                description=f"Serious incident dashboard fixture {index}.",
+                resolved_at=now if is_resolved else None,
+                resolution_notes="Resolution recorded." if is_resolved else None,
+                created_by_user_id=user_id,
+            )
+            for index, (incident_status, severity, is_resolved) in enumerate(fixtures)
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["serious_unresolved_incidents"] == {
+        "total": 3,
+        "by_severity": [
+            {"severity": "critical", "count": 1},
+            {"severity": "high", "count": 2},
+        ],
+    }
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == reporter_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
+
+
+
 def test_safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_age(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     user_id = uuid.UUID(api_context["user_id"])
