@@ -590,10 +590,12 @@ def test_safety_incident_investigation_findings_preserve_evidence_classification
             SafetyIncidentEvent.incident_id == incident_id,
         ))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentFinding).where(
             SafetyIncidentFinding.company_id == company_id,
             SafetyIncidentFinding.incident_id == incident_id,
         ))
+        db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
         db.execute(delete(SafetyIncident).where(
             SafetyIncident.id == incident_id,
             SafetyIncident.company_id == company_id,
