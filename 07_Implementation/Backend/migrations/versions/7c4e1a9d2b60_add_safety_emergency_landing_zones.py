@@ -39,7 +39,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint("verification_status IN ('unverified', 'verified', 'review_required', 'retired')", name="ck_safety_landing_zone_verification_status"),
         sa.CheckConstraint("length(trim(location_name)) > 0", name="ck_safety_landing_zone_name"),
-        sa.CheckConstraint("(latitude IS NULL AND longitude IS NULL) OR (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)", name="ck_safety_landing_zone_coordinates_pair_range"),
+        sa.CheckConstraint("(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)", name="ck_safety_landing_zone_coordinates_pair_range"),
         sa.CheckConstraint("(verification_status = 'verified' AND verified_at IS NOT NULL AND verified_by_user_id IS NOT NULL AND verification_evidence IS NOT NULL AND length(trim(verification_evidence)) > 0 AND operator_confirmed_by IS NOT NULL AND length(trim(operator_confirmed_by)) > 0 AND operator_confirmation_reference IS NOT NULL AND length(trim(operator_confirmation_reference)) > 0) OR verification_status <> 'verified'", name="ck_safety_landing_zone_verified_operator_evidence"),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"]),
         sa.ForeignKeyConstraint(["verified_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_landing_zone_verifier_membership"),
