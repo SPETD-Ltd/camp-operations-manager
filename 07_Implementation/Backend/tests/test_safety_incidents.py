@@ -2695,3 +2695,93 @@ def test_safety_incident_dashboard_summary_reports_high_risk_unresolved_matters(
             Employee.id == employee_id, Employee.company_id == company_id,
         ))
         db.commit()
+
+
+def test_safety_incident_dashboard_summary_reports_overdue_actions_on_high_risk_incidents(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
+    action_ids = [uuid.uuid4() for _ in range(4)]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"DASHURG-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Urgent", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_ids[0], company_id=company_id,
+                incident_code=f"INC-URG-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now, reported_by_employee_id=employee_id,
+                category="machinery", severity="critical", status="under_investigation",
+                description="Unresolved critical incident.", created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=incident_ids[1], company_id=company_id,
+                incident_code=f"INC-URG-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now, reported_by_employee_id=employee_id,
+                category="facility", severity="moderate", status="under_investigation",
+                description="Unresolved moderate incident.", created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=incident_ids[2], company_id=company_id,
+                incident_code=f"INC-URG-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now, reported_by_employee_id=employee_id,
+                category="vehicle", severity="critical", status="resolved",
+                description="Resolved critical incident.", resolved_at=now,
+                resolution_notes="Resolved and verified.", created_by_user_id=user_id,
+            ),
+        ])
+        db.flush()
+        db.add_all([
+            SafetyIncidentAction(
+                id=action_ids[0], company_id=company_id, incident_id=incident_ids[0],
+                title="Overdue critical incident action", description="Outstanding overdue action.",
+                due_at=now - timedelta(days=1), status="open",
+                assigned_to_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[1], company_id=company_id, incident_id=incident_ids[0],
+                title="Current critical incident action", description="Not yet overdue.",
+                due_at=now + timedelta(days=1), status="in_progress",
+                assigned_to_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[2], company_id=company_id, incident_id=incident_ids[1],
+                title="Overdue moderate incident action", description="Not classified high risk.",
+                due_at=now - timedelta(days=1), status="open",
+                assigned_to_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[3], company_id=company_id, incident_id=incident_ids[2],
+                title="Resolved incident overdue action", description="Parent incident resolved.",
+                due_at=now - timedelta(days=1), status="open",
+                assigned_to_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["overdue_high_risk_incident_actions"] == 1
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.id.in_(action_ids),
+        ))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id, Employee.company_id == company_id,
+        ))
+        db.commit()
