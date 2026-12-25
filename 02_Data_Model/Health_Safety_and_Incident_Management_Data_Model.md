@@ -1502,3 +1502,7 @@ The company-scoped safety dashboard summarises corrective actions attached to in
 ### Safety dashboard operational hazard controls
 
 The company-scoped safety dashboard summary exposes active hazard totals, critical active hazard totals, active stop-work actions and active operational restrictions. Active hazards include reported, acknowledged, immediate-action, assessment, assigned-action and monitoring states. Stop-work actions and restrictions in active or review-pending states remain visible; resumed, cleared, expired and cancelled records are excluded. These are read-only company-scoped counts and do not replace the underlying registers or authorise operational resumption.
+
+### Safety dashboard incident category trends
+
+The company-scoped safety dashboard reports the number of recorded incident events by category over a rolling 30-day window, based on when the event occurred. The summary includes the window boundaries, total reported events and category counts ordered from highest to lowest frequency. Events outside the window, including future-dated occurrences, are excluded. These are counts of reports, not verified findings or conclusions, and must not be used alone to assess individual employee performance. The trend is read-only and excludes confidential medical information.
