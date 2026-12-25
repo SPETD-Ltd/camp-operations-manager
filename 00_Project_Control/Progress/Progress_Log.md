@@ -162,4 +162,12 @@
 
 - Branch: `feat/safety-incident-dashboard-summary`; base: `feat/safety-incident-register-total-count`.
 - Added a read-only, company-scoped dashboard summary endpoint with total, unresolved and critical-unresolved counts, per-status counts, and operational groupings for new, acknowledged, active investigation/action, monitoring and resolved/closed matters.
-- Added focused regression coverage for status grouping, critical unresolved visibility and company-scoped results. No migration required. Focused guarded local validation pending.
+- Added focused regression coverage for status grouping, critical unresolved visibility and company-scoped results. No migration required.
+
+## 25 December 2026 — Safety incident dashboard summary validated (GREEN)
+
+- Branch: `feat/safety-incident-dashboard-summary`; base: `feat/safety-incident-register-total-count`; draft PR #320.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_is_company_scoped_and_distinguishes_workflow_states -q`.
+- Result: **1 passed, 25 deselected in 7.66s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #320 remains open and unmerged. Green checkpoint accepted; no retest required.
