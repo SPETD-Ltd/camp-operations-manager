@@ -80,3 +80,12 @@
 - Result: **2 passed, 18 deselected in 8.53s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Controlled reopening, fresh conclusion and fresh closure-review requirements validated. Draft PR #314 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Safety incident register date filters (implementation checkpoint)
+
+- Branch: `feat/safety-incident-register-date-filters`; base: `feat/safety-incident-controlled-reopening`.
+- Added inclusive occurrence-time and report-time lower/upper filters to the company-scoped incident register.
+- Supplied timestamps must be timezone-aware; reversed ranges are rejected. Existing status, severity, asset scope and pagination remain unchanged.
+- Added focused regression coverage for inclusive matching, separate occurrence/report filtering, naive timestamp rejection and invalid range rejection.
+- No migration required. Focused guarded local validation pending.
