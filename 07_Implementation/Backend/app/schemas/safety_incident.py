@@ -302,3 +302,38 @@ class SafetyIncidentFindingReviewRead(BaseModel):
     review_notes: str
     reviewed_at: datetime
     reviewed_by_user_id: UUID
+
+
+class SafetyIncidentFindingSupersessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replacement_finding_id: UUID
+    reason: str = Field(min_length=1, max_length=8000)
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("reason", "details")
+    @classmethod
+    def clean_supersession_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Supersession reason and details cannot be blank")
+        return value
+
+    @field_validator("event_at")
+    @classmethod
+    def require_supersession_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Supersession timestamp must include a timezone")
+        return value
+
+
+class SafetyIncidentFindingSupersessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    superseded_finding_id: UUID
+    replacement_finding_id: UUID
+    reason: str
+    superseded_at: datetime
+    superseded_by_user_id: UUID

@@ -29,7 +29,7 @@ from app.models.safety import (
     SafetyHazard, SafetyStopWorkAction, SafetyStopWorkTarget,
     SafetyOperationalRestriction, SafetyRestrictionTarget,
 )
-from app.models.safety_incident import SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview
+from app.models.safety_incident import SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession
 from app.models.machinery import (
     MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement,
     MachineryAsset, MachineryBreakdownRepair, MachineryLifecycleEvent, MachineryOwnershipPeriod, MachineryLocationEvent,
@@ -164,6 +164,7 @@ __all__ = [
     "SafetyIncidentEvent",
     "SafetyIncidentFinding",
     "SafetyIncidentFindingReview",
+    "SafetyIncidentFindingSupersession",
     "InventoryItem",
     "InventoryLocation",
     "InventoryStockTransaction",
