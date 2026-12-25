@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, String, Text, Uuid,
+    Index, Numeric, String, Text, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
