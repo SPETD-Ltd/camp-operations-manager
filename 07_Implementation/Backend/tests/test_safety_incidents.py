@@ -1590,6 +1590,13 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert reopened.status_code == 200, reopened.text
     assert reopened.json()["status"] == "under_investigation"
 
+    premature_reclose = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "closed",
+        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "details": "Attempt to close without a new review.",
+    }, headers=api_context["headers"])
+    assert premature_reclose.status_code == 409, premature_reclose.text
+
     second_review = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
         "event_at": (now + timedelta(minutes=11)).isoformat(),
