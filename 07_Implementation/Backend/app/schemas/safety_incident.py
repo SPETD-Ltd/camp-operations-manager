@@ -131,13 +131,19 @@ class SafetyIncidentClosureReviewCreate(BaseModel):
             raise ValueError("Closure review timestamp must include a timezone")
         return value
 
-    @field_validator("findings_summary", "completed_actions_summary", "outstanding_actions_summary", "management_decision")
+    @field_validator("findings_summary", "completed_actions_summary", "outstanding_actions_summary")
     @classmethod
-    def clean_closure_review_text(cls, value: str | None) -> str | None:
-        value = value.strip() or None if value is not None else None
-        if value is None and value is not None:
+    def clean_required_closure_review_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
             raise ValueError("Closure review text cannot be blank")
         return value
+
+    @field_validator("management_decision")
+    @classmethod
+    def clean_optional_management_decision(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
 
     @model_validator(mode="after")
     def require_management_decision_for_outstanding_actions(self):
