@@ -1575,6 +1575,12 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert closed.json()["status"] == "closed"
 
     with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_closure_reviews DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentClosureReview).where(
+            SafetyIncidentClosureReview.company_id == company_id,
+            SafetyIncidentClosureReview.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_closure_reviews ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_incident_investigation_conclusions DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentInvestigationConclusion).where(
             SafetyIncidentInvestigationConclusion.company_id == company_id,
