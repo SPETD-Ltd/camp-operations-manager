@@ -60,3 +60,13 @@
 - Result: **2 passed, 18 deselected in 9.55s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR #313 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Controlled safety incident reopening (implementation checkpoint)
+
+- Branch: `feat/safety-incident-controlled-reopening`; base: `feat/safety-incident-formal-closure-review` (draft PR to be created after implementation).
+- Added a controlled transition from closed back to under investigation. Reopening requires a non-empty reason and a timestamp that follows the latest incident timeline event; the reason is preserved in the append-only timeline and audit record.
+- A reopened incident must pass the existing formal investigation conclusion and corrective-action resolution gates again. A new closure review is required for every subsequent closure cycle; prior reviews remain immutable history, and the read endpoint returns the latest review.
+- Removed the one-review-per-incident uniqueness restriction and added the `reopened` timeline event type through migration `c4e8a1d7b291` (down revision `b8d3e6f1a920`).
+- Added regression coverage for missing reopening reason, successful reopening, mandatory fresh closure review, latest-review retrieval and a subsequent reclosure.
+- Focused guarded local validation pending.
