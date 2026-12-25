@@ -1384,3 +1384,4 @@ Each accepted transition locks the incident row, changes status, appends an immu
 - Every change records previous and new employee identifiers in the append-only timeline, with company-matched employee foreign keys, event timestamp, details and recording user.
 - Assignment changes are serialized with a row lock, audited, and rejected for resolved/closed incidents, duplicate assignments, foreign-company employees or timestamps before the report.
 - Assignment does not silently alter incident lifecycle status; lifecycle transitions remain a separate explicit operation.
+
