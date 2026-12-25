@@ -1008,15 +1008,15 @@ def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_app
         "reason": "Replacement materials will arrive later than originally scheduled.",
     }, headers=api_context["headers"])
     assert revision.status_code == 201, revision.text
-    assert revision.json()["previous_due_at"].startswith(initial_due.isoformat())
-    assert revision.json()["new_due_at"].startswith(new_due.isoformat())
+    assert datetime.fromisoformat(revision.json()["previous_due_at"]) == initial_due
+    assert datetime.fromisoformat(revision.json()["new_due_at"]) == new_due
     duplicate = client.post(revisions_url, json={
         "new_due_at": new_due.isoformat(), "revised_at": (now + timedelta(minutes=4)).isoformat(),
         "reason": "No actual change.",
     }, headers=api_context["headers"])
     assert duplicate.status_code == 409, duplicate.text
     action_list = client.get(actions_url, headers=api_context["headers"])
-    assert next(item for item in action_list.json() if item["id"] == str(action_id))["due_at"].startswith(new_due.isoformat())
+    assert datetime.fromisoformat(next(item for item in action_list.json() if item["id"] == str(action_id))["due_at"]) == new_due
     history = client.get(revisions_url, headers=api_context["headers"])
     assert history.status_code == 200 and len(history.json()) == 1
     with SessionLocal() as db:
@@ -1026,6 +1026,7 @@ def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_app
         db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentActionDueDateRevision).where(SafetyIncidentActionDueDateRevision.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions ENABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_incident_action_assignment_events WHERE incident_id = :incident_id"), {"incident_id": incident_id})
         db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
