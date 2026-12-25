@@ -331,6 +331,43 @@ class SafetyIncidentActionVerification(Base):
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+
+class SafetyIncidentActionProgressUpdate(Base):
+    """Append-only operational progress report for a corrective action."""
+    __tablename__ = "safety_incident_action_progress_updates"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["action_id", "company_id", "incident_id"],
+            ["safety_incident_actions.id", "safety_incident_actions.company_id", "safety_incident_actions.incident_id"],
+            name="fk_safety_incident_action_progress_action_scope",
+        ),
+        ForeignKeyConstraint(
+            ["reported_by_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_action_progress_employee_scope",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_action_progress_actor_membership",
+        ),
+        CheckConstraint("length(trim(progress_summary)) > 0", name="ck_safety_incident_action_progress_summary_nonempty"),
+        CheckConstraint("blockers IS NULL OR length(trim(blockers)) > 0", name="ck_safety_incident_action_progress_blockers_nonempty"),
+        CheckConstraint("next_steps IS NULL OR length(trim(next_steps)) > 0", name="ck_safety_incident_action_progress_next_steps_nonempty"),
+        Index("ix_safety_incident_action_progress_timeline", "company_id", "incident_id", "action_id", "progress_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    progress_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    progress_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    blockers: Mapped[str | None] = mapped_column(Text)
+    next_steps: Mapped[str | None] = mapped_column(Text)
+    reported_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyIncidentActionAssignmentEvent(Base):
     """Append-only corrective action responsibility transfer history."""
     __tablename__ = "safety_incident_action_assignment_events"
