@@ -311,6 +311,45 @@ def get_safety_incident_dashboard_summary(
         .group_by(SafetyIncident.category)
         .order_by(func.count(SafetyIncident.id).desc(), SafetyIncident.category.asc())
     ).all()
+    location_rows = db.execute(
+        select(
+            SafetyIncident.project_location_id,
+            ProjectLocation.code,
+            ProjectLocation.name,
+            func.count(SafetyIncident.id),
+        )
+        .outerjoin(
+            ProjectLocation,
+            (ProjectLocation.id == SafetyIncident.project_location_id)
+            & (ProjectLocation.company_id == SafetyIncident.company_id),
+        )
+        .where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.occurred_at >= category_window_start,
+            SafetyIncident.occurred_at <= assessment_at,
+        )
+        .group_by(
+            SafetyIncident.project_location_id,
+            ProjectLocation.code,
+            ProjectLocation.name,
+        )
+        .order_by(func.count(SafetyIncident.id).desc(), ProjectLocation.name.asc().nulls_last())
+    ).all()
+    incident_location_trends = {
+        "period_days": 30,
+        "window_start": category_window_start.isoformat(),
+        "window_end": assessment_at.isoformat(),
+        "reported_events": sum(count for _, _, _, count in location_rows),
+        "by_location": [
+            {
+                "location_id": str(location_id) if location_id else None,
+                "location_code": code,
+                "location_name": name or "Location not recorded",
+                "count": count,
+            }
+            for location_id, code, name, count in location_rows
+        ],
+    }
     incident_category_trends = {
         "period_days": 30,
         "window_start": category_window_start.isoformat(),
@@ -428,6 +467,7 @@ def get_safety_incident_dashboard_summary(
         "active_stop_work_actions": active_stop_work_actions,
         "active_operational_restrictions": active_restrictions,
         "incident_category_trends": incident_category_trends,
+        "incident_location_trends": incident_location_trends,
         "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }
