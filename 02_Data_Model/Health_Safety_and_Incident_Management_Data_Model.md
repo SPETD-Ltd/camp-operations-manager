@@ -1449,3 +1449,8 @@ An incident with one or more corrective actions can be resolved only after every
 ### Formal investigation conclusion resolution gate
 
 An incident cannot transition from monitoring to resolved until its immutable formal investigation conclusion has been recorded. The conclusion must be captured while the investigation remains active, preserving its classification, factual summary, evidential basis and limitations before resolution is declared. The gate complements corrective-action completion and effectiveness requirements; it does not infer fault or disciplinary responsibility. Incidents with no recorded conclusion remain open for investigation rather than becoming resolved without a documented outcome.
+
+
+### Formal incident closure review
+
+A resolved incident requires a separate formal closure review before it can be closed. The review records the responsible reviewer, review timestamp, findings summary, completed corrective-action summary, outstanding matters and, whenever any matter remains outstanding, an explicit management decision accepting and assigning that residual work. The reviewer must be an active employee of the incident's company. The review is retained in the append-only incident timeline and audit history; it does not complete, cancel or otherwise alter outstanding corrective actions. Closure must occur after the review in the incident chronology. The review endpoint is available only while the incident is resolved, and only one formal closure review may be recorded.
