@@ -70,3 +70,13 @@
 - Removed the one-conclusion-per-incident and one-review-per-incident uniqueness restrictions so each investigation/closure cycle retains its own immutable evidence; added the `reopened` timeline event type through migration `c4e8a1d7b291` (down revision `b8d3e6f1a920`).
 - Added regression coverage for missing reopening reason, successful reopening, mandatory fresh closure review, latest-review retrieval and a subsequent reclosure.
 - Focused guarded local validation pending.
+
+
+## 25 December 2026 — Controlled safety incident reopening validated (GREEN)
+
+- Branch: `feat/safety-incident-controlled-reopening`; base: `feat/safety-incident-formal-closure-review`; draft PR #314.
+- Migration `c4e8a1d7b291` applied successfully from `b8d3e6f1a920`.
+- Focused guarded local validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k 'safety_incident_closure_requires_formal_review_and_management_decision or safety_incident_lifecycle_requires_valid_order_and_resolution_evidence' -q`.
+- Result: **2 passed, 18 deselected in 8.53s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Controlled reopening, fresh conclusion and fresh closure-review requirements validated. Draft PR #314 remains open and unmerged. Green checkpoint accepted; no retest required.
