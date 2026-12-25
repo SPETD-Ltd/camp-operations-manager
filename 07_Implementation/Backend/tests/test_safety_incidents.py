@@ -1285,3 +1285,82 @@ def test_safety_incident_corrective_action_progress_updates_are_scoped_and_appen
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+def test_safety_incident_resolution_requires_completed_and_effective_corrective_actions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    worker_id, verifier_id = uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add_all([
+            Employee(id=worker_id, company_id=company_id, employee_number=f"RES-W-{uuid.uuid4().hex[:8].upper()}", first_name="Action", last_name="Worker", is_active=True),
+            Employee(id=verifier_id, company_id=company_id, employee_number=f"RES-V-{uuid.uuid4().hex[:8].upper()}", first_name="Independent", last_name="Verifier", is_active=True),
+        ])
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident = client.post(base, json={
+        "incident_code": f"INC-RES-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(worker_id), "category": "workplace",
+        "severity": "high", "description": "Resolution gate regression incident.",
+    }, headers=api_context["headers"])
+    assert incident.status_code == 201, incident.text
+    incident_id = uuid.UUID(incident.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action = client.post(actions_url, json={
+        "title": "Install permanent machine guard", "description": "Install and inspect a permanent guard.",
+        "assigned_to_employee_id": str(worker_id), "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign permanent guard installation.",
+    }, headers=api_context["headers"])
+    assert action.status_code == 201, action.text
+    action_id = uuid.UUID(action.json()["id"])
+    for status_name, minute in [("acknowledged", 3), ("under_investigation", 4), ("monitoring", 5)]:
+        changed = client.post(f"{base}/{incident_id}/transitions", json={
+            "new_status": status_name, "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Move incident to {status_name}.",
+        }, headers=api_context["headers"])
+        assert changed.status_code == 200, changed.text
+    completed = client.post(f"{actions_url}/{action_id}/transitions", json={
+        "new_status": "completed", "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "details": "Complete guard installation.", "completion_notes": "Guard fitted and checked.",
+        "completed_by_employee_id": str(worker_id),
+    }, headers=api_context["headers"])
+    assert completed.status_code == 200, completed.text
+    resolution_url = f"{base}/{incident_id}/transitions"
+    resolution_payload = {
+        "new_status": "resolved", "event_at": (now + timedelta(minutes=9)).isoformat(),
+        "details": "Resolve after corrective action verification.",
+        "resolution_notes": "Corrective action completed and independently verified effective.",
+    }
+    missing_verification = client.post(resolution_url, json=resolution_payload, headers=api_context["headers"])
+    assert missing_verification.status_code == 409, missing_verification.text
+    verification_url = f"{actions_url}/{action_id}/verifications"
+    ineffective = client.post(verification_url, json={
+        "outcome": "ineffective", "notes": "Guard installation did not fully eliminate access.",
+        "verified_at": (now + timedelta(minutes=7)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "details": "Independent check identified remaining exposure.",
+    }, headers=api_context["headers"])
+    assert ineffective.status_code == 201, ineffective.text
+    blocked = client.post(resolution_url, json=resolution_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+    effective = client.post(verification_url, json={
+        "outcome": "effective", "notes": "Guard now prevents access to the moving components.",
+        "verified_at": (now + timedelta(minutes=8)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "details": "Independent follow-up confirmed effective control.",
+    }, headers=api_context["headers"])
+    assert effective.status_code == 201, effective.text
+    resolution_payload["event_at"] = (now + timedelta(minutes=10)).isoformat()
+    resolved = client.post(resolution_url, json=resolution_payload, headers=api_context["headers"])
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_action_verifications DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentActionVerification).where(SafetyIncidentActionVerification.company_id == company_id, SafetyIncidentActionVerification.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_action_verifications ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id.in_([worker_id, verifier_id]), Employee.company_id == company_id))
+        db.commit()
