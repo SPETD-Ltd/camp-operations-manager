@@ -20,6 +20,11 @@ def upgrade() -> None:
         "safety_incident_closure_reviews",
         type_="unique",
     )
+    op.drop_constraint(
+        "uq_safety_incident_conclusion_once",
+        "safety_incident_investigation_conclusions",
+        type_="unique",
+    )
     op.drop_constraint("ck_safety_incident_event_type", "safety_incident_events", type_="check")
     op.create_check_constraint(
         "ck_safety_incident_event_type",
@@ -38,5 +43,10 @@ def downgrade() -> None:
     op.create_unique_constraint(
         "uq_safety_incident_closure_review_once",
         "safety_incident_closure_reviews",
+        ["incident_id"],
+    )
+    op.create_unique_constraint(
+        "uq_safety_incident_conclusion_once",
+        "safety_incident_investigation_conclusions",
         ["incident_id"],
     )
