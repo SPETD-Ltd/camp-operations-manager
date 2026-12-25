@@ -1399,3 +1399,8 @@ Every action creation and status transition appends an immutable incident timeli
 ### Investigation finding supersession history
 
 A recorded finding is never edited or deleted to correct a mistake. A later finding may explicitly supersede one earlier finding, with a required reason, timestamp and responsible company member. Both original and replacement findings remain immutable and visible. A finding may be superseded only once, and a replacement finding can be linked as the replacement only once. Supersession is permitted only while the incident investigation remains active, is checked against incident chronology, and is recorded in the incident event timeline and audit log. Supersession does not itself determine fault, negligence or disciplinary responsibility.
+
+
+### Formal investigation conclusions
+
+A formal conclusion is a single immutable record per incident, captured separately from lifecycle resolution or closure. Its classification is substantiated, partially substantiated, not substantiated or inconclusive. The record requires a factual summary, the basis for the conclusion and explicit limitations or evidence gaps. It is company-scoped, attributed to the recording member, timestamped against the incident timeline and protected against update/delete. Recording a conclusion does not itself close or resolve the incident and does not determine negligence, misconduct or disciplinary responsibility.

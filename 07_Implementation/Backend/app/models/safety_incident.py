@@ -216,7 +216,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
@@ -265,3 +265,27 @@ class SafetyIncidentFindingSupersession(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     superseded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default="now()")
     superseded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyIncidentInvestigationConclusion(Base):
+    """Immutable formal conclusion of an incident investigation."""
+    __tablename__ = "safety_incident_investigation_conclusions"
+    __table_args__ = (
+        ForeignKeyConstraint(["incident_id", "company_id"], ["safety_incidents.id", "safety_incidents.company_id"], name="fk_safety_incident_conclusion_incident_scope"),
+        ForeignKeyConstraint(["recorded_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_incident_conclusion_actor_membership"),
+        CheckConstraint("conclusion_type IN ('substantiated', 'partially_substantiated', 'not_substantiated', 'inconclusive')", name="ck_safety_incident_conclusion_type"),
+        CheckConstraint("length(trim(summary)) > 0", name="ck_safety_incident_conclusion_summary_nonempty"),
+        CheckConstraint("length(trim(basis)) > 0", name="ck_safety_incident_conclusion_basis_nonempty"),
+        CheckConstraint("length(trim(limitations)) > 0", name="ck_safety_incident_conclusion_limitations_nonempty"),
+        UniqueConstraint("incident_id", name="uq_safety_incident_conclusion_once"),
+        Index("ix_safety_incident_conclusion_company_recorded", "company_id", "recorded_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    conclusion_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    basis: Mapped[str] = mapped_column(Text, nullable=False)
+    limitations: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)

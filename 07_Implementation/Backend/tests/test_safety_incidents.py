@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -780,4 +780,43 @@ def test_safety_incident_finding_supersession_is_scoped_and_append_only(api_cont
         db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
+
+def test_safety_incident_investigation_conclusion_is_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(id=employee_id, company_id=company_id, employee_number=f"CON-{uuid.uuid4().hex[:10].upper()}", first_name="Investigation", last_name="Reporter", is_active=True))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={"incident_code": f"INC-CON-{uuid.uuid4().hex[:8]}", "occurred_at": now.isoformat(), "reported_at": (now+timedelta(minutes=1)).isoformat(), "reported_by_employee_id": str(employee_id), "category": "machinery", "severity": "moderate", "description": "Investigation conclusion regression."}, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+        response=client.post(f"{base}/{incident_id}/transitions",json={"new_status":status_value,"event_at":(now+timedelta(minutes=minute)).isoformat(),"details":f"Incident {status_value}."},headers=api_context["headers"])
+        assert response.status_code==200,response.text
+    url=f"{base}/{incident_id}/investigation-conclusion"
+    payload={"conclusion_type":"partially_substantiated","summary":"The reported equipment failure was partially substantiated.","basis":"Inspection records and witness statements support part of the reported sequence.","limitations":"The equipment was moved before all physical evidence could be recorded.","event_at":(now+timedelta(minutes=4)).isoformat()}
+    response=client.post(url,json=payload,headers=api_context["headers"])
+    assert response.status_code==201,response.text
+    assert response.json()["conclusion_type"]=="partially_substantiated"
+    fetched=client.get(url,headers=api_context["headers"])
+    assert fetched.status_code==200 and fetched.json()["id"]==response.json()["id"]
+    duplicate=client.post(url,json=payload|{"event_at":(now+timedelta(minutes=5)).isoformat()},headers=api_context["headers"])
+    assert duplicate.status_code==409,duplicate.text
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE safety_incident_investigation_conclusions SET summary='rewritten' WHERE incident_id=:incident_id"),{"incident_id":incident_id})
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentInvestigationConclusion).where(SafetyIncidentInvestigationConclusion.incident_id==incident_id))
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id==incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id==incident_id))
+        db.execute(delete(Employee).where(Employee.id==employee_id,Employee.company_id==company_id))
         db.commit()
