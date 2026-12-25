@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentEvent)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -410,4 +410,105 @@ def test_safety_incident_documents_are_scoped_and_visible_only_through_incident_
         db.delete(document)
         db.delete(incident)
         db.delete(employee)
+        db.commit()
+
+
+def test_safety_incident_corrective_actions_are_scoped_and_require_completion_evidence(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"ACT-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Action",
+            last_name="Owner",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-ACT-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "workplace",
+        "severity": "high",
+        "description": "Corrective action tracking regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = created.json()["id"]
+    actions_url = f"{base}/{incident_id}/actions"
+    created_action = client.post(actions_url, json={
+        "title": "Install physical machine guard",
+        "description": "Fit and verify a fixed guard over the exposed drive.",
+        "assigned_to_employee_id": str(employee_id),
+        "due_at": (now + timedelta(days=3)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Corrective action assigned to the maintenance team.",
+    }, headers=api_context["headers"])
+    assert created_action.status_code == 201, created_action.text
+    action_id = created_action.json()["id"]
+    assert created_action.json()["status"] == "open"
+    assert created_action.json()["assigned_to_employee_id"] == str(employee_id)
+
+    listed = client.get(actions_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [action_id]
+
+    transition_url = f"{actions_url}/{action_id}/transitions"
+    missing_evidence = client.post(transition_url, json={
+        "new_status": "completed",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Attempted close-out without evidence.",
+    }, headers=api_context["headers"])
+    assert missing_evidence.status_code == 422, missing_evidence.text
+
+    in_progress = client.post(transition_url, json={
+        "new_status": "in_progress",
+        "event_at": (now + timedelta(minutes=3)).isoformat(),
+        "details": "Guard installation commenced.",
+    }, headers=api_context["headers"])
+    assert in_progress.status_code == 200, in_progress.text
+    assert in_progress.json()["status"] == "in_progress"
+
+    completed = client.post(transition_url, json={
+        "new_status": "completed",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Guard installation inspected.",
+        "completion_notes": "Guard fitted, secure and verified during inspection.",
+    }, headers=api_context["headers"])
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["completed_at"] is not None
+
+    events = client.get(f"{base}/{incident_id}/events", headers=api_context["headers"])
+    assert events.status_code == 200, events.text
+    event_types = [event["event_type"] for event in events.json()]
+    assert "corrective_action_created" in event_types
+    assert "corrective_action_status_changed" in event_types
+    assert "corrective_action_completed" in event_types
+
+    with SessionLocal() as db:
+        incident_uuid = uuid.UUID(incident_id)
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_uuid,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.incident_id == incident_uuid,
+        ))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_uuid,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
         db.commit()
