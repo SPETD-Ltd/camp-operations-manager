@@ -1512,3 +1512,8 @@ The company-scoped safety dashboard reports the number of recorded incident even
 ### Safety dashboard incident location trends
 
 The company-scoped safety dashboard reports recorded incident events by linked project location over the same rolling 30-day occurrence window used for category trends. Counts are grouped by the company-scoped project location record and ordered by frequency. Incidents without a linked project location are retained in a clearly labelled "Location not recorded" group rather than silently omitted. The summary is read-only, includes the reporting window and does not expose confidential medical information.
+
+
+### Safety dashboard serious incident oversight
+
+The company-scoped safety dashboard separately reports unresolved serious incidents, grouping critical and high severity records. Only incidents in unresolved workflow states are included; resolved and closed incidents are excluded. The indicator is read-only, reports operational status rather than fault or liability, and does not expose confidential clinical information.
