@@ -27,4 +27,3 @@ def downgrade() -> None:
         "safety_incident_events",
         "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'closure_review_recorded', 'reopened', 'resolved', 'closed')",
     )
-}
