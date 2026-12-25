@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -505,6 +505,99 @@ def test_safety_incident_corrective_actions_are_scoped_and_require_completion_ev
         ))
         db.execute(delete(SafetyIncident).where(
             SafetyIncident.id == incident_uuid,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
+
+
+def test_safety_incident_investigation_findings_preserve_evidence_classification_and_are_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"FND-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Investigation",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-FND-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "Investigation finding regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+    transitions = f"{base}/{incident_id}/transitions"
+    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+        response = client.post(transitions, json={
+            "new_status": status_value,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Incident {status_value}.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+
+    findings_url = f"{base}/{incident_id}/findings"
+    finding = client.post(findings_url, json={
+        "finding_type": "witness_statement",
+        "statement": "The operator reported hearing an unusual noise before stopping the machine.",
+        "source_person": "Operator on duty",
+        "observed_at": (now + timedelta(minutes=1)).isoformat(),
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Witness account recorded without treating it as an established fact.",
+    }, headers=api_context["headers"])
+    assert finding.status_code == 201, finding.text
+    finding_id = uuid.UUID(finding.json()["id"])
+    assert finding.json()["finding_type"] == "witness_statement"
+    assert finding.json()["source_person"] == "Operator on duty"
+
+    listed = client.get(findings_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [str(finding_id)]
+
+    backdated = client.post(findings_url, json={
+        "finding_type": "confirmed_fact",
+        "statement": "A deliberately backdated statement.",
+        "event_at": (now + timedelta(minutes=2)).isoformat(),
+        "details": "Must be rejected.",
+    }, headers=api_context["headers"])
+    assert backdated.status_code == 422, backdated.text
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_incident_findings SET statement = 'rewritten' WHERE id = :id"),
+                {"id": finding_id},
+            )
+            db.flush()
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
             SafetyIncident.company_id == company_id,
         ))
         db.execute(delete(Employee).where(

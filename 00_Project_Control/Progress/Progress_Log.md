@@ -3072,7 +3072,8 @@ A completed design does not automatically mean the software has been implemented
 - Added an explicit lifecycle transition graph, row locking against concurrent transitions, immutable timeline events and audit entries.
 - Resolution requires resolution notes; closure is only permitted from resolved; closed is terminal. Invalid transitions return HTTP 409.
 - Added focused API regression covering rejected skipped transition and the complete permitted progression.
-- Focused guarded local validation pending.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.41s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ## 25 December 2026 — Safety incident assignment history (implementation checkpoint)
@@ -3102,4 +3103,14 @@ A completed design does not automatically mean the software has been implemented
 - Creation and status changes are row-locked, company-scoped, audited and appended to the incident's immutable timeline. Cross-company assignees, backdated timeline entries and action creation against resolved/closed incidents are rejected.
 - Added focused API regression for action creation/listing, status progression, required completion evidence and timeline events.
 - Migration: `6e2a9c4f1b80`, down revision `4d8a1c6f2b90`.
+- Focused local guarded validation pending.
+
+
+## 25 December 2026 — Safety incident investigation findings (implementation checkpoint)
+
+- Branch: `feat/safety-incident-investigation-findings`; base: `feat/safety-incident-corrective-actions`.
+- Added immutable, company-scoped investigation finding records with explicit classifications for confirmed facts, witness statements, preliminary observations, unverified assumptions and unresolved questions.
+- Added company-scoped create/list APIs, timezone and chronology guards, audit attribution and an incident timeline event. Findings can only be recorded while an incident is under investigation, action-assigned or monitoring.
+- Added database trigger protection against updates and deletion, plus focused regression coverage for classification, chronology, listing and append-only enforcement.
+- Migration: `7b4c1d9e2a60`, down revision `6e2a9c4f1b80`.
 - Focused local guarded validation pending.

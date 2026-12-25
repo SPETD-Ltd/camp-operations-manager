@@ -477,6 +477,8 @@ It should allow authorised personnel to document:
 
 Investigations must distinguish confirmed facts, witness statements, preliminary observations and unverified assumptions.
 
+Each investigation statement is retained as an immutable, individually classified record. The initial classifications are confirmed fact, witness statement, preliminary observation, unverified assumption and unresolved question. A statement's classification describes its evidential standing; it must not be interpreted as a finding of negligence or disciplinary responsibility. Statements retain their recorder, optional source-person label, observation time and incident timeline entry.
+
 The system must not automatically determine negligence or disciplinary responsibility.
 
 ### 6.9 Incident closure
