@@ -2132,7 +2132,7 @@ def test_safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_a
         db.flush()
         db.add_all([
             SafetyIncident(
-                id=incident_id, company_id=company_id,
+                id=incident_ids[index], company_id=company_id,
                 incident_code=f"INC-AGE-{index}-{uuid.uuid4().hex[:6].upper()}",
                 occurred_at=now - timedelta(days=age_days),
                 reported_at=now - timedelta(days=age_days),
