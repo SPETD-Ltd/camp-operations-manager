@@ -431,7 +431,7 @@ def transition_safety_incident(
         recorded_by_user_id=auth.user.id,
         previous_status=previous_status,
         new_status=payload.new_status,
-        details=payload.details,
+        details=(f"{payload.details} Reopening reason: {payload.reopening_reason}" if previous_status == "closed" else payload.details),
     ))
     record_audit_event(
         db,
