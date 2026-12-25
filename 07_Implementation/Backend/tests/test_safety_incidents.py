@@ -1590,16 +1590,31 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     assert reopened.status_code == 200, reopened.text
     assert reopened.json()["status"] == "under_investigation"
 
+    monitoring_again = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "monitoring",
+        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "details": "Resume monitoring after the reopened investigation.",
+    }, headers=api_context["headers"])
+    assert monitoring_again.status_code == 200, monitoring_again.text
+
+    resolved_again = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "resolved",
+        "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "details": "Resolve the reopened investigation.",
+        "resolution_notes": "New evidence was assessed and the matter addressed.",
+    }, headers=api_context["headers"])
+    assert resolved_again.status_code == 200, resolved_again.text
+
     premature_reclose = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "event_at": (now + timedelta(minutes=13)).isoformat(),
         "details": "Attempt to close without a new review.",
     }, headers=api_context["headers"])
     assert premature_reclose.status_code == 409, premature_reclose.text
 
     second_review = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=11)).isoformat(),
+        "event_at": (now + timedelta(minutes=13)).isoformat(),
         "findings_summary": "The reopened investigation was reviewed.",
         "completed_actions_summary": "No additional corrective actions were required.",
         "outstanding_actions_summary": "No outstanding actions",
@@ -1611,7 +1626,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     reclosed = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "event_at": (now + timedelta(minutes=14)).isoformat(),
         "details": "Close after the reopened investigation review.",
     }, headers=api_context["headers"])
     assert reclosed.status_code == 200, reclosed.text
