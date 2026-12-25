@@ -1,4 +1,4 @@
-"""Support controlled reopening and repeat closure reviews for safety incidents.
+"""Support controlled reopening and repeat investigation conclusions and closure reviews for safety incidents.
 
 Revision ID: c4e8a1d7b291
 Revises: b8d3e6f1a920
