@@ -2038,3 +2038,72 @@ def test_safety_incident_register_sort_controls_are_allowlisted_and_stable(api_c
         ))
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
+
+def test_safety_incident_dashboard_summary_is_company_scoped_and_distinguishes_workflow_states(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(5)]
+    now = datetime.now(timezone.utc)
+    fixtures = [
+        ("reported", "critical"),
+        ("acknowledged", "high"),
+        ("under_investigation", "critical"),
+        ("action_assigned", "moderate"),
+        ("monitoring", "low"),
+    ]
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASH-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Reporter", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_id, company_id=company_id,
+                incident_code=f"INC-DASH-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now + timedelta(minutes=index),
+                reported_at=now + timedelta(minutes=index),
+                reported_by_employee_id=reporter_id,
+                category="dashboard", severity=severity, status=incident_status,
+                description=f"Dashboard summary fixture {index}.",
+                created_by_user_id=user_id,
+            )
+            for index, (incident_id, (incident_status, severity)) in enumerate(zip(incident_ids, fixtures))
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["total_incidents"] == 5
+    assert summary["unresolved_incidents"] == 5
+    assert summary["critical_unresolved_incidents"] == 2
+    assert summary["new_reports"] == 1
+    assert summary["acknowledged_incidents"] == 1
+    assert summary["actions_in_progress"] == 2
+    assert summary["monitoring_incidents"] == 1
+    assert summary["resolved_incidents"] == 0
+    assert summary["status_counts"] == {
+        "reported": 1,
+        "acknowledged": 1,
+        "under_investigation": 1,
+        "action_assigned": 1,
+        "monitoring": 1,
+        "resolved": 0,
+        "closed": 0,
+    }
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
+
