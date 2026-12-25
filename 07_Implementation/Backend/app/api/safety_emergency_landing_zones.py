@@ -1,0 +1,116 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.authorization import require_company_permission
+from app.database import get_db
+from app.models.safety_emergency import SafetyEmergencyLandingZone
+from app.schemas.safety_emergency import (
+    SafetyEmergencyLandingZoneCreate,
+    SafetyEmergencyLandingZoneRead,
+    SafetyEmergencyLandingZoneVerification,
+)
+from app.security import CurrentAuth, get_current_auth
+from app.services.audit import record_audit_event
+from app.request_context import get_client_ip
+
+
+router = APIRouter(
+    prefix="/companies/{company_id}/safety/emergency-landing-zones",
+    tags=["Safety Emergency Information"],
+)
+
+
+@router.get("", response_model=list[SafetyEmergencyLandingZoneRead])
+def list_emergency_landing_zones(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    return list(db.scalars(
+        select(SafetyEmergencyLandingZone)
+        .where(SafetyEmergencyLandingZone.company_id == company_id)
+        .order_by(SafetyEmergencyLandingZone.location_name, SafetyEmergencyLandingZone.id)
+    ).all())
+
+
+@router.post("", response_model=SafetyEmergencyLandingZoneRead, status_code=status.HTTP_201_CREATED)
+def create_emergency_landing_zone(
+    company_id: UUID,
+    payload: SafetyEmergencyLandingZoneCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = SafetyEmergencyLandingZone(
+        company_id=company_id,
+        **payload.model_dump(),
+        created_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    db.flush()
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety.emergency_landing_zone.created",
+        entity_type="safety_emergency_landing_zone", entity_id=record.id,
+        details={"verification_status": "unverified", "coordinates_recorded": record.latitude is not None},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Emergency landing zone could not be recorded.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/{landing_zone_id}/verify", response_model=SafetyEmergencyLandingZoneRead)
+def verify_emergency_landing_zone(
+    company_id: UUID,
+    landing_zone_id: UUID,
+    payload: SafetyEmergencyLandingZoneVerification,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = db.scalar(select(SafetyEmergencyLandingZone).where(
+        SafetyEmergencyLandingZone.id == landing_zone_id,
+        SafetyEmergencyLandingZone.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency landing zone not found.")
+    record.verification_status = "verified"
+    record.verified_at = payload.verified_at
+    record.verified_by_user_id = auth.user.id
+    record.verification_evidence = payload.verification_evidence
+    record.operator_confirmed_by = payload.operator_confirmed_by
+    record.operator_confirmation_reference = payload.operator_confirmation_reference
+    record.review_due_date = payload.review_due_date
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety.emergency_landing_zone.verified",
+        entity_type="safety_emergency_landing_zone", entity_id=record.id,
+        details={
+            "verified_at": payload.verified_at.isoformat(),
+            "operator_confirmed_by": payload.operator_confirmed_by,
+            "review_due_date": payload.review_due_date.isoformat() if payload.review_due_date else None,
+        },
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
