@@ -2346,3 +2346,62 @@ def test_safety_incident_dashboard_summary_reports_active_hazards_stop_work_and_
         db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id.in_(hazard_ids)))
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
+
+
+def test_safety_incident_dashboard_summary_reports_recent_incident_category_trends(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(5)]
+    now = datetime.now(timezone.utc)
+    fixtures = [
+        ("machinery", now - timedelta(days=2)),
+        ("machinery", now - timedelta(days=12)),
+        ("vehicle", now - timedelta(days=7)),
+        ("older-category", now - timedelta(days=31)),
+        ("future-category", now + timedelta(days=1)),
+    ]
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASHTREND-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Trend", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_ids[index], company_id=company_id,
+                incident_code=f"INC-TREND-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=occurred_at, reported_at=now,
+                reported_by_employee_id=reporter_id, category=category,
+                severity="moderate", status="reported",
+                description=f"Dashboard category trend fixture {index}.",
+                created_by_user_id=user_id,
+            )
+            for index, (category, occurred_at) in enumerate(fixtures)
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    trends = response.json()["incident_category_trends"]
+    assert trends["period_days"] == 30
+    assert trends["reported_events"] == 3
+    assert [(item["category"], item["count"]) for item in trends["by_category"]] == [
+        ("machinery", 2),
+        ("vehicle", 1),
+    ]
+    assert datetime.fromisoformat(trends["window_start"]) < datetime.fromisoformat(trends["window_end"])
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
+
