@@ -1419,3 +1419,8 @@ Open and in-progress corrective actions may be reassigned or have their assignme
 ### Corrective action due-date revision history
 
 Open and in-progress corrective actions may receive a controlled due-date revision. Each revision preserves the previous and replacement due timestamps, the effective revision timestamp, a mandatory reason and the recording company member. The current action due date changes atomically with the append-only revision record, incident timeline event and audit event. Revisions are rejected when the due date is unchanged, the action is completed or cancelled, the incident is resolved or closed, or the revision timestamp precedes action creation or the latest incident timeline event. Composite foreign keys enforce company, incident, action and recording-member scope; database triggers prevent history updates and deletion.
+
+
+### Overdue corrective action register
+
+The company-wide overdue corrective action register is a read-only operational view across unresolved safety incidents. It includes only open or in-progress actions whose current due timestamp is earlier than the assessment timestamp. Resolved and closed incidents, completed actions and cancelled actions are excluded. The assessment timestamp may be supplied explicitly for reproducible reporting and must include a timezone; otherwise the server's current UTC time is used. Results are ordered by due timestamp and support bounded pagination. This endpoint calculates overdue status dynamically and does not create notifications, change action status or alter the incident record.
