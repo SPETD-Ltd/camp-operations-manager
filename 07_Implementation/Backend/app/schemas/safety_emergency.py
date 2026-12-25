@@ -133,3 +133,78 @@ class SafetyEmergencyLandingZoneRead(BaseModel):
     operator_confirmation_reference: str | None
     review_due_date: date | None
     notes: str | None
+
+
+class SafetyEmergencyEvacuationArrangementCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    arrangement_type: Literal["medical", "helicopter", "ground_transport", "marine_transport", "other"]
+    arrangement_name: str = Field(min_length=1, max_length=200)
+    provider_name: str | None = Field(default=None, max_length=200)
+    service_or_contract_reference: str | None = Field(default=None, max_length=500)
+    primary_emergency_number: str | None = Field(default=None, max_length=80)
+    alternative_emergency_number: str | None = Field(default=None, max_length=80)
+    operational_contact: str | None = Field(default=None, max_length=200)
+    activation_instructions: str | None = Field(default=None, max_length=8000)
+    coverage_or_limitations: str | None = Field(default=None, max_length=8000)
+    company_coverage_details: str | None = Field(default=None, max_length=8000)
+    valid_until: date | None = None
+    review_due_date: date | None = None
+    notes: str | None = Field(default=None, max_length=8000)
+
+    @field_validator("arrangement_name", "provider_name", "service_or_contract_reference", "primary_emergency_number", "alternative_emergency_number", "operational_contact", "activation_instructions", "coverage_or_limitations", "company_coverage_details", "notes")
+    @classmethod
+    def trim_arrangement_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    verified_at: datetime
+    verification_evidence: str = Field(min_length=1, max_length=8000)
+    provider_name: str = Field(min_length=1, max_length=200)
+    service_or_contract_reference: str = Field(min_length=1, max_length=500)
+    provider_confirmed_by: str = Field(min_length=1, max_length=200)
+    provider_confirmation_reference: str = Field(min_length=1, max_length=500)
+    activation_instructions: str = Field(min_length=1, max_length=8000)
+    valid_until: date | None = None
+    review_due_date: date | None = None
+
+    @field_validator("verified_at")
+    @classmethod
+    def require_arrangement_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Verification timestamp must include a timezone")
+        return value
+
+    @field_validator("verification_evidence", "provider_name", "service_or_contract_reference", "provider_confirmed_by", "provider_confirmation_reference", "activation_instructions")
+    @classmethod
+    def require_arrangement_evidence(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Provider and verification evidence cannot be blank")
+        return value
+
+
+class SafetyEmergencyEvacuationArrangementRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    arrangement_type: str
+    arrangement_name: str
+    provider_name: str | None
+    service_or_contract_reference: str | None
+    primary_emergency_number: str | None
+    alternative_emergency_number: str | None
+    operational_contact: str | None
+    activation_instructions: str | None
+    coverage_or_limitations: str | None
+    company_coverage_details: str | None
+    verification_status: str
+    verified_at: datetime | None
+    verified_by_user_id: UUID | None
+    verification_evidence: str | None
+    provider_confirmed_by: str | None
+    provider_confirmation_reference: str | None
+    valid_until: date | None
+    review_due_date: date | None
+    notes: str | None
