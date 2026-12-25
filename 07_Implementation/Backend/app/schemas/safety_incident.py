@@ -178,6 +178,7 @@ class SafetyIncidentTransition(BaseModel):
     event_at: datetime
     details: str = Field(min_length=1, max_length=6000)
     resolution_notes: str | None = Field(default=None, max_length=6000)
+    reopening_reason: str | None = Field(default=None, max_length=6000)
 
     @field_validator("event_at")
     @classmethod
@@ -186,7 +187,7 @@ class SafetyIncidentTransition(BaseModel):
             raise ValueError("Event timestamp must include a timezone")
         return value
 
-    @field_validator("details", "resolution_notes")
+    @field_validator("details", "resolution_notes", "reopening_reason")
     @classmethod
     def clean_transition_text(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
