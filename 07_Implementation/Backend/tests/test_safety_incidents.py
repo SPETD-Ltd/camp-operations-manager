@@ -2107,3 +2107,65 @@ def test_safety_incident_dashboard_summary_is_company_scoped_and_distinguishes_w
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
 
+
+
+def test_safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_age(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4() for _ in range(5)]
+    now = datetime.now(timezone.utc)
+    fixtures = [
+        ("reported", 0.5),
+        ("acknowledged", 3),
+        ("under_investigation", 14),
+        ("monitoring", 45),
+        ("resolved", 60),
+    ]
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASHAGE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Aging", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_id, company_id=company_id,
+                incident_code=f"INC-AGE-{index}-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now - timedelta(days=age_days),
+                reported_at=now - timedelta(days=age_days),
+                reported_by_employee_id=reporter_id,
+                category="dashboard-aging", severity="moderate", status=incident_status,
+                description=f"Dashboard aging fixture {index}.",
+                resolved_at=(now - timedelta(days=age_days - 1)) if incident_status == "resolved" else None,
+                resolution_notes="Corrective work completed." if incident_status == "resolved" else None,
+                created_by_user_id=user_id,
+            )
+            for index, (incident_status, age_days) in enumerate(fixtures)
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["unresolved_aging"] == {
+        "under_1_day": 1,
+        "1_to_7_days": 1,
+        "7_to_30_days": 1,
+        "30_days_or_more": 1,
+    }
+    assert summary["oldest_unresolved_age_days"] >= 44
+    assert summary["oldest_unresolved_age_days"] <= 45
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
