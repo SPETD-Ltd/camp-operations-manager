@@ -14,6 +14,7 @@ from app.models import (
     ProjectLocation,
     SafetyIncident,
     SafetyIncidentAction,
+    SafetyIncidentActionVerification,
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
@@ -23,6 +24,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
     SafetyIncidentActionRead,
     SafetyIncidentActionTransition,
+    SafetyIncidentActionVerificationCreate,
+    SafetyIncidentActionVerificationRead,
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
     SafetyIncidentEventRead,
@@ -520,6 +523,94 @@ def transition_safety_incident_action(
         db.rollback()
         raise
 
+
+@router.post("/{incident_id}/actions/{action_id}/verifications", response_model=SafetyIncidentActionVerificationRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_action_verification(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    payload: SafetyIncidentActionVerificationCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    action = db.scalar(select(SafetyIncidentAction).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    if action.status != "completed" or action.completed_at is None:
+        raise HTTPException(status_code=409, detail="Corrective action effectiveness can only be verified after completion.")
+    if payload.verified_at <= action.completed_at:
+        raise HTTPException(status_code=422, detail="Effectiveness verification must occur after action completion.")
+    verifier = db.scalar(select(Employee).where(
+        Employee.id == payload.verified_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if verifier is None:
+        raise HTTPException(status_code=404, detail="Active verification employee not found in this company.")
+    if action.assigned_to_employee_id == payload.verified_by_employee_id:
+        raise HTTPException(status_code=409, detail="The corrective action assignee cannot independently verify its effectiveness.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if latest_event_at is not None and payload.verified_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Verification cannot precede the latest incident timeline event.")
+    record = SafetyIncidentActionVerification(
+        company_id=company_id, incident_id=incident_id, action_id=action_id,
+        outcome=payload.outcome, notes=payload.notes, verified_at=payload.verified_at,
+        verified_by_employee_id=payload.verified_by_employee_id,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id, incident_id=incident_id,
+        event_type="corrective_action_verification_recorded", event_at=payload.verified_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.details} (corrective action {action_id}; effectiveness: {payload.outcome}; verification {record.id})",
+    ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.corrective_action_effectiveness_verified",
+        entity_type="safety_incident_action_verification", entity_id=record.id,
+        details={"incident_id": str(incident_id), "action_id": str(action_id), "outcome": payload.outcome, "verified_by_employee_id": str(payload.verified_by_employee_id)},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/actions/{action_id}/verifications", response_model=list[SafetyIncidentActionVerificationRead])
+def list_safety_incident_action_verifications(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    action = db.scalar(select(SafetyIncidentAction.id).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    return db.scalars(select(SafetyIncidentActionVerification).where(
+        SafetyIncidentActionVerification.company_id == company_id,
+        SafetyIncidentActionVerification.incident_id == incident_id,
+        SafetyIncidentActionVerification.action_id == action_id,
+    ).order_by(SafetyIncidentActionVerification.verified_at, SafetyIncidentActionVerification.id)).all()
 
 
 @router.post("/{incident_id}/findings", response_model=SafetyIncidentFindingRead, status_code=status.HTTP_201_CREATED)

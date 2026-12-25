@@ -222,6 +222,43 @@ class SafetyIncidentActionRead(BaseModel):
     updated_at: datetime
 
 
+class SafetyIncidentActionVerificationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    outcome: Literal["effective", "ineffective", "requires_follow_up"]
+    notes: str = Field(min_length=1, max_length=6000)
+    verified_at: datetime
+    verified_by_employee_id: UUID
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("notes", "details")
+    @classmethod
+    def clean_verification_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Verification notes and details cannot be blank")
+        return value
+
+    @field_validator("verified_at")
+    @classmethod
+    def require_verification_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Verification timestamp must include a timezone")
+        return value
+
+
+class SafetyIncidentActionVerificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    action_id: UUID
+    outcome: str
+    notes: str
+    verified_at: datetime
+    verified_by_employee_id: UUID
+    recorded_by_user_id: UUID
+
+
 class SafetyIncidentFindingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     finding_type: Literal[
