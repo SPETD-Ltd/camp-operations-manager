@@ -114,6 +114,9 @@ def list_safety_incidents(
     incident_status: str | None = Query(default=None, alias="status", pattern="^(reported|acknowledged|under_investigation|action_assigned|monitoring|resolved|closed)$"),
     severity: str | None = Query(default=None, pattern="^(critical|high|moderate|low)$"),
     machinery_asset_id: UUID | None = None,
+    category: str | None = Query(default=None, min_length=1, max_length=60),
+    reported_by_employee_id: UUID | None = None,
+    assigned_to_employee_id: UUID | None = None,
     occurred_from: datetime | None = Query(default=None),
     occurred_to: datetime | None = Query(default=None),
     reported_from: datetime | None = Query(default=None),
@@ -149,6 +152,12 @@ def list_safety_incidents(
         statement = statement.where(SafetyIncident.severity == severity)
     if machinery_asset_id is not None:
         statement = statement.where(SafetyIncident.machinery_asset_id == machinery_asset_id)
+    if category is not None:
+        statement = statement.where(SafetyIncident.category == category.strip())
+    if reported_by_employee_id is not None:
+        statement = statement.where(SafetyIncident.reported_by_employee_id == reported_by_employee_id)
+    if assigned_to_employee_id is not None:
+        statement = statement.where(SafetyIncident.assigned_to_employee_id == assigned_to_employee_id)
     return db.scalars(
         statement.order_by(SafetyIncident.occurred_at.desc(), SafetyIncident.id)
         .offset(offset)
