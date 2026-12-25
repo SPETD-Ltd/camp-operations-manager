@@ -19,6 +19,7 @@ from app.models import (
     DocumentUploadSession,
     DocumentUploadChunk,
     ReferenceDataItem,
+    SafetyIncidentEvent,
 )
 from app.request_context import get_client_ip
 from app.schemas.documents import (
@@ -652,6 +653,10 @@ def attach_document(
             "completion_evidence", "permit", "work_instruction",
             "reference_material",
         },
+        "safety_incident": {
+            "incident_evidence", "investigation_evidence",
+            "corrective_action_evidence",
+        },
     }
     if payload.attachment_purpose not in allowed_purposes[target.target_record_type]:
         raise HTTPException(
@@ -711,6 +716,30 @@ def attach_document(
         attached_by_user_id=auth.user.id,
     )
     db.add(attachment)
+    if target.target_record_type == "safety_incident":
+        latest_event_at = db.scalar(
+            select(SafetyIncidentEvent.event_at)
+            .where(
+                SafetyIncidentEvent.company_id == company_id,
+                SafetyIncidentEvent.incident_id == target.target_record_id,
+            )
+            .order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc())
+            .limit(1)
+        )
+        now = datetime.now(timezone.utc)
+        event_at = max(now, latest_event_at) if latest_event_at else now
+        db.add(SafetyIncidentEvent(
+            company_id=company_id,
+            incident_id=target.target_record_id,
+            event_type="evidence_linked",
+            event_at=event_at,
+            recorded_by_user_id=auth.user.id,
+            details=(
+                f"Document evidence linked: {document.title} "
+                f"(document {document.id}, version {version.id}, "
+                f"purpose {payload.attachment_purpose})."
+            ),
+        ))
     try:
         db.flush()
         _audit(
@@ -784,6 +813,26 @@ def detach_document(
 
     attachment.detached_at = datetime.now(timezone.utc)
     attachment.detached_by_user_id = auth.user.id
+    if target.target_record_type == "safety_incident":
+        latest_event_at = db.scalar(
+            select(SafetyIncidentEvent.event_at)
+            .where(
+                SafetyIncidentEvent.company_id == company_id,
+                SafetyIncidentEvent.incident_id == target.target_record_id,
+            )
+            .order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc())
+            .limit(1)
+        )
+        now = datetime.now(timezone.utc)
+        event_at = max(now, latest_event_at) if latest_event_at else now
+        db.add(SafetyIncidentEvent(
+            company_id=company_id,
+            incident_id=target.target_record_id,
+            event_type="note_added",
+            event_at=event_at,
+            recorded_by_user_id=auth.user.id,
+            details=f"Document evidence link {attachment.id} detached: {payload.reason}",
+        ))
     try:
         _audit(
             db,
