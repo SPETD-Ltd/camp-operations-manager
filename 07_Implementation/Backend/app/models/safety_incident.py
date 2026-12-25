@@ -221,7 +221,7 @@ class SafetyIncidentEvent(Base):
             name="fk_safety_incident_event_new_assignee_company",
         ),
         CheckConstraint(
-            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'resolved', 'closed')",
+            "event_type IN ('reported', 'acknowledged', 'investigation_started', 'status_changed', 'assignment_changed', 'note_added', 'evidence_linked', 'corrective_action_created', 'corrective_action_status_changed', 'corrective_action_completed', 'corrective_action_due_date_changed', 'corrective_action_verification_recorded', 'corrective_action_assignment_changed', 'finding_recorded', 'finding_review_recorded', 'finding_superseded', 'investigation_concluded', 'closure_review_recorded', 'resolved', 'closed')",
             name="ck_safety_incident_event_type",
         ),
         CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_event_details_nonempty"),
@@ -436,4 +436,47 @@ class SafetyIncidentActionDueDateRevision(Base):
     new_due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+
+class SafetyIncidentClosureReview(Base):
+    """Append-only management review required before final incident closure."""
+    __tablename__ = "safety_incident_closure_reviews"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["incident_id", "company_id"],
+            ["safety_incidents.id", "safety_incidents.company_id"],
+            name="fk_safety_incident_closure_review_incident_scope",
+        ),
+        ForeignKeyConstraint(
+            ["reviewer_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_closure_review_employee_scope",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_closure_review_actor_membership",
+        ),
+        CheckConstraint("length(trim(findings_summary)) > 0", name="ck_safety_incident_closure_review_findings_nonempty"),
+        CheckConstraint("length(trim(completed_actions_summary)) > 0", name="ck_safety_incident_closure_review_completed_nonempty"),
+        CheckConstraint("length(trim(outstanding_actions_summary)) > 0", name="ck_safety_incident_closure_review_outstanding_nonempty"),
+        CheckConstraint("management_decision IS NULL OR length(trim(management_decision)) > 0", name="ck_safety_incident_closure_review_decision_nonempty"),
+        CheckConstraint(
+            "management_decision IS NOT NULL OR lower(trim(outstanding_actions_summary)) IN ('none', 'nil', 'no outstanding actions')",
+            name="ck_safety_incident_closure_review_outstanding_decision",
+        ),
+        UniqueConstraint("incident_id", name="uq_safety_incident_closure_review_once"),
+        Index("ix_safety_incident_closure_review_timeline", "company_id", "incident_id", "reviewed_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewer_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    findings_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    completed_actions_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    outstanding_actions_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    management_decision: Mapped[str | None] = mapped_column(Text)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
