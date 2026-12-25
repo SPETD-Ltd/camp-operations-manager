@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -1217,4 +1217,71 @@ def test_safety_incident_corrective_action_completion_requires_active_company_em
         db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id.in_([completing_employee_id, inactive_employee_id]), Employee.company_id == company_id))
+        db.commit()
+
+
+def test_safety_incident_corrective_action_progress_updates_are_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"PROGRESS-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Progress", last_name="Reporter", is_active=True,
+        ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident = client.post(base, json={
+        "incident_code": f"INC-PROGRESS-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "workplace",
+        "severity": "moderate", "description": "Progress update regression incident.",
+    }, headers=api_context["headers"])
+    assert incident.status_code == 201, incident.text
+    incident_id = uuid.UUID(incident.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    action = client.post(actions_url, json={
+        "title": "Repair access stairs", "description": "Repair and inspect access stairs.",
+        "assigned_to_employee_id": str(employee_id), "due_at": (now + timedelta(days=2)).isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign stair repair.",
+    }, headers=api_context["headers"])
+    assert action.status_code == 201, action.text
+    action_id = uuid.UUID(action.json()["id"])
+    progress_url = f"{actions_url}/{action_id}/progress"
+    payload = {
+        "progress_at": (now + timedelta(minutes=3)).isoformat(),
+        "progress_summary": "Replacement treads fitted; inspection is underway.",
+        "blockers": "One handrail bracket is awaiting delivery.",
+        "next_steps": "Fit bracket and complete load inspection.",
+        "reported_by_employee_id": str(employee_id),
+    }
+    created = client.post(progress_url, json=payload, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    assert created.json()["action_id"] == str(action_id)
+    assert created.json()["reported_by_employee_id"] == str(employee_id)
+    assert created.json()["blockers"] == payload["blockers"]
+    listed = client.get(progress_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["progress_summary"] == payload["progress_summary"]
+    progress_id = uuid.UUID(created.json()["id"])
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                SafetyIncidentActionProgressUpdate.__table__.update()
+                .where(SafetyIncidentActionProgressUpdate.id == progress_id)
+                .values(progress_summary="Rewritten history")
+            )
+            db.commit()
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_action_progress_updates DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentActionProgressUpdate).where(SafetyIncidentActionProgressUpdate.id == progress_id))
+        db.execute(text("ALTER TABLE safety_incident_action_progress_updates ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()

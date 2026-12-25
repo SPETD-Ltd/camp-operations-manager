@@ -3237,3 +3237,22 @@ A completed design does not automatically mean the software has been implemented
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Migration `f2a8c4d1e690` applied successfully. Draft PR #309 remains open and unmerged.
 - Green checkpoint accepted; no retest required.
+
+
+## 25 December 2026 — Corrective action progress updates (implementation checkpoint)
+
+- Branch: `feat/safety-incident-corrective-action-progress-updates`; base: `feat/safety-incident-corrective-action-completion-attribution`.
+- Added append-only, company/action/incident-scoped progress reports with work summary, optional blockers and next steps, timestamp, active reporting employee and recording-member attribution.
+- Added create/list APIs, incident timeline and audit events, chronology checks, terminal-action and resolved-incident guards, and database update/delete protection.
+- Migration: `a7c4e2d9f610`, down revision `f2a8c4d1e690`.
+- Added focused regression for creation, listing, attribution and database append-only enforcement.
+- Focused guarded local validation pending.
+
+
+## 25 December 2026 — Corrective action progress updates validated (GREEN)
+
+- Focused guarded local validation: `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_corrective_action_progress_updates_are_scoped_and_append_only -q`.
+- Result: **1 passed, 16 deselected in 8.16s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Migration `a7c4e2d9f610` applied successfully. Draft PR #310 remains open and unmerged.
+- Green checkpoint accepted; no retest required.

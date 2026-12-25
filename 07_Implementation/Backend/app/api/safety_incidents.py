@@ -18,6 +18,7 @@ from app.models import (
     SafetyIncidentActionVerification,
     SafetyIncidentActionAssignmentEvent,
     SafetyIncidentActionDueDateRevision,
+    SafetyIncidentActionProgressUpdate,
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
@@ -33,6 +34,8 @@ from app.schemas.safety_incident import (
     SafetyIncidentActionAssignmentRead,
     SafetyIncidentActionDueDateRevisionCreate,
     SafetyIncidentActionDueDateRevisionRead,
+    SafetyIncidentActionProgressCreate,
+    SafetyIncidentActionProgressRead,
     SafetyIncidentActionVerificationRead,
     SafetyIncidentAssignment,
     SafetyIncidentCreate,
@@ -483,6 +486,93 @@ def list_safety_incident_actions(
             SafetyIncidentAction.incident_id == incident_id,
         ).order_by(SafetyIncidentAction.due_at, SafetyIncidentAction.created_at, SafetyIncidentAction.id)
     ).all()
+
+
+
+@router.post("/{incident_id}/actions/{action_id}/progress", response_model=SafetyIncidentActionProgressRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_action_progress(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    payload: SafetyIncidentActionProgressCreate, request: Request,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    action = db.scalar(select(SafetyIncidentAction).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ).with_for_update())
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    if incident.status in {"resolved", "closed"} or action.status not in {"open", "in_progress"}:
+        raise HTTPException(status_code=409, detail="Progress can only be recorded for an open action on an unresolved incident.")
+    reporter = db.scalar(select(Employee).where(
+        Employee.id == payload.reported_by_employee_id,
+        Employee.company_id == company_id,
+        Employee.is_active.is_(True),
+    ))
+    if reporter is None:
+        raise HTTPException(status_code=404, detail="Active progress-reporting employee not found in this company.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if payload.progress_at < action.created_at or (latest_event_at is not None and payload.progress_at < latest_event_at):
+        raise HTTPException(status_code=422, detail="Progress timestamp cannot precede action creation or the latest incident timeline event.")
+    record = SafetyIncidentActionProgressUpdate(
+        company_id=company_id, incident_id=incident_id, action_id=action_id,
+        progress_at=payload.progress_at, progress_summary=payload.progress_summary,
+        blockers=payload.blockers, next_steps=payload.next_steps,
+        reported_by_employee_id=payload.reported_by_employee_id,
+        recorded_by_user_id=auth.user.id,
+    )
+    db.add(record)
+    db.flush()
+    db.add(SafetyIncidentEvent(
+        company_id=company_id, incident_id=incident_id,
+        event_type="corrective_action_progress_recorded", event_at=payload.progress_at,
+        recorded_by_user_id=auth.user.id,
+        details=f"{payload.progress_summary} (corrective action {action_id}; progress update {record.id})",
+    ))
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.corrective_action_progress_recorded",
+        entity_type="safety_incident_action_progress_update", entity_id=record.id,
+        details={"incident_id": str(incident_id), "action_id": str(action_id), "reported_by_employee_id": str(payload.reported_by_employee_id), "has_blockers": bool(payload.blockers)},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/actions/{action_id}/progress", response_model=list[SafetyIncidentActionProgressRead])
+def list_safety_incident_action_progress(
+    company_id: UUID, incident_id: UUID, action_id: UUID,
+    db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    action = db.scalar(select(SafetyIncidentAction.id).where(
+        SafetyIncidentAction.id == action_id,
+        SafetyIncidentAction.company_id == company_id,
+        SafetyIncidentAction.incident_id == incident_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Corrective action not found.")
+    return db.scalars(select(SafetyIncidentActionProgressUpdate).where(
+        SafetyIncidentActionProgressUpdate.company_id == company_id,
+        SafetyIncidentActionProgressUpdate.incident_id == incident_id,
+        SafetyIncidentActionProgressUpdate.action_id == action_id,
+    ).order_by(SafetyIncidentActionProgressUpdate.progress_at, SafetyIncidentActionProgressUpdate.id)).all()
 
 
 _ACTION_TRANSITIONS = {
