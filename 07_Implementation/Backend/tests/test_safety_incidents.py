@@ -2169,3 +2169,106 @@ def test_safety_incident_dashboard_summary_reports_unresolved_aging_and_oldest_a
         ))
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
         db.commit()
+
+
+
+def test_safety_incident_dashboard_summary_reports_outstanding_corrective_action_oversight(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    active_incident_id = uuid.uuid4()
+    resolved_incident_id = uuid.uuid4()
+    action_ids = [uuid.uuid4() for _ in range(5)]
+    incident_ids = [active_incident_id, resolved_incident_id]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"DASHACT-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Actions", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=active_incident_id, company_id=company_id,
+                incident_code=f"INC-DASH-ACT-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now - timedelta(days=2), reported_at=now - timedelta(days=2),
+                reported_by_employee_id=reporter_id, category="dashboard-actions",
+                severity="high", status="under_investigation",
+                description="Active incident for corrective action dashboard.",
+                created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=resolved_incident_id, company_id=company_id,
+                incident_code=f"INC-DASH-RES-{uuid.uuid4().hex[:6].upper()}",
+                occurred_at=now - timedelta(days=5), reported_at=now - timedelta(days=5),
+                reported_by_employee_id=reporter_id, category="dashboard-actions",
+                severity="moderate", status="resolved",
+                description="Resolved incident actions must not appear as outstanding.",
+                resolved_at=now - timedelta(days=1), resolution_notes="Resolved after review.",
+                created_by_user_id=user_id,
+            ),
+        ])
+        db.flush()
+        db.add_all([
+            SafetyIncidentAction(
+                id=action_ids[0], company_id=company_id, incident_id=active_incident_id,
+                title="Overdue unassigned action", description="An overdue corrective action.",
+                due_at=now - timedelta(days=2), status="open",
+                assigned_to_employee_id=None, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[1], company_id=company_id, incident_id=active_incident_id,
+                title="Due soon assigned action", description="A corrective action due soon.",
+                due_at=now + timedelta(days=3), status="in_progress",
+                assigned_to_employee_id=reporter_id, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[2], company_id=company_id, incident_id=active_incident_id,
+                title="Later unassigned action", description="A corrective action due later.",
+                due_at=now + timedelta(days=10), status="open",
+                assigned_to_employee_id=None, created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[3], company_id=company_id, incident_id=active_incident_id,
+                title="Completed action", description="A completed corrective action.",
+                due_at=now - timedelta(days=4), status="completed",
+                completed_at=now - timedelta(days=1), completion_notes="Work completed.",
+                assigned_to_employee_id=reporter_id, completed_by_employee_id=reporter_id,
+                created_by_user_id=user_id,
+            ),
+            SafetyIncidentAction(
+                id=action_ids[4], company_id=company_id, incident_id=resolved_incident_id,
+                title="Resolved incident action", description="An action on a resolved incident.",
+                due_at=now - timedelta(days=3), status="open",
+                assigned_to_employee_id=None, created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["corrective_actions"] == {
+        "outstanding": 3,
+        "open": 2,
+        "in_progress": 1,
+        "overdue": 1,
+        "due_within_7_days": 1,
+        "unassigned": 2,
+    }
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncidentAction).where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.id.in_(action_ids),
+        ))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()

@@ -329,6 +329,38 @@ def get_safety_incident_dashboard_summary(
             SafetyIncident.status.in_(unresolved_statuses),
         )
     ) or 0
+
+    action_rows = db.execute(
+        select(SafetyIncidentAction.status, SafetyIncidentAction.due_at, SafetyIncidentAction.assigned_to_employee_id)
+        .join(
+            SafetyIncident,
+            (SafetyIncident.id == SafetyIncidentAction.incident_id)
+            & (SafetyIncident.company_id == SafetyIncidentAction.company_id),
+        )
+        .where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.status.in_({"open", "in_progress"}),
+            SafetyIncident.status.in_(unresolved_statuses),
+        )
+    ).all()
+    corrective_action_counts = {
+        "outstanding": len(action_rows),
+        "open": 0,
+        "in_progress": 0,
+        "overdue": 0,
+        "due_within_7_days": 0,
+        "unassigned": 0,
+    }
+    due_soon_cutoff = assessment_at + timedelta(days=7)
+    for action_status, due_at, assigned_to_employee_id in action_rows:
+        corrective_action_counts[action_status] += 1
+        if due_at < assessment_at:
+            corrective_action_counts["overdue"] += 1
+        elif due_at <= due_soon_cutoff:
+            corrective_action_counts["due_within_7_days"] += 1
+        if assigned_to_employee_id is None:
+            corrective_action_counts["unassigned"] += 1
+
     return {
         "total_incidents": sum(status_counts.values()),
         "unresolved_incidents": unresolved_count,
@@ -340,6 +372,7 @@ def get_safety_incident_dashboard_summary(
         "resolved_incidents": status_counts["resolved"] + status_counts["closed"],
         "unresolved_aging": aging_counts,
         "oldest_unresolved_age_days": oldest_unresolved_age_days,
+        "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }
 
