@@ -585,6 +585,40 @@ class SafetyIncidentActionDueDateRevisionRead(BaseModel):
     recorded_by_user_id: UUID
 
 
+class SafetyIncidentEmergencyActionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action_type: Literal["immediate_response", "evacuation", "assistance", "people_accountability", "isolation", "transport", "other"]
+    action_taken: str = Field(min_length=1, max_length=6000)
+    action_at: datetime
+    people_affected_summary: str | None = Field(default=None, max_length=2000)
+    people_accounted_for_status: Literal["not_assessed", "all_accounted_for", "people_unaccounted_for", "not_applicable"] = "not_assessed"
+    management_contact: str | None = Field(default=None, max_length=200)
+    arrangement_details: str | None = Field(default=None, max_length=4000)
+    evidence_reference: str | None = Field(default=None, max_length=300)
+    follow_up: str | None = Field(default=None, max_length=4000)
+    details: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("action_taken", "people_affected_summary", "management_contact", "arrangement_details", "evidence_reference", "follow_up", "details")
+    @classmethod
+    def clean_emergency_action_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("action_at")
+    @classmethod
+    def require_emergency_action_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Emergency action timestamp must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def require_emergency_action_evidence(self):
+        if not self.action_taken or not self.details:
+            raise ValueError("Action taken and factual details are required")
+        if self.people_accounted_for_status == "people_unaccounted_for" and not self.people_affected_summary:
+            raise ValueError("A people-affected summary is required when people remain unaccounted for")
+        return self
+
+
 class SafetyIncidentEmergencyContactNotificationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     contact_name: str = Field(min_length=1, max_length=200)
