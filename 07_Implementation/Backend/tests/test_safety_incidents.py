@@ -1326,6 +1326,15 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
         "completed_by_employee_id": str(worker_id),
     }, headers=api_context["headers"])
     assert completed.status_code == 200, completed.text
+    conclusion_url = f"{base}/{incident_id}/investigation-conclusion"
+    conclusion = client.post(conclusion_url, json={
+        "conclusion_type": "substantiated",
+        "summary": "The unsafe access condition was confirmed.",
+        "basis": "The inspection and corrective action records support the finding.",
+        "limitations": "No material evidence gaps remain for this conclusion.",
+        "event_at": (now + timedelta(minutes=7)).isoformat(),
+    }, headers=api_context["headers"])
+    assert conclusion.status_code == 201, conclusion.text
     resolution_url = f"{base}/{incident_id}/transitions"
     resolution_payload = {
         "new_status": "resolved", "event_at": (now + timedelta(minutes=9)).isoformat(),
@@ -1337,7 +1346,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     verification_url = f"{actions_url}/{action_id}/verifications"
     ineffective = client.post(verification_url, json={
         "outcome": "ineffective", "notes": "Guard installation did not fully eliminate access.",
-        "verified_at": (now + timedelta(minutes=7)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "verified_at": (now + timedelta(minutes=8)).isoformat(), "verified_by_employee_id": str(verifier_id),
         "details": "Independent check identified remaining exposure.",
     }, headers=api_context["headers"])
     assert ineffective.status_code == 201, ineffective.text
@@ -1345,7 +1354,7 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
     assert blocked.status_code == 409, blocked.text
     effective = client.post(verification_url, json={
         "outcome": "effective", "notes": "Guard now prevents access to the moving components.",
-        "verified_at": (now + timedelta(minutes=8)).isoformat(), "verified_by_employee_id": str(verifier_id),
+        "verified_at": (now + timedelta(minutes=10)).isoformat(), "verified_by_employee_id": str(verifier_id),
         "details": "Independent follow-up confirmed effective control.",
     }, headers=api_context["headers"])
     assert effective.status_code == 201, effective.text
@@ -1360,7 +1369,88 @@ def test_safety_incident_resolution_requires_completed_and_effective_corrective_
         db.execute(text("ALTER TABLE safety_incident_action_verifications DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentActionVerification).where(SafetyIncidentActionVerification.company_id == company_id, SafetyIncidentActionVerification.incident_id == incident_id))
         db.execute(text("ALTER TABLE safety_incident_action_verifications ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentInvestigationConclusion).where(SafetyIncidentInvestigationConclusion.company_id == company_id, SafetyIncidentInvestigationConclusion.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions ENABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.company_id == company_id, SafetyIncidentAction.incident_id == incident_id))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
         db.execute(delete(Employee).where(Employee.id.in_([worker_id, verifier_id]), Employee.company_id == company_id))
         db.commit()
+
+
+def test_safety_incident_resolution_requires_formal_investigation_conclusion(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"CON-GATE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Investigation", last_name="Officer", is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-CON-GATE-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "workplace", "severity": "high",
+        "description": "Formal conclusion resolution-gate regression.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+
+    for status_name, minute in [("acknowledged", 2), ("under_investigation", 3), ("monitoring", 4)]:
+        changed = client.post(f"{base}/{incident_id}/transitions", json={
+            "new_status": status_name,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Move incident to {status_name}.",
+        }, headers=api_context["headers"])
+        assert changed.status_code == 200, changed.text
+
+    resolution_payload = {
+        "new_status": "resolved",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "details": "Resolve after formal investigation conclusion.",
+        "resolution_notes": "The investigation conclusion is recorded.",
+    }
+    blocked = client.post(f"{base}/{incident_id}/transitions", json=resolution_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+
+    conclusion = client.post(f"{base}/{incident_id}/investigation-conclusion", json={
+        "conclusion_type": "partially_substantiated",
+        "summary": "The reported unsafe condition was partially substantiated.",
+        "basis": "Inspection findings and contemporaneous records support the core concern.",
+        "limitations": "Some witness recollections could not be independently confirmed.",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+    }, headers=api_context["headers"])
+    assert conclusion.status_code == 201, conclusion.text
+
+    resolved = client.post(f"{base}/{incident_id}/transitions", json={
+        **resolution_payload,
+        "event_at": (now + timedelta(minutes=6)).isoformat(),
+    }, headers=api_context["headers"])
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["status"] == "resolved"
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentInvestigationConclusion).where(
+            SafetyIncidentInvestigationConclusion.company_id == company_id,
+            SafetyIncidentInvestigationConclusion.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
