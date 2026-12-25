@@ -161,6 +161,8 @@ __all__ = [
     "SafetyOperationalRestriction",
     "SafetyRestrictionTarget",
     "SafetyIncident",
+    "SafetyIncidentAction",
+    "SafetyIncidentActionVerification",
     "SafetyIncidentEvent",
     "SafetyIncidentFinding",
     "SafetyIncidentFindingReview",
