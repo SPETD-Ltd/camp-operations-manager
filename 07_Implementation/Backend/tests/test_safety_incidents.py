@@ -1454,3 +1454,99 @@ def test_safety_incident_resolution_requires_formal_investigation_conclusion(api
         db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()
 
+
+
+def test_safety_incident_closure_requires_formal_review_and_management_decision(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"CLOSE-REV-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Closure", last_name="Reviewer", is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-CLOSE-REV-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "workplace", "severity": "moderate",
+        "description": "Formal closure review regression.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+
+    for status_name, minute in [("acknowledged", 2), ("under_investigation", 3), ("monitoring", 4)]:
+        changed = client.post(f"{base}/{incident_id}/transitions", json={
+            "new_status": status_name,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Move incident to {status_name}.",
+        }, headers=api_context["headers"])
+        assert changed.status_code == 200, changed.text
+
+    conclusion = client.post(f"{base}/{incident_id}/investigation-conclusion", json={
+        "conclusion_type": "partially_substantiated",
+        "summary": "The concern was partially substantiated.",
+        "basis": "The inspection and records support the conclusion.",
+        "limitations": "Some witness evidence remains incomplete.",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+    }, headers=api_context["headers"])
+    assert conclusion.status_code == 201, conclusion.text
+
+    resolved = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "resolved", "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "details": "Resolve following investigation.", "resolution_notes": "Immediate issue addressed.",
+    }, headers=api_context["headers"])
+    assert resolved.status_code == 200, resolved.text
+
+    close_payload = {
+        "new_status": "closed", "event_at": (now + timedelta(minutes=9)).isoformat(),
+        "details": "Close after formal review.", "resolution_notes": None,
+    }
+    blocked = client.post(f"{base}/{incident_id}/transitions", json=close_payload, headers=api_context["headers"])
+    assert blocked.status_code == 409, blocked.text
+
+    missing_decision = client.post(f"{base}/{incident_id}/closure-review", json={
+        "reviewer_employee_id": str(employee_id),
+        "event_at": (now + timedelta(minutes=7)).isoformat(),
+        "findings_summary": "Investigation findings reviewed.",
+        "completed_actions_summary": "No corrective actions were required.",
+        "outstanding_actions_summary": "A longer-term site improvement remains outstanding.",
+    }, headers=api_context["headers"])
+    assert missing_decision.status_code == 422, missing_decision.text
+
+    review = client.post(f"{base}/{incident_id}/closure-review", json={
+        "reviewer_employee_id": str(employee_id),
+        "event_at": (now + timedelta(minutes=8)).isoformat(),
+        "findings_summary": "Investigation findings reviewed.",
+        "completed_actions_summary": "No corrective actions were required.",
+        "outstanding_actions_summary": "A longer-term site improvement remains outstanding.",
+        "management_decision": "Management accepts the residual item and assigns it to the facilities work plan.",
+    }, headers=api_context["headers"])
+    assert review.status_code == 201, review.text
+    assert review.json()["details"].startswith("FORMAL_CLOSURE_REVIEW:")
+
+    closed = client.post(f"{base}/{incident_id}/transitions", json=close_payload, headers=api_context["headers"])
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "closed"
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentInvestigationConclusion).where(
+            SafetyIncidentInvestigationConclusion.company_id == company_id,
+            SafetyIncidentInvestigationConclusion.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_investigation_conclusions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
