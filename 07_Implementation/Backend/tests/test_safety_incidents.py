@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -2271,4 +2271,78 @@ def test_safety_incident_dashboard_summary_reports_outstanding_corrective_action
             SafetyIncident.id.in_(incident_ids),
         ))
         db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
+
+
+
+def test_safety_incident_dashboard_summary_reports_active_hazards_stop_work_and_restrictions(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    hazard_ids = [uuid.uuid4(), uuid.uuid4()]
+    stop_ids = [uuid.uuid4(), uuid.uuid4()]
+    restriction_ids = [uuid.uuid4(), uuid.uuid4()]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"DASHSAFE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Safety", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyHazard(
+                id=hazard_ids[0], company_id=company_id, hazard_code=f"HAZ-{uuid.uuid4().hex[:8].upper()}",
+                reported_at=now, reported_by_employee_id=employee_id, category="machinery",
+                severity="critical", status="reported", description="Critical active hazard.", created_by_user_id=user_id,
+            ),
+            SafetyHazard(
+                id=hazard_ids[1], company_id=company_id, hazard_code=f"HAZ-{uuid.uuid4().hex[:8].upper()}",
+                reported_at=now, reported_by_employee_id=employee_id, category="facility",
+                severity="high", status="resolved", description="Resolved hazard.", resolved_at=now,
+                resolution_notes="Hazard corrected and verified.", created_by_user_id=user_id,
+            ),
+            SafetyStopWorkAction(
+                id=stop_ids[0], company_id=company_id, action_code=f"STOP-{uuid.uuid4().hex[:8].upper()}",
+                stopped_by_employee_id=employee_id, stopped_at=now, scope_type="machine",
+                reason="Unsafe machinery operation.", status="active", created_by_user_id=user_id,
+            ),
+            SafetyStopWorkAction(
+                id=stop_ids[1], company_id=company_id, action_code=f"STOP-{uuid.uuid4().hex[:8].upper()}",
+                stopped_by_employee_id=employee_id, stopped_at=now, scope_type="work_area",
+                reason="Resumed work.", status="resumed", resumed_at=now, resumed_by_employee_id=employee_id,
+                resume_notes="Inspection completed and work safely resumed.", created_by_user_id=user_id,
+            ),
+            SafetyOperationalRestriction(
+                id=restriction_ids[0], company_id=company_id, restriction_code=f"REST-{uuid.uuid4().hex[:8].upper()}",
+                restriction_type="machinery_prohibited", severity="high", status="active",
+                reason="Machine must not operate pending repair.", imposed_at=now,
+                imposed_by_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+            SafetyOperationalRestriction(
+                id=restriction_ids[1], company_id=company_id, restriction_code=f"REST-{uuid.uuid4().hex[:8].upper()}",
+                restriction_type="activity_suspended", severity="moderate", status="cleared",
+                reason="Temporary activity restriction.", imposed_at=now, imposed_by_employee_id=employee_id,
+                cleared_by_user_id=user_id, cleared_at=now, clearance_notes="Controls verified.", created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["active_hazards"] == 1
+    assert summary["critical_active_hazards"] == 1
+    assert summary["active_stop_work_actions"] == 1
+    assert summary["active_operational_restrictions"] == 1
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyOperationalRestriction).where(SafetyOperationalRestriction.company_id == company_id, SafetyOperationalRestriction.id.in_(restriction_ids)))
+        db.execute(delete(SafetyStopWorkAction).where(SafetyStopWorkAction.company_id == company_id, SafetyStopWorkAction.id.in_(stop_ids)))
+        db.execute(delete(SafetyHazard).where(SafetyHazard.company_id == company_id, SafetyHazard.id.in_(hazard_ids)))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
         db.commit()

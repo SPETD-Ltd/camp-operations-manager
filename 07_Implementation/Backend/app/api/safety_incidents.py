@@ -25,6 +25,9 @@ from app.models import (
     SafetyIncidentFindingSupersession,
     SafetyIncidentInvestigationConclusion,
     SafetyIncidentClosureReview,
+    SafetyHazard,
+    SafetyStopWorkAction,
+    SafetyOperationalRestriction,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -343,6 +346,33 @@ def get_safety_incident_dashboard_summary(
             SafetyIncident.status.in_(unresolved_statuses),
         )
     ).all()
+    active_hazard_statuses = {"reported", "acknowledged", "immediate_action", "under_assessment", "action_assigned", "monitoring"}
+    active_hazards = db.scalar(
+        select(func.count(SafetyHazard.id)).where(
+            SafetyHazard.company_id == company_id,
+            SafetyHazard.status.in_(active_hazard_statuses),
+        )
+    ) or 0
+    critical_active_hazards = db.scalar(
+        select(func.count(SafetyHazard.id)).where(
+            SafetyHazard.company_id == company_id,
+            SafetyHazard.severity == "critical",
+            SafetyHazard.status.in_(active_hazard_statuses),
+        )
+    ) or 0
+    active_stop_work_actions = db.scalar(
+        select(func.count(SafetyStopWorkAction.id)).where(
+            SafetyStopWorkAction.company_id == company_id,
+            SafetyStopWorkAction.status.in_({"active", "review_pending"}),
+        )
+    ) or 0
+    active_restrictions = db.scalar(
+        select(func.count(SafetyOperationalRestriction.id)).where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.status.in_({"active", "review_pending"}),
+        )
+    ) or 0
+
     corrective_action_counts = {
         "outstanding": len(action_rows),
         "open": 0,
@@ -372,6 +402,10 @@ def get_safety_incident_dashboard_summary(
         "resolved_incidents": status_counts["resolved"] + status_counts["closed"],
         "unresolved_aging": aging_counts,
         "oldest_unresolved_age_days": oldest_unresolved_age_days,
+        "active_hazards": active_hazards,
+        "critical_active_hazards": critical_active_hazards,
+        "active_stop_work_actions": active_stop_work_actions,
+        "active_operational_restrictions": active_restrictions,
         "corrective_actions": corrective_action_counts,
         "status_counts": status_counts,
     }
