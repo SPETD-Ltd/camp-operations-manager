@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation)
+from app.models import (AuthorisationDefinition, EmployeeOperationalAuthorisation, MachineryCategory, MachineryType, MachineryTypeAuthorisationRequirement, Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentClosureReview, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision, SafetyIncidentActionProgressUpdate, SafetyHazard, SafetyStopWorkAction, SafetyOperationalRestriction, ProjectLocation, SafetyEmergencyContact)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -2784,4 +2784,56 @@ def test_safety_incident_dashboard_summary_reports_overdue_actions_on_high_risk_
         db.execute(delete(Employee).where(
             Employee.id == employee_id, Employee.company_id == company_id,
         ))
+        db.commit()
+
+
+
+def test_safety_emergency_contacts_require_explicit_verification_and_are_company_scoped(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    contact_id = None
+    base = f"/api/v1/companies/{company_id}/safety/emergency-contacts"
+
+    created = client.post(base, json={
+        "contact_type": "evacuation_operator",
+        "contact_name": "Operator details pending confirmation",
+        "organisation_name": None,
+        "role_or_service": "Medical evacuation",
+        "phone_primary": None,
+        "phone_alternative": None,
+        "email": None,
+        "activation_instructions": "Confirm current activation process with the operator.",
+        "coverage_or_limitations": "Not yet verified.",
+        "review_due_date": None,
+        "notes": "Placeholder record only. No provider or contract is asserted.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    contact_id = created.json()["id"]
+    assert created.json()["verification_status"] == "unverified"
+    assert created.json()["verified_at"] is None
+    assert created.json()["verified_by_user_id"] is None
+
+    listed = client.get(base, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert any(item["id"] == contact_id for item in listed.json())
+
+    rejected = client.post(f"{base}/{contact_id}/verify", json={
+        "verified_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+        "verification_evidence": "A naive timestamp must not be accepted.",
+        "review_due_date": None,
+    }, headers=api_context["headers"])
+    assert rejected.status_code == 422, rejected.text
+
+    verified_at = datetime.now(timezone.utc)
+    verified = client.post(f"{base}/{contact_id}/verify", json={
+        "verified_at": verified_at.isoformat(),
+        "verification_evidence": "Test evidence: details independently checked for this test record.",
+        "review_due_date": date.today() + timedelta(days=90),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["verification_status"] == "verified"
+    assert verified.json()["verified_by_user_id"] == api_context["user_id"]
+    assert verified.json()["verification_evidence"].startswith("Test evidence:")
+
+    with SessionLocal() as db:
+        db.delete(db.get(SafetyEmergencyContact, uuid.UUID(contact_id)))
         db.commit()
