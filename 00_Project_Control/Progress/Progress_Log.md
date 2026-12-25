@@ -375,3 +375,13 @@
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No real provider, contract, emergency number or 24-hour availability is asserted. Green checkpoint accepted; no retest required.
 - Draft PR remains open and unmerged.
+
+
+## 26 December 2026 — Emergency response procedure register (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-response-procedure-register`; base: `feat/safety-emergency-evacuation-arrangements`.
+- Added versioned company-scoped procedure records for fire, tsunami, medical emergency, evacuation, communications failure, severe weather, security and other response categories. Each version preserves its own procedure content, scope, effective date and review date.
+- New records remain `draft`. Approval is a separate authenticated action requiring a timezone-aware timestamp, approval evidence and durable approval reference; database constraints prevent approved records without this evidence.
+- Added company-scoped list/create/approve endpoints, permission checks, audit events, migration `9a3e7c1d5b20` and focused regression coverage.
+- Draft procedures are not operational instructions. No fire or tsunami plan, route, assembly point, response capability or responsibility is invented or approved by this register. Revised procedures must be new versions; review dates do not silently renew approval.
+- Focused guarded local validation pending; apply migrations before testing.
