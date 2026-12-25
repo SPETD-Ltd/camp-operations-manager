@@ -58,6 +58,7 @@ from app.schemas.safety_incident import (
     SafetyIncidentClosureReviewCreate,
     SafetyIncidentInvestigationConclusionRead,
     SafetyIncidentClosureReviewRead,
+    SafetyIncidentEmergencyContactNotificationCreate,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -653,6 +654,80 @@ def assign_safety_incident(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.post("/{incident_id}/emergency-contact-notifications", response_model=SafetyIncidentEventRead, status_code=status.HTTP_201_CREATED)
+def record_safety_incident_emergency_contact_notification(
+    company_id: UUID,
+    incident_id: UUID,
+    payload: SafetyIncidentEmergencyContactNotificationCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(
+        SafetyIncident.id == incident_id,
+        SafetyIncident.company_id == company_id,
+    ).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if payload.notified_at < incident.occurred_at:
+        raise HTTPException(status_code=422, detail="Contact notification cannot precede the incident occurrence.")
+    latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if latest_event_at is not None and payload.notified_at < latest_event_at:
+        raise HTTPException(status_code=422, detail="Contact notification must not precede the latest incident timeline event.")
+    detail_parts = [
+        f"Emergency contact notified: {payload.contact_name}",
+        f"Organisation: {payload.organisation or 'Not recorded'}",
+        f"Contact reference: {payload.contact_reference or 'Not recorded'}",
+        f"Method: {payload.method}",
+        f"Outcome: {payload.outcome}",
+        f"Details: {payload.details}",
+    ]
+    event = SafetyIncidentEvent(
+        company_id=company_id,
+        incident_id=incident_id,
+        event_type="emergency_contact_notified",
+        event_at=payload.notified_at,
+        recorded_by_user_id=auth.user.id,
+        details="; ".join(detail_parts),
+    )
+    db.add(event)
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.emergency_contact_notified",
+        entity_type="safety_incident", entity_id=incident_id,
+        details={"contact_name": payload.contact_name, "method": payload.method, "outcome": payload.outcome, "notified_at": payload.notified_at.isoformat()},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(event)
+        return event
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{incident_id}/emergency-contact-notifications", response_model=list[SafetyIncidentEventRead])
+def list_safety_incident_emergency_contact_notifications(
+    company_id: UUID,
+    incident_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    return db.scalars(select(SafetyIncidentEvent).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+        SafetyIncidentEvent.event_type == "emergency_contact_notified",
+    ).order_by(SafetyIncidentEvent.event_at, SafetyIncidentEvent.id)).all()
 
 
 @router.get("/{incident_id}/events", response_model=list[SafetyIncidentEventRead])
