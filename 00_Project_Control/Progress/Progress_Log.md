@@ -316,3 +316,12 @@
 - Result: **1 passed, 33 deselected in 6.94s**. The repeated pasted terminal output also showed a second successful run; the first complete result is recorded here.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #328 remains open and unmerged. Green checkpoint accepted; no retest required.
+## 26 December 2026 — Company-scoped emergency contact register (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-reference-register`; base: `feat/safety-dashboard-overdue-urgent-actions`.
+- Added company-scoped emergency contact records for camp management, medical services, emergency services, evacuation operators, transport and other response contacts.
+- New records default to `unverified`. A record can be marked verified only through a dedicated verification action that captures a timezone-aware verification timestamp, authenticated verifier, evidence and optional review due date. Database constraints prevent a verified status without all required evidence.
+- Added company-scoped read/create/verify API endpoints, permission checks and audit events. No actual provider, telephone number, contract or camp arrangement is seeded or represented as confirmed.
+- Added focused API regression coverage for unverified defaults, listing, rejection of naive timestamps and evidence-backed verification.
+- Migration: `6f2a9c4d1e80_add_safety_emergency_contacts.py`. Focused guarded local validation pending; apply migrations before running the test.
+
