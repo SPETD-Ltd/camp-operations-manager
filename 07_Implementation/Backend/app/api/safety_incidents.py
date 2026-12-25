@@ -352,6 +352,12 @@ def transition_safety_incident(
         raise HTTPException(status_code=422, detail="Transition event cannot precede the incident report.")
 
     if payload.new_status == "resolved":
+        conclusion_id = db.scalar(select(SafetyIncidentInvestigationConclusion.id).where(
+            SafetyIncidentInvestigationConclusion.company_id == company_id,
+            SafetyIncidentInvestigationConclusion.incident_id == incident_id,
+        ))
+        if conclusion_id is None:
+            raise HTTPException(status_code=409, detail="A formal investigation conclusion must be recorded before the incident can be resolved.")
         latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
             SafetyIncidentEvent.company_id == company_id,
             SafetyIncidentEvent.incident_id == incident_id,
