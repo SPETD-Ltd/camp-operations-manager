@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession, SafetyIncidentInvestigationConclusion, SafetyIncidentActionVerification, SafetyIncidentActionAssignmentEvent, SafetyIncidentActionDueDateRevision)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -968,4 +968,68 @@ def test_safety_incident_corrective_action_reassignment_is_scoped_and_append_onl
         db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
         db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
         db.execute(delete(Employee).where(Employee.company_id == company_id, Employee.id.in_([first_id, second_id])))
+        db.commit()
+
+
+
+def test_safety_incident_corrective_action_due_date_revisions_are_scoped_and_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"DUE-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Action", last_name="Owner", is_active=True,
+        ))
+        db.commit()
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    incident_response = client.post(base, json={
+        "incident_code": f"INC-DUE-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(), "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id), "category": "workplace",
+        "severity": "moderate", "description": "Corrective action due-date revision test.",
+    }, headers=api_context["headers"])
+    assert incident_response.status_code == 201, incident_response.text
+    incident_id = uuid.UUID(incident_response.json()["id"])
+    actions_url = f"{base}/{incident_id}/actions"
+    initial_due = now + timedelta(days=2)
+    action_response = client.post(actions_url, json={
+        "title": "Repair damaged handrail", "description": "Replace and secure the damaged handrail.",
+        "assigned_to_employee_id": str(employee_id), "due_at": initial_due.isoformat(),
+        "event_at": (now + timedelta(minutes=2)).isoformat(), "details": "Assign handrail repair.",
+    }, headers=api_context["headers"])
+    assert action_response.status_code == 201, action_response.text
+    action_id = uuid.UUID(action_response.json()["id"])
+    revisions_url = f"{actions_url}/{action_id}/due-date-revisions"
+    new_due = now + timedelta(days=5)
+    revision = client.post(revisions_url, json={
+        "new_due_at": new_due.isoformat(), "revised_at": (now + timedelta(minutes=3)).isoformat(),
+        "reason": "Replacement materials will arrive later than originally scheduled.",
+    }, headers=api_context["headers"])
+    assert revision.status_code == 201, revision.text
+    assert revision.json()["previous_due_at"].startswith(initial_due.isoformat())
+    assert revision.json()["new_due_at"].startswith(new_due.isoformat())
+    duplicate = client.post(revisions_url, json={
+        "new_due_at": new_due.isoformat(), "revised_at": (now + timedelta(minutes=4)).isoformat(),
+        "reason": "No actual change.",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+    action_list = client.get(actions_url, headers=api_context["headers"])
+    assert next(item for item in action_list.json() if item["id"] == str(action_id))["due_at"].startswith(new_due.isoformat())
+    history = client.get(revisions_url, headers=api_context["headers"])
+    assert history.status_code == 200 and len(history.json()) == 1
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE safety_incident_action_due_date_revisions SET reason='rewritten' WHERE id=:id"), {"id": revision.json()["id"]})
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentActionDueDateRevision).where(SafetyIncidentActionDueDateRevision.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_action_due_date_revisions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(SafetyIncidentEvent.incident_id == incident_id))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentAction).where(SafetyIncidentAction.incident_id == incident_id))
+        db.execute(delete(SafetyIncident).where(SafetyIncident.id == incident_id))
+        db.execute(delete(Employee).where(Employee.id == employee_id))
         db.commit()
