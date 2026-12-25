@@ -3291,3 +3291,16 @@ A completed design does not automatically mean the software has been implemented
 - Result: **2 passed, 17 deselected in 8.73s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Draft PR #312 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+## 25 December 2026 — Formal investigation conclusion resolution gate validated
+
+**Status:** Completed and focused guarded local regression passed.
+
+- Branch: `feat/safety-incident-investigation-conclusion-closure-gate`; base: `feat/safety-incident-corrective-action-resolution-gate`; draft PR #312.
+- The resolution-gate regression now verifies both prerequisites: corrective actions must be completed with latest independent effectiveness verification marked effective, and a formal immutable investigation conclusion must be recorded before resolution.
+- The dedicated conclusion-gate regression confirms that resolution without a conclusion is rejected and that resolution succeeds after a valid conclusion is recorded during the active investigation.
+- No database migration required.
+
+**Validation:** `tests/test_safety_incidents.py -k 'safety_incident_resolution_requires_completed_and_effective_corrective_actions or safety_incident_resolution_requires_formal_investigation_conclusion' -q` — **2 passed, 17 deselected in 8.73s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+
+**Next:** Continue the safety incident lifecycle with a controlled post-resolution review and closure-verification record, ensuring the incident cannot be finally closed until required corrective-action effectiveness and formal conclusion evidence are present. Keep all work on a new stacked draft branch, local-test only, and unmerged.
