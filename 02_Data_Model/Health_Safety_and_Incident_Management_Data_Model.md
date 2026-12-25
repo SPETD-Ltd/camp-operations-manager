@@ -1487,3 +1487,8 @@ The company-scoped incident register returns the total number of records matchin
 ### Safety incident dashboard summary
 
 The company-scoped safety dashboard summary reports total incidents, unresolved incidents, critical unresolved incidents and counts for each recognised workflow status. It also exposes concise operational groupings for new reports, acknowledged incidents, active investigation/action work, monitoring and resolved/closed matters. Counts are derived from current incident records, remain restricted to the requested company and exclude confidential medical information. The summary is read-only; it does not alter incident status or timeline history.
+
+
+### Safety dashboard unresolved incident aging
+
+The company-scoped safety dashboard groups unresolved incidents by elapsed time since they were reported: less than one day, one to less than seven days, seven to less than thirty days, and thirty days or more. Resolved and closed incidents are excluded. The dashboard also reports the age in whole days of the oldest unresolved report, or null when no unresolved incidents exist. Aging is calculated at request time in UTC from the report timestamp, is read-only, and remains company-scoped. This keeps older unresolved hazards visible without changing incident status or chronology.
