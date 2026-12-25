@@ -230,3 +230,12 @@
 - Extended the company-scoped dashboard summary with a rolling 30-day incident occurrence breakdown by category, including window boundaries and total reported events.
 - Counts are read-only, company-scoped and based on recorded incident events, not verified investigation conclusions. Events outside the window and future-dated occurrences are excluded.
 - Added focused regression coverage for category aggregation, ordering and time-window boundaries. No migration required. Focused guarded local validation pending.
+
+
+## 25 December 2026 — Safety dashboard incident category trends validated (GREEN)
+
+- Branch: `feat/safety-dashboard-incident-category-trends`; base: `feat/safety-dashboard-hazard-stop-work-restriction-oversight`; draft PR #324.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_dashboard_summary_reports_recent_incident_category_trends -q`.
+- Result: **1 passed, 29 deselected in 6.13s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Draft PR #324 remains open and unmerged. Green checkpoint accepted; no retest required.
