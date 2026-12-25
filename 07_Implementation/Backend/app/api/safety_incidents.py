@@ -1302,6 +1302,8 @@ def create_safety_incident_investigation_conclusion(
     latest = db.scalar(select(SafetyIncidentEvent.event_at).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
     if latest is not None and payload.event_at < latest:
         raise HTTPException(status_code=422, detail="Conclusion timestamp cannot precede the latest incident timeline event.")
+    if latest_reopening_at is not None and payload.event_at <= latest_reopening_at:
+        raise HTTPException(status_code=422, detail="A new investigation conclusion must follow the reopening event.")
     record = SafetyIncidentInvestigationConclusion(company_id=company_id, incident_id=incident_id,
         conclusion_type=payload.conclusion_type, summary=payload.summary, basis=payload.basis,
         limitations=payload.limitations, recorded_at=payload.event_at, recorded_by_user_id=auth.user.id)
