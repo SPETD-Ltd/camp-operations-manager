@@ -103,6 +103,7 @@ class SafetyIncidentAction(TimestampMixin, Base):
     __tablename__ = "safety_incident_actions"
     __table_args__ = (
         UniqueConstraint("id", "company_id", name="uq_safety_incident_action_id_company"),
+        UniqueConstraint("id", "company_id", "incident_id", name="uq_safety_incident_action_scope"),
         ForeignKeyConstraint(["incident_id", "company_id"], ["safety_incidents.id", "safety_incidents.company_id"], name="fk_safety_incident_action_incident_company"),
         ForeignKeyConstraint(["assigned_to_employee_id", "company_id"], ["employees.id", "employees.company_id"], name="fk_safety_incident_action_assignee_company"),
         ForeignKeyConstraint(["created_by_user_id", "company_id"], ["company_memberships.user_id", "company_memberships.company_id"], name="fk_safety_incident_action_creator_membership"),
@@ -288,4 +289,39 @@ class SafetyIncidentInvestigationConclusion(Base):
     basis: Mapped[str] = mapped_column(Text, nullable=False)
     limitations: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+
+class SafetyIncidentActionVerification(Base):
+    """Append-only independent assessment of corrective action effectiveness."""
+    __tablename__ = "safety_incident_action_verifications"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["action_id", "company_id", "incident_id"],
+            ["safety_incident_actions.id", "safety_incident_actions.company_id", "safety_incident_actions.incident_id"],
+            name="fk_safety_incident_action_verification_action_scope",
+        ),
+        ForeignKeyConstraint(
+            ["verified_by_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_action_verification_employee_scope",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_action_verification_actor_membership",
+        ),
+        CheckConstraint("outcome IN ('effective', 'ineffective', 'requires_follow_up')", name="ck_safety_incident_action_verification_outcome"),
+        CheckConstraint("length(trim(notes)) > 0", name="ck_safety_incident_action_verification_notes_nonempty"),
+        Index("ix_safety_incident_action_verification_timeline", "company_id", "incident_id", "action_id", "verified_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    verified_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
