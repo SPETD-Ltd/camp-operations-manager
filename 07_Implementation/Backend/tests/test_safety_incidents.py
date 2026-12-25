@@ -1597,9 +1597,29 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     }, headers=api_context["headers"])
     assert monitoring_again.status_code == 200, monitoring_again.text
 
-    resolved_again = client.post(f"{base}/{incident_id}/transitions", json={
+    missing_new_conclusion = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "resolved",
         "event_at": (now + timedelta(minutes=12)).isoformat(),
+        "details": "Attempt resolution without a fresh conclusion.",
+        "resolution_notes": "The reopened matter was assessed.",
+    }, headers=api_context["headers"])
+    assert missing_new_conclusion.status_code == 409, missing_new_conclusion.text
+
+    new_conclusion = client.post(f"{base}/{incident_id}/investigation-conclusion", json={
+        "conclusion_type": "substantiated",
+        "summary": "The new witness evidence substantiated the additional concern.",
+        "basis": "The reopened inspection and corroborating records support the conclusion.",
+        "limitations": "The original limitations remain noted where still applicable.",
+        "event_at": (now + timedelta(minutes=12)).isoformat(),
+    }, headers=api_context["headers"])
+    assert new_conclusion.status_code == 201, new_conclusion.text
+    latest_conclusion = client.get(f"{base}/{incident_id}/investigation-conclusion", headers=api_context["headers"])
+    assert latest_conclusion.status_code == 200, latest_conclusion.text
+    assert latest_conclusion.json()["id"] == new_conclusion.json()["id"]
+
+    resolved_again = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "resolved",
+        "event_at": (now + timedelta(minutes=13)).isoformat(),
         "details": "Resolve the reopened investigation.",
         "resolution_notes": "New evidence was assessed and the matter addressed.",
     }, headers=api_context["headers"])
@@ -1607,14 +1627,14 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     premature_reclose = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=13)).isoformat(),
+        "event_at": (now + timedelta(minutes=14)).isoformat(),
         "details": "Attempt to close without a new review.",
     }, headers=api_context["headers"])
     assert premature_reclose.status_code == 409, premature_reclose.text
 
     second_review = client.post(f"{base}/{incident_id}/closure-review", json={
         "reviewer_employee_id": str(employee_id),
-        "event_at": (now + timedelta(minutes=13)).isoformat(),
+        "event_at": (now + timedelta(minutes=14)).isoformat(),
         "findings_summary": "The reopened investigation was reviewed.",
         "completed_actions_summary": "No additional corrective actions were required.",
         "outstanding_actions_summary": "No outstanding actions",
@@ -1626,7 +1646,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
 
     reclosed = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "closed",
-        "event_at": (now + timedelta(minutes=14)).isoformat(),
+        "event_at": (now + timedelta(minutes=15)).isoformat(),
         "details": "Close after the reopened investigation review.",
     }, headers=api_context["headers"])
     assert reclosed.status_code == 200, reclosed.text
