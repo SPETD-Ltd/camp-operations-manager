@@ -3114,4 +3114,14 @@ A completed design does not automatically mean the software has been implemented
 - Added guarded create/list APIs, incident/finding scope checks, investigation-state and chronology validation, audit attribution and timeline events.
 - Database-level update/delete protection; focused regression covers review creation/listing, attribution, chronology and append-only behaviour.
 - Migration: `8c5e2a7d1b40`, down revision `7b4c1d9e2a60`.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.41s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
+
+
+## 25 December 2026 — Safety incident finding supersession (implementation checkpoint)
+
+- Branch: `feat/safety-incident-finding-supersession`; base: `feat/safety-incident-finding-review-history` (draft PR #300).
+- Added a controlled supersession workflow that preserves the original finding and creates a separately classified replacement finding. A non-empty reason, actor and timestamp are retained in an append-only supersession record.
+- A finding can be superseded only once. Company/incident composite foreign keys bind both findings to the same incident; active-investigation state, original-finding chronology and latest timeline chronology are enforced.
+- Added create/list APIs, immutable incident timeline and audit events, database update/delete protection, regression coverage and DM-008 documentation. Migration: `9d7a2c5e1b40`.
 - Focused local guarded validation pending.

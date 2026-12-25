@@ -1394,3 +1394,10 @@ Each accepted transition locks the incident row, changes status, appends an immu
 Corrective actions are company-scoped work items linked to an incident. Each item records a factual description, responsible employee, due timestamp and controlled status (open, in progress, completed or cancelled). The API supports creation, ordered listing and guarded status transitions. Completion requires timestamped completion notes; completed and cancelled actions are terminal. Cross-company assignees are rejected, and new actions cannot be added after incident resolution or closure.
 
 Every action creation and status transition appends an immutable incident timeline event and an audit record in the same transaction. Action events cannot predate the latest incident timeline event. This operational register records corrective work and verification facts only, not clinical diagnosis or treatment.
+
+
+## 27. Immutable investigation finding supersession
+
+An investigation finding is never edited or deleted to correct an earlier statement. The supersession workflow records a new replacement finding and an immutable link to the earlier finding, including a non-empty reason, actor and timestamp. The original finding remains visible in the findings register, and the replacement is recorded as a separate finding with its own evidence classification and source details.
+
+A finding can be superseded only once. Supersession is company- and incident-scoped, allowed only while the incident remains in an active investigation/monitoring state, and must follow the original finding and latest incident timeline chronologically. The supersession record and replacement finding are committed together with an immutable incident timeline event and audit entry. This records correction of the investigation record, not a conclusion about fault or disciplinary responsibility.

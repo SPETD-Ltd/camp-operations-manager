@@ -263,6 +263,47 @@ class SafetyIncidentFindingRead(BaseModel):
     recorded_by_user_id: UUID
 
 
+class SafetyIncidentFindingSupersessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replacement_finding_type: Literal[
+        "confirmed_fact",
+        "witness_statement",
+        "preliminary_observation",
+        "unverified_assumption",
+        "unresolved_question",
+    ]
+    replacement_statement: str = Field(min_length=1, max_length=12000)
+    source_person: str | None = Field(default=None, max_length=200)
+    observed_at: datetime | None = None
+    reason: str = Field(min_length=1, max_length=8000)
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("replacement_statement", "source_person", "reason", "details")
+    @classmethod
+    def clean_supersession_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("observed_at", "event_at")
+    @classmethod
+    def require_supersession_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Finding supersession timestamps must include a timezone")
+        return value
+
+
+class SafetyIncidentFindingSupersessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    superseded_finding_id: UUID
+    replacement_finding_id: UUID
+    reason: str
+    superseded_at: datetime
+    superseded_by_user_id: UUID
+
+
 class SafetyIncidentFindingReviewCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     review_outcome: Literal[

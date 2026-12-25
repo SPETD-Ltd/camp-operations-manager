@@ -190,6 +190,41 @@ class SafetyIncidentFindingReview(Base):
     reviewed_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+class SafetyIncidentFindingSupersession(Base):
+    """Append-only link recording why an earlier finding was superseded."""
+    __tablename__ = "safety_incident_finding_supersessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["superseded_finding_id", "company_id", "incident_id"],
+            ["safety_incident_findings.id", "safety_incident_findings.company_id", "safety_incident_findings.incident_id"],
+            name="fk_safety_incident_finding_supersession_original_scope",
+        ),
+        ForeignKeyConstraint(
+            ["replacement_finding_id", "company_id", "incident_id"],
+            ["safety_incident_findings.id", "safety_incident_findings.company_id", "safety_incident_findings.incident_id"],
+            name="fk_safety_incident_finding_supersession_replacement_scope",
+        ),
+        ForeignKeyConstraint(
+            ["superseded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_finding_supersession_actor_membership",
+        ),
+        UniqueConstraint("superseded_finding_id", "company_id", "incident_id", name="uq_safety_incident_finding_superseded_once"),
+        UniqueConstraint("replacement_finding_id", "company_id", "incident_id", name="uq_safety_incident_finding_replacement_once"),
+        CheckConstraint("superseded_finding_id <> replacement_finding_id", name="ck_safety_incident_finding_supersession_distinct"),
+        CheckConstraint("length(trim(reason)) > 0", name="ck_safety_incident_finding_supersession_reason_nonempty"),
+        Index("ix_safety_incident_finding_supersession_timeline", "company_id", "incident_id", "superseded_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    superseded_finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    replacement_finding_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    superseded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default="now()")
+    superseded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyIncidentEvent(Base):
     """Append-only factual timeline for incident acknowledgement and handling."""
 
