@@ -1376,3 +1376,11 @@ Allowed progression is explicitly constrained:
 - `closed` is terminal.
 
 Each accepted transition locks the incident row, changes status, appends an immutable timeline event and records an audit event in the same transaction. Invalid or out-of-order transitions return conflict without changing the record. Event timestamps must be timezone-aware and cannot precede the original report. Resolution requires explicit resolution notes and records the resolution timestamp; closure is only possible after resolution.
+
+
+## 25 December 2026 — Safety incident assignment history
+
+- Added a company-scoped assignment endpoint for assigning, transferring or clearing the responsible employee on an open safety incident.
+- Every change records previous and new employee identifiers in the append-only timeline, with company-matched employee foreign keys, event timestamp, details and recording user.
+- Assignment changes are serialized with a row lock, audited, and rejected for resolved/closed incidents, duplicate assignments, foreign-company employees or timestamps before the report.
+- Assignment does not silently alter incident lifecycle status; lifecycle transitions remain a separate explicit operation.
