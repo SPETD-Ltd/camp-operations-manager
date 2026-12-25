@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,6 +13,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementCreate,
     SafetyEmergencyEvacuationArrangementRead,
     SafetyEmergencyEvacuationArrangementVerification,
+    SafetyEmergencyEvacuationArrangementStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -123,3 +125,51 @@ def verify_emergency_evacuation_arrangement(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.get("/status", response_model=list[SafetyEmergencyEvacuationArrangementStatusRead])
+def list_emergency_evacuation_arrangement_status(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return date-aware verification currency without asserting service availability."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    today = date.today()
+    records = db.scalars(
+        select(SafetyEmergencyEvacuationArrangement)
+        .where(SafetyEmergencyEvacuationArrangement.company_id == company_id)
+        .order_by(
+            SafetyEmergencyEvacuationArrangement.arrangement_type,
+            SafetyEmergencyEvacuationArrangement.arrangement_name,
+            SafetyEmergencyEvacuationArrangement.id,
+        )
+    ).all()
+    result = []
+    for record in records:
+        if record.verification_status == "retired":
+            currency = "retired"
+        elif record.verification_status == "unverified":
+            currency = "unverified"
+        elif record.verification_status == "review_required":
+            currency = "review_required"
+        elif record.valid_until is not None and record.valid_until < today:
+            currency = "expired"
+        elif record.review_due_date is not None and record.review_due_date <= today:
+            currency = "review_due"
+        else:
+            currency = "verified_not_past_recorded_dates"
+        result.append({
+            "id": record.id,
+            "company_id": record.company_id,
+            "arrangement_type": record.arrangement_type,
+            "arrangement_name": record.arrangement_name,
+            "verification_status": record.verification_status,
+            "verification_currency": currency,
+            "as_of_date": today,
+            "valid_until": record.valid_until,
+            "review_due_date": record.review_due_date,
+            "availability_confirmed": False,
+        })
+    return result
