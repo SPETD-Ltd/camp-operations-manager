@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.authorization import has_scoped_permission, require_company_permission
-from app.models import Document, OperationalTask, Project
+from app.models import Document, OperationalTask, Project, SafetyIncident
 from app.security import CurrentAuth
 
 
@@ -18,7 +18,7 @@ class ResolvedDocumentTarget:
     target_record_id: UUID
     company_id: UUID
     project_id: UUID | None
-    record: Project | OperationalTask
+    record: Project | OperationalTask | SafetyIncident
 
 
 def resolve_document_target(
@@ -65,6 +65,33 @@ def resolve_document_target(
             target_record_id=record.id,
             company_id=company_id,
             project_id=record.id,
+            record=record,
+        )
+
+    if target_type == "safety_incident":
+        record = db.scalar(
+            select(SafetyIncident).where(
+                SafetyIncident.id == target_record_id,
+                SafetyIncident.company_id == company_id,
+            )
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Attachment target not found.")
+        permission_codes = (
+            ("safety.incidents.read",)
+            if action == "read"
+            else ("safety.incidents.read", "safety.incidents.manage")
+        )
+        if not all(
+            has_scoped_permission(db, auth, company_id, code)
+            for code in permission_codes
+        ):
+            raise HTTPException(status_code=404, detail="Attachment target not found.")
+        return ResolvedDocumentTarget(
+            target_record_type="safety_incident",
+            target_record_id=record.id,
+            company_id=company_id,
+            project_id=None,
             record=record,
         )
 

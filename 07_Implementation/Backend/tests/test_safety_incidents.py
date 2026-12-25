@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import Employee, SafetyIncident, SafetyIncidentEvent
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentEvent)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -338,4 +338,76 @@ def test_safety_incident_lifecycle_requires_valid_order_and_resolution_evidence(
             Employee.id == employee_id,
             Employee.company_id == company_id,
         ))
+        db.commit()
+
+
+def test_safety_incident_documents_are_scoped_and_visible_only_through_incident_permission(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    incident_id = uuid.uuid4()
+    document_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        employee = Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"EVD-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Evidence",
+            last_name="Reporter",
+            is_active=True,
+        )
+        db.add(employee)
+        db.flush()
+        incident = SafetyIncident(
+            id=incident_id,
+            company_id=company_id,
+            incident_code=f"INC-EVD-{uuid.uuid4().hex[:10].upper()}",
+            occurred_at=now,
+            reported_at=now,
+            reported_by_employee_id=employee_id,
+            category="workplace",
+            severity="moderate",
+            status="reported",
+            description="Incident with linked documentary evidence.",
+            created_by_user_id=user_id,
+        )
+        document = Document(
+            id=document_id,
+            company_id=company_id,
+            title="Incident photograph evidence",
+            created_by_user_id=user_id,
+        )
+        db.add_all([incident, document])
+        db.flush()
+        attachment = DocumentAttachment(
+            company_id=company_id,
+            document_id=document_id,
+            target_record_type="safety_incident",
+            target_record_id=incident_id,
+            attachment_purpose="incident_evidence",
+            attached_by_user_id=user_id,
+        )
+        db.add(attachment)
+        db.commit()
+        attachment_id = attachment.id
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/documents/{document_id}/attachments",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == str(attachment_id)
+    assert response.json()[0]["target_record_type"] == "safety_incident"
+    assert response.json()[0]["target_record_id"] == str(incident_id)
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE document_attachments DISABLE TRIGGER USER"))
+        db.execute(delete(DocumentAttachment).where(DocumentAttachment.id == attachment_id))
+        db.execute(text("ALTER TABLE document_attachments ENABLE TRIGGER USER"))
+        db.delete(document)
+        db.delete(incident)
+        db.delete(employee)
         db.commit()

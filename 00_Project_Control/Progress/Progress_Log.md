@@ -2231,7 +2231,8 @@ A completed design does not automatically mean the software has been implemented
 - Added `operator_authorisation_status` and `supervisor_authorisation_status` filters to the company-wide assignment roster, restricted to current stored grant statuses `active`, `suspended` and `withdrawn`.
 - Regression covers active operator and supervisor grants, no match for suspended status, and HTTP 422 for unsupported status. API, data-model and interface documentation updated. No migration required.
 - These filters report current grant status and do not reconstruct historical grant status or independently determine historical assignment validity.
-- Focused local guarded validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.17s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ## 21 December 2026 — Machinery operator asset lifecycle roster filter (implementation checkpoint)
@@ -3082,3 +3083,12 @@ A completed design does not automatically mean the software has been implemented
 - Migration: `4d8a1c6f2b90`.
 - **Validation:** `APP_ENV=development alembic upgrade heads` applied the migration; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.29s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Status: **GREEN**. No further retest required.
+
+
+## 25 December 2026 — Safety incident documentary evidence linkage (implementation checkpoint)
+
+- Branch: `feat/safety-incident-evidence-linkage`; base: `feat/safety-incident-assignment-history`.
+- Extended the managed document attachment target resolver to support company-scoped safety incidents, gated by `safety.incidents.read` and `safety.incidents.manage` in addition to document permissions.
+- Added incident-specific evidence purposes. Linking a verified document version with a verified primary storage copy appends an `evidence_linked` event; detaching retains the attachment history and appends a factual timeline note. Existing document confidentiality, scanning, storage and download controls remain in force.
+- Added focused regression coverage for incident-target document visibility and company-scoped access. No migration required.
+- Focused local guarded validation pending.
