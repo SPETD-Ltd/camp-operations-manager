@@ -1497,3 +1497,8 @@ The company-scoped safety dashboard groups unresolved incidents by elapsed time 
 ### Safety dashboard corrective-action oversight
 
 The company-scoped safety dashboard summarises corrective actions attached to incidents that remain unresolved. It reports the outstanding total, open and in-progress counts, overdue actions, actions due within the next seven days, and outstanding actions without an assignee. Only open and in-progress actions linked to unresolved incidents are included; completed and cancelled actions, and actions attached to resolved or closed incidents, are excluded. Due-date indicators are assessed against the UTC request time. The summary is read-only and does not change action status, assignment, due dates or incident history.
+
+
+### Safety dashboard operational hazard controls
+
+The company-scoped safety dashboard summary exposes active hazard totals, critical active hazard totals, active stop-work actions and active operational restrictions. Active hazards include reported, acknowledged, immediate-action, assessment, assigned-action and monitoring states. Stop-work actions and restrictions in active or review-pending states remain visible; resumed, cleared, expired and cancelled records are excluded. These are read-only company-scoped counts and do not replace the underlying registers or authorise operational resumption.
