@@ -601,6 +601,8 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 ## Live handover checkpoint — 26 December 2026
 
-- Latest validated feature: `feat/safety-incident-emergency-response-action-log`, draft PR #334; focused guarded test passed **1 passed, 38 deselected in 6.61s** on `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
-- Current feature: `feat/safety-incident-evacuation-activation-records`, based on `feat/safety-incident-emergency-response-action-log`. Implement DM-008 §8.4 evacuation request/activation records with explicit company-emergency versus personal/non-company versus other-authorised classification, evidenced activation and consistent cost treatment. Never infer provider, aircraft, landing-zone, route or service availability.
-- Focused regression: `tests/test_safety_incidents.py -k safety_incident_evacuation_activation_records_preserve_classification_and_evidence`. Apply migrations before the guarded test.
+- Latest validated feature: `feat/safety-incident-evacuation-activation-records`, draft PR #335, based on `feat/safety-incident-emergency-response-action-log`.
+- Migration `f8a3c6d1e920` applied; all five Alembic heads upgraded and current.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_evacuation_activation_records_preserve_classification_and_evidence -q` — **1 passed, 39 deselected in 7.76s**. Safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- PR #335 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
+- Next: continue DM-008 emergency/evacuation lifecycle coverage from the existing data model and project-control roadmap. Preserve explicit evidence and verification boundaries; do not infer provider, aircraft, landing-zone, route or service availability.
