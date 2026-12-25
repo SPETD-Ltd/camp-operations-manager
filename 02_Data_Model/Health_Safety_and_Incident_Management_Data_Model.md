@@ -1444,3 +1444,8 @@ Open and in-progress corrective actions support a chronological progress log. Ea
 ### Corrective action resolution gate
 
 An incident with one or more corrective actions can be resolved only after every action is completed and its latest independent effectiveness verification has the outcome `effective`. Missing verification, an `ineffective` result or `requires_follow_up` blocks resolution until a later effective assessment is recorded. Incidents without corrective actions retain the existing resolution workflow. Resolution timestamps must not precede the latest incident timeline event. This gate does not automatically close the incident.
+
+
+### Formal investigation conclusion resolution gate
+
+An incident cannot transition from monitoring to resolved until its immutable formal investigation conclusion has been recorded. The conclusion must be captured while the investigation remains active, preserving its classification, factual summary, evidential basis and limitations before resolution is declared. The gate complements corrective-action completion and effectiveness requirements; it does not infer fault or disciplinary responsibility. Incidents with no recorded conclusion remain open for investigation rather than becoming resolved without a documented outcome.
