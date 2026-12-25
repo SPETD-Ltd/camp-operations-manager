@@ -1483,3 +1483,7 @@ The company-scoped incident register supports allow-listed sorting by occurrence
 ### Safety incident register pagination metadata
 
 The company-scoped incident register returns the total number of records matching the active filters in the `X-Total-Count` response header. The count is calculated before applying the requested page limit and offset, so clients can determine the total number of matching records even when a page is partially filled or empty. `X-Page-Limit` and `X-Page-Offset` echo the effective bounded page values. The existing JSON array response remains unchanged, and counts retain the same company scope, filters and search criteria as the returned page.
+
+### Safety incident dashboard summary
+
+The company-scoped safety dashboard summary reports total incidents, unresolved incidents, critical unresolved incidents and counts for each recognised workflow status. It also exposes concise operational groupings for new reports, acknowledged incidents, active investigation/action work, monitoring and resolved/closed matters. Counts are derived from current incident records, remain restricted to the requested company and exclude confidential medical information. The summary is read-only; it does not alter incident status or timeline history.
