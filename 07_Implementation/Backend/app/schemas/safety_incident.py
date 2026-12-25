@@ -261,3 +261,44 @@ class SafetyIncidentFindingRead(BaseModel):
     observed_at: datetime | None
     recorded_at: datetime
     recorded_by_user_id: UUID
+
+
+class SafetyIncidentFindingReviewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    review_outcome: Literal[
+        "corroborated",
+        "disputed",
+        "not_substantiated",
+        "requires_follow_up",
+        "not_relevant",
+    ]
+    review_notes: str = Field(min_length=1, max_length=8000)
+    event_at: datetime
+    details: str = Field(min_length=1, max_length=6000)
+
+    @field_validator("review_notes", "details")
+    @classmethod
+    def clean_finding_review_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Finding review notes cannot be blank")
+        return value
+
+    @field_validator("event_at")
+    @classmethod
+    def require_finding_review_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Finding review timestamp must include a timezone")
+        return value
+
+
+class SafetyIncidentFindingReviewRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    finding_id: UUID
+    review_outcome: str
+    review_notes: str
+    reviewed_at: datetime
+    reviewed_by_user_id: UUID
