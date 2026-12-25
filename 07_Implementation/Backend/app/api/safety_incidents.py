@@ -269,7 +269,7 @@ def assign_safety_incident(
         recorded_by_user_id=auth.user.id,
         previous_assigned_to_employee_id=previous_assignee_id,
         new_assigned_to_employee_id=payload.assigned_to_employee_id,
-        details=payload.details,
+        details=(f"{payload.details} Reopening reason: {payload.reopening_reason}" if previous_status == "closed" else payload.details),
     ))
     record_audit_event(
         db,
@@ -320,7 +320,7 @@ _ALLOWED_TRANSITIONS = {
     "action_assigned": {"under_investigation", "monitoring"},
     "monitoring": {"under_investigation", "resolved"},
     "resolved": {"closed"},
-    "closed": set(),
+    "closed": {"under_investigation"},
 }
 
 
@@ -353,6 +353,15 @@ def transition_safety_incident(
         )
     if payload.event_at < incident.reported_at:
         raise HTTPException(status_code=422, detail="Transition event cannot precede the incident report.")
+    if previous_status == "closed":
+        if not payload.reopening_reason:
+            raise HTTPException(status_code=422, detail="A specific reopening reason is required.")
+        latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+        if latest_event_at is not None and payload.event_at < latest_event_at:
+            raise HTTPException(status_code=422, detail="Reopening timestamp cannot precede the latest incident timeline event.")
 
     if payload.new_status == "resolved":
         conclusion_id = db.scalar(select(SafetyIncidentInvestigationConclusion.id).where(
@@ -385,10 +394,16 @@ def transition_safety_incident(
         incident.resolution_notes = payload.resolution_notes
         event_type = "resolved"
     elif payload.new_status == "closed":
+        latest_reopening_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+            SafetyIncidentEvent.event_type == "reopened",
+        ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
         closure_review = db.scalar(select(SafetyIncidentClosureReview.id).where(
             SafetyIncidentClosureReview.company_id == company_id,
             SafetyIncidentClosureReview.incident_id == incident_id,
-        ))
+            *([SafetyIncidentClosureReview.reviewed_at > latest_reopening_at] if latest_reopening_at is not None else []),
+        ).order_by(SafetyIncidentClosureReview.reviewed_at.desc(), SafetyIncidentClosureReview.id.desc()).limit(1))
         if closure_review is None:
             raise HTTPException(status_code=409, detail="A formal closure review must be recorded before the incident can be closed.")
         latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
@@ -398,6 +413,8 @@ def transition_safety_incident(
         if latest_event_at is not None and payload.event_at < latest_event_at:
             raise HTTPException(status_code=422, detail="Closure timestamp cannot precede the latest incident timeline event.")
         event_type = "closed"
+    elif previous_status == "closed":
+        event_type = "reopened"
     elif payload.new_status == "acknowledged":
         event_type = "acknowledged"
     elif payload.new_status == "under_investigation":
@@ -427,6 +444,7 @@ def transition_safety_incident(
             "incident_code": incident.incident_code,
             "previous_status": previous_status,
             "new_status": payload.new_status,
+            "reopening_reason": payload.reopening_reason if previous_status == "closed" else None,
         },
         ip_address=get_client_ip(request),
         user_agent=request.headers.get("user-agent", "")[:500] or None,
@@ -1309,12 +1327,18 @@ def create_safety_incident_closure_review(
     ))
     if reviewer is None:
         raise HTTPException(status_code=404, detail="Active closure reviewer not found in this company.")
-    existing = db.scalar(select(SafetyIncidentClosureReview.id).where(
+    latest_reopening_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
+        SafetyIncidentEvent.company_id == company_id,
+        SafetyIncidentEvent.incident_id == incident_id,
+        SafetyIncidentEvent.event_type == "reopened",
+    ).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    existing_review = db.scalar(select(SafetyIncidentClosureReview.id).where(
         SafetyIncidentClosureReview.company_id == company_id,
         SafetyIncidentClosureReview.incident_id == incident_id,
-    ))
-    if existing is not None:
-        raise HTTPException(status_code=409, detail="A formal closure review has already been recorded for this incident.")
+        *([SafetyIncidentClosureReview.reviewed_at > latest_reopening_at] if latest_reopening_at is not None else []),
+    ).limit(1))
+    if existing_review is not None:
+        raise HTTPException(status_code=409, detail="A formal closure review has already been recorded for the current closure cycle.")
     latest_event_at = db.scalar(select(SafetyIncidentEvent.event_at).where(
         SafetyIncidentEvent.company_id == company_id,
         SafetyIncidentEvent.incident_id == incident_id,
@@ -1371,7 +1395,7 @@ def get_safety_incident_closure_review(
     review = db.scalar(select(SafetyIncidentClosureReview).where(
         SafetyIncidentClosureReview.company_id == company_id,
         SafetyIncidentClosureReview.incident_id == incident_id,
-    ))
+    ).order_by(SafetyIncidentClosureReview.reviewed_at.desc(), SafetyIncidentClosureReview.id.desc()).limit(1))
     if review is None:
         raise HTTPException(status_code=404, detail="Formal closure review not found.")
     return review
