@@ -3079,4 +3079,6 @@ A completed design does not automatically mean the software has been implemented
 - Added a guarded assignment/transfer/unassignment endpoint for open incidents. Each change stores the previous and new responsible employee IDs in the immutable timeline using company-matched foreign keys.
 - Assignment changes are row-locked and audited; resolved/closed incidents, duplicate assignments, cross-company employees and pre-report timestamps are rejected. Assignment does not implicitly change lifecycle status.
 - Added focused API regression for initial assignment, transfer, timeline attribution and duplicate rejection.
-- Migration: `4d8a1c6f2b90`; focused local guarded validation pending.
+- Migration: `4d8a1c6f2b90`.
+- **Validation:** `APP_ENV=development alembic upgrade heads` applied the migration; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.29s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
