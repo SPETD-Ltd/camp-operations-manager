@@ -1,4 +1,5 @@
 from uuid import UUID
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
@@ -170,6 +171,39 @@ def create_safety_incident(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get("/corrective-actions/overdue", response_model=list[SafetyIncidentActionRead])
+def list_overdue_safety_corrective_actions(
+    company_id: UUID,
+    as_of: datetime | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+        raise HTTPException(status_code=422, detail="The overdue assessment timestamp must include a timezone.")
+    cutoff = as_of or datetime.now(timezone.utc)
+    statement = (
+        select(SafetyIncidentAction)
+        .join(
+            SafetyIncident,
+            (SafetyIncident.id == SafetyIncidentAction.incident_id)
+            & (SafetyIncident.company_id == SafetyIncidentAction.company_id),
+        )
+        .where(
+            SafetyIncidentAction.company_id == company_id,
+            SafetyIncidentAction.status.in_({"open", "in_progress"}),
+            SafetyIncidentAction.due_at < cutoff,
+            SafetyIncident.status.not_in({"resolved", "closed"}),
+        )
+        .order_by(SafetyIncidentAction.due_at, SafetyIncidentAction.created_at, SafetyIncidentAction.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return db.scalars(statement).all()
 
 
 @router.get("/{incident_id}", response_model=SafetyIncidentRead)
