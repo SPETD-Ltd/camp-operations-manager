@@ -17,7 +17,7 @@ from app.models import (
     SafetyIncidentEvent,
     SafetyIncidentFinding,
     SafetyIncidentFindingReview,
-    SafetyIncidentFindingSupersession,
+    SafetyIncidentFindingSupersession,\n    SafetyIncidentInvestigationConclusion,
 )
 from app.schemas.safety_incident import (
     SafetyIncidentActionCreate,
@@ -31,7 +31,7 @@ from app.schemas.safety_incident import (
     SafetyIncidentFindingReviewCreate,
     SafetyIncidentFindingReviewRead,
     SafetyIncidentFindingSupersessionCreate,
-    SafetyIncidentFindingSupersessionRead,
+    SafetyIncidentFindingSupersessionRead,\n    SafetyIncidentInvestigationConclusionCreate,\n    SafetyIncidentInvestigationConclusionRead,
     SafetyIncidentRead,
     SafetyIncidentTransition,
 )
@@ -785,3 +785,51 @@ def list_safety_incident_finding_supersessions(
         SafetyIncidentFindingSupersession.company_id == company_id,
         SafetyIncidentFindingSupersession.incident_id == incident_id,
     ).order_by(SafetyIncidentFindingSupersession.superseded_at, SafetyIncidentFindingSupersession.id)).all()
+
+
+@router.post("/{incident_id}/investigation-conclusion", response_model=SafetyIncidentInvestigationConclusionRead, status_code=status.HTTP_201_CREATED)
+def create_safety_incident_investigation_conclusion(
+    company_id: UUID, incident_id: UUID, payload: SafetyIncidentInvestigationConclusionCreate,
+    request: Request, db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    incident = db.scalar(select(SafetyIncident).where(SafetyIncident.id == incident_id, SafetyIncident.company_id == company_id).with_for_update())
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Safety incident not found.")
+    if incident.status not in {"under_investigation", "action_assigned", "monitoring"}:
+        raise HTTPException(status_code=409, detail="An investigation conclusion can only be recorded while the investigation is active.")
+    existing = db.scalar(select(SafetyIncidentInvestigationConclusion.id).where(SafetyIncidentInvestigationConclusion.incident_id == incident_id))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="An investigation conclusion has already been recorded.")
+    latest = db.scalar(select(SafetyIncidentEvent.event_at).where(SafetyIncidentEvent.company_id == company_id, SafetyIncidentEvent.incident_id == incident_id).order_by(SafetyIncidentEvent.event_at.desc(), SafetyIncidentEvent.id.desc()).limit(1))
+    if latest is not None and payload.event_at < latest:
+        raise HTTPException(status_code=422, detail="Conclusion timestamp cannot precede the latest incident timeline event.")
+    record = SafetyIncidentInvestigationConclusion(company_id=company_id, incident_id=incident_id,
+        conclusion_type=payload.conclusion_type, summary=payload.summary, basis=payload.basis,
+        limitations=payload.limitations, recorded_at=payload.event_at, recorded_by_user_id=auth.user.id)
+    db.add(record); db.flush()
+    db.add(SafetyIncidentEvent(company_id=company_id, incident_id=incident_id, event_type="investigation_concluded",
+        event_at=payload.event_at, recorded_by_user_id=auth.user.id,
+        details=f"Investigation conclusion recorded ({payload.conclusion_type}); conclusion record {record.id}."))
+    record_audit_event(db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety_incident.investigation_concluded", entity_type="safety_incident_investigation_conclusion",
+        entity_id=record.id, details={"incident_id": str(incident_id), "conclusion_type": payload.conclusion_type},
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None)
+    try:
+        db.commit(); db.refresh(record); return record
+    except IntegrityError:
+        db.rollback(); raise HTTPException(status_code=409, detail="An investigation conclusion already exists for this incident.")
+    except Exception:
+        db.rollback(); raise
+
+
+@router.get("/{incident_id}/investigation-conclusion", response_model=SafetyIncidentInvestigationConclusionRead)
+def get_safety_incident_investigation_conclusion(
+    company_id: UUID, incident_id: UUID, db: Session = Depends(get_db), auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    _incident_or_404(db, company_id, incident_id)
+    record = db.scalar(select(SafetyIncidentInvestigationConclusion).where(SafetyIncidentInvestigationConclusion.company_id == company_id, SafetyIncidentInvestigationConclusion.incident_id == incident_id))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Investigation conclusion not found.")
+    return record
