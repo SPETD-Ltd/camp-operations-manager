@@ -325,3 +325,45 @@ class SafetyIncidentActionVerification(Base):
     verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     verified_by_employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyIncidentActionAssignmentEvent(Base):
+    """Append-only corrective action responsibility transfer history."""
+    __tablename__ = "safety_incident_action_assignment_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["action_id", "company_id", "incident_id"],
+            ["safety_incident_actions.id", "safety_incident_actions.company_id", "safety_incident_actions.incident_id"],
+            name="fk_safety_incident_action_assignment_action_scope",
+        ),
+        ForeignKeyConstraint(
+            ["previous_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_action_assignment_previous_employee",
+        ),
+        ForeignKeyConstraint(
+            ["new_employee_id", "company_id"],
+            ["employees.id", "employees.company_id"],
+            name="fk_safety_incident_action_assignment_new_employee",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_incident_action_assignment_actor_membership",
+        ),
+        CheckConstraint(
+            "previous_employee_id IS DISTINCT FROM new_employee_id",
+            name="ck_safety_incident_action_assignment_changed",
+        ),
+        CheckConstraint("length(trim(details)) > 0", name="ck_safety_incident_action_assignment_details_nonempty"),
+        Index("ix_safety_incident_action_assignment_timeline", "company_id", "incident_id", "action_id", "event_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    incident_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    action_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    previous_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    new_employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    details: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
