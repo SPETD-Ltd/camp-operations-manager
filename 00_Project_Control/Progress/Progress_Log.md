@@ -3106,12 +3106,13 @@ A completed design does not automatically mean the software has been implemented
 - Added immutable, company-scoped investigation findings with explicit evidence classifications, recorder attribution, chronology guards and incident timeline events.
 - **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.41s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
-## 25 December 2026 — Safety incident finding review history (implementation checkpoint)
+## 25 December 2026 — Safety incident finding review history (GREEN)
 
-- Branch: `feat/safety-incident-finding-review-history`; base: `feat/safety-incident-investigation-findings`.
+- Branch: `feat/safety-incident-finding-review-history`; base: `feat/safety-incident-investigation-findings` (draft PR #300).
 - Added append-only, company-scoped review assessments for individual investigation findings. Outcomes distinguish corroborated, disputed, not substantiated, requires follow-up and not relevant.
 - Reviews retain reviewer attribution, timestamp and explanatory notes. Multiple reviews remain visible as history rather than overwriting earlier assessments.
 - Added guarded create/list APIs, incident/finding scope checks, investigation-state and chronology validation, audit attribution and timeline events.
 - Database-level update/delete protection; focused regression covers review creation/listing, attribution, chronology and append-only behaviour.
 - Migration: `8c5e2a7d1b40`, down revision `7b4c1d9e2a60`.
-- Focused local guarded validation pending.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.02s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
