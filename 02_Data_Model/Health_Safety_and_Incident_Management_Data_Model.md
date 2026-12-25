@@ -1506,3 +1506,7 @@ The company-scoped safety dashboard summary exposes active hazard totals, critic
 ### Safety dashboard incident category trends
 
 The company-scoped safety dashboard reports the number of recorded incident events by category over a rolling 30-day window, based on when the event occurred. The summary includes the window boundaries, total reported events and category counts ordered from highest to lowest frequency. Events outside the window, including future-dated occurrences, are excluded. These are counts of reports, not verified findings or conclusions, and must not be used alone to assess individual employee performance. The trend is read-only and excludes confidential medical information.
+
+### Safety dashboard incident location trends
+
+The company-scoped safety dashboard reports recorded incident events by linked project location over the same rolling 30-day occurrence window used for category trends. Counts are grouped by the company-scoped project location record and ordered by frequency. Incidents without a linked project location are retained in a clearly labelled "Location not recorded" group rather than silently omitted. The summary is read-only, includes the reporting window and does not expose confidential medical information.
