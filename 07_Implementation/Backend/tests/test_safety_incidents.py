@@ -10,7 +10,7 @@ pytest_plugins = ("test_api",)
 from test_api import client
 
 from app.database import SessionLocal
-from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview)
+from app.models import (Document, DocumentAttachment, Employee, SafetyIncident, SafetyIncidentAction, SafetyIncidentEvent, SafetyIncidentFinding, SafetyIncidentFindingReview, SafetyIncidentFindingSupersession)
 
 
 def test_safety_incident_record_preserves_company_scope_and_append_only_timeline(api_context):
@@ -697,6 +697,124 @@ def test_safety_incident_finding_reviews_are_scoped_chronological_and_append_onl
             SafetyIncidentFindingReview.incident_id == incident_id,
         ))
         db.execute(text("ALTER TABLE safety_incident_finding_reviews ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFinding).where(
+            SafetyIncidentFinding.company_id == company_id,
+            SafetyIncidentFinding.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_findings ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.id == incident_id,
+            SafetyIncident.company_id == company_id,
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id,
+            Employee.company_id == company_id,
+        ))
+        db.commit()
+
+
+
+def test_safety_incident_findings_can_be_superseded_without_mutating_history(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"SUP-{uuid.uuid4().hex[:10].upper()}",
+            first_name="Finding",
+            last_name="Recorder",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created = client.post(base, json={
+        "incident_code": f"INC-SUP-{uuid.uuid4().hex[:8]}",
+        "occurred_at": now.isoformat(),
+        "reported_at": (now + timedelta(minutes=1)).isoformat(),
+        "reported_by_employee_id": str(employee_id),
+        "category": "machinery",
+        "severity": "high",
+        "description": "Finding supersession regression incident.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    incident_id = uuid.UUID(created.json()["id"])
+    transitions = f"{base}/{incident_id}/transitions"
+    for status_value, minute in [("acknowledged", 2), ("under_investigation", 3)]:
+        response = client.post(transitions, json={
+            "new_status": status_value,
+            "event_at": (now + timedelta(minutes=minute)).isoformat(),
+            "details": f"Incident {status_value}.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+
+    findings_url = f"{base}/{incident_id}/findings"
+    original = client.post(findings_url, json={
+        "finding_type": "preliminary_observation",
+        "statement": "Initial observation recorded before a second inspection.",
+        "event_at": (now + timedelta(minutes=4)).isoformat(),
+        "details": "Initial finding.",
+    }, headers=api_context["headers"])
+    assert original.status_code == 201, original.text
+    original_id = uuid.UUID(original.json()["id"])
+    supersessions_url = f"{findings_url}/{original_id}/supersessions"
+    superseded = client.post(supersessions_url, json={
+        "replacement_finding_type": "confirmed_fact",
+        "replacement_statement": "A second inspection confirmed the mounting bracket was fractured.",
+        "reason": "The original observation was incomplete after a closer inspection.",
+        "event_at": (now + timedelta(minutes=5)).isoformat(),
+        "details": "Original finding formally superseded by the confirmed inspection result.",
+    }, headers=api_context["headers"])
+    assert superseded.status_code == 201, superseded.text
+    assert superseded.json()["superseded_finding_id"] == str(original_id)
+    replacement_id = uuid.UUID(superseded.json()["replacement_finding_id"])
+    assert superseded.json()["superseded_by_user_id"] == api_context["user_id"]
+
+    listed = client.get(findings_url, headers=api_context["headers"])
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [str(original_id), str(replacement_id)]
+    history = client.get(supersessions_url, headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 1
+
+    duplicate = client.post(supersessions_url, json={
+        "replacement_finding_type": "confirmed_fact",
+        "replacement_statement": "Another replacement attempt.",
+        "reason": "Duplicate supersession must be rejected.",
+        "event_at": (now + timedelta(minutes=6)).isoformat(),
+        "details": "Must not create a second replacement.",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_incident_finding_supersessions SET reason = 'rewritten' WHERE id = :id"),
+                {"id": uuid.UUID(superseded.json()["id"])},
+            )
+            db.flush()
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_finding_reviews DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFindingReview).where(
+            SafetyIncidentFindingReview.company_id == company_id,
+            SafetyIncidentFindingReview.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_finding_reviews ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_incident_finding_supersessions DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentFindingSupersession).where(
+            SafetyIncidentFindingSupersession.company_id == company_id,
+            SafetyIncidentFindingSupersession.incident_id == incident_id,
+        ))
+        db.execute(text("ALTER TABLE safety_incident_finding_supersessions ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_incident_findings DISABLE TRIGGER USER"))
         db.execute(delete(SafetyIncidentFinding).where(
             SafetyIncidentFinding.company_id == company_id,
