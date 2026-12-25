@@ -1409,3 +1409,8 @@ A formal conclusion is a single immutable record per incident, captured separate
 ### Corrective action effectiveness verification
 
 A completed corrective action may receive one or more separate, append-only effectiveness assessments. Each verification records an outcome (effective, ineffective or requires follow-up), explanatory notes, timestamp, verifying employee and recording company member. Verification is permitted only after the action has been completed, must be later than the completion timestamp and later than the latest incident timeline event, and must be performed by an active employee other than the action's assigned employee. Verification does not rewrite the completion record or automatically resolve the incident. Every verification is recorded in the incident timeline and audit log. Company, incident and action linkage is enforced by composite foreign keys; database triggers prevent verification history from being updated or deleted.
+
+
+### Corrective action assignment history
+
+Open and in-progress corrective actions may be reassigned or have their assignment cleared. Each change records the previous and new employee, timestamp, reason/details and recording company member in an append-only history. New assignees must be active employees in the same company. Completed and cancelled actions cannot be reassigned. The current assignee on the action record is updated atomically with the history row, incident timeline event and audit event. Company, incident, action, employee and recording-member scope is enforced by composite foreign keys; history rows cannot be updated or deleted.
