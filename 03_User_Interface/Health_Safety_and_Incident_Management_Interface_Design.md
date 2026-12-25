@@ -1363,3 +1363,8 @@ The incident register should expose the total number of records matching the cur
 ### Safety dashboard incident overview
 
 The safety dashboard obtains a company-scoped summary of total and unresolved incidents, critical unresolved incidents, new reports, acknowledged matters, investigation/action work, monitoring matters and resolved/closed incidents. Workflow-state counts remain separately available so users can distinguish new reports from acknowledged, active, monitoring and resolved matters. Critical unresolved matters must remain prominent and cannot be hidden by ordinary dashboard filters. The summary contains operational counts only and must not expose confidential medical information.
+
+
+### Safety dashboard unresolved incident aging
+
+The safety dashboard should make unresolved reports harder to overlook by showing aging groups based on the time the report was received: less than one day, one to less than seven days, seven to less than thirty days, and thirty days or more. It should also show the age of the oldest unresolved report. Resolved and closed matters are excluded from these indicators. The values are operational summaries only and do not change incident status or hide older unresolved hazards.

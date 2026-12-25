@@ -1,5 +1,5 @@
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
@@ -296,6 +296,32 @@ def get_safety_incident_dashboard_summary(
         "action_assigned", "monitoring",
     }
     unresolved_count = sum(status_counts[value] for value in unresolved_statuses)
+    assessment_at = datetime.now(timezone.utc)
+    unresolved_reported_at = db.scalars(
+        select(SafetyIncident.reported_at).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.status.in_(unresolved_statuses),
+        )
+    ).all()
+    aging_counts = {
+        "under_1_day": 0,
+        "1_to_7_days": 0,
+        "7_to_30_days": 0,
+        "30_days_or_more": 0,
+    }
+    oldest_unresolved_age_days = None
+    for reported_at in unresolved_reported_at:
+        age_seconds = max(0, (assessment_at - reported_at).total_seconds())
+        age_days = int(age_seconds // 86400)
+        oldest_unresolved_age_days = max(oldest_unresolved_age_days or 0, age_days)
+        if age_seconds < 86400:
+            aging_counts["under_1_day"] += 1
+        elif age_seconds < 7 * 86400:
+            aging_counts["1_to_7_days"] += 1
+        elif age_seconds < 30 * 86400:
+            aging_counts["7_to_30_days"] += 1
+        else:
+            aging_counts["30_days_or_more"] += 1
     critical_unresolved_count = db.scalar(
         select(func.count(SafetyIncident.id)).where(
             SafetyIncident.company_id == company_id,
@@ -312,6 +338,8 @@ def get_safety_incident_dashboard_summary(
         "actions_in_progress": status_counts["under_investigation"] + status_counts["action_assigned"],
         "monitoring_incidents": status_counts["monitoring"],
         "resolved_incidents": status_counts["resolved"] + status_counts["closed"],
+        "unresolved_aging": aging_counts,
+        "oldest_unresolved_age_days": oldest_unresolved_age_days,
         "status_counts": status_counts,
     }
 
