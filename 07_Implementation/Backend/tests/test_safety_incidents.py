@@ -2568,11 +2568,10 @@ def test_safety_incident_dashboard_summary_reports_current_suspended_machinery_a
     assert response.status_code == 200, response.text
     suspended = response.json()["suspended_machinery_authorisations"]
     assert suspended["total"] == 2
-    assert suspended["by_authorisation"] == [{
-        "authorisation_code": db_code,
-        "authorisation_name": "Heavy machinery operator",
-        "count": 2,
-    }] if (db_code := suspended["by_authorisation"][0]["authorisation_code"]) else False
+    assert len(suspended["by_authorisation"]) == 1
+    assert suspended["by_authorisation"][0]["authorisation_code"].startswith("DASHAUTH-MACH-")
+    assert suspended["by_authorisation"][0]["authorisation_name"] == "Heavy machinery operator"
+    assert suspended["by_authorisation"][0]["count"] == 2
 
     with SessionLocal() as db:
         db.execute(delete(EmployeeOperationalAuthorisation).where(
