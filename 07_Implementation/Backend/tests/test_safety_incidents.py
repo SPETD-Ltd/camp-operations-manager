@@ -1849,3 +1849,76 @@ def test_safety_incident_register_category_and_attribution_filters(api_context):
             Employee.id.in_([reporter_one, reporter_two, assignee_one, assignee_two]),
         ))
         db.commit()
+
+
+
+def test_safety_incident_register_text_search_is_case_insensitive_and_company_scoped(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    reporter_id = uuid.uuid4()
+    incident_code_match, description_match, unrelated = [uuid.uuid4() for _ in range(3)]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=reporter_id, company_id=company_id,
+            employee_number=f"REG-SEARCH-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Search", last_name="Reporter", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_code_match, company_id=company_id,
+                incident_code=f"INC-SEARCH-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now,
+                reported_by_employee_id=reporter_id, category="machinery",
+                severity="high", status="reported",
+                description="Routine equipment observation.",
+                created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=description_match, company_id=company_id,
+                incident_code=f"INC-OTHER-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now + timedelta(minutes=1), reported_at=now + timedelta(minutes=1),
+                reported_by_employee_id=reporter_id, category="workplace",
+                severity="moderate", status="reported",
+                description="A worker reported a loose handrail near the eastern stairway.",
+                created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=unrelated, company_id=company_id,
+                incident_code=f"INC-UNRELATED-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now + timedelta(minutes=2), reported_at=now + timedelta(minutes=2),
+                reported_by_employee_id=reporter_id, category="workplace",
+                severity="low", status="reported",
+                description="Routine housekeeping observation.",
+                created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    code_response = client.get(base, params={"search": "  inc-search-  "}, headers=api_context["headers"])
+    assert code_response.status_code == 200, code_response.text
+    code_ids = {uuid.UUID(item["id"]) for item in code_response.json()}
+    assert incident_code_match in code_ids
+    assert description_match not in code_ids
+    assert unrelated not in code_ids
+
+    description_response = client.get(base, params={"search": "LOOSE HANDRAIL"}, headers=api_context["headers"])
+    assert description_response.status_code == 200, description_response.text
+    description_ids = {uuid.UUID(item["id"]) for item in description_response.json()}
+    assert description_match in description_ids
+    assert incident_code_match not in description_ids
+    assert unrelated not in description_ids
+
+    whitespace_response = client.get(base, params={"search": "   "}, headers=api_context["headers"])
+    assert whitespace_response.status_code == 422, whitespace_response.text
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_([incident_code_match, description_match, unrelated]),
+        ))
+        db.execute(delete(Employee).where(Employee.id == reporter_id, Employee.company_id == company_id))
+        db.commit()
