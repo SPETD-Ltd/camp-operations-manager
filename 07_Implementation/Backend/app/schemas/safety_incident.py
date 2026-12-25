@@ -152,6 +152,20 @@ class SafetyIncidentClosureReviewCreate(BaseModel):
         return self
 
 
+class SafetyIncidentClosureReviewRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    reviewer_employee_id: UUID
+    reviewed_at: datetime
+    findings_summary: str
+    completed_actions_summary: str
+    outstanding_actions_summary: str
+    management_decision: str | None
+    recorded_by_user_id: UUID
+
+
 class SafetyIncidentTransition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
