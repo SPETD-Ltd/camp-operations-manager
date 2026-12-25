@@ -2599,3 +2599,99 @@ def test_safety_incident_dashboard_summary_reports_current_suspended_machinery_a
             Employee.id.in_(employee_ids),
         ))
         db.commit()
+
+
+def test_safety_incident_dashboard_summary_reports_high_risk_unresolved_matters(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    user_id = uuid.UUID(api_context["user_id"])
+    employee_id = uuid.uuid4()
+    incident_ids = [uuid.uuid4(), uuid.uuid4()]
+    hazard_ids = [uuid.uuid4(), uuid.uuid4()]
+    restriction_ids = [uuid.uuid4(), uuid.uuid4()]
+    now = datetime.now(timezone.utc)
+
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id, company_id=company_id,
+            employee_number=f"DASHRISK-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Dashboard", last_name="Risk", is_active=True,
+        ))
+        db.flush()
+        db.add_all([
+            SafetyIncident(
+                id=incident_ids[0], company_id=company_id,
+                incident_code=f"INC-RISK-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now, reported_by_employee_id=employee_id,
+                category="machinery", severity="critical", status="reported",
+                description="Unresolved critical incident.", created_by_user_id=user_id,
+            ),
+            SafetyIncident(
+                id=incident_ids[1], company_id=company_id,
+                incident_code=f"INC-RISK-{uuid.uuid4().hex[:8].upper()}",
+                occurred_at=now, reported_at=now, reported_by_employee_id=employee_id,
+                category="machinery", severity="high", status="resolved",
+                description="Resolved high incident.", resolved_at=now,
+                resolution_notes="The matter was resolved and verified.", created_by_user_id=user_id,
+            ),
+            SafetyHazard(
+                id=hazard_ids[0], company_id=company_id,
+                hazard_code=f"HAZ-RISK-{uuid.uuid4().hex[:8].upper()}",
+                reported_at=now, reported_by_employee_id=employee_id,
+                category="machinery", severity="high", status="under_assessment",
+                description="Active high hazard.", created_by_user_id=user_id,
+            ),
+            SafetyHazard(
+                id=hazard_ids[1], company_id=company_id,
+                hazard_code=f"HAZ-RISK-{uuid.uuid4().hex[:8].upper()}",
+                reported_at=now, reported_by_employee_id=employee_id,
+                category="facility", severity="critical", status="closed",
+                description="Closed critical hazard.", resolved_at=now,
+                resolution_notes="The hazard was removed and verified.", created_by_user_id=user_id,
+            ),
+            SafetyOperationalRestriction(
+                id=restriction_ids[0], company_id=company_id,
+                restriction_code=f"REST-RISK-{uuid.uuid4().hex[:8].upper()}",
+                restriction_type="machinery_prohibited", severity="critical",
+                status="review_pending", reason="Critical restriction awaiting review.",
+                imposed_at=now, imposed_by_employee_id=employee_id, created_by_user_id=user_id,
+            ),
+            SafetyOperationalRestriction(
+                id=restriction_ids[1], company_id=company_id,
+                restriction_code=f"REST-RISK-{uuid.uuid4().hex[:8].upper()}",
+                restriction_type="activity_suspended", severity="high",
+                status="cleared", reason="Cleared high restriction.",
+                imposed_at=now, imposed_by_employee_id=employee_id,
+                cleared_by_user_id=user_id, cleared_at=now,
+                clearance_notes="Controls verified.", created_by_user_id=user_id,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/v1/companies/{company_id}/safety/incidents/dashboard/summary",
+        headers=api_context["headers"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["high_risk_unresolved_matters"] == {
+        "incidents": 1,
+        "hazards": 1,
+        "operational_restrictions": 1,
+    }
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyOperationalRestriction).where(
+            SafetyOperationalRestriction.company_id == company_id,
+            SafetyOperationalRestriction.id.in_(restriction_ids),
+        ))
+        db.execute(delete(SafetyHazard).where(
+            SafetyHazard.company_id == company_id,
+            SafetyHazard.id.in_(hazard_ids),
+        ))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_(incident_ids),
+        ))
+        db.execute(delete(Employee).where(
+            Employee.id == employee_id, Employee.company_id == company_id,
+        ))
+        db.commit()
