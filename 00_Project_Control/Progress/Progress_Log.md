@@ -2355,7 +2355,8 @@ A completed design does not automatically mean the software has been implemented
 - Branch: `feat/machinery-operator-authorisation-scope-entity-filters`; base: `feat/machinery-operator-authorisation-scope-code-filters`.
 - Added separate `operator_authorisation_site_id` and `supervisor_authorisation_site_id` filters to the company-wide operator assignment roster. Each site identifier is validated within the requested company and matched against the `site_id` stored on the exact linked authorisation grant.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` to cover operator and supervisor matches and unknown-site rejection. API and data-model documentation updated. No migration required.
-- Focused local guarded validation pending.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.17s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 - Focused local guarded test: `tests/test_api.py -k machinery_operator_assignment_requires_current_equipment_authorisation -q` — **1 passed, 252 deselected in 12.28s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
@@ -3091,4 +3092,14 @@ A completed design does not automatically mean the software has been implemented
 - Extended the managed document attachment target resolver to support company-scoped safety incidents, gated by `safety.incidents.read` and `safety.incidents.manage` in addition to document permissions.
 - Added incident-specific evidence purposes. Linking a verified document version with a verified primary storage copy appends an `evidence_linked` event; detaching retains the attachment history and appends a factual timeline note. Existing document confidentiality, scanning, storage and download controls remain in force.
 - Added focused regression coverage for incident-target document visibility and company-scoped access. No migration required.
+- Focused local guarded validation pending.
+
+
+## 25 December 2026 — Safety incident corrective action register (implementation checkpoint)
+
+- Branch: `feat/safety-incident-corrective-actions`; base: `feat/safety-incident-evidence-linkage`.
+- Added a company-scoped corrective action register with responsible employee, due timestamp, factual description and guarded lifecycle (open, in progress, completed, cancelled). Completed/cancelled actions are terminal; completion requires timestamped completion notes.
+- Creation and status changes are row-locked, company-scoped, audited and appended to the incident's immutable timeline. Cross-company assignees, backdated timeline entries and action creation against resolved/closed incidents are rejected.
+- Added focused API regression for action creation/listing, status progression, required completion evidence and timeline events.
+- Migration: `6e2a9c4f1b80`, down revision `4d8a1c6f2b90`.
 - Focused local guarded validation pending.
