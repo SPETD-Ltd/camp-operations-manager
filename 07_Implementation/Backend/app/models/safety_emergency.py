@@ -80,7 +80,7 @@ class SafetyEmergencyLandingZone(TimestampMixin, Base):
         CheckConstraint("length(trim(location_name)) > 0", name="ck_safety_landing_zone_name"),
         CheckConstraint(
             "(latitude IS NULL AND longitude IS NULL) OR "
-            "(latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)",
+            "(latitude IS NOT NULL AND longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)",
             name="ck_safety_landing_zone_coordinates_pair_range",
         ),
         CheckConstraint(
