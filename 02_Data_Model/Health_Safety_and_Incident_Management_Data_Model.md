@@ -1544,6 +1544,12 @@ Approval is a separate controlled action and requires an authenticated company m
 This register does not invent or approve any fire, tsunami, evacuation route, assembly point, response capability or emergency responsibility. In particular, incomplete fire and tsunami arrangements remain draft until the actual procedure, routes, resources, responsibilities and validation evidence have been established and formally approved. Draft content must be visibly distinguished from approved instructions by consuming applications.
 
 
+### Incident emergency action and response history
+
+An incident may record each factual emergency action taken as a separate append-only timeline event. Records capture the action category and description, timezone-aware action timestamp, concise people-affected summary, explicit people-accountability state, responsible management contact where recorded, evacuation/assistance/transport arrangements actually undertaken, evidence reference and follow-up. People-accountability states distinguish not assessed, all accounted for, people unaccounted for and not applicable. A summary is required when people remain unaccounted for.
+
+The action log is company-scoped and requires incident-management permission to record; readers with incident-read permission can retrieve it. Action timestamps cannot precede incident occurrence or the latest recorded incident timeline event. Records are factual evidence of what was reported as done, not approval of a procedure or proof that an external service accepted activation. Company emergency transport and assistance must be distinguished from personal/non-company travel. Do not infer provider availability, helicopter capability, landing-zone suitability, route safety, approvals or unrecorded responsibilities. Avoid clinical details and unnecessary personal data; record operational headcount/accountability summaries rather than medical information.
+
 ### Incident emergency-contact notification history
 
 An incident may record each emergency contact notification as a separate append-only timeline event. Each notification records the contact name, organisation where known, a non-sensitive contact reference where available, communication method, outcome, timezone-aware notification timestamp and factual details. Outcomes distinguish successful contact from no answer, a message left, refusal or an unconfirmed result.

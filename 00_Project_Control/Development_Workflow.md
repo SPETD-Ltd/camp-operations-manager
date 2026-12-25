@@ -581,3 +581,19 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Branch: `feat/machinery-operator-assignment-audit-filters`; base: `feat/machinery-operator-assessment-overdue-review-filters`.
 - Scope: add company-wide machinery operator assignment roster filters for the recorded creator user and inclusive UTC creation-date bounds. Creator membership is validated within the requested company. These fields expose assignment record provenance only and do not alter operational start/end periods or establish who physically performed work.
 - Regression extends `test_machinery_operator_assignment_requires_current_equipment_authorisation` for creator matching, inclusive creation-date matching, unknown/foreign creator rejection and invalid date ranges. No migration required. Focused local guarded validation pending.
+
+
+## Live handover checkpoint — 26 December 2026
+
+- Latest validated feature: `feat/safety-incident-emergency-action-log`, draft PR #333, based on `feat/safety-emergency-response-procedure-register`; focused local guarded test passed **1 passed, 38 deselected in 5.83s** with database safety confirmation (`camp_operations_test`, `campops_test`, `127.0.0.1:5433`).
+- Current feature: `feat/safety-incident-emergency-response-action-log`, based on `feat/safety-incident-emergency-action-log`. Implement a company-scoped append-only incident timeline for factual emergency actions actually taken, including action category/time, people-accountability summary, responsible management contact where recorded, actual evacuation/assistance arrangements, evidence and follow-up. Preserve chronology, permissions and audit logging. Do not infer external provider acceptance, helicopter capability, landing-zone suitability, route safety, or unverified arrangements; distinguish company emergency actions from personal travel and avoid clinical details.
+- Current focused regression: `tests/test_safety_incidents.py -k safety_incident_emergency_actions_are_timezone_safe_and_append_only`. Apply migrations before the guarded test. Keep normal silent workflow; ask the user only to run the meaningful local test when implementation is ready.
+
+
+### Most recently completed feature — 26 December 2026
+
+- Branch: `feat/safety-incident-emergency-response-action-log`; base: `feat/safety-incident-emergency-action-log`.
+- Added append-only, company-scoped factual emergency action events to the incident timeline, including action category/time, people-accountability state, responsible management contact, actual assistance/evacuation/transport details, evidence and follow-up. Chronology, permissions and audit logging enforced; no external capability or unverified arrangement is inferred.
+- Migration `e7f2a9c4d610` applied successfully.
+- **Validation:** `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_incident_emergency_actions_are_timezone_safe_and_append_only -q` — **1 passed, 38 deselected in 6.61s**. Database safety check passed for `camp_operations_test` / `campops_test` at `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required.
