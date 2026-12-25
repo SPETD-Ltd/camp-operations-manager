@@ -3304,3 +3304,13 @@ A completed design does not automatically mean the software has been implemented
 **Validation:** `tests/test_safety_incidents.py -k 'safety_incident_resolution_requires_completed_and_effective_corrective_actions or safety_incident_resolution_requires_formal_investigation_conclusion' -q` — **2 passed, 17 deselected in 8.73s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 
 **Next:** Continue the safety incident lifecycle with a controlled post-resolution review and closure-verification record, ensuring the incident cannot be finally closed until required corrective-action effectiveness and formal conclusion evidence are present. Keep all work on a new stacked draft branch, local-test only, and unmerged.
+
+
+## 25 December 2026 — Formal safety incident closure review (implementation checkpoint)
+
+- Branch: `feat/safety-incident-formal-closure-review`; base: `feat/safety-incident-investigation-conclusion-closure-gate`.
+- Added a formal closure-review record to the append-only incident timeline, capturing the active same-company reviewer, review timestamp, findings summary, completed corrective-action summary, outstanding matters and required management decision where residual matters remain.
+- Incident closure is blocked until the review exists; closure timestamps must follow the latest timeline event. The review does not silently complete or cancel outstanding corrective actions.
+- Added focused regression coverage for the closure gate, missing management decision and successful review/closure sequence.
+- No database migration required; the existing append-only timeline event table is used.
+- Focused guarded local validation pending.
