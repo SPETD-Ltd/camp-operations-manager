@@ -337,3 +337,40 @@ class SafetyIncidentFindingSupersessionRead(BaseModel):
     reason: str
     superseded_at: datetime
     superseded_by_user_id: UUID
+
+
+class SafetyIncidentInvestigationConclusionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    conclusion_type: Literal["substantiated", "partially_substantiated", "not_substantiated", "inconclusive"]
+    summary: str = Field(min_length=1, max_length=12000)
+    basis: str = Field(min_length=1, max_length=16000)
+    limitations: str = Field(min_length=1, max_length=8000)
+    event_at: datetime
+
+    @field_validator("summary", "basis", "limitations")
+    @classmethod
+    def clean_conclusion_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Conclusion text fields cannot be blank")
+        return value
+
+    @field_validator("event_at")
+    @classmethod
+    def require_conclusion_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Conclusion timestamp must include a timezone")
+        return value
+
+
+class SafetyIncidentInvestigationConclusionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    incident_id: UUID
+    conclusion_type: str
+    summary: str
+    basis: str
+    limitations: str
+    recorded_at: datetime
+    recorded_by_user_id: UUID
