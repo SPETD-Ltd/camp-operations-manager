@@ -3072,7 +3072,8 @@ A completed design does not automatically mean the software has been implemented
 - Added an explicit lifecycle transition graph, row locking against concurrent transitions, immutable timeline events and audit entries.
 - Resolution requires resolution notes; closure is only permitted from resolved; closed is terminal. Invalid transitions return HTTP 409.
 - Added focused API regression covering rejected skipped transition and the complete permitted progression.
-- Focused guarded local validation pending.
+- **Validation:** `APP_ENV=development alembic upgrade heads` completed successfully; `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -q` — **4 passed in 9.41s**. Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Status: **GREEN**. No further retest required.
 
 
 ## 25 December 2026 — Safety incident assignment history (implementation checkpoint)
