@@ -108,6 +108,98 @@ def test_safety_incident_record_preserves_company_scope_and_append_only_timeline
 
 
 
+
+def test_safety_incident_register_date_filters_are_inclusive_and_timezone_safe(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    employee_id = uuid.uuid4()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    with SessionLocal() as db:
+        db.add(Employee(
+            id=employee_id,
+            company_id=company_id,
+            employee_number=f"DATE-INC-{uuid.uuid4().hex[:8].upper()}",
+            first_name="Date",
+            last_name="Reporter",
+            is_active=True,
+        ))
+        db.commit()
+
+    base = f"/api/v1/companies/{company_id}/safety/incidents"
+    created_ids = []
+    for suffix, occurred_offset, reported_offset in (
+        ("EARLY", -3, -2),
+        ("LATE", -1, 0),
+    ):
+        occurred_at = now + timedelta(days=occurred_offset)
+        reported_at = now + timedelta(days=reported_offset)
+        response = client.post(base, json={
+            "incident_code": f"INC-DATE-{suffix}-{uuid.uuid4().hex[:6]}",
+            "occurred_at": occurred_at.isoformat(),
+            "reported_at": reported_at.isoformat(),
+            "reported_by_employee_id": str(employee_id),
+            "category": "workplace",
+            "severity": "moderate",
+            "description": f"{suffix.lower()} incident for date filter regression.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        created_ids.append(response.json()["id"])
+
+    occurrence_match = client.get(
+        base,
+        params={
+            "occurred_from": (now - timedelta(days=3)).isoformat(),
+            "occurred_to": (now - timedelta(days=3)).isoformat(),
+        },
+        headers=api_context["headers"],
+    )
+    assert occurrence_match.status_code == 200, occurrence_match.text
+    occurrence_ids = [item["id"] for item in occurrence_match.json()]
+    assert created_ids[0] in occurrence_ids
+    assert created_ids[1] not in occurrence_ids
+
+    report_match = client.get(
+        base,
+        params={
+            "reported_from": (now - timedelta(days=2)).isoformat(),
+            "reported_to": now.isoformat(),
+        },
+        headers=api_context["headers"],
+    )
+    assert report_match.status_code == 200, report_match.text
+    assert set(item["id"] for item in report_match.json()) >= set(created_ids)
+
+    invalid_range = client.get(
+        base,
+        params={
+            "occurred_from": now.isoformat(),
+            "occurred_to": (now - timedelta(days=1)).isoformat(),
+        },
+        headers=api_context["headers"],
+    )
+    assert invalid_range.status_code == 422, invalid_range.text
+
+    naive_bound = client.get(
+        base,
+        params={"reported_from": now.replace(tzinfo=None).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert naive_bound.status_code == 422, naive_bound.text
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_incident_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncidentEvent).where(
+            SafetyIncidentEvent.company_id == company_id,
+            SafetyIncidentEvent.incident_id.in_([uuid.UUID(value) for value in created_ids]),
+        ))
+        db.execute(text("ALTER TABLE safety_incident_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyIncident).where(
+            SafetyIncident.company_id == company_id,
+            SafetyIncident.id.in_([uuid.UUID(value) for value in created_ids]),
+        ))
+        db.execute(delete(Employee).where(Employee.id == employee_id, Employee.company_id == company_id))
+        db.commit()
+
+
 def test_safety_incident_assignment_changes_are_company_scoped_and_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_ids = [uuid.uuid4(), uuid.uuid4()]

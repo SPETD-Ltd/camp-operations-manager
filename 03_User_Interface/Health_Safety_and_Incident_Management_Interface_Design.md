@@ -1336,3 +1336,8 @@ Any inconsistency should be referred to the relevant requirements, architecture 
 **Document status:** Version 0.1 — Initial working draft — not formally approved.
 
 **Completion:** Four parts supplied. Awaiting review and confirmation.
+
+
+### Incident register date filtering
+
+The incident register supports separate inclusive date-time ranges for when an incident occurred and when it was reported. Users should be able to set either range independently. Date-time values must retain their timezone, and reversed ranges should be rejected with a clear validation message. Filtering is read-only and does not change incident records or their timeline.
