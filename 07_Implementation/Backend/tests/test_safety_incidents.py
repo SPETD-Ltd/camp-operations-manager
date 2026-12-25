@@ -1581,6 +1581,14 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     }, headers=api_context["headers"])
     assert missing_reopening_reason.status_code == 422, missing_reopening_reason.text
 
+    stale_reopening = client.post(f"{base}/{incident_id}/transitions", json={
+        "new_status": "under_investigation",
+        "event_at": (now + timedelta(minutes=8)).isoformat(),
+        "details": "Attempt to reopen out of chronology.",
+        "reopening_reason": "New evidence was received.",
+    }, headers=api_context["headers"])
+    assert stale_reopening.status_code == 422, stale_reopening.text
+
     reopened = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "under_investigation",
         "event_at": (now + timedelta(minutes=10)).isoformat(),
@@ -1589,6 +1597,7 @@ def test_safety_incident_closure_requires_formal_review_and_management_decision(
     }, headers=api_context["headers"])
     assert reopened.status_code == 200, reopened.text
     assert reopened.json()["status"] == "under_investigation"
+    assert reopened.json()["resolved_at"] is None
 
     monitoring_again = client.post(f"{base}/{incident_id}/transitions", json={
         "new_status": "monitoring",
