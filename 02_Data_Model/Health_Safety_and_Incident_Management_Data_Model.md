@@ -1424,3 +1424,8 @@ Open and in-progress corrective actions may receive a controlled due-date revisi
 ### Overdue corrective action register
 
 The company-wide overdue corrective action register is a read-only operational view across unresolved safety incidents. It includes only open or in-progress actions whose current due timestamp is earlier than the assessment timestamp. Resolved and closed incidents, completed actions and cancelled actions are excluded. The assessment timestamp may be supplied explicitly for reproducible reporting and must include a timezone; otherwise the server's current UTC time is used. Results are ordered by due timestamp and support bounded pagination. This endpoint calculates overdue status dynamically and does not create notifications, change action status or alter the incident record.
+
+
+### Corrective action cancellation evidence
+
+Cancelling an open or in-progress corrective action requires a specific, non-empty cancellation reason. The reason is stored on the terminal action record, returned by the API and included in the immutable incident timeline and audit record. Database constraints prevent a cancelled action from existing without a reason. Historical actions cancelled before this evidence requirement receive an explicit legacy marker during migration; the marker is not represented as a contemporaneously recorded explanation.
