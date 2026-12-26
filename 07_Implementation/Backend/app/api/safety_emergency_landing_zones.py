@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,6 +13,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneCreate,
     SafetyEmergencyLandingZoneRead,
     SafetyEmergencyLandingZoneVerification,
+    SafetyEmergencyLandingZoneStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -114,3 +116,47 @@ def verify_emergency_landing_zone(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.get("/status", response_model=list[SafetyEmergencyLandingZoneStatusRead])
+def list_emergency_landing_zone_status(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return recorded verification currency without asserting live landing-zone availability."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    today = date.today()
+    records = db.scalars(
+        select(SafetyEmergencyLandingZone)
+        .where(SafetyEmergencyLandingZone.company_id == company_id)
+        .order_by(SafetyEmergencyLandingZone.location_name, SafetyEmergencyLandingZone.id)
+    ).all()
+    result = []
+    for record in records:
+        if record.verification_status == "retired":
+            currency = "retired"
+        elif record.verification_status == "unverified":
+            currency = "unverified"
+        elif record.verification_status == "review_required":
+            currency = "review_required"
+        elif record.review_due_date is None:
+            currency = "review_date_unspecified"
+        elif record.review_due_date <= today:
+            currency = "review_due"
+        else:
+            currency = "verified_within_review_date"
+        result.append({
+            "id": record.id,
+            "company_id": record.company_id,
+            "location_name": record.location_name,
+            "verification_status": record.verification_status,
+            "verification_currency": currency,
+            "as_of_date": today,
+            "review_due_date": record.review_due_date,
+            "coordinates_recorded": record.latitude is not None and record.longitude is not None,
+            "operator_suitability_confirmation_recorded": record.verification_status == "verified",
+            "availability_confirmed": False,
+        })
+    return result
