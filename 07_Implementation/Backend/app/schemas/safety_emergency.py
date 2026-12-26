@@ -135,6 +135,21 @@ class SafetyEmergencyLandingZoneRead(BaseModel):
     notes: str | None
 
 
+
+class SafetyEmergencyLandingZoneVerificationEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    landing_zone_id: UUID
+    verified_at: datetime
+    verification_evidence: str
+    operator_confirmed_by: str
+    operator_confirmation_reference: str
+    review_due_date: date | None
+    recorded_by_user_id: UUID
+    created_at: datetime
+
+
 class SafetyEmergencyLandingZoneStatusRead(BaseModel):
     """Recorded verification currency, not a live operational availability assessment."""
     model_config = ConfigDict(from_attributes=True)
