@@ -218,6 +218,45 @@ def retire_emergency_response_procedure(
         raise
 
 
+@router.get("/{procedure_id}/lifecycle-history")
+def list_emergency_response_procedure_lifecycle_history(
+    company_id: UUID,
+    procedure_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
+    lifecycle_actions = (
+        "safety.emergency_response_procedure.created",
+        "safety.emergency_response_procedure.approved",
+        "safety.emergency_response_procedure.review_required",
+        "safety.emergency_response_procedure.retired",
+    )
+    events = db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.company_id == company_id,
+            AuditLog.entity_type == "safety_emergency_response_procedure",
+            AuditLog.entity_id == str(procedure_id),
+            AuditLog.action.in_(lifecycle_actions),
+        )
+        .order_by(AuditLog.created_at, AuditLog.id)
+    ).all()
+    return [{
+        "event_id": event.id,
+        "event_type": event.action,
+        "recorded_at": event.created_at,
+        "recorded_by_user_id": event.actor_user_id,
+        "details": event.details or {},
+    } for event in events]
+
+
 @router.get("/{procedure_id}/approval-history")
 def list_emergency_response_procedure_approval_history(
     company_id: UUID,
