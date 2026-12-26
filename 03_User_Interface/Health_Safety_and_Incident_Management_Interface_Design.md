@@ -1414,3 +1414,8 @@ Provide a deliberate management action to mark a currently approved procedure as
 ### Emergency procedure retirement action
 
 Provide a deliberate management action to retire an approved or review-required procedure version. Require the retirement reason, supporting evidence, durable reference and timezone-aware timestamp. Show the resulting retired status while preserving the prior procedure content and approval evidence. Draft versions cannot be retired through this action; retirement must not imply that a replacement procedure exists or is approved.
+
+
+### Emergency procedure approval history
+
+The emergency procedure detail view provides a chronological approval-history panel showing each approval cycle, its authenticated approver, approval timestamp, evidence, reference and recorded effective/review dates. Reapproval after a review-required status must show the preceding approval snapshot alongside the new approval, so users can compare the evidence without losing the earlier record. The panel is read-only; approval and reapproval remain controlled management actions.

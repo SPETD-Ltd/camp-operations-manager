@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models import SafetyEmergencyResponseProcedure
+from app.models.audit import AuditLog
 from app.schemas.safety_emergency import (
     SafetyEmergencyResponseProcedureApproval,
     SafetyEmergencyResponseProcedureCreate,
@@ -217,6 +218,38 @@ def retire_emergency_response_procedure(
         raise
 
 
+@router.get("/{procedure_id}/approval-history")
+def list_emergency_response_procedure_approval_history(
+    company_id: UUID,
+    procedure_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
+    events = db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.company_id == company_id,
+            AuditLog.entity_type == "safety_emergency_response_procedure",
+            AuditLog.entity_id == str(procedure_id),
+            AuditLog.action == "safety.emergency_response_procedure.approved",
+        )
+        .order_by(AuditLog.created_at, AuditLog.id)
+    ).all()
+    return [{
+        "event_id": event.id,
+        "recorded_at": event.created_at,
+        "approved_by_user_id": event.actor_user_id,
+        "details": event.details or {},
+    } for event in events]
+
+
 @router.post("/{procedure_id}/approve", response_model=SafetyEmergencyResponseProcedureRead)
 def approve_emergency_response_procedure(
     company_id: UUID,
@@ -235,6 +268,16 @@ def approve_emergency_response_procedure(
         raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
     if record.approval_status not in {"draft", "unverified", "review_required"}:
         raise HTTPException(status_code=409, detail="Only draft or review-required procedures can be approved.")
+    previous_approval = None
+    if record.approval_status == "review_required":
+        previous_approval = {
+            "approved_at": record.approved_at.isoformat() if record.approved_at else None,
+            "approved_by_user_id": str(record.approved_by_user_id) if record.approved_by_user_id else None,
+            "approval_evidence": record.approval_evidence,
+            "approval_reference": record.approval_reference,
+            "effective_from": record.effective_from.isoformat() if record.effective_from else None,
+            "review_due_date": record.review_due_date.isoformat() if record.review_due_date else None,
+        }
     if payload.effective_from and payload.review_due_date and payload.review_due_date < payload.effective_from:
         raise HTTPException(status_code=422, detail="Review date cannot precede the effective date.")
     record.approval_status = "approved"
@@ -251,7 +294,17 @@ def approve_emergency_response_procedure(
             db, actor_user_id=auth.user.id, company_id=company_id,
             action="safety.emergency_response_procedure.approved",
             entity_type="safety_emergency_response_procedure", entity_id=record.id,
-            details={"approved_at": payload.approved_at.isoformat(), "approval_reference": payload.approval_reference, "version_number": record.version_number},
+            details={
+                "approved_at": payload.approved_at.isoformat(),
+                "approved_by_user_id": str(auth.user.id),
+                "approval_evidence": payload.approval_evidence,
+                "approval_reference": payload.approval_reference,
+                "effective_from": record.effective_from.isoformat() if record.effective_from else None,
+                "review_due_date": record.review_due_date.isoformat() if record.review_due_date else None,
+                "version_number": record.version_number,
+                "approval_cycle": "reapproval" if previous_approval is not None else "initial",
+                "previous_approval": previous_approval,
+            },
             ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
         db.commit()
