@@ -281,6 +281,30 @@ class SafetyEmergencyResponseProcedureReviewRequired(BaseModel):
         return value
 
 
+
+class SafetyEmergencyResponseProcedureRetirement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    retired_at: datetime
+    reason: str = Field(min_length=1, max_length=2000)
+    evidence: str = Field(min_length=1, max_length=8000)
+    reference: str = Field(min_length=1, max_length=500)
+
+    @field_validator("retired_at")
+    @classmethod
+    def require_retirement_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Retirement timestamp must include a timezone")
+        return value
+
+    @field_validator("reason", "evidence", "reference")
+    @classmethod
+    def require_retirement_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Retirement reason, evidence and reference cannot be blank")
+        return value
+
+
 class SafetyEmergencyResponseProcedureRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
