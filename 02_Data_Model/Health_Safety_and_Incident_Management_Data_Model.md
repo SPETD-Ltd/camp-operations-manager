@@ -1604,3 +1604,7 @@ Every approval action for an emergency response procedure version is retained in
 When a version marked `review_required` is reapproved, the new approval event also snapshots the complete preceding approval evidence before the current procedure record is updated. This prevents reapproval from silently replacing the only accessible copy of the earlier approval. The current procedure record continues to expose the latest approval, while the history preserves prior approval cycles. Initial approval and subsequent reapproval are explicitly distinguished.
 
 The history records approval evidence only. It does not establish that a procedure is operationally suitable, field-tested, communicated, or supported by confirmed emergency services.
+
+### Emergency response procedure lifecycle history
+
+The procedure detail record exposes a read-only, company-scoped chronological lifecycle history assembled from its audit events. The history includes creation, initial approval and reapproval, transitions to review-required, and retirement, with event type, recorded timestamp, authenticated actor and event-specific evidence/details. It supplements the approval-only history and does not permit event editing or deletion. The timeline documents recorded management actions; it does not independently establish field suitability, worker communication, external approval or operational readiness.

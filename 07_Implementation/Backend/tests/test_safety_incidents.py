@@ -3530,3 +3530,69 @@ def test_safety_emergency_response_procedure_reapproval_preserves_prior_approval
             SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
         ))
         db.commit()
+
+
+def test_safety_emergency_response_procedure_lifecycle_history_covers_controlled_transitions(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    created = client.post(endpoint, json={
+        "procedure_type": "fire",
+        "procedure_name": f"Lifecycle history {uuid.uuid4().hex[:8]}",
+        "version_number": 1,
+        "procedure_content": "Test-only procedure content; not operational guidance.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    procedure_id = created.json()["id"]
+
+    approved = client.post(f"{endpoint}/{procedure_id}/approve", json={
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "Initial test approval evidence.",
+        "approval_reference": "TEST-LIFECYCLE-APPROVAL",
+    }, headers=api_context["headers"])
+    assert approved.status_code == 200, approved.text
+
+    review = client.post(f"{endpoint}/{procedure_id}/require-review", json={
+        "review_required_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "A documented change requires reassessment.",
+        "evidence": "Test lifecycle review evidence.",
+        "reference": "TEST-LIFECYCLE-REVIEW",
+    }, headers=api_context["headers"])
+    assert review.status_code == 200, review.text
+
+    retired = client.post(f"{endpoint}/{procedure_id}/retire", json={
+        "retired_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "The procedure version is no longer to be used.",
+        "evidence": "Test lifecycle retirement evidence.",
+        "reference": "TEST-LIFECYCLE-RETIREMENT",
+    }, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+
+    history = client.get(
+        f"{endpoint}/{procedure_id}/lifecycle-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert [event["event_type"] for event in events] == [
+        "safety.emergency_response_procedure.created",
+        "safety.emergency_response_procedure.approved",
+        "safety.emergency_response_procedure.review_required",
+        "safety.emergency_response_procedure.retired",
+    ]
+    assert all(event["recorded_by_user_id"] == api_context["user_id"] for event in events)
+    assert events[1]["details"]["approval_reference"] == "TEST-LIFECYCLE-APPROVAL"
+    assert events[2]["details"]["reference"] == "TEST-LIFECYCLE-REVIEW"
+    assert events[3]["details"]["reference"] == "TEST-LIFECYCLE-RETIREMENT"
+
+    missing = client.get(
+        f"{endpoint}/{uuid.uuid4()}/lifecycle-history",
+        headers=api_context["headers"],
+    )
+    assert missing.status_code == 404
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id == uuid.UUID(procedure_id),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()
