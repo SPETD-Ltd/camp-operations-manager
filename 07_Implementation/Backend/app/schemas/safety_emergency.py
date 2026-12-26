@@ -340,10 +340,18 @@ class SafetyEmergencyInstructionEventCreate(BaseModel):
             raise ValueError("Emergency instruction event timestamp must include a timezone")
         return value
 
-    @field_validator("recipient_reference", "revised_instructions", "event_details", "evidence_reference")
+    @field_validator("recipient_reference", "revised_instructions", "evidence_reference")
     @classmethod
-    def trim_instruction_event_text(cls, value: str | None) -> str | None:
+    def trim_optional_instruction_event_text(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
+
+    @field_validator("event_details")
+    @classmethod
+    def require_instruction_event_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Factual event details are required")
+        return value
 
     @model_validator(mode="after")
     def validate_instruction_event_evidence(self):
