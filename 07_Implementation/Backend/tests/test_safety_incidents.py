@@ -3898,7 +3898,7 @@ def test_safety_emergency_landing_zone_verification_history_preserves_each_check
     assert [item["recorded_by_user_id"] for item in history] == [
         api_context["user_id"], api_context["user_id"],
     ]
-    assert [item["verified_at"] for item in history] == [first_at.isoformat(), second_at.isoformat()]
+    assert [datetime.fromisoformat(item["verified_at"].replace("Z", "+00:00")) for item in history] == [first_at, second_at]
     event_id = history[0]["id"]
 
     with SessionLocal() as db:
