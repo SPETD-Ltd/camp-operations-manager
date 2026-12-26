@@ -3763,11 +3763,13 @@ def test_safety_emergency_response_procedure_supersession_links_approved_version
                 WHERE superseded_procedure_id = :old_id
             """), {"old_id": old_id})
         db.rollback()
+        db.execute(text("ALTER TABLE safety_emergency_response_procedure_supersessions DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_response_procedure_supersessions
             WHERE company_id = :company_id
               AND superseded_procedure_id IN (:old_id, :replacement_id)
         """), {"company_id": company_id, "old_id": old_id, "replacement_id": replacement_id})
+        db.execute(text("ALTER TABLE safety_emergency_response_procedure_supersessions ENABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_response_procedures
             WHERE company_id = :company_id AND id IN (:old_id, :replacement_id)
