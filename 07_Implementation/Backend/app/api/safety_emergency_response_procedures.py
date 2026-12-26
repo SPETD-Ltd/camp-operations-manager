@@ -2,13 +2,13 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models import SafetyEmergencyResponseProcedure
+from app.models import SafetyEmergencyResponseProcedure, SafetyEmergencyResponseProcedureSupersession
 from app.models.audit import AuditLog
 from app.schemas.safety_emergency import (
     SafetyEmergencyResponseProcedureApproval,
@@ -17,6 +17,8 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyResponseProcedureReviewRequired,
     SafetyEmergencyResponseProcedureRetirement,
     SafetyEmergencyResponseProcedureStatusRead,
+    SafetyEmergencyResponseProcedureSupersessionCreate,
+    SafetyEmergencyResponseProcedureSupersessionRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -218,6 +220,112 @@ def retire_emergency_response_procedure(
         raise
 
 
+
+
+@router.post("/{procedure_id}/supersede", response_model=SafetyEmergencyResponseProcedureSupersessionRead, status_code=status.HTTP_201_CREATED)
+def supersede_emergency_response_procedure(
+    company_id: UUID,
+    procedure_id: UUID,
+    payload: SafetyEmergencyResponseProcedureSupersessionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    old_record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ).with_for_update())
+    if old_record is None:
+        raise HTTPException(status_code=404, detail="Emergency response procedure to supersede not found.")
+    replacement = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == payload.replacement_procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ).with_for_update())
+    if replacement is None:
+        raise HTTPException(status_code=404, detail="Replacement emergency response procedure not found in this company.")
+    if old_record.approval_status not in {"approved", "review_required"}:
+        raise HTTPException(status_code=409, detail="Only an approved or review-required procedure can be superseded.")
+    if replacement.approval_status != "approved":
+        raise HTTPException(status_code=409, detail="The replacement procedure must be separately approved before supersession.")
+    if (
+        replacement.procedure_type != old_record.procedure_type
+        or replacement.procedure_name != old_record.procedure_name
+        or replacement.version_number <= old_record.version_number
+    ):
+        raise HTTPException(status_code=409, detail="The replacement must be a higher version in the same company procedure series.")
+    if replacement.approved_at is None or payload.superseded_at < replacement.approved_at:
+        raise HTTPException(status_code=422, detail="Supersession cannot precede the replacement procedure's approval.")
+    if replacement.effective_from is not None and payload.superseded_at.date() < replacement.effective_from:
+        raise HTTPException(status_code=409, detail="The replacement procedure is not yet effective on the supersession date.")
+
+    record = SafetyEmergencyResponseProcedureSupersession(
+        company_id=company_id,
+        superseded_procedure_id=old_record.id,
+        replacement_procedure_id=replacement.id,
+        reason=payload.reason,
+        evidence=payload.evidence,
+        reference=payload.reference,
+        superseded_at=payload.superseded_at,
+        superseded_by_user_id=auth.user.id,
+    )
+    previous_status = old_record.approval_status
+    old_record.approval_status = "retired"
+    db.add(record)
+    try:
+        db.flush()
+        record_audit_event(
+            db, actor_user_id=auth.user.id, company_id=company_id,
+            action="safety.emergency_response_procedure.superseded",
+            entity_type="safety_emergency_response_procedure", entity_id=old_record.id,
+            details={
+                "superseded_at": payload.superseded_at.isoformat(),
+                "replacement_procedure_id": str(replacement.id),
+                "replacement_version_number": replacement.version_number,
+                "previous_approval_status": previous_status,
+                "reason": payload.reason,
+                "evidence": payload.evidence,
+                "reference": payload.reference,
+            },
+            ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A procedure version can be superseded or used as a replacement only once.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/{procedure_id}/supersession-history", response_model=list[SafetyEmergencyResponseProcedureSupersessionRead])
+def list_emergency_response_procedure_supersession_history(
+    company_id: UUID,
+    procedure_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    procedure = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ))
+    if procedure is None:
+        raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
+    return list(db.scalars(
+        select(SafetyEmergencyResponseProcedureSupersession)
+        .where(
+            SafetyEmergencyResponseProcedureSupersession.company_id == company_id,
+            or_(
+                SafetyEmergencyResponseProcedureSupersession.superseded_procedure_id == procedure_id,
+                SafetyEmergencyResponseProcedureSupersession.replacement_procedure_id == procedure_id,
+            ),
+        )
+        .order_by(SafetyEmergencyResponseProcedureSupersession.superseded_at, SafetyEmergencyResponseProcedureSupersession.id)
+    ).all())
+
 @router.get("/{procedure_id}/lifecycle-history")
 def list_emergency_response_procedure_lifecycle_history(
     company_id: UUID,
@@ -237,6 +345,7 @@ def list_emergency_response_procedure_lifecycle_history(
         "safety.emergency_response_procedure.approved",
         "safety.emergency_response_procedure.review_required",
         "safety.emergency_response_procedure.retired",
+        "safety.emergency_response_procedure.superseded",
     )
     events = db.scalars(
         select(AuditLog)
