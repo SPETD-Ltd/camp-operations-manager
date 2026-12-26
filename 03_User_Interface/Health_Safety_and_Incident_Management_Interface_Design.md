@@ -1436,3 +1436,8 @@ The procedure detail view treats the procedure type, name, version, scope/locati
 ### Emergency response procedure version supersession
 
 The procedure register exposes a controlled supersession action only when a separately approved, effective higher version exists in the same company and procedure series. The action requires a timezone-aware supersession timestamp, reason, supporting evidence and durable reference. It retires the prior approved/review-required version atomically and records the replacement link and authenticated actor. Supersession history is accessible from either version. The replacement's approval and review currency remain separately visible; supersession does not imply instruction delivery, acknowledgement or field implementation.
+
+
+### Emergency landing-zone verification history
+
+The landing-zone detail view provides a read-only chronological verification-history panel. Each entry shows the recorded verification time, authenticated staff member, operator representative, operator confirmation reference, review due date and supporting evidence. Reverification creates a new history entry while the current summary displays the latest recorded verification. Earlier entries must remain visible and uneditable. Keep coordinate presence, recorded operator suitability confirmation and present operational availability distinct; the interface must never infer safe landing, access, weather suitability, aircraft availability or dispatch readiness from a historical verification.
