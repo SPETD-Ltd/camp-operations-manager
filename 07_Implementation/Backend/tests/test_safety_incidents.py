@@ -3129,6 +3129,70 @@ def test_safety_emergency_response_procedure_can_be_marked_review_required_with_
         ))
         db.commit()
 
+
+def test_safety_emergency_response_procedure_retirement_requires_evidence_and_preserves_history(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    created_ids = []
+
+    def create_procedure(name):
+        created = client.post(endpoint, json={
+            "procedure_type": "fire",
+            "procedure_name": name,
+            "version_number": 1,
+            "procedure_content": "Test-only procedure content; not operational guidance.",
+        }, headers=api_context["headers"])
+        assert created.status_code == 201, created.text
+        created_ids.append(created.json()["id"])
+        return created.json()["id"]
+
+    draft_id = create_procedure(f"Retirement draft {uuid.uuid4().hex[:8]}")
+    retirement_url = f"{endpoint}/{draft_id}/retire"
+    payload = {
+        "retired_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "The procedure has been superseded after a documented review.",
+        "evidence": "Test-only supersession evidence.",
+        "reference": "TEST-RETIRE-001",
+    }
+    rejected = client.post(retirement_url, json=payload, headers=api_context["headers"])
+    assert rejected.status_code == 409
+
+    approved_id = create_procedure(f"Retirement approved {uuid.uuid4().hex[:8]}")
+    approved = client.post(f"{endpoint}/{approved_id}/approve", json={
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "Test approval evidence.",
+        "approval_reference": "TEST-RETIRE-APPROVAL",
+    }, headers=api_context["headers"])
+    assert approved.status_code == 200, approved.text
+    original_approval = approved.json()["approval_evidence"]
+
+    naive = client.post(f"{endpoint}/{approved_id}/retire", json={
+        **payload,
+        "retired_at": datetime.now().replace(tzinfo=None).isoformat(),
+    }, headers=api_context["headers"])
+    assert naive.status_code == 422
+
+    retired = client.post(f"{endpoint}/{approved_id}/retire", json=payload, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["approval_status"] == "retired"
+    assert retired.json()["approval_evidence"] == original_approval
+    assert retired.json()["approval_reference"] == "TEST-RETIRE-APPROVAL"
+
+    status_response = client.get(f"{endpoint}/status", headers=api_context["headers"])
+    assert status_response.status_code == 200, status_response.text
+    item = next(row for row in status_response.json() if row["id"] == approved_id)
+    assert item["procedure_currency"] == "retired"
+
+    duplicate = client.post(f"{endpoint}/{approved_id}/retire", json=payload, headers=api_context["headers"])
+    assert duplicate.status_code == 409
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id.in_([uuid.UUID(item) for item in created_ids]),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()
+
 def test_safety_incident_evacuation_activation_records_preserve_classification_and_evidence(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()
