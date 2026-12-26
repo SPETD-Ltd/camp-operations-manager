@@ -1,7 +1,7 @@
 """Preserve immutable emergency landing-zone verification snapshots.
 
 Revision ID: a6d9c2e4f180
-Revises: 9f6c2a8d1e40
+Revises: 9f6c2a8d1e40, 7c4e1a9d2b60
 """
 from alembic import op
 import sqlalchemy as sa
