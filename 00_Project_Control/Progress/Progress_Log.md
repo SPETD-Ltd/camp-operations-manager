@@ -567,3 +567,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 45 deselected in 7.83s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Lifecycle history returns the recorded creation, approval/reapproval, review-required and retirement events in chronological order, with actor attribution and event evidence. Green checkpoint accepted; no retest required.
+
+
+
+## 27 December 2026 — Approved emergency procedure content immutability (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-approved-content-immutability`; base: `feat/safety-emergency-procedure-lifecycle-history`.
+- Added a database-level update guard preventing changes to company ownership, procedure type, name, version number, scope/location or content after a version has been approved. Protection continues while the version is review-required or retired; draft content remains editable before approval.
+- Approval/reapproval metadata remains independently updateable through the controlled approval action. Added focused regression coverage for pre-approval draft correction, rejected direct SQL mutation after approval, preserved content, and successful review/reapproval.
+- Migration: `d8a7c3e1f920`, based on procedure-register migration `9a3e7c1d5b20`.
+- Updated data-model, interface and workflow documentation. Focused guarded local validation pending.
