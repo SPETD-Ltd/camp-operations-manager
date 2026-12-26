@@ -498,3 +498,12 @@
 - Result: **1 passed, 41 deselected in 7.86s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency response procedure review-required action (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-review-events`; base: `feat/safety-emergency-procedure-current-status`.
+- Added a management action to move a currently approved emergency response procedure into `review_required` when documented circumstances require reassessment. The action requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and evidence in the audit trail.
+- Draft, retired and already review-required records cannot be transitioned through this action; repeated requests are rejected. The prior procedure content and approval evidence remain intact. Reapproval remains a separate evidence-backed action.
+- Added focused API regression coverage and updated the data-model and interface specifications. No migration required.
+- Focused guarded local validation pending.
