@@ -256,6 +256,8 @@ def supersede_emergency_response_procedure(
         raise HTTPException(status_code=409, detail="The replacement must be a higher version in the same company procedure series.")
     if replacement.approved_at is None or payload.superseded_at < replacement.approved_at:
         raise HTTPException(status_code=422, detail="Supersession cannot precede the replacement procedure's approval.")
+    if old_record.approved_at is not None and payload.superseded_at < old_record.approved_at:
+        raise HTTPException(status_code=422, detail="Supersession cannot precede the prior procedure's approval.")
     if replacement.effective_from is not None and payload.superseded_at.date() < replacement.effective_from:
         raise HTTPException(status_code=409, detail="The replacement procedure is not yet effective on the supersession date.")
 
