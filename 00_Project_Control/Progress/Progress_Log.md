@@ -475,3 +475,15 @@
 - Result: **1 passed, 40 deselected in 6.86s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required. Draft PR to be opened against the preceding evacuation activation feature.
+
+
+## 27 December 2026 — Emergency instruction issue, delivery and acknowledgement lifecycle validated (GREEN)
+
+- Branch: `feat/safety-emergency-instruction-issue-and-acknowledgement`; base: `feat/safety-emergency-arrangement-current-status`; draft PR #337.
+- Added a company-scoped emergency instruction register and append-only event history for delivery outcomes, acknowledgements, actions, revisions and cancellation. Issue and event writes retain authenticated issuer/recorder attribution and audit evidence.
+- Enforced timezone-aware timestamps, chronological event ordering, event-specific evidence requirements and terminal cancellation. Revised instructions retain complete version text; prior wording remains in the event history.
+- Delivery and acknowledgement records describe recorded evidence only. Queued/attempted communication is not treated as delivery, offline devices are not presumed to have received instructions, and the register does not itself transmit messages.
+- Migration: `c7e4a9d2f610`, down revision `f8a3c6d1e920`; successfully applied. Alembic reported all five heads current.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_emergency_instructions.py -k safety_emergency_instructions_preserve_issue_delivery_acknowledgement_and_cancellation -q`.
+- Result: **1 passed in 13.00s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Draft PR #337 remains open and unmerged. Green checkpoint accepted; no retest required.

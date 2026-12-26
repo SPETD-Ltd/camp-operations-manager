@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, Numeric, String, Text, Uuid,
+    Index, Numeric, String, Text, UniqueConstraint, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -222,3 +222,104 @@ class SafetyEmergencyResponseProcedure(TimestampMixin, Base):
     approval_evidence: Mapped[str | None] = mapped_column(Text)
     approval_reference: Mapped[str | None] = mapped_column(String(500))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+class SafetyEmergencyInstruction(TimestampMixin, Base):
+    """Company-scoped emergency instruction issue; updates and delivery evidence are separate events."""
+
+    __tablename__ = "safety_emergency_instructions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["issued_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_emergency_instruction_issuer_membership",
+        ),
+        CheckConstraint(
+            "emergency_type IN ('fire', 'tsunami', 'medical_emergency', 'evacuation', 'communications_failure', 'severe_weather', 'security', 'other')",
+            name="ck_safety_emergency_instruction_type",
+        ),
+        CheckConstraint(
+            "affected_scope_type IN ('company', 'camp', 'project', 'location')",
+            name="ck_safety_emergency_instruction_scope",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'cancelled') AND "
+            "((status = 'active' AND cancelled_at IS NULL) OR (status = 'cancelled' AND cancelled_at IS NOT NULL))",
+            name="ck_safety_emergency_instruction_status",
+        ),
+        CheckConstraint(
+            "length(trim(issuing_authority)) > 0 AND length(trim(affected_scope_description)) > 0 "
+            "AND length(trim(immediate_instructions)) > 0 AND length(trim(intended_recipients)) > 0",
+            name="ck_safety_emergency_instruction_required_text",
+        ),
+        UniqueConstraint("id", "company_id", name="uq_safety_emergency_instruction_id_company"),
+        Index("ix_safety_emergency_instruction_company_status_issued", "company_id", "status", "issued_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    emergency_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    issuing_authority: Mapped[str] = mapped_column(String(200), nullable=False)
+    affected_scope_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    affected_scope_description: Mapped[str] = mapped_column(String(500), nullable=False)
+    immediate_instructions: Mapped[str] = mapped_column(Text, nullable=False)
+    intended_recipients: Mapped[str] = mapped_column(Text, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    issued_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SafetyEmergencyInstructionEvent(Base):
+    """Append-only evidence of instruction updates, delivery, acknowledgement and action."""
+
+    __tablename__ = "safety_emergency_instruction_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["instruction_id", "company_id"],
+            ["safety_emergency_instructions.id", "safety_emergency_instructions.company_id"],
+            name="fk_safety_emergency_instruction_event_instruction_company",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_emergency_instruction_event_recorder_membership",
+        ),
+        CheckConstraint(
+            "event_type IN ('instruction_updated', 'delivery_recorded', 'acknowledgement_recorded', 'action_recorded', 'cancelled')",
+            name="ck_safety_emergency_instruction_event_type",
+        ),
+        CheckConstraint("length(trim(event_details)) > 0", name="ck_safety_emergency_instruction_event_details"),
+        CheckConstraint(
+            "(event_type = 'delivery_recorded' AND recipient_reference IS NOT NULL "
+            "AND length(trim(recipient_reference)) > 0 AND delivery_status IS NOT NULL AND delivery_status IN ('delivered', 'not_delivered', 'unable_to_confirm')) "
+            "OR (event_type <> 'delivery_recorded' AND delivery_status IS NULL)",
+            name="ck_safety_emergency_instruction_event_delivery",
+        ),
+        CheckConstraint(
+            "(event_type = 'acknowledgement_recorded' AND recipient_reference IS NOT NULL "
+            "AND length(trim(recipient_reference)) > 0 AND acknowledgement_status IS NOT NULL AND acknowledgement_status IN ('acknowledged', 'declined', 'unable_to_acknowledge')) "
+            "OR (event_type <> 'acknowledgement_recorded' AND acknowledgement_status IS NULL)",
+            name="ck_safety_emergency_instruction_event_acknowledgement",
+        ),
+        CheckConstraint(
+            "(event_type = 'instruction_updated' AND revised_instructions IS NOT NULL "
+            "AND length(trim(revised_instructions)) > 0) OR "
+            "(event_type <> 'instruction_updated' AND revised_instructions IS NULL)",
+            name="ck_safety_emergency_instruction_event_revision",
+        ),
+        Index("ix_safety_emergency_instruction_event_company_instruction_time", "company_id", "instruction_id", "event_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    instruction_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    recipient_reference: Mapped[str | None] = mapped_column(String(300))
+    delivery_status: Mapped[str | None] = mapped_column(String(24))
+    acknowledgement_status: Mapped[str | None] = mapped_column(String(32))
+    revised_instructions: Mapped[str | None] = mapped_column(Text)
+    event_details: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(String(500))

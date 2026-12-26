@@ -294,3 +294,114 @@ class SafetyEmergencyEvacuationArrangementStatusRead(BaseModel):
     review_due_date: date | None
     availability_confirmed: Literal[False] = False
 
+
+
+class SafetyEmergencyInstructionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    emergency_type: Literal["fire", "tsunami", "medical_emergency", "evacuation", "communications_failure", "severe_weather", "security", "other"]
+    issuing_authority: str = Field(min_length=1, max_length=200)
+    affected_scope_type: Literal["company", "camp", "project", "location"]
+    affected_scope_description: str = Field(min_length=1, max_length=500)
+    immediate_instructions: str = Field(min_length=1, max_length=12000)
+    intended_recipients: str = Field(min_length=1, max_length=4000)
+    issued_at: datetime
+
+    @field_validator("issued_at")
+    @classmethod
+    def require_instruction_issue_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Emergency instruction issue timestamp must include a timezone")
+        return value
+
+    @field_validator("issuing_authority", "affected_scope_description", "immediate_instructions", "intended_recipients")
+    @classmethod
+    def trim_instruction_issue_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Emergency instruction fields cannot be blank")
+        return value
+
+
+class SafetyEmergencyInstructionEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_type: Literal["instruction_updated", "delivery_recorded", "acknowledgement_recorded", "action_recorded", "cancelled"]
+    event_at: datetime
+    recipient_reference: str | None = Field(default=None, max_length=300)
+    delivery_status: Literal["delivered", "not_delivered", "unable_to_confirm"] | None = None
+    acknowledgement_status: Literal["acknowledged", "declined", "unable_to_acknowledge"] | None = None
+    revised_instructions: str | None = Field(default=None, max_length=12000)
+    event_details: str = Field(min_length=1, max_length=8000)
+    evidence_reference: str | None = Field(default=None, max_length=500)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_instruction_event_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Emergency instruction event timestamp must include a timezone")
+        return value
+
+    @field_validator("recipient_reference", "revised_instructions", "evidence_reference")
+    @classmethod
+    def trim_optional_instruction_event_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("event_details")
+    @classmethod
+    def require_instruction_event_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Factual event details are required")
+        return value
+
+    @model_validator(mode="after")
+    def validate_instruction_event_evidence(self):
+        if not self.event_details:
+            raise ValueError("Factual event details are required")
+        if self.event_type == "delivery_recorded":
+            if not self.recipient_reference or not self.delivery_status:
+                raise ValueError("Delivery records require a recipient and an explicit delivery result")
+        elif self.delivery_status is not None:
+            raise ValueError("Delivery status is only valid for delivery events")
+        if self.event_type == "acknowledgement_recorded":
+            if not self.recipient_reference or not self.acknowledgement_status:
+                raise ValueError("Acknowledgement records require a recipient and an explicit acknowledgement result")
+        elif self.acknowledgement_status is not None:
+            raise ValueError("Acknowledgement status is only valid for acknowledgement events")
+        if self.event_type == "instruction_updated":
+            if not self.revised_instructions:
+                raise ValueError("Instruction updates require the complete revised instruction text")
+        elif self.revised_instructions is not None:
+            raise ValueError("Revised instruction text is only valid for update events")
+        return self
+
+
+class SafetyEmergencyInstructionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    emergency_type: str
+    issuing_authority: str
+    affected_scope_type: str
+    affected_scope_description: str
+    immediate_instructions: str
+    intended_recipients: str
+    issued_at: datetime
+    issued_by_user_id: UUID
+    status: str
+    cancelled_at: datetime | None
+
+
+class SafetyEmergencyInstructionEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    instruction_id: UUID
+    event_type: str
+    event_at: datetime
+    recorded_by_user_id: UUID
+    recipient_reference: str | None
+    delivery_status: str | None
+    acknowledgement_status: str | None
+    revised_instructions: str | None
+    event_details: str
+    evidence_reference: str | None
