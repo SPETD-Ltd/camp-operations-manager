@@ -3680,3 +3680,96 @@ def test_safety_emergency_response_procedure_approved_content_is_immutable(api_c
             SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
         ))
         db.commit()
+
+
+def test_safety_emergency_response_procedure_supersession_links_approved_versions_and_is_append_only(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    series_name = f"Supersession {uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc)
+
+    def create_version(version_number):
+        response = client.post(endpoint, json={
+            "procedure_type": "fire",
+            "procedure_name": series_name,
+            "version_number": version_number,
+            "procedure_content": f"Test-only procedure version {version_number}; not operational guidance.",
+            "effective_from": date.today().isoformat(),
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    old_id = create_version(1)
+    replacement_id = create_version(2)
+    old_approval = client.post(f"{endpoint}/{old_id}/approve", json={
+        "approved_at": (now - timedelta(minutes=3)).isoformat(),
+        "approval_evidence": "Recorded approval evidence for the prior test version.",
+        "approval_reference": "TEST-SUPERSESSION-OLD",
+    }, headers=api_context["headers"])
+    assert old_approval.status_code == 200, old_approval.text
+    replacement_approval = client.post(f"{endpoint}/{replacement_id}/approve", json={
+        "approved_at": (now - timedelta(minutes=2)).isoformat(),
+        "approval_evidence": "Independent approval evidence for the replacement test version.",
+        "approval_reference": "TEST-SUPERSESSION-NEW",
+    }, headers=api_context["headers"])
+    assert replacement_approval.status_code == 200, replacement_approval.text
+
+    payload = {
+        "replacement_procedure_id": replacement_id,
+        "superseded_at": now.isoformat(),
+        "reason": "A separately reviewed higher procedure version replaces the prior version.",
+        "evidence": "Test-only documented version replacement evidence.",
+        "reference": "TEST-SUPERSESSION-001",
+    }
+    response = client.post(f"{endpoint}/{old_id}/supersede", json=payload, headers=api_context["headers"])
+    assert response.status_code == 201, response.text
+    assert response.json()["superseded_procedure_id"] == old_id
+    assert response.json()["replacement_procedure_id"] == replacement_id
+    assert response.json()["superseded_by_user_id"] == api_context["user_id"]
+
+    old_record = client.get(endpoint, headers=api_context["headers"])
+    assert old_record.status_code == 200, old_record.text
+    by_id = {item["id"]: item for item in old_record.json()}
+    assert by_id[old_id]["approval_status"] == "retired"
+    assert by_id[replacement_id]["approval_status"] == "approved"
+
+    old_history = client.get(f"{endpoint}/{old_id}/supersession-history", headers=api_context["headers"])
+    new_history = client.get(f"{endpoint}/{replacement_id}/supersession-history", headers=api_context["headers"])
+    assert old_history.status_code == 200, old_history.text
+    assert new_history.status_code == 200, new_history.text
+    assert len(old_history.json()) == len(new_history.json()) == 1
+    assert old_history.json()[0]["id"] == new_history.json()[0]["id"]
+    assert old_history.json()[0]["reference"] == payload["reference"]
+
+    lifecycle = client.get(f"{endpoint}/{old_id}/lifecycle-history", headers=api_context["headers"])
+    assert lifecycle.status_code == 200, lifecycle.text
+    assert lifecycle.json()[-1]["event_type"] == "safety.emergency_response_procedure.superseded"
+    assert lifecycle.json()[-1]["details"]["replacement_procedure_id"] == replacement_id
+
+    duplicate = client.post(f"{endpoint}/{old_id}/supersede", json=payload, headers=api_context["headers"])
+    assert duplicate.status_code == 409
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("""
+                UPDATE safety_emergency_response_procedure_supersessions
+                SET reason = 'rewritten'
+                WHERE superseded_procedure_id = :old_id
+            """), {"old_id": old_id})
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text("""
+                DELETE FROM safety_emergency_response_procedure_supersessions
+                WHERE superseded_procedure_id = :old_id
+            """), {"old_id": old_id})
+        db.rollback()
+        db.execute(text("""
+            DELETE FROM safety_emergency_response_procedure_supersessions
+            WHERE company_id = :company_id
+              AND superseded_procedure_id IN (:old_id, :replacement_id)
+        """), {"company_id": company_id, "old_id": old_id, "replacement_id": replacement_id})
+        db.execute(text("""
+            DELETE FROM safety_emergency_response_procedures
+            WHERE company_id = :company_id AND id IN (:old_id, :replacement_id)
+        """), {"company_id": company_id, "old_id": old_id, "replacement_id": replacement_id})
+        db.commit()
