@@ -69,6 +69,16 @@ def test_safety_emergency_instructions_preserve_issue_delivery_acknowledgement_a
     }, headers=api_context["headers"])
     assert delivery.status_code == 201, delivery.text
 
+    delivery_confirmed = client.post(endpoint, json={
+        "event_type": "delivery_recorded",
+        "event_at": (now + timedelta(minutes=2, seconds=30)).isoformat(),
+        "recipient_reference": "Camp 1 team leader",
+        "delivery_status": "delivered",
+        "event_details": "Team leader confirmed receipt of the instruction by radio.",
+        "evidence_reference": "RADIO-DELIVERY-003",
+    }, headers=api_context["headers"])
+    assert delivery_confirmed.status_code == 201, delivery_confirmed.text
+
     acknowledgement = client.post(endpoint, json={
         "event_type": "acknowledgement_recorded",
         "event_at": (now + timedelta(minutes=3)).isoformat(),
@@ -88,7 +98,7 @@ def test_safety_emergency_instructions_preserve_issue_delivery_acknowledgement_a
 
     out_of_order = client.post(endpoint, json={
         "event_type": "action_recorded",
-        "event_at": (now + timedelta(minutes=2, seconds=30)).isoformat(),
+        "event_at": (now + timedelta(minutes=2, seconds=45)).isoformat(),
         "event_details": "Out-of-order event must be rejected.",
     }, headers=api_context["headers"])
     assert out_of_order.status_code == 422
@@ -110,10 +120,11 @@ def test_safety_emergency_instructions_preserve_issue_delivery_acknowledgement_a
     listed = client.get(f"{base}/{instruction_id}/events", headers=api_context["headers"])
     assert listed.status_code == 200, listed.text
     assert [event["event_type"] for event in listed.json()] == [
-        "instruction_updated", "delivery_recorded", "acknowledgement_recorded", "action_recorded", "cancelled",
+        "instruction_updated", "delivery_recorded", "delivery_recorded", "acknowledgement_recorded", "action_recorded", "cancelled",
     ]
     assert listed.json()[1]["delivery_status"] == "unable_to_confirm"
-    assert listed.json()[2]["acknowledgement_status"] == "acknowledged"
+    assert listed.json()[2]["delivery_status"] == "delivered"
+    assert listed.json()[3]["acknowledgement_status"] == "acknowledged"
 
     with SessionLocal() as db:
         persisted = db.scalar(select(SafetyEmergencyInstruction).where(
