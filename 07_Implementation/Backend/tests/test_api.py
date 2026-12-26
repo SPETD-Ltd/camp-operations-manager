@@ -546,6 +546,7 @@ def api_context():
                 )
             )
         )
+        db.execute(text("DELETE FROM safety_emergency_response_procedures WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(
             delete(CompanyMembership).where(
                 CompanyMembership.company_id == company_id
