@@ -3522,7 +3522,7 @@ def test_safety_emergency_response_procedure_reapproval_preserves_prior_approval
     assert events[1]["details"]["approval_reference"] == second_approval["approval_reference"]
     assert events[1]["details"]["previous_approval"]["approval_evidence"] == first_approval["approval_evidence"]
     assert events[1]["details"]["previous_approval"]["approval_reference"] == first_approval["approval_reference"]
-    assert events[1]["details"]["previous_approval"]["approved_at"] == first_approval["approved_at"]
+    assert datetime.fromisoformat(events[1]["details"]["previous_approval"]["approved_at"]) == datetime.fromisoformat(first_approval["approved_at"])
 
     with SessionLocal() as db:
         db.execute(delete(SafetyEmergencyResponseProcedure).where(
