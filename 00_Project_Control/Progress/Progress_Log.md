@@ -595,5 +595,5 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Branch: `feat/safety-emergency-procedure-version-supersession`; base: `feat/safety-emergency-procedure-approved-content-immutability`.
 - Added an immutable company-scoped supersession relation linking a prior procedure version to a separately approved, effective higher version in the same procedure series. The prior version is retired atomically with the evidence-backed supersession event; the replacement remains separately approved.
 - Added bidirectional supersession-history retrieval, lifecycle audit event integration, company/member/version constraints, database append-only protection and focused API regression coverage.
-- Migration: `e4b7c2d9a610`, down revision `d8a7c3e1f920`.
+- Migration: `9f6c2a8d1e40`, down revision `d8a7c3e1f920`.
 - Focused guarded local migration upgrade and regression test pending.
