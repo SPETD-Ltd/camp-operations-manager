@@ -534,3 +534,12 @@
 - Result: **1 passed, 43 deselected in 7.45s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Retirement is evidence-backed and company-scoped, preserves procedure content and prior approval evidence, and does not imply an approved replacement. Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency response procedure approval history (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-approval-history`; base: `feat/safety-emergency-procedure-retirement`.
+- Extended procedure approval audit events to retain the complete approval evidence, authenticated approver, approval reference, version and recorded effective/review dates.
+- Reapproval after `review_required` snapshots the preceding approval before replacing the current approval fields. Added a company-scoped, read-only approval-history endpoint and focused regression coverage for initial approval, review-required transition, reapproval and preservation of both evidence sets.
+- No migration required; the existing company-scoped audit log stores the approval events.
+- Focused guarded local validation pending.
