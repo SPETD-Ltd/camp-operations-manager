@@ -1419,3 +1419,7 @@ Provide a deliberate management action to retire an approved or review-required 
 ### Emergency procedure approval history
 
 The emergency procedure detail view provides a chronological approval-history panel showing each approval cycle, its authenticated approver, approval timestamp, evidence, reference and recorded effective/review dates. Reapproval after a review-required status must show the preceding approval snapshot alongside the new approval, so users can compare the evidence without losing the earlier record. The panel is read-only; approval and reapproval remain controlled management actions.
+
+### Emergency procedure lifecycle history
+
+The procedure detail view provides a read-only chronological lifecycle timeline covering creation, approvals and reapprovals, review-required transitions and retirement. Each entry displays its event type, recorded time, authenticated actor and supporting evidence/reference. Keep this distinct from the approval-history panel while allowing users to understand the full sequence of controlled status changes. The timeline must not imply that a recorded action proves field suitability or operational readiness.
