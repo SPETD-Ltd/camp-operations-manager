@@ -606,3 +606,23 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 47 deselected in 7.69s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Supersession lineage, separately approved/effective replacement requirements, atomic retirement of the prior version, bidirectional history and database append-only protections validated. Green checkpoint accepted; no retest required.
+
+## 27 December 2026 — Emergency landing-zone verification currency (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-verification-currency`; base: `feat/safety-emergency-procedure-version-supersession`.
+- Added a read-only, company-scoped status endpoint for potential emergency landing zones. It distinguishes unverified, retired, review-required, review-due, missing-review-date and verified-within-recorded-review-date states.
+- The response separately identifies whether coordinates and operator suitability confirmation are recorded, and always reports live availability as unconfirmed. Coordinates alone do not establish suitability; recorded operator confirmation does not establish present dispatch, weather, access or operational readiness.
+- Added focused regression coverage for coordinate-only unverified records, review-date boundaries, unspecified review dates and the explicit no-availability assertion.
+- No migration required. Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency landing-zone verification currency validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-verification-currency`; base: `feat/safety-emergency-procedure-version-supersession`.
+- Added a read-only, company-scoped status view for potential emergency landing zones. It distinguishes unverified, retired, review-required, review-due, missing-review-date and verified-within-recorded-review-date states.
+- Coordinate presence and recorded operator suitability confirmation are reported separately. Live availability remains explicitly unconfirmed; coordinates alone do not establish suitability, and recorded operator confirmation does not establish present dispatch, weather, access or operational readiness.
+- No migration required.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_status_exposes_review_currency_without_claiming_availability -q`.
+- Result: **1 passed, 48 deselected in 9.08s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required.

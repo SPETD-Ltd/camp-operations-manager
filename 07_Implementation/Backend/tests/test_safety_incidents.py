@@ -2897,6 +2897,63 @@ def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not
 
 
 
+
+def test_safety_emergency_landing_zone_status_exposes_review_currency_without_claiming_availability(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+    today = date.today()
+    zone_ids = {}
+
+    def create_zone(label, coordinates=False):
+        response = client.post(base, json={
+            "location_name": f"Landing-zone status {label} {uuid.uuid4().hex[:6]}",
+            "latitude": -9.4 if coordinates else None,
+            "longitude": 160.0 if coordinates else None,
+            "notes": "Test-only record. No live landing suitability or availability is asserted.",
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    zone_ids["unverified"] = create_zone("unverified", coordinates=True)
+    zone_ids["review_due"] = create_zone("review-due")
+    zone_ids["review_date_unspecified"] = create_zone("review-date-unspecified")
+    zone_ids["within_review_date"] = create_zone("within-review-date")
+
+    def verify(zone_id, review_due_date):
+        response = client.post(f"{base}/{zone_id}/verify", json={
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "verification_evidence": "Test-only operator suitability confirmation evidence.",
+            "operator_confirmed_by": "Test helicopter operator representative",
+            "operator_confirmation_reference": f"TEST-ZONE-{uuid.uuid4().hex[:10]}",
+            "review_due_date": review_due_date.isoformat() if review_due_date else None,
+        }, headers=api_context["headers"])
+        assert response.status_code == 200, response.text
+
+    verify(zone_ids["review_due"], today)
+    verify(zone_ids["review_date_unspecified"], None)
+    verify(zone_ids["within_review_date"], today + timedelta(days=30))
+
+    response = client.get(f"{base}/status", headers=api_context["headers"])
+    assert response.status_code == 200, response.text
+    by_id = {item["id"]: item for item in response.json()}
+
+    assert by_id[zone_ids["unverified"]]["verification_currency"] == "unverified"
+    assert by_id[zone_ids["unverified"]]["coordinates_recorded"] is True
+    assert by_id[zone_ids["unverified"]]["operator_suitability_confirmation_recorded"] is False
+    assert by_id[zone_ids["review_due"]]["verification_currency"] == "review_due"
+    assert by_id[zone_ids["review_date_unspecified"]]["verification_currency"] == "review_date_unspecified"
+    assert by_id[zone_ids["within_review_date"]]["verification_currency"] == "verified_within_review_date"
+    assert all(by_id[zone_id]["availability_confirmed"] is False for zone_id in zone_ids.values())
+    assert all(by_id[zone_id]["as_of_date"] == today.isoformat() for zone_id in zone_ids.values())
+
+    with SessionLocal() as db:
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id AND id = ANY(:ids)"),
+            {"company_id": company_id, "ids": [uuid.UUID(zone_id) for zone_id in zone_ids.values()]},
+        )
+        db.commit()
+
+
 def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"

@@ -652,6 +652,8 @@ Potential landing zones are stored separately from emergency contacts. New recor
 
 The beach must not be represented as an approved helicopter landing zone until its suitability has been confirmed by the evacuation operator. No actual landing location or operator approval is pre-seeded.
 
+A read-only verification-currency view distinguishes unverified, retired, review-required, review-due, missing-review-date and verified-within-recorded-review-date states. A missing review date is explicitly unspecified, not unlimited. The view records whether coordinates and operator suitability confirmation are present, but always reports live availability as unconfirmed. Even a verified record is not a live dispatch, weather, access or operational-readiness assessment.
+
 ### 8.4 Evacuation activation and cost classification
 
 The system must record each evacuation request and actual activation.

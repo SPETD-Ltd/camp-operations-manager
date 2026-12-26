@@ -795,6 +795,8 @@ The system should distinguish:
 
 Only locations confirmed by the appropriate operator or competent authority should be presented as approved landing locations.
 
+The register should provide a read-only verification-currency view that makes unverified, review-required, review-due, retired and missing-review-date states prominent. Coordinates must not be presented as proof of suitability. Even where operator confirmation is recorded, the interface must not imply current availability, dispatch acceptance, weather suitability or safe operating conditions.
+
 ## 42. Emergency evacuation records
 
 Where an evacuation takes place, the system should support recording the operational details.

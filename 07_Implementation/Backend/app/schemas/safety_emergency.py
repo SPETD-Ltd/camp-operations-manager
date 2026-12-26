@@ -135,6 +135,24 @@ class SafetyEmergencyLandingZoneRead(BaseModel):
     notes: str | None
 
 
+class SafetyEmergencyLandingZoneStatusRead(BaseModel):
+    """Recorded verification currency, not a live operational availability assessment."""
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    location_name: str
+    verification_status: str
+    verification_currency: Literal[
+        "unverified", "retired", "review_required", "review_due",
+        "review_date_unspecified", "verified_within_review_date",
+    ]
+    as_of_date: date
+    review_due_date: date | None
+    coordinates_recorded: bool
+    operator_suitability_confirmation_recorded: bool
+    availability_confirmed: Literal[False] = False
+
+
 class SafetyEmergencyEvacuationArrangementCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     arrangement_type: Literal["medical", "helicopter", "ground_transport", "marine_transport", "other"]
