@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,6 +13,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyResponseProcedureApproval,
     SafetyEmergencyResponseProcedureCreate,
     SafetyEmergencyResponseProcedureRead,
+    SafetyEmergencyResponseProcedureStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -22,6 +24,60 @@ router = APIRouter(
     prefix="/companies/{company_id}/safety/emergency-response-procedures",
     tags=["Safety Emergency Information"],
 )
+
+
+@router.get("/status", response_model=list[SafetyEmergencyResponseProcedureStatusRead])
+def list_emergency_response_procedure_status(
+    company_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    as_of_date = date.today()
+    records = db.scalars(
+        select(SafetyEmergencyResponseProcedure)
+        .where(SafetyEmergencyResponseProcedure.company_id == company_id)
+        .order_by(
+            SafetyEmergencyResponseProcedure.procedure_type,
+            SafetyEmergencyResponseProcedure.procedure_name,
+            SafetyEmergencyResponseProcedure.version_number.desc(),
+        )
+    ).all()
+    result = []
+    for record in records:
+        if record.approval_status == "draft":
+            currency = "draft"
+        elif record.approval_status == "unverified":
+            currency = "unverified"
+        elif record.approval_status == "retired":
+            currency = "retired"
+        elif record.approval_status == "review_required":
+            currency = "review_required"
+        elif record.effective_from is not None and record.effective_from > as_of_date:
+            currency = "not_yet_effective"
+        elif record.review_due_date is None:
+            currency = "review_date_unspecified"
+        elif record.review_due_date < as_of_date:
+            currency = "review_overdue"
+        elif record.review_due_date == as_of_date:
+            currency = "review_due"
+        elif record.effective_from is None:
+            currency = "effective_date_unspecified"
+        else:
+            currency = "approved_within_recorded_dates"
+        result.append({
+            "id": record.id,
+            "company_id": record.company_id,
+            "procedure_type": record.procedure_type,
+            "procedure_name": record.procedure_name,
+            "version_number": record.version_number,
+            "approval_status": record.approval_status,
+            "procedure_currency": currency,
+            "as_of_date": as_of_date,
+            "effective_from": record.effective_from,
+            "review_due_date": record.review_due_date,
+        })
+    return result
 
 
 @router.get("", response_model=list[SafetyEmergencyResponseProcedureRead])
