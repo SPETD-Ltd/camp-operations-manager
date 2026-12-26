@@ -1423,3 +1423,9 @@ The emergency procedure detail view provides a chronological approval-history pa
 ### Emergency procedure lifecycle history
 
 The procedure detail view provides a read-only chronological lifecycle timeline covering creation, approvals and reapprovals, review-required transitions and retirement. Each entry displays its event type, recorded time, authenticated actor and supporting evidence/reference. Keep this distinct from the approval-history panel while allowing users to understand the full sequence of controlled status changes. The timeline must not imply that a recorded action proves field suitability or operational readiness.
+
+
+
+### Approved emergency procedure version protection
+
+The procedure detail view treats the procedure type, name, version, scope/location and content of an approved version as a fixed historical record. A correction or substantive change is made as a new draft version and follows its own approval process; it must not overwrite the approved version. The existing version remains visible when review is required or it is retired. Reapproval updates approval-cycle evidence and dates without silently changing the underlying instruction text.
