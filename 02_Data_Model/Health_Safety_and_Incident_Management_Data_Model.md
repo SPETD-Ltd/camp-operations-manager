@@ -709,7 +709,13 @@ They should support:
 
 An offline device must not be shown as having received an emergency instruction when it has not synchronised.
 
-Where communication is unavailable, established radio and telephone arrangements remain essential.
+Each issued instruction records its emergency type, issuing authority, affected scope and location description, immediate instruction text, intended recipients, timezone-aware issue time and authenticated issuer. Scope descriptions identify the area affected without assuming that an unverified camp, route or assembly point is safe.
+
+Updates, delivery outcomes, acknowledgements, actions taken and cancellation are recorded as separate chronological events. An update carries the complete revised instruction text so the prior wording remains recoverable. Delivery events identify the intended recipient or recipient group and record only an evidenced outcome: delivered, not delivered or unable to confirm. Acknowledgement events distinguish acknowledged, declined and unable to acknowledge. An attempted transmission or queued offline message is not recorded as delivered. Acknowledgement is recorded only when actually received or otherwise evidenced.
+
+Cancellation is a terminal instruction state. A replacement instruction is issued as a new record, preserving the earlier instruction and its history. Event timestamps must include a timezone and cannot precede issue time or the latest recorded event. Event history is append-only, company-scoped, permission-controlled and audited.
+
+The register records and tracks instructions; it does not itself transmit messages, guarantee connectivity, establish that every intended recipient received an instruction, or infer delivery from synchronisation. Where communication is unavailable, established radio and telephone arrangements remain essential.
 
 ---
 
