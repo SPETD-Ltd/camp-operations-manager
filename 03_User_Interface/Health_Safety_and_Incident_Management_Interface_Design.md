@@ -1389,3 +1389,12 @@ Management can view a rolling 30-day breakdown of recorded incident reports by c
 ### Safety dashboard incident location trends
 
 Management can view a rolling 30-day breakdown of reported incidents by recorded project location. Each location is labelled using its registered name, with incidents lacking a linked location shown separately as "Location not recorded". The reporting window must be visible, and selecting a location should open the matching company-scoped incident records. Location trends are operational indicators, not verified findings or measures of individual employee performance.
+
+
+### Emergency instruction issue, delivery and acknowledgement
+
+The emergency instruction view must make the issuing authority, emergency type, issue time, affected camp/project/location scope, immediate instruction text and intended recipients immediately visible. Active and cancelled instructions must be visually distinct, and a replacement instruction must appear as a separate record rather than overwriting the earlier instruction.
+
+Each instruction displays its chronological event history, including complete revised instruction text, delivery outcomes, acknowledgements and actions recorded. Delivery outcomes must distinguish delivered, not delivered and unable to confirm. Acknowledgements must distinguish acknowledged, declined and unable to acknowledge. An attempted transmission, queued offline message or synchronisation operation must never be displayed as confirmed delivery or receipt.
+
+The interface must show the recorded issue and event timestamps with their time-zone context. It must not imply that every intended recipient received or acknowledged an instruction. If connectivity is unavailable, the interface must preserve the last known delivery state and make the need for established radio/telephone communication clear.
