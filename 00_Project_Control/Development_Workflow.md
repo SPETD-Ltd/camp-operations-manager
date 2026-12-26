@@ -622,3 +622,20 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Read-only, company-scoped evacuation-arrangement verification-currency endpoint completed; no migration required.
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency -q` — **1 passed, 40 deselected in 6.86s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
 - Do not retest. Record is ready for its stacked draft PR; then continue DM-008 emergency/evacuation lifecycle coverage while preserving explicit verification and availability boundaries.
+
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-procedure-lifecycle-history`, draft PR #342, based on `feat/safety-emergency-procedure-approval-history`. Focused guarded test passed **1 passed, 45 deselected in 7.83s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required.
+- Current feature: `feat/safety-emergency-procedure-approved-content-immutability`, based on `feat/safety-emergency-procedure-lifecycle-history`. A database-level guard protects approved, review-required and retired procedure versions from changes to company ownership, type, name, version, scope/location and content. Drafts remain editable before approval; approval/reapproval metadata remains controlled and updateable. Migration `d8a7c3e1f920` is based on `9a3e7c1d5b20`.
+- Focused local validation pending: `tests/test_safety_incidents.py -k safety_emergency_response_procedure_approved_content_is_immutable`. Apply all migrations before running the guarded test.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-procedure-approved-content-immutability`, draft PR #343, based on `feat/safety-emergency-procedure-lifecycle-history`.
+- Migration `d8a7c3e1f920` applied successfully. Database trigger protects approved, review-required and retired procedure versions from changes to company ownership, procedure type, name, version, scope/location and content; drafts remain editable before approval and approval/reapproval metadata remains controlled.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_approved_content_is_immutable -q` — **1 passed, 46 deselected in 7.64s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- PR #343 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
+- Next feature: add explicit, evidence-backed supersession lineage between emergency response procedure versions. Preserve the immutable prior version and its approval history; require a new version in the same company and procedure series; do not automatically approve the replacement or imply it is operational until separately approved and effective.

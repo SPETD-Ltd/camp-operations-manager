@@ -3596,3 +3596,87 @@ def test_safety_emergency_response_procedure_lifecycle_history_covers_controlled
             SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
         ))
         db.commit()
+
+
+
+def test_safety_emergency_response_procedure_approved_content_is_immutable(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    created = client.post(endpoint, json={
+        "procedure_type": "fire",
+        "procedure_name": f"Immutable procedure {uuid.uuid4().hex[:8]}",
+        "version_number": 1,
+        "scope_or_location": "Camp test area",
+        "procedure_content": "Draft content may be corrected before approval.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    procedure_id = created.json()["id"]
+
+    with SessionLocal() as db:
+        db.execute(text("""
+            UPDATE safety_emergency_response_procedures
+            SET procedure_content = :content, scope_or_location = :scope
+            WHERE id = :id AND company_id = :company_id
+        """), {
+            "content": "Corrected draft content before approval.",
+            "scope": "Updated camp test area",
+            "id": procedure_id,
+            "company_id": company_id,
+        })
+        db.commit()
+
+    approved = client.post(f"{endpoint}/{procedure_id}/approve", json={
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "Independent review of the controlled test procedure.",
+        "approval_reference": "TEST-IMMUTABILITY-APPROVAL",
+    }, headers=api_context["headers"])
+    assert approved.status_code == 200, approved.text
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text("""
+                UPDATE safety_emergency_response_procedures
+                SET procedure_name = 'Tampered name',
+                    version_number = 2,
+                    scope_or_location = 'Tampered scope',
+                    procedure_content = 'Tampered approved content'
+                WHERE id = :id AND company_id = :company_id
+            """), {"id": procedure_id, "company_id": company_id})
+        db.rollback()
+        persisted = db.execute(text("""
+            SELECT procedure_name, version_number, scope_or_location, procedure_content
+            FROM safety_emergency_response_procedures
+            WHERE id = :id AND company_id = :company_id
+        """), {"id": procedure_id, "company_id": company_id}).one()
+        assert persisted.procedure_name == created.json()["procedure_name"]
+        assert persisted.version_number == 1
+        assert persisted.scope_or_location == "Updated camp test area"
+        assert persisted.procedure_content == "Corrected draft content before approval."
+
+    review = client.post(f"{endpoint}/{procedure_id}/require-review", json={
+        "review_required_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "A documented change requires reassessment.",
+        "evidence": "Test evidence for controlled reapproval.",
+        "reference": "TEST-IMMUTABILITY-REVIEW",
+    }, headers=api_context["headers"])
+    assert review.status_code == 200, review.text
+
+    reapproved = client.post(f"{endpoint}/{procedure_id}/approve", json={
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "New independent review evidence.",
+        "approval_reference": "TEST-IMMUTABILITY-REAPPROVAL",
+        "effective_from": date.today().isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert reapproved.status_code == 200, reapproved.text
+
+    with SessionLocal() as db:
+        persisted = db.get(SafetyEmergencyResponseProcedure, uuid.UUID(procedure_id))
+        assert persisted.approval_status == "approved"
+        assert persisted.approval_reference == "TEST-IMMUTABILITY-REAPPROVAL"
+        assert persisted.procedure_content == "Corrected draft content before approval."
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id == uuid.UUID(procedure_id),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()

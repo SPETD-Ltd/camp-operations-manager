@@ -1608,3 +1608,9 @@ The history records approval evidence only. It does not establish that a procedu
 ### Emergency response procedure lifecycle history
 
 The procedure detail record exposes a read-only, company-scoped chronological lifecycle history assembled from its audit events. The history includes creation, initial approval and reapproval, transitions to review-required, and retirement, with event type, recorded timestamp, authenticated actor and event-specific evidence/details. It supplements the approval-only history and does not permit event editing or deletion. The timeline documents recorded management actions; it does not independently establish field suitability, worker communication, external approval or operational readiness.
+
+
+
+### Approved emergency procedure content immutability
+
+Once an emergency response procedure version has been approved, its company ownership, procedure type, name, version number, scope/location and procedure content are immutable at the database level. The same protection remains in force while the version is marked review-required or retired. Corrections and substantive changes require a separately created version rather than rewriting an approved historical instruction. Draft content can be corrected before approval. Controlled approval and reapproval may update approval evidence and effective/review dates without changing the approved procedure content. The database guard applies even to direct SQL updates, not only API requests.

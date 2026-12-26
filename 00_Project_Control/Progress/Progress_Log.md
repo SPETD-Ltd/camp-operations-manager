@@ -567,3 +567,24 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 45 deselected in 7.83s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. Lifecycle history returns the recorded creation, approval/reapproval, review-required and retirement events in chronological order, with actor attribution and event evidence. Green checkpoint accepted; no retest required.
+
+
+
+## 27 December 2026 — Approved emergency procedure content immutability (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-approved-content-immutability`; base: `feat/safety-emergency-procedure-lifecycle-history`.
+- Added a database-level update guard preventing changes to company ownership, procedure type, name, version number, scope/location or content after a version has been approved. Protection continues while the version is review-required or retired; draft content remains editable before approval.
+- Approval/reapproval metadata remains independently updateable through the controlled approval action. Added focused regression coverage for pre-approval draft correction, rejected direct SQL mutation after approval, preserved content, and successful review/reapproval.
+- Migration: `d8a7c3e1f920`, based on procedure-register migration `9a3e7c1d5b20`.
+- Updated data-model, interface and workflow documentation. Focused guarded local validation pending.
+
+
+## 27 December 2026 — Approved emergency procedure content immutability validated (GREEN)
+
+- Branch: `feat/safety-emergency-procedure-approved-content-immutability`; base: `feat/safety-emergency-procedure-lifecycle-history`; draft PR #343.
+- Database-level trigger prevents mutation of company ownership, procedure type, name, version number, scope/location and content after approval, including while review-required or retired. Draft content remains editable before approval; controlled approval/reapproval metadata remains updateable.
+- Migration `d8a7c3e1f920` applied successfully.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_approved_content_is_immutable -q`.
+- Result: **1 passed, 46 deselected in 7.64s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; draft PR remains open and unmerged. No retest required.
