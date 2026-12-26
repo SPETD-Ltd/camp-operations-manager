@@ -614,3 +614,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Scope: expose a read-only company-scoped verification-currency view for emergency evacuation arrangements. Date-aware states distinguish unverified, retired, review-required, expired and review-due records from records whose verification has not passed the dates actually recorded. Missing validity/review dates remain explicit; they are not interpreted as unlimited coverage.
 - The response includes its evaluation date and `availability_confirmed: false`. This is not a live provider availability, dispatch acceptance, capacity or transport suitability check. No migration required.
 - Focused regression: `tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency`. Await the guarded local result before documenting green and opening the draft PR.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-arrangement-current-status`; intended base: `feat/safety-incident-evacuation-activation-records` (draft PR #335).
+- Read-only, company-scoped evacuation-arrangement verification-currency endpoint completed; no migration required.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency -q` — **1 passed, 40 deselected in 6.86s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- Do not retest. Record is ready for its stacked draft PR; then continue DM-008 emergency/evacuation lifecycle coverage while preserving explicit verification and availability boundaries.
