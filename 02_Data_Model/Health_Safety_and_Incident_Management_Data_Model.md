@@ -1581,3 +1581,10 @@ This is a record-currency indicator, not a live availability check. It does not 
 The read-only company-scoped procedure status view reports each version's explicit approval state and evaluates its recorded effective and review dates against the current date. Draft, unverified, retired and review-required records remain distinct. Approved versions are separately identified as not yet effective, review due, review overdue, missing a review date, missing an effective date, or approved within both recorded dates. A missing date is unknown and must not imply indefinite validity or operational readiness.
 
 The status is a record-currency indicator only. It does not establish that a procedure has been field-tested, is suitable for current site conditions, has been communicated to workers, or is authorised by an external authority. Approval evidence and recorded dates remain visible so management can assess the underlying record. Revised procedures remain separately versioned; a status view does not automatically approve, renew or retire a version.
+
+
+### Emergency response procedure review-required action
+
+A currently approved emergency response procedure can be explicitly moved to `review_required` when changed site conditions, new information, an incident, or another documented concern makes reassessment necessary. The action requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor in the audit trail. Only an approved version can enter this state; repeated requests and attempts against draft, retired or already review-required versions are rejected.
+
+Marking a procedure review-required does not edit its content, silently approve a replacement, or establish that an alternative procedure exists. The existing approval remains part of the historical record, while the current status clearly warns that reassessment is required. Reapproval remains a separate evidence-backed approval action.

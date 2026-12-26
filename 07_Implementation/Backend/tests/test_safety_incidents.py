@@ -3070,6 +3070,65 @@ def test_safety_emergency_response_procedure_status_exposes_approval_and_review_
         db.commit()
 
 
+
+def test_safety_emergency_response_procedure_can_be_marked_review_required_with_audited_evidence(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    created = client.post(endpoint, json={
+        "procedure_type": "fire",
+        "procedure_name": f"Review trigger {uuid.uuid4().hex[:8]}",
+        "version_number": 1,
+        "procedure_content": "Test-only procedure content; not operational guidance.",
+        "effective_from": date.today().isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    procedure_id = created.json()["id"]
+    approved = client.post(f"{endpoint}/{procedure_id}/approve", json={
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "Test approval evidence.",
+        "approval_reference": "TEST-REVIEW-APPROVAL",
+    }, headers=api_context["headers"])
+    assert approved.status_code == 200, approved.text
+
+    review_url = f"{endpoint}/{procedure_id}/require-review"
+    naive = client.post(review_url, json={
+        "review_required_at": datetime.now().replace(tzinfo=None).isoformat(),
+        "reason": "Test reason",
+        "evidence": "Test evidence",
+        "reference": "TEST-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert naive.status_code == 422
+
+    marked = client.post(review_url, json={
+        "review_required_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "Site conditions have changed and the procedure needs reassessment.",
+        "evidence": "Test-only evidence of a changed site condition.",
+        "reference": "TEST-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["approval_status"] == "review_required"
+
+    status_response = client.get(f"{endpoint}/status", headers=api_context["headers"])
+    assert status_response.status_code == 200, status_response.text
+    item = next(row for row in status_response.json() if row["id"] == procedure_id)
+    assert item["procedure_currency"] == "review_required"
+
+    duplicate = client.post(review_url, json={
+        "review_required_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "Duplicate review request",
+        "evidence": "Duplicate test evidence",
+        "reference": "TEST-REVIEW-002",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id == uuid.UUID(procedure_id),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()
+
 def test_safety_incident_evacuation_activation_records_preserve_classification_and_evidence(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()

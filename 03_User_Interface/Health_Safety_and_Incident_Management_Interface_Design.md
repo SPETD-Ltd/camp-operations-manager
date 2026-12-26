@@ -1404,3 +1404,8 @@ The interface must show the recorded issue and event timestamps with their time-
 The emergency procedure register must provide a read-only status view showing each procedure name, type, version, explicit approval state, effective date, review date and the date on which currency was evaluated. Distinguish draft, unverified, retired, review-required, not-yet-effective, review-due, review-overdue, missing-date and within-recorded-date states. Missing dates must remain visibly unknown rather than suggesting unlimited validity.
 
 The view must not label a procedure operationally ready merely because it is approved or within its recorded dates. It must not imply field validation, current site suitability, worker communication or external-authority acceptance. Approval and revision actions remain separate from the status view.
+
+
+### Emergency procedure review-required action
+
+Provide a deliberate management action to mark a currently approved procedure as requiring review. Require the reason, supporting evidence, durable reference and timestamp, and display the resulting review-required status prominently. Preserve the prior approved content and approval evidence. The action must not imply that a replacement procedure is available or approved; reapproval is a separate workflow.
