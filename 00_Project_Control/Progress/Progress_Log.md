@@ -516,3 +516,21 @@
 - Result: **1 passed, 42 deselected in 6.34s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - No migration required. The review-required transition preserves the existing procedure and approval evidence, records the authenticated actor and supplied evidence in the audit trail, and requires separate reapproval. Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency response procedure retirement action (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-retirement`; base: `feat/safety-emergency-procedure-review-events`.
+- Added an authenticated, company-scoped retirement action for approved or review-required emergency response procedure versions. Retirement requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the actor and evidence in the audit trail.
+- Draft, unverified and already retired records cannot be retired through this action. Procedure content and prior approval evidence remain intact; retirement does not create or imply an approved replacement.
+- Added focused regression coverage and updated the data-model and interface specifications. No migration required.
+- Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency response procedure retirement action validated (GREEN)
+
+- Branch: `feat/safety-emergency-procedure-retirement`; base: `feat/safety-emergency-procedure-review-events`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_retirement_requires_evidence_and_preserves_history -q`.
+- Result: **1 passed, 43 deselected in 7.45s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Retirement is evidence-backed and company-scoped, preserves procedure content and prior approval evidence, and does not imply an approved replacement. Green checkpoint accepted; no retest required.
