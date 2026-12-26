@@ -14,6 +14,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyResponseProcedureCreate,
     SafetyEmergencyResponseProcedureRead,
     SafetyEmergencyResponseProcedureReviewRequired,
+    SafetyEmergencyResponseProcedureRetirement,
     SafetyEmergencyResponseProcedureStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
@@ -161,6 +162,49 @@ def require_emergency_response_procedure_review(
                 "evidence": payload.evidence,
                 "reference": payload.reference,
                 "version_number": record.version_number,
+            },
+            ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+@router.post("/{procedure_id}/retire", response_model=SafetyEmergencyResponseProcedureRead)
+def retire_emergency_response_procedure(
+    company_id: UUID,
+    procedure_id: UUID,
+    payload: SafetyEmergencyResponseProcedureRetirement,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = db.scalar(select(SafetyEmergencyResponseProcedure).where(
+        SafetyEmergencyResponseProcedure.id == procedure_id,
+        SafetyEmergencyResponseProcedure.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
+    if record.approval_status not in {"approved", "review_required"}:
+        raise HTTPException(status_code=409, detail="Only approved or review-required procedures can be retired.")
+    record.approval_status = "retired"
+    try:
+        record_audit_event(
+            db, actor_user_id=auth.user.id, company_id=company_id,
+            action="safety.emergency_response_procedure.retired",
+            entity_type="safety_emergency_response_procedure", entity_id=record.id,
+            details={
+                "retired_at": payload.retired_at.isoformat(),
+                "reason": payload.reason,
+                "evidence": payload.evidence,
+                "reference": payload.reference,
+                "version_number": record.version_number,
+                "previous_approval_status": "review_required" if record.approval_status == "review_required" else "approved",
             },
             ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
