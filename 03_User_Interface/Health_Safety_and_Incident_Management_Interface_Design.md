@@ -1409,3 +1409,8 @@ The view must not label a procedure operationally ready merely because it is app
 ### Emergency procedure review-required action
 
 Provide a deliberate management action to mark a currently approved procedure as requiring review. Require the reason, supporting evidence, durable reference and timestamp, and display the resulting review-required status prominently. Preserve the prior approved content and approval evidence. The action must not imply that a replacement procedure is available or approved; reapproval is a separate workflow.
+
+
+### Emergency procedure retirement action
+
+Provide a deliberate management action to retire an approved or review-required procedure version. Require the retirement reason, supporting evidence, durable reference and timezone-aware timestamp. Show the resulting retired status while preserving the prior procedure content and approval evidence. Draft versions cannot be retired through this action; retirement must not imply that a replacement procedure exists or is approved.
