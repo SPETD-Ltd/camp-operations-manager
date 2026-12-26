@@ -3694,7 +3694,7 @@ def test_safety_emergency_response_procedure_supersession_links_approved_version
             "procedure_name": series_name,
             "version_number": version_number,
             "procedure_content": f"Test-only procedure version {version_number}; not operational guidance.",
-            "effective_from": date.today().isoformat(),
+            "effective_from": (now.date() - timedelta(days=1)).isoformat(),
         }, headers=api_context["headers"])
         assert response.status_code == 201, response.text
         return response.json()["id"]
