@@ -1588,3 +1588,10 @@ The status is a record-currency indicator only. It does not establish that a pro
 A currently approved emergency response procedure can be explicitly moved to `review_required` when changed site conditions, new information, an incident, or another documented concern makes reassessment necessary. The action requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor in the audit trail. Only an approved version can enter this state; repeated requests and attempts against draft, retired or already review-required versions are rejected.
 
 Marking a procedure review-required does not edit its content, silently approve a replacement, or establish that an alternative procedure exists. The existing approval remains part of the historical record, while the current status clearly warns that reassessment is required. Reapproval remains a separate evidence-backed approval action.
+
+
+### Emergency response procedure retirement action
+
+An approved or review-required procedure version can be explicitly retired through a controlled management action. Retirement requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and retirement evidence in the audit trail. Draft and other non-current states cannot be retired through this action, and repeated retirement is rejected.
+
+Retirement changes the current status to `retired` while preserving the complete procedure content and prior approval evidence as historical records. It does not delete a version, create or approve a replacement, or imply that another procedure is available. A replacement must be separately versioned and approved before it can be treated as an authorised instruction.
