@@ -3079,7 +3079,7 @@ def test_safety_emergency_response_procedure_can_be_marked_review_required_with_
         "procedure_name": f"Review trigger {uuid.uuid4().hex[:8]}",
         "version_number": 1,
         "procedure_content": "Test-only procedure content; not operational guidance.",
-        "effective_from": date.today().isoformat(),
+        "effective_from": (date.today() - timedelta(days=1)).isoformat(),
         "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
     }, headers=api_context["headers"])
     assert created.status_code == 201, created.text
