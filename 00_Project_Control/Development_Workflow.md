@@ -643,7 +643,8 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 
 ## Live handover checkpoint — 27 December 2026
 
-- Latest validated feature: `feat/safety-emergency-procedure-approved-content-immutability`, draft PR #343, based on `feat/safety-emergency-procedure-lifecycle-history`; focused guarded test **1 passed, 46 deselected in 7.64s** with database safety confirmation.
-- Current feature: `feat/safety-emergency-procedure-version-supersession`, based on `feat/safety-emergency-procedure-approved-content-immutability`.
-- Scope: record immutable, evidence-backed lineage from a prior approved/review-required emergency procedure version to a separately approved, effective higher version in the same company and procedure series. Retire the prior version atomically, preserve both versions and approval history, and expose supersession history from either version. Replacement approval and communication remain distinct; do not infer delivery or field implementation.
-- Migration `9f6c2a8d1e40` follows `d8a7c3e1f920`. Focused guarded local validation pending; apply migrations before testing.
+- Latest validated feature: `feat/safety-emergency-procedure-version-supersession`, draft PR #344, based on `feat/safety-emergency-procedure-approved-content-immutability`.
+- Migration `9f6c2a8d1e40` applied successfully from `d8a7c3e1f920`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_supersession_links_approved_versions_and_is_append_only -q` — **1 passed, 47 deselected in 7.69s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- PR #344 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
+- Next: continue emergency response procedure governance with a focused control for withdrawal/cancellation of a supersession relationship only if justified by the immutable evidence model; otherwise proceed to the next DM-008 requirement. Preserve the distinction between approval, effective dates, communication and field implementation.
