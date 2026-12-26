@@ -192,6 +192,7 @@ def retire_emergency_response_procedure(
         raise HTTPException(status_code=404, detail="Emergency response procedure not found.")
     if record.approval_status not in {"approved", "review_required"}:
         raise HTTPException(status_code=409, detail="Only approved or review-required procedures can be retired.")
+    previous_approval_status = record.approval_status
     record.approval_status = "retired"
     try:
         record_audit_event(
@@ -204,7 +205,7 @@ def retire_emergency_response_procedure(
                 "evidence": payload.evidence,
                 "reference": payload.reference,
                 "version_number": record.version_number,
-                "previous_approval_status": "review_required" if record.approval_status == "review_required" else "approved",
+                "previous_approval_status": previous_approval_status,
             },
             ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
         )
