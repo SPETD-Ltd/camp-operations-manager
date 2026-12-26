@@ -1398,3 +1398,9 @@ The emergency instruction view must make the issuing authority, emergency type, 
 Each instruction displays its chronological event history, including complete revised instruction text, delivery outcomes, acknowledgements and actions recorded. Delivery outcomes must distinguish delivered, not delivered and unable to confirm. Acknowledgements must distinguish acknowledged, declined and unable to acknowledge. An attempted transmission, queued offline message or synchronisation operation must never be displayed as confirmed delivery or receipt.
 
 The interface must show the recorded issue and event timestamps with their time-zone context. It must not imply that every intended recipient received or acknowledged an instruction. If connectivity is unavailable, the interface must preserve the last known delivery state and make the need for established radio/telephone communication clear.
+
+### Emergency response procedure currency
+
+The emergency procedure register must provide a read-only status view showing each procedure name, type, version, explicit approval state, effective date, review date and the date on which currency was evaluated. Distinguish draft, unverified, retired, review-required, not-yet-effective, review-due, review-overdue, missing-date and within-recorded-date states. Missing dates must remain visibly unknown rather than suggesting unlimited validity.
+
+The view must not label a procedure operationally ready merely because it is approved or within its recorded dates. It must not imply field validation, current site suitability, worker communication or external-authority acceptance. Approval and revision actions remain separate from the status view.

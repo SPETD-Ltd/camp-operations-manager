@@ -487,3 +487,14 @@
 - Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_emergency_instructions.py -k safety_emergency_instructions_preserve_issue_delivery_acknowledgement_and_cancellation -q`.
 - Result: **1 passed in 13.00s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR #337 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency response procedure approval and review currency validated (GREEN)
+
+- Branch: `feat/safety-emergency-procedure-current-status`; base: `feat/safety-emergency-instruction-issue-and-acknowledgement`.
+- Added a read-only, company-scoped procedure status projection distinguishing draft, unverified, retired, review-required, not-yet-effective, missing-date, overdue, due and approved-within-recorded-dates states. Missing effective/review dates remain explicitly unknown; the status view does not imply field validation or operational readiness.
+- No migration required.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_status_exposes_approval_and_review_currency -q`.
+- Result: **1 passed, 41 deselected in 7.86s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required.

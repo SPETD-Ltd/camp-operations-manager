@@ -3017,6 +3017,59 @@ def test_safety_emergency_response_procedures_require_explicit_approval_and_pres
         db.commit()
 
 
+def test_safety_emergency_response_procedure_status_exposes_approval_and_review_currency(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    today = date.today()
+    created_ids = []
+
+    def create_procedure(name, effective_from=None, review_due_date=None):
+        response = client.post(endpoint, json={
+            "procedure_type": "fire",
+            "procedure_name": name,
+            "version_number": 1,
+            "procedure_content": "Test-only procedure content; not operational guidance.",
+            "effective_from": effective_from.isoformat() if effective_from else None,
+            "review_due_date": review_due_date.isoformat() if review_due_date else None,
+        }, headers=api_context["headers"])
+        assert response.status_code == 201, response.text
+        record = response.json()
+        created_ids.append(uuid.UUID(record["id"]))
+        return record
+
+    draft = create_procedure(f"Status draft {uuid.uuid4().hex[:8]}")
+    current = create_procedure(f"Status current {uuid.uuid4().hex[:8]}", today - timedelta(days=2), today + timedelta(days=10))
+    overdue = create_procedure(f"Status overdue {uuid.uuid4().hex[:8]}", today - timedelta(days=30), today - timedelta(days=1))
+    future = create_procedure(f"Status future {uuid.uuid4().hex[:8]}", today + timedelta(days=2), today + timedelta(days=30))
+    for record, reference in ((current, "STATUS-CURRENT"), (overdue, "STATUS-OVERDUE"), (future, "STATUS-FUTURE")):
+        approved = client.post(
+            f"{endpoint}/{record['id']}/approve",
+            json={
+                "approved_at": datetime.now(timezone.utc).isoformat(),
+                "approval_evidence": "Test-only approval evidence.",
+                "approval_reference": reference,
+            },
+            headers=api_context["headers"],
+        )
+        assert approved.status_code == 200, approved.text
+
+    status_response = client.get(f"{endpoint}/status", headers=api_context["headers"])
+    assert status_response.status_code == 200, status_response.text
+    by_id = {item["id"]: item for item in status_response.json()}
+    assert by_id[draft["id"]]["procedure_currency"] == "draft"
+    assert by_id[current["id"]]["procedure_currency"] == "approved_within_recorded_dates"
+    assert by_id[overdue["id"]]["procedure_currency"] == "review_overdue"
+    assert by_id[future["id"]]["procedure_currency"] == "not_yet_effective"
+    assert all(by_id[str(item)]["as_of_date"] == today.isoformat() for item in created_ids)
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id.in_(created_ids),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()
+
+
 def test_safety_incident_evacuation_activation_records_preserve_classification_and_evidence(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     employee_id = uuid.uuid4()

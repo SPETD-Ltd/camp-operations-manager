@@ -296,6 +296,25 @@ class SafetyEmergencyEvacuationArrangementStatusRead(BaseModel):
 
 
 
+class SafetyEmergencyResponseProcedureStatusRead(BaseModel):
+    """Approval and recorded-date currency; not a claim that a procedure is operationally suitable."""
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    procedure_type: str
+    procedure_name: str
+    version_number: int
+    approval_status: str
+    procedure_currency: Literal[
+        "draft", "unverified", "retired", "review_required", "not_yet_effective",
+        "review_date_unspecified", "review_overdue", "review_due",
+        "effective_date_unspecified", "approved_within_recorded_dates",
+    ]
+    as_of_date: date
+    effective_from: date | None
+    review_due_date: date | None
+
+
 class SafetyEmergencyInstructionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     emergency_type: Literal["fire", "tsunami", "medical_emergency", "evacuation", "communications_failure", "severe_weather", "security", "other"]

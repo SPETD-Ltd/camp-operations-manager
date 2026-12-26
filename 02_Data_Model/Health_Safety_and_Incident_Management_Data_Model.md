@@ -1574,3 +1574,10 @@ Notifications are company-scoped and require the incident-management permission 
 The read-only arrangement status view evaluates each company's recorded verification status against the current date. It distinguishes unverified, retired and explicitly review-required records from verified records whose validity has expired or whose review date is due. A verified record that has not passed its recorded dates is labelled only as **verified against recorded dates**. The response includes the evaluation date and the original validity/review dates so offline consumers can show when the status was assessed.
 
 This is a record-currency indicator, not a live availability check. It does not establish that a provider answers, accepts an activation, has capacity, has an aircraft or vehicle available, or can reach a location. Missing validity or review dates remain missing and must not be interpreted as unlimited coverage. The endpoint is company-scoped and read-only.
+
+
+### Emergency response procedure approval and review currency
+
+The read-only company-scoped procedure status view reports each version's explicit approval state and evaluates its recorded effective and review dates against the current date. Draft, unverified, retired and review-required records remain distinct. Approved versions are separately identified as not yet effective, review due, review overdue, missing a review date, missing an effective date, or approved within both recorded dates. A missing date is unknown and must not imply indefinite validity or operational readiness.
+
+The status is a record-currency indicator only. It does not establish that a procedure has been field-tested, is suitable for current site conditions, has been communicated to workers, or is authorised by an external authority. Approval evidence and recorded dates remain visible so management can assess the underlying record. Revised procedures remain separately versioned; a status view does not automatically approve, renew or retire a version.
