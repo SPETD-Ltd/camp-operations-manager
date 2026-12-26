@@ -647,3 +647,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Current feature: `feat/safety-emergency-landing-zone-verification-currency`, based on `feat/safety-emergency-procedure-version-supersession`.
 - Scope: expose a read-only, company-scoped verification-currency view for potential emergency landing zones. Distinguish unverified, retired, review-required, review-due, review-date-unspecified and verified-within-recorded-review-date states. Report coordinate presence and recorded operator suitability confirmation separately; always report live availability as unconfirmed. No migration required.
 - Focused guarded local validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_status_exposes_review_currency_without_claiming_availability -q`.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-landing-zone-verification-currency`, based on `feat/safety-emergency-procedure-version-supersession`. Read-only, company-scoped landing-zone status reports verification currency, coordinate presence and operator suitability confirmation separately; live availability is always unconfirmed.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_status_exposes_review_currency_without_claiming_availability -q` — **1 passed, 48 deselected in 9.08s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required. Green checkpoint accepted; do not retest.
+- Draft PR to be opened against `feat/safety-emergency-procedure-version-supersession`; keep it open and unmerged.
+- Next: continue DM-008 landing-zone verification lifecycle coverage. Preserve prior verification evidence and actor attribution when verification is renewed or superseded; maintain explicit separation between recorded operator suitability confirmation and present operational availability. Do not infer safe landing, access, weather suitability or dispatch readiness from coordinates or historical verification.
