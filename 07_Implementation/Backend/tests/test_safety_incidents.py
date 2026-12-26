@@ -3449,3 +3449,84 @@ def test_safety_emergency_evacuation_arrangement_status_exposes_expiry_and_revie
         ))
         db.commit()
 
+
+
+def test_safety_emergency_response_procedure_reapproval_preserves_prior_approval_evidence(api_context):
+    company_id = api_context["company"]["id"]
+    endpoint = f"/api/v1/companies/{company_id}/safety/emergency-response-procedures"
+    created = client.post(endpoint, json={
+        "procedure_type": "fire",
+        "procedure_name": f"Approval history {uuid.uuid4().hex[:8]}",
+        "version_number": 1,
+        "procedure_content": "Test-only procedure content; not operational guidance.",
+        "effective_from": date.today().isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    procedure_id = created.json()["id"]
+
+    first_approval = {
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "Original approval evidence retained for history.",
+        "approval_reference": "TEST-APPROVAL-ORIGINAL",
+    }
+    approved = client.post(
+        f"{endpoint}/{procedure_id}/approve",
+        json=first_approval,
+        headers=api_context["headers"],
+    )
+    assert approved.status_code == 200, approved.text
+
+    review_required = client.post(
+        f"{endpoint}/{procedure_id}/require-review",
+        json={
+            "review_required_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "A documented site change requires procedure reassessment.",
+            "evidence": "Test-only review trigger evidence.",
+            "reference": "TEST-REVIEW-TRIGGER",
+        },
+        headers=api_context["headers"],
+    )
+    assert review_required.status_code == 200, review_required.text
+    assert review_required.json()["approval_evidence"] == first_approval["approval_evidence"]
+
+    second_approval = {
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+        "approval_evidence": "New approval evidence following reassessment.",
+        "approval_reference": "TEST-APPROVAL-REVISED",
+        "effective_from": date.today().isoformat(),
+        "review_due_date": (date.today() + timedelta(days=60)).isoformat(),
+    }
+    reapproved = client.post(
+        f"{endpoint}/{procedure_id}/approve",
+        json=second_approval,
+        headers=api_context["headers"],
+    )
+    assert reapproved.status_code == 200, reapproved.text
+    assert reapproved.json()["approval_status"] == "approved"
+    assert reapproved.json()["approval_evidence"] == second_approval["approval_evidence"]
+    assert reapproved.json()["approval_reference"] == second_approval["approval_reference"]
+
+    history = client.get(
+        f"{endpoint}/{procedure_id}/approval-history",
+        headers=api_context["headers"],
+    )
+    assert history.status_code == 200, history.text
+    events = history.json()
+    assert len(events) == 2
+    assert events[0]["details"]["approval_cycle"] == "initial"
+    assert events[0]["details"]["approval_evidence"] == first_approval["approval_evidence"]
+    assert events[0]["details"]["approval_reference"] == first_approval["approval_reference"]
+    assert events[1]["details"]["approval_cycle"] == "reapproval"
+    assert events[1]["details"]["approval_evidence"] == second_approval["approval_evidence"]
+    assert events[1]["details"]["approval_reference"] == second_approval["approval_reference"]
+    assert events[1]["details"]["previous_approval"]["approval_evidence"] == first_approval["approval_evidence"]
+    assert events[1]["details"]["previous_approval"]["approval_reference"] == first_approval["approval_reference"]
+    assert events[1]["details"]["previous_approval"]["approved_at"] == first_approval["approved_at"]
+
+    with SessionLocal() as db:
+        db.execute(delete(SafetyEmergencyResponseProcedure).where(
+            SafetyEmergencyResponseProcedure.id == uuid.UUID(procedure_id),
+            SafetyEmergencyResponseProcedure.company_id == uuid.UUID(company_id),
+        ))
+        db.commit()
