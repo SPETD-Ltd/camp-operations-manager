@@ -79,13 +79,13 @@ def upgrade() -> None:
         sa.CheckConstraint("length(trim(event_details)) > 0", name="ck_safety_emergency_instruction_event_details"),
         sa.CheckConstraint(
             "(event_type = 'delivery_recorded' AND recipient_reference IS NOT NULL AND length(trim(recipient_reference)) > 0 "
-            "AND delivery_status IN ('delivered', 'not_delivered', 'unable_to_confirm')) "
+            "AND delivery_status IS NOT NULL AND delivery_status IN ('delivered', 'not_delivered', 'unable_to_confirm')) "
             "OR (event_type <> 'delivery_recorded' AND delivery_status IS NULL)",
             name="ck_safety_emergency_instruction_event_delivery",
         ),
         sa.CheckConstraint(
             "(event_type = 'acknowledgement_recorded' AND recipient_reference IS NOT NULL AND length(trim(recipient_reference)) > 0 "
-            "AND acknowledgement_status IN ('acknowledged', 'declined', 'unable_to_acknowledge')) "
+            "AND acknowledgement_status IS NOT NULL AND acknowledgement_status IN ('acknowledged', 'declined', 'unable_to_acknowledge')) "
             "OR (event_type <> 'acknowledgement_recorded' AND acknowledgement_status IS NULL)",
             name="ck_safety_emergency_instruction_event_acknowledgement",
         ),
