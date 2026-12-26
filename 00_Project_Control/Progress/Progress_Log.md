@@ -455,3 +455,23 @@
 - Result: **1 passed, 39 deselected in 7.76s**.
 - Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 26 December 2026 — Emergency evacuation arrangement verification currency (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-arrangement-current-status`; base: `feat/safety-incident-evacuation-activation-records`.
+- Added a read-only, company-scoped status view for evacuation arrangements. It distinguishes unverified, retired, review-required, expired and review-due records from records whose verification has not passed their recorded dates.
+- The response includes its evaluation date and explicitly reports `availability_confirmed: false`; record currency is not live provider availability, dispatch acceptance, capacity or transport suitability.
+- No migration required. Focused guarded local regression pending.
+
+
+## 27 December 2026 — Emergency evacuation arrangement verification currency validated (GREEN)
+
+- Branch: `feat/safety-emergency-arrangement-current-status`; base: `feat/safety-incident-evacuation-activation-records`.
+- Added a read-only, company-scoped status endpoint for evacuation arrangements. It distinguishes unverified, retired, review-required, expired and review-due records from verified records that have not passed their recorded dates. Missing dates remain unknown rather than implying unlimited coverage.
+- The response includes the evaluation date and `availability_confirmed: false`; status currency is not live provider availability, dispatch acceptance, capacity or transport suitability.
+- No migration required.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_status_exposes_expiry_and_review_currency -q`.
+- Result: **1 passed, 40 deselected in 6.86s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required. Draft PR to be opened against the preceding evacuation activation feature.

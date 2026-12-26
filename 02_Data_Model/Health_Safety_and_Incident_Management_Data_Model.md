@@ -1561,3 +1561,10 @@ The action log is company-scoped and requires incident-management permission to 
 An incident may record each emergency contact notification as a separate append-only timeline event. Each notification records the contact name, organisation where known, a non-sensitive contact reference where available, communication method, outcome, timezone-aware notification timestamp and factual details. Outcomes distinguish successful contact from no answer, a message left, refusal or an unconfirmed result.
 
 Notifications are company-scoped and require the incident-management permission to record; readers with incident-read permission can retrieve the notification history. The notification timestamp cannot precede the incident occurrence or the latest recorded incident timeline event. The record documents that an attempt or contact occurred; it does not imply that a provider accepted responsibility, that a service was activated, or that evacuation/medical assistance is available. Telephone numbers and confidential clinical details are not duplicated into this incident timeline.
+
+
+### Emergency evacuation arrangement verification currency
+
+The read-only arrangement status view evaluates each company's recorded verification status against the current date. It distinguishes unverified, retired and explicitly review-required records from verified records whose validity has expired or whose review date is due. A verified record that has not passed its recorded dates is labelled only as **verified against recorded dates**. The response includes the evaluation date and the original validity/review dates so offline consumers can show when the status was assessed.
+
+This is a record-currency indicator, not a live availability check. It does not establish that a provider answers, accepts an activation, has capacity, has an aircraft or vehicle available, or can reach a location. Missing validity or review dates remain missing and must not be interpreted as unlimited coverage. The endpoint is company-scoped and read-only.
