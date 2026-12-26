@@ -203,6 +203,7 @@ class SafetyEmergencyResponseProcedure(TimestampMixin, Base):
         ),
         CheckConstraint("review_due_date IS NULL OR effective_from IS NULL OR review_due_date >= effective_from", name="ck_safety_emergency_procedure_review_date"),
         Index("uq_safety_emergency_procedure_company_version", "company_id", "procedure_type", "procedure_name", "version_number", unique=True),
+        UniqueConstraint("id", "company_id", name="uq_safety_emergency_procedure_id_company"),
         Index("ix_safety_emergency_procedure_company_status", "company_id", "approval_status", "procedure_type"),
         Index("ix_safety_emergency_procedure_company_review", "company_id", "review_due_date"),
     )
@@ -222,6 +223,47 @@ class SafetyEmergencyResponseProcedure(TimestampMixin, Base):
     approval_evidence: Mapped[str | None] = mapped_column(Text)
     approval_reference: Mapped[str | None] = mapped_column(String(500))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+
+class SafetyEmergencyResponseProcedureSupersession(TimestampMixin, Base):
+    """Immutable, evidence-backed replacement link between approved procedure versions."""
+
+    __tablename__ = "safety_emergency_response_procedure_supersessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["superseded_procedure_id", "company_id"],
+            ["safety_emergency_response_procedures.id", "safety_emergency_response_procedures.company_id"],
+            name="fk_safety_emergency_procedure_supersession_old_version",
+        ),
+        ForeignKeyConstraint(
+            ["replacement_procedure_id", "company_id"],
+            ["safety_emergency_response_procedures.id", "safety_emergency_response_procedures.company_id"],
+            name="fk_safety_emergency_procedure_supersession_new_version",
+        ),
+        ForeignKeyConstraint(
+            ["superseded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_emergency_procedure_supersession_actor",
+        ),
+        CheckConstraint(
+            "superseded_procedure_id <> replacement_procedure_id",
+            name="ck_safety_emergency_procedure_supersession_distinct_versions",
+        ),
+        UniqueConstraint("superseded_procedure_id", name="uq_safety_emergency_procedure_superseded_once"),
+        UniqueConstraint("replacement_procedure_id", name="uq_safety_emergency_procedure_replacement_once"),
+        Index("ix_safety_emergency_procedure_supersession_company_time", "company_id", "superseded_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    superseded_procedure_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    replacement_procedure_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    superseded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    superseded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
 class SafetyEmergencyInstruction(TimestampMixin, Base):

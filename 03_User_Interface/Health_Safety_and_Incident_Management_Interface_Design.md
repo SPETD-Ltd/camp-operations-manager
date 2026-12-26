@@ -1429,3 +1429,8 @@ The procedure detail view provides a read-only chronological lifecycle timeline 
 ### Approved emergency procedure version protection
 
 The procedure detail view treats the procedure type, name, version, scope/location and content of an approved version as a fixed historical record. A correction or substantive change is made as a new draft version and follows its own approval process; it must not overwrite the approved version. The existing version remains visible when review is required or it is retired. Reapproval updates approval-cycle evidence and dates without silently changing the underlying instruction text.
+
+
+### Emergency response procedure version supersession
+
+The procedure register exposes a controlled supersession action only when a separately approved, effective higher version exists in the same company and procedure series. The action requires a timezone-aware supersession timestamp, reason, supporting evidence and durable reference. It retires the prior approved/review-required version atomically and records the replacement link and authenticated actor. Supersession history is accessible from either version. The replacement's approval and review currency remain separately visible; supersession does not imply instruction delivery, acknowledgement or field implementation.

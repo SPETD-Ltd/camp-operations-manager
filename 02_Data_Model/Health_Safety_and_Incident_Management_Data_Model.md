@@ -1614,3 +1614,8 @@ The procedure detail record exposes a read-only, company-scoped chronological li
 ### Approved emergency procedure content immutability
 
 Once an emergency response procedure version has been approved, its company ownership, procedure type, name, version number, scope/location and procedure content are immutable at the database level. The same protection remains in force while the version is marked review-required or retired. Corrections and substantive changes require a separately created version rather than rewriting an approved historical instruction. Draft content can be corrected before approval. Controlled approval and reapproval may update approval evidence and effective/review dates without changing the approved procedure content. The database guard applies even to direct SQL updates, not only API requests.
+
+
+### Emergency response procedure version supersession
+
+A procedure version may be formally superseded only by a separately approved higher version in the same company, procedure type and named series. The supersession record captures the prior and replacement version IDs, timestamp, reason, evidence, durable reference and authenticated actor. The prior approved/review-required version is retired in the same transaction; the replacement remains separately approved and retains its own effective/review dates. A draft, unapproved, not-yet-effective, lower or unrelated version cannot supersede an existing procedure. Supersession history is visible from either linked version and is append-only at the database level. This records a controlled version replacement, not proof that the replacement has been communicated to or implemented by workers.

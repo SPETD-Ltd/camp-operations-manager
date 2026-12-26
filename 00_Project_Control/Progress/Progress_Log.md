@@ -588,3 +588,21 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 46 deselected in 7.64s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; draft PR remains open and unmerged. No retest required.
+
+
+## 27 December 2026 — Emergency response procedure version supersession (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-procedure-version-supersession`; base: `feat/safety-emergency-procedure-approved-content-immutability`.
+- Added an immutable company-scoped supersession relation linking a prior procedure version to a separately approved, effective higher version in the same procedure series. The prior version is retired atomically with the evidence-backed supersession event; the replacement remains separately approved.
+- Added bidirectional supersession-history retrieval, lifecycle audit event integration, company/member/version constraints, database append-only protection and focused API regression coverage.
+- Migration: `9f6c2a8d1e40`, down revision `d8a7c3e1f920`.
+- Focused guarded local migration upgrade and regression test pending.
+
+## 27 December 2026 — Emergency response procedure version supersession validated (GREEN)
+
+- Branch: `feat/safety-emergency-procedure-version-supersession`; base: `feat/safety-emergency-procedure-approved-content-immutability`.
+- Migration `9f6c2a8d1e40` applied successfully from `d8a7c3e1f920`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_supersession_links_approved_versions_and_is_append_only -q`.
+- Result: **1 passed, 47 deselected in 7.69s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Supersession lineage, separately approved/effective replacement requirements, atomic retirement of the prior version, bidirectional history and database append-only protections validated. Green checkpoint accepted; no retest required.

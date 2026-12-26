@@ -639,3 +639,12 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_approved_content_is_immutable -q` — **1 passed, 46 deselected in 7.64s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
 - PR #343 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
 - Next feature: add explicit, evidence-backed supersession lineage between emergency response procedure versions. Preserve the immutable prior version and its approval history; require a new version in the same company and procedure series; do not automatically approve the replacement or imply it is operational until separately approved and effective.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-procedure-version-supersession`, draft PR #344, based on `feat/safety-emergency-procedure-approved-content-immutability`.
+- Migration `9f6c2a8d1e40` applied successfully from `d8a7c3e1f920`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_supersession_links_approved_versions_and_is_append_only -q` — **1 passed, 47 deselected in 7.69s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- PR #344 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
+- Next: continue emergency response procedure governance with a focused control for withdrawal/cancellation of a supersession relationship only if justified by the immutable evidence model; otherwise proceed to the next DM-008 requirement. Preserve the distinction between approval, effective dates, communication and field implementation.
