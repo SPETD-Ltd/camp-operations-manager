@@ -3665,8 +3665,8 @@ def test_safety_emergency_response_procedure_approved_content_is_immutable(api_c
         "approved_at": datetime.now(timezone.utc).isoformat(),
         "approval_evidence": "New independent review evidence.",
         "approval_reference": "TEST-IMMUTABILITY-REAPPROVAL",
-        "effective_from": date.today(),
-        "review_due_date": date.today() + timedelta(days=30),
+        "effective_from": date.today().isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
     }, headers=api_context["headers"])
     assert reapproved.status_code == 200, reapproved.text
 
