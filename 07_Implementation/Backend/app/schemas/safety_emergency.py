@@ -471,3 +471,42 @@ class SafetyEmergencyInstructionEventRead(BaseModel):
     revised_instructions: str | None
     event_details: str
     evidence_reference: str | None
+
+
+class SafetyEmergencyResponseProcedureSupersessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replacement_procedure_id: UUID
+    superseded_at: datetime
+    reason: str = Field(min_length=1, max_length=6000)
+    evidence: str = Field(min_length=1, max_length=8000)
+    reference: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason", "evidence", "reference")
+    @classmethod
+    def clean_procedure_supersession_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Supersession reason, evidence and reference are required")
+        return value
+
+    @field_validator("superseded_at")
+    @classmethod
+    def require_procedure_supersession_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Procedure supersession timestamp must include a timezone")
+        return value
+
+
+class SafetyEmergencyResponseProcedureSupersessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    superseded_procedure_id: UUID
+    replacement_procedure_id: UUID
+    reason: str
+    evidence: str
+    reference: str
+    superseded_at: datetime
+    superseded_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
