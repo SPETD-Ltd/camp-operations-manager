@@ -626,3 +626,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 48 deselected in 9.08s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency landing-zone verification history (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-verification-history`; base: `feat/safety-emergency-landing-zone-verification-currency`.
+- Added append-only, company-scoped verification snapshots for each successful landing-zone verification. Each snapshot preserves timestamp, evidence, operator representative and reference, review due date, and authenticated recording member. Reverification updates current state and appends history atomically.
+- Added a chronological, read-only verification-history endpoint, same-company parent/member constraints, and database-level UPDATE/DELETE protection.
+- Migration: `a6d9c2e4f180`, dependent on both landing-zone creation migration `7c4e1a9d2b60` and procedure supersession migration `9f6c2a8d1e40`.
+- Focused guarded local migration upgrade and regression test pending.
