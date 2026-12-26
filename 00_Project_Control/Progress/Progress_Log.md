@@ -543,3 +543,10 @@
 - Reapproval after `review_required` snapshots the preceding approval before replacing the current approval fields. Added a company-scoped, read-only approval-history endpoint and focused regression coverage for initial approval, review-required transition, reapproval and preservation of both evidence sets.
 - No migration required; the existing company-scoped audit log stores the approval events.
 - Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency response procedure approval history validated (GREEN)
+
+Focused local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_reapproval_preserves_prior_approval_evidence -q` — **1 passed, 44 deselected in 11.68s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+
+Validation confirms initial approval and reapproval audit events retain their respective evidence and references, and the reapproval event preserves the prior approval snapshot. Test teardown now removes the procedure before its referenced company membership; timestamp comparison validates equivalent timezone-aware instants.
