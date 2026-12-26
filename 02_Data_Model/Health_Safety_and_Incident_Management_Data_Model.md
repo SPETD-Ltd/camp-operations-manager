@@ -1595,3 +1595,12 @@ Marking a procedure review-required does not edit its content, silently approve 
 An approved or review-required procedure version can be explicitly retired through a controlled management action. Retirement requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and retirement evidence in the audit trail. Draft and other non-current states cannot be retired through this action, and repeated retirement is rejected.
 
 Retirement changes the current status to `retired` while preserving the complete procedure content and prior approval evidence as historical records. It does not delete a version, create or approve a replacement, or imply that another procedure is available. A replacement must be separately versioned and approved before it can be treated as an authorised instruction.
+
+
+### Emergency response procedure approval and reapproval history
+
+Every approval action for an emergency response procedure version is retained in the company audit history, including the approval timestamp, authenticated approver, full approval evidence, durable approval reference, version number and effective/review dates. The approval-history read endpoint returns these approval events in recorded order and is company-scoped.
+
+When a version marked `review_required` is reapproved, the new approval event also snapshots the complete preceding approval evidence before the current procedure record is updated. This prevents reapproval from silently replacing the only accessible copy of the earlier approval. The current procedure record continues to expose the latest approval, while the history preserves prior approval cycles. Initial approval and subsequent reapproval are explicitly distinguished.
+
+The history records approval evidence only. It does not establish that a procedure is operationally suitable, field-tested, communicated, or supported by confirmed emergency services.
