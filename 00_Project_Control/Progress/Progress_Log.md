@@ -558,3 +558,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a company-scoped, read-only lifecycle-history endpoint for emergency response procedure versions. It returns the chronological audit events for creation, approval/reapproval, review-required transitions and retirement, including authenticated actor, recorded timestamp and event details.
 - Added focused regression coverage for the complete creation, approval, review-required and retirement sequence, including missing-record handling. Existing audit events are reused; no migration required.
 - Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency response procedure lifecycle history validated (GREEN)
+
+- Branch: `feat/safety-emergency-procedure-lifecycle-history`; base: `feat/safety-emergency-procedure-approval-history`.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_lifecycle_history_covers_controlled_transitions -q`.
+- Result: **1 passed, 45 deselected in 7.83s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- No migration required. Lifecycle history returns the recorded creation, approval/reapproval, review-required and retirement events in chronological order, with actor attribution and event evidence. Green checkpoint accepted; no retest required.
