@@ -157,6 +157,8 @@ __all__ = [
     "MachineryFuelIssue",
     "MachineryExternalServiceRecord",
     "SafetyEmergencyContact",
+    "SafetyEmergencyLandingZone",
+    "SafetyEmergencyLandingZoneVerificationEvent",
     "SafetyEmergencyEvacuationArrangement", "SafetyEmergencyResponseProcedure",
     "SafetyEmergencyInstruction", "SafetyEmergencyInstructionEvent",
     "SafetyHazard",
