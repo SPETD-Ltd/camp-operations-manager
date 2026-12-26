@@ -639,3 +639,11 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_response_procedure_approved_content_is_immutable -q` — **1 passed, 46 deselected in 7.64s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
 - PR #343 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
 - Next feature: add explicit, evidence-backed supersession lineage between emergency response procedure versions. Preserve the immutable prior version and its approval history; require a new version in the same company and procedure series; do not automatically approve the replacement or imply it is operational until separately approved and effective.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-procedure-approved-content-immutability`, draft PR #343, based on `feat/safety-emergency-procedure-lifecycle-history`; focused guarded test **1 passed, 46 deselected in 7.64s** with database safety confirmation.
+- Current feature: `feat/safety-emergency-procedure-version-supersession`, based on `feat/safety-emergency-procedure-approved-content-immutability`.
+- Scope: record immutable, evidence-backed lineage from a prior approved/review-required emergency procedure version to a separately approved, effective higher version in the same company and procedure series. Retire the prior version atomically, preserve both versions and approval history, and expose supersession history from either version. Replacement approval and communication remain distinct; do not infer delivery or field implementation.
+- Migration `e4b7c2d9a610` follows `d8a7c3e1f920`. Focused guarded local validation pending; apply migrations before testing.
