@@ -96,6 +96,8 @@ def verify_emergency_landing_zone(
     ).with_for_update())
     if record is None:
         raise HTTPException(status_code=404, detail="Emergency landing zone not found.")
+    if record.verification_status == "retired":
+        raise HTTPException(status_code=409, detail="Retired emergency landing zones cannot be reverified.")
     record.verification_status = "verified"
     record.verified_at = payload.verified_at
     record.verified_by_user_id = auth.user.id
