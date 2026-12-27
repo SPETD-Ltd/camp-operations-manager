@@ -846,3 +846,28 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a read-only, company-scoped chronological lifecycle-history endpoint combining immutable provider-verification snapshots with audited creation, review-required and retirement events. Verification entries retain provider-supplied verification time separately from the database recording timestamp used for timeline chronology.
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_lifecycle_history_combines_verification_and_audit_events -q` — **1 passed, 56 deselected in 8.36s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. PR #358 remains open, draft and unmerged. No CI run.
+
+
+## 27 December 2026 — Emergency evacuation arrangement supersession (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-linkage`; base: `feat/safety-evacuation-arrangement-lifecycle-history`; draft PR #359.
+- Added an authenticated, company-scoped supersession action and immutable link between a prior verified/review-required arrangement and a separately verified replacement of the same arrangement type. The prior record is retired in the same transaction as the supersession link and audit event. Each prior arrangement may be superseded only once.
+- Added a read-only supersession-history endpoint for both linked records and included the superseded event in lifecycle history. Added a PostgreSQL append-only trigger, composite company-scoped foreign keys, chronology/evidence validation, regression coverage and data-model/interface documentation.
+- Migration `b6e2d9a4c710` (down revision `a2d9c6e4f810`). Focused guarded migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Emergency evacuation arrangement supersession regression corrections
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-linkage`; draft PR #359. The migration chain through `c4f9a2d7e610` applied successfully in the guarded local environment.
+- The first successful supersession attempt exposed missing database defaults for inherited `created_at` / `updated_at`; migration `c4f9a2d7e610` adds those defaults. The next run then successfully created the supersession link but exposed a response-schema omission for the `superseded` lifecycle event and a fixture teardown ordering/immutability issue.
+- Corrected `SafetyEmergencyEvacuationArrangementLifecycleEventRead.event_type` to include `superseded`. Updated the shared API fixture teardown to delete immutable supersession links before arrangement parents and temporarily disable user triggers only while deleting the isolated test company's retired arrangement rows.
+- Latest focused result before these corrections: **1 failed, 1 teardown error, 57 deselected in 7.43s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. The failure was the lifecycle response Literal rejecting `superseded`; teardown was blocked by the retired-arrangement immutability trigger. Corrections are committed; focused guarded retest pending. Do not record as green yet.
+
+
+## 27 December 2026 — Evacuation arrangement supersession linkage (green)
+
+- Branch `feat/safety-evacuation-arrangement-supersession-linkage`, based on `feat/safety-evacuation-arrangement-lifecycle-history`; draft PR #359 remains open, draft and unmerged.
+- Applied migrations `b6e2d9a4c710` and `c4f9a2d7e610` successfully. The latter supplies database timestamp defaults for supersession records.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.83s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Coverage verifies evidence-backed supersession to a separately verified same-type replacement, atomic retirement/link/audit, company-scoped history from both sides, lifecycle event integration, duplicate rejection, append-only enforcement and safe fixture teardown. Historical linkage does not imply current provider availability, capacity or dispatch readiness.
+- No CI run; no merge.

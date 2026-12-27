@@ -816,3 +816,30 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - The emergency evacuation-arrangement lifecycle now has provider-verification snapshots, evidence-backed review-required and retirement actions, database-enforced retired-record immutability, and a chronological read-only lifecycle timeline. Historical records must not be represented as live provider availability, capacity or dispatch readiness.
 - Next: continue the emergency evacuation-arrangement workflow with a focused safeguard that records explicit replacement/supersession relationships when an arrangement is retired and a new arrangement is established. Preserve the retired record permanently, retain both timelines, and avoid implying that creating a replacement confirms provider readiness. Stack the next feature on `feat/safety-evacuation-arrangement-lifecycle-history`.
 - Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Active feature checkpoint — 27 December 2026
+
+- Previous green feature: `feat/safety-evacuation-arrangement-lifecycle-history`, draft PR #358, based on `feat/safety-evacuation-arrangement-retired-record-immutability`. Focused guarded test passed **1 passed, 56 deselected in 8.36s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-linkage`, stacked on `feat/safety-evacuation-arrangement-lifecycle-history`, draft PR #359. Adds an authenticated evidence-backed relationship between a retired arrangement and a separately verified replacement of the same type; retirement, immutable link and audit event commit atomically. Includes company-scoped supersession history and lifecycle integration.
+- Migration `b6e2d9a4c710`, down revision `a2d9c6e4f810`. Focused guarded migration upgrade and test pending. Preserve both arrangements and histories. A replacement link does not establish current provider availability, capacity or dispatch readiness.
+- Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Live handover checkpoint — 27 December 2026 (supersession regression fixes)
+
+- Active branch: `feat/safety-evacuation-arrangement-supersession-linkage`; base: `feat/safety-evacuation-arrangement-lifecycle-history`; draft PR #359.
+- The user applied migrations through `c4f9a2d7e610` successfully. The supersession endpoint now inserts its immutable link with database timestamp defaults; initial missing-default integrity handling was corrected.
+- Latest focused test exposed two integration defects after the supersession itself succeeded: the lifecycle response schema omitted the `superseded` event literal, and shared API fixture teardown did not remove immutable supersession links or bypass the retired-arrangement guard for isolated test-company cleanup.
+- Fixed the lifecycle event Literal to include `superseded`. Updated `tests/test_api.py` teardown to delete supersession links before parent arrangements with user triggers disabled only during isolated fixture cleanup, and to disable/restore the retired-arrangement trigger around arrangement deletion.
+- These fixes are committed on the active branch. Rerun the same focused guarded test; no new migration is required. Do not mark the feature green until it passes. No CI, no merges, no local worktrees.
+
+
+## Validated feature checkpoint — 27 December 2026
+
+- Feature: `feat/safety-evacuation-arrangement-supersession-linkage`, draft PR #359, based on `feat/safety-evacuation-arrangement-lifecycle-history`.
+- Migrations `b6e2d9a4c710` and `c4f9a2d7e610` applied successfully. The follow-up migration supplies database timestamp defaults for immutable supersession records.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.83s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Regression includes verified same-type replacement, atomic retirement/link/audit, both-side history, lifecycle event integration, duplicate rejection, append-only enforcement and fixture cleanup. PR #359 remains open, draft and unmerged. No CI run.
+- Next: continue the emergency evacuation-arrangement record lifecycle with a focused database safeguard ensuring supersession relationships cannot be detached or bypassed by alternate writes, while allowing a verified replacement to become the prior record in a later legitimate chain. Stack on `feat/safety-evacuation-arrangement-supersession-linkage`.
+- No CI, no merges, no local worktrees, and no retesting green work.

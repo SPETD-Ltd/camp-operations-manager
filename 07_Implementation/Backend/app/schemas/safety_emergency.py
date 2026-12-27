@@ -199,7 +199,7 @@ class SafetyEmergencyLandingZoneVerificationEventRead(BaseModel):
 class SafetyEmergencyLandingZoneLifecycleEventRead(BaseModel):
     """A recorded landing-zone lifecycle event, not a live operational status."""
     id: UUID
-    event_type: Literal["created", "verified", "review_required", "retired"]
+    event_type: Literal["created", "verified", "review_required", "retired", "superseded"]
     occurred_at: datetime
     actor_user_id: UUID | None
     details: dict[str, Any]
@@ -291,6 +291,45 @@ class SafetyEmergencyEvacuationArrangementRetirement(BaseModel):
         return value
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replacement_arrangement_id: UUID
+    superseded_at: datetime
+    reason: str = Field(min_length=1, max_length=4000)
+    evidence: str = Field(min_length=1, max_length=8000)
+    reference: str = Field(min_length=1, max_length=500)
+
+    @field_validator("superseded_at")
+    @classmethod
+    def require_arrangement_supersession_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Supersession timestamp must include a timezone")
+        return value
+
+    @field_validator("reason", "evidence", "reference")
+    @classmethod
+    def require_arrangement_supersession_evidence(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Supersession reason, evidence and reference are required")
+        return value
+
+
+class SafetyEmergencyEvacuationArrangementSupersessionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    superseded_arrangement_id: UUID
+    replacement_arrangement_id: UUID
+    reason: str
+    evidence: str
+    reference: str
+    superseded_at: datetime
+    superseded_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime
@@ -347,7 +386,7 @@ class SafetyEmergencyEvacuationArrangementRead(BaseModel):
 class SafetyEmergencyEvacuationArrangementLifecycleEventRead(BaseModel):
     """A recorded evacuation-arrangement lifecycle event, not live provider availability."""
     id: UUID
-    event_type: Literal["created", "verified", "review_required", "retired"]
+    event_type: Literal["created", "verified", "review_required", "retired", "superseded"]
     occurred_at: datetime
     actor_user_id: UUID | None
     details: dict[str, Any]
