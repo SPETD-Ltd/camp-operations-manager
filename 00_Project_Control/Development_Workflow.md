@@ -940,3 +940,11 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Current feature: `feat/safety-evacuation-arrangement-supersession-record-detail`, stacked on the reconciliation branch. Adds read-only company-scoped `GET /{arrangement_id}/supersession-reconciliation`, returning the selected record's identity/status, connected component IDs and integrity counts/findings, plus direct incoming/outgoing immutable links. Records without supersession history are explicitly `not_linked`; missing or cross-company records return 404. No migration required.
 - Regression extends the supersession workflow test to cover a linked record's component findings and direct outgoing link, an unlinked arrangement, and a missing arrangement. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge. Continue development-first.
+
+
+
+## Live development checkpoint — 28 December 2026
+
+- Most recent green feature: `feat/safety-evacuation-arrangement-supersession-record-detail`, draft PR #366, stacked on `feat/safety-evacuation-arrangement-supersession-reconciliation`. Focused guarded test: **1 passed, 57 deselected in 9.86s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration; no CI; no merge. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-register`, stacked on `feat/safety-evacuation-arrangement-supersession-record-detail`. A read-only company-wide register returns each evacuation arrangement exactly once, including unlinked records, with component integrity, root/terminal context and terminal administrative verification currency. Supports deterministic evaluation date and pagination. Focused guarded validation pending.
+- Continue development-first. Do not audit/reopen green features, run CI, merge PRs, or use local worktrees. Ask the user only to run the focused local test when implementation is ready.
