@@ -4107,6 +4107,15 @@ def test_safety_emergency_landing_zone_retirement_is_terminal_and_review_require
                 {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
             )
         db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("""
+                    DELETE FROM safety_emergency_landing_zones
+                    WHERE id = :landing_zone_id AND company_id = :company_id
+                """),
+                {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
+            )
+        db.rollback()
         persisted = db.execute(
             text("""
                 SELECT location_name, verification_status, operator_confirmation_reference
