@@ -114,6 +114,7 @@ def list_emergency_evacuation_arrangement_lifecycle_history(
             "safety.emergency_evacuation_arrangement.created",
             "safety.emergency_evacuation_arrangement.review_required",
             "safety.emergency_evacuation_arrangement.retired",
+            "safety.emergency_evacuation_arrangement.superseded",
         ]),
     )).all()
 
