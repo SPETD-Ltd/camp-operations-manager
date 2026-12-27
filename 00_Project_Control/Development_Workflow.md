@@ -868,3 +868,11 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
 
 - Next: extend supersession-chain read models with an explicit current-terminal/replacement summary, derived from the immutable lineage and current arrangement verification state. Keep history distinct from provider availability; stack on this branch.
+
+
+## Live handover checkpoint — 28 December 2026
+
+- Latest green feature: `feat/safety-evacuation-arrangement-supersession-database-immutability`, draft PR #361, stacked on `feat/safety-evacuation-arrangement-supersession-lineage`. Migration `d9e4a7c2f610` applied successfully. Focused guarded test passed **1 passed, 57 deselected in 14.25s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-terminal-status`, stacked on the database-immutability branch, draft PR #362. Adds a read-only terminal-status endpoint that resolves the current terminal arrangement from any member of the chain, returning current verification/currency data and complete immutable lineage. It fails closed on ambiguous lineage. No migration required.
+- Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Continue development-first. No CI, no merges, no local worktrees, and no retesting green work.
