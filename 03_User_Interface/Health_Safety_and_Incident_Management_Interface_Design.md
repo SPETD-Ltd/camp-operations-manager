@@ -1472,3 +1472,7 @@ The retired landing-zone detail view is historical and read-only. Do not offer d
 
 The evacuation-arrangement detail view provides a read-only chronological verification-history panel. Each entry shows the recorded verification time, provider name, service or contract reference, provider representative, provider confirmation reference, supporting evidence, activation instructions, validity and review dates, and the authenticated staff member who recorded it. Reverification adds a new history entry; earlier provider-confirmation cycles remain visible and uneditable. Clearly distinguish historical confirmation from present provider availability, dispatch capacity or live service readiness.
 
+
+### Evacuation arrangement review-required workflow
+
+For a currently verified evacuation arrangement, provide a review-required action that captures the event time, reason, evidence and reference. Show the arrangement as requiring review while retaining its previous provider confirmation and verification history for context. Do not offer the action for unverified or retired arrangements. Once provider details have been checked again, an authorised user may record a fresh verification, which creates a new history entry. Display the status as a currency warning, not as a statement that the provider is unavailable.
