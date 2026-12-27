@@ -1653,3 +1653,8 @@ A retired landing-zone record cannot be returned to a verified state through the
 ### Database-enforced terminal landing-zone retirement
 
 The database enforces retirement as a terminal verification state. Once a landing-zone record has status `retired`, no update may change that status back to `unverified`, `verified` or `review_required`, including direct SQL or alternate application paths. The guard protects the historical record independently of API checks; reconsideration requires a separate new landing-zone record. Existing retirement metadata, verification fields and immutable verification snapshots remain preserved.
+
+
+### Database-enforced retired landing-zone record immutability
+
+Once an emergency landing-zone record is retired, the complete parent record is immutable at the database level. No later update may change its name, coordinates, access information, physical description, hazards, notes, verification fields or timestamps. This applies to direct SQL and alternate application paths, not only the API. The prior verification snapshots and retirement audit evidence remain available as historical records. If a location is reconsidered, create a separate new landing-zone record; do not rewrite the retired record.
