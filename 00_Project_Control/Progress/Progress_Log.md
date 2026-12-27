@@ -715,3 +715,14 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 53 deselected in 13.92s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required.
 - Next: add a database-level terminal-state guard so retired landing-zone records cannot be reactivated by direct or alternate database writes, preserving immutable lifecycle history.
+
+
+## 27 December 2026 — Emergency landing-zone database terminal guard validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-database-terminal-guard`; base: `feat/safety-emergency-landing-zone-retirement-terminal-guard`; draft PR #351.
+- Added PostgreSQL trigger `prevent_safety_landing_zone_retirement_reactivation()` on `safety_emergency_landing_zones`, rejecting any update that changes a retired record's verification status away from `retired` with SQLSTATE `23514` and constraint `ck_safety_landing_zone_retirement_terminal`.
+- Extended regression coverage to attempt direct SQL reactivation and verify the retired state and prior operator confirmation reference remain unchanged. API reverification remains rejected; review-required records remain eligible for evidence-backed reverification.
+- Migration `b7e4c9a2d610` applied successfully from `a6d9c2e4f180`.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified -q`.
+- Result: **1 passed, 53 deselected in 7.93s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Draft PR #351 remains open and unmerged. Green checkpoint accepted; no retest required.
