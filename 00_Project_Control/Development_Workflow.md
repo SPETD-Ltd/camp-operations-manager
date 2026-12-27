@@ -900,3 +900,19 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 8.14s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. PR #363 remains open, draft and unmerged; no CI run. Do not retest.
 - Next: continue evacuation-arrangement supersession capabilities with a read-only company-scoped chain overview that aggregates each chain's terminal arrangement and administrative currency, without implying provider availability. Stack on `feat/safety-evacuation-arrangement-supersession-terminal-currency`.
 - Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Active feature checkpoint — 28 December 2026 (supersession chain overview)
+
+- Previous green feature: `feat/safety-evacuation-arrangement-supersession-terminal-currency`, draft PR #363. Focused guarded test passed **1 passed, 57 deselected in 8.14s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-chain-overview`, stacked on the terminal-currency branch. Adds a read-only company-scoped `GET /supersession-chains` endpoint with optional deterministic `as_of` date. Each chain summary identifies its unique root and terminal arrangements, arrangement/link counts, full chronological lineage, and terminal administrative verification currency. Ambiguous components fail closed unless they resolve to exactly one root and one terminal. No migration required.
+- Regression extends the existing three-arrangement chain test to verify the overview summary and lineage. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge. Continue development-first.
+
+
+## Live handover checkpoint — 28 December 2026 (supersession chain overview validated)
+
+- Latest green feature: `feat/safety-evacuation-arrangement-supersession-chain-overview`, draft PR #364, stacked on `feat/safety-evacuation-arrangement-supersession-terminal-currency`. The read-only company-scoped `GET /supersession-chains` endpoint returns each connected chain once, with unique root and terminal arrangements, counts, full chronological immutable lineage, and terminal administrative verification currency evaluated on an optional `as_of` date. Ambiguous components fail closed. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 13.03s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. PR #364 remains open, draft and unmerged; no CI run. Do not retest.
+- Next: continue emergency evacuation arrangement governance with a focused read-only integrity/reconciliation view that identifies disconnected, malformed or inconsistent supersession records without implying live provider availability. Stack on `feat/safety-evacuation-arrangement-supersession-chain-overview`.
+- Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.

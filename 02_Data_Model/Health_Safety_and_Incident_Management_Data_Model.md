@@ -1711,3 +1711,8 @@ Supersession links are permanent historical relationships. PostgreSQL rejects UP
 ### Emergency evacuation arrangement supersession terminal status
 
 A read-only, company-scoped supersession-status view resolves the terminal arrangement for any record in a replacement chain. It returns the requested arrangement identifier, whether that record is terminal, the terminal arrangement's identity and current verification status/currency dates, and the immutable lineage used to resolve it. The terminal status is an administrative recordkeeping view only. A verified status and currency dates do not establish live provider availability, capacity, operational readiness or dispatch confirmation.
+
+
+### Emergency evacuation arrangement supersession chain overview
+
+A read-only, company-scoped chain overview lists each connected supersession component once, identifying its unique root arrangement, unique terminal replacement, arrangement and link counts, full chronological immutable lineage, and the terminal arrangement's administrative verification currency evaluated on an optional explicit date. Components that do not resolve to exactly one root and one terminal arrangement are reported as integrity conflicts rather than presented as valid chains. This overview is historical and administrative only; it does not establish provider availability, capacity, dispatch readiness or operational suitability.

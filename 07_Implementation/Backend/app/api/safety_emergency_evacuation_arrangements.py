@@ -22,6 +22,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementSupersessionCreate,
     SafetyEmergencyEvacuationArrangementSupersessionRead,
     SafetyEmergencyEvacuationArrangementSupersessionStatusRead,
+    SafetyEmergencyEvacuationArrangementSupersessionChainRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -620,3 +621,112 @@ def list_emergency_evacuation_arrangement_status(
             "availability_confirmed": False,
         })
     return result
+
+
+@router.get(
+    "/supersession-chains",
+    response_model=list[SafetyEmergencyEvacuationArrangementSupersessionChainRead],
+)
+def list_emergency_evacuation_arrangement_supersession_chains(
+    company_id: UUID,
+    as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """List complete company-scoped supersession chains and their terminal currency."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    evaluation_date = as_of or date.today()
+    arrangements = db.scalars(
+        select(SafetyEmergencyEvacuationArrangement).where(
+            SafetyEmergencyEvacuationArrangement.company_id == company_id,
+        ).order_by(
+            SafetyEmergencyEvacuationArrangement.arrangement_type,
+            SafetyEmergencyEvacuationArrangement.arrangement_name,
+            SafetyEmergencyEvacuationArrangement.id,
+        )
+    ).all()
+    arrangements_by_id = {record.id: record for record in arrangements}
+    links = db.scalars(
+        select(SafetyEmergencyEvacuationArrangementSupersession).where(
+            SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+        ).order_by(
+            SafetyEmergencyEvacuationArrangementSupersession.superseded_at,
+            SafetyEmergencyEvacuationArrangementSupersession.id,
+        )
+    ).all()
+
+    links_by_arrangement = {}
+    for link in links:
+        links_by_arrangement.setdefault(link.superseded_arrangement_id, []).append(link)
+        links_by_arrangement.setdefault(link.replacement_arrangement_id, []).append(link)
+
+    remaining = set(links_by_arrangement)
+    summaries = []
+    while remaining:
+        seed = min(remaining, key=str)
+        component = {seed}
+        component_links = {}
+        frontier = [seed]
+        while frontier:
+            current_id = frontier.pop()
+            for link in links_by_arrangement.get(current_id, []):
+                component_links[link.id] = link
+                for related_id in (link.superseded_arrangement_id, link.replacement_arrangement_id):
+                    if related_id not in component:
+                        component.add(related_id)
+                        frontier.append(related_id)
+        remaining -= component
+        superseded_ids = {link.superseded_arrangement_id for link in component_links.values()}
+        replacement_ids = {link.replacement_arrangement_id for link in component_links.values()}
+        roots = component - replacement_ids
+        terminals = component - superseded_ids
+        if len(roots) != 1 or len(terminals) != 1 or not component_links:
+            raise HTTPException(
+                status_code=409,
+                detail="A supersession component does not resolve to exactly one root and one terminal arrangement.",
+            )
+        root = arrangements_by_id.get(next(iter(roots)))
+        terminal = arrangements_by_id.get(next(iter(terminals)))
+        if root is None or terminal is None:
+            raise HTTPException(status_code=409, detail="Supersession component references a missing arrangement.")
+
+        if terminal.verification_status == "retired":
+            currency_status = "retired"
+        elif terminal.verification_status == "review_required":
+            currency_status = "review_required"
+        elif terminal.verification_status != "verified":
+            currency_status = "unverified"
+        elif terminal.valid_until is not None and terminal.valid_until < evaluation_date:
+            currency_status = "expired"
+        elif terminal.review_due_date is not None and terminal.review_due_date <= evaluation_date:
+            currency_status = "review_due"
+        elif terminal.valid_until is None and terminal.review_due_date is None:
+            currency_status = "undated"
+        else:
+            currency_status = "current"
+
+        ordered_lineage = sorted(
+            component_links.values(),
+            key=lambda link: (link.superseded_at, str(link.id)),
+        )
+        summaries.append(SafetyEmergencyEvacuationArrangementSupersessionChainRead(
+            root_arrangement_id=root.id,
+            root_arrangement_name=root.arrangement_name,
+            arrangement_type=root.arrangement_type,
+            terminal_arrangement_id=terminal.id,
+            terminal_arrangement_name=terminal.arrangement_name,
+            terminal_verification_status=terminal.verification_status,
+            terminal_currency_status=currency_status,
+            evaluated_on=evaluation_date,
+            terminal_verified_at=terminal.verified_at,
+            terminal_valid_until=terminal.valid_until,
+            terminal_review_due_date=terminal.review_due_date,
+            arrangement_count=len(component),
+            supersession_count=len(component_links),
+            lineage=ordered_lineage,
+        ))
+
+    return sorted(
+        summaries,
+        key=lambda item: (item.arrangement_type, item.root_arrangement_name, str(item.root_arrangement_id)),
+    )

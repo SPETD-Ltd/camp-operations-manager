@@ -4732,6 +4732,31 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         ]
         assert status_data["is_terminal_arrangement"] is (start_id == third_id)
 
+    chain_overview = client.get(
+        f"{base}/supersession-chains",
+        params={"as_of": date.today().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert chain_overview.status_code == 200, chain_overview.text
+    chain_rows = [
+        item for item in chain_overview.json()
+        if item["root_arrangement_id"] == old_id
+    ]
+    assert len(chain_rows) == 1
+    chain_summary = chain_rows[0]
+    assert chain_summary["root_arrangement_name"] == by_id[old_id]["arrangement_name"]
+    assert chain_summary["arrangement_type"] == "marine_transport"
+    assert chain_summary["terminal_arrangement_id"] == third_id
+    assert chain_summary["terminal_arrangement_name"] == by_id[third_id]["arrangement_name"]
+    assert chain_summary["terminal_verification_status"] == "verified"
+    assert chain_summary["terminal_currency_status"] == "current"
+    assert chain_summary["evaluated_on"] == date.today().isoformat()
+    assert chain_summary["arrangement_count"] == 3
+    assert chain_summary["supersession_count"] == 2
+    assert [item["id"] for item in chain_summary["lineage"]] == [
+        link["id"], second_link.json()["id"]
+    ]
+
     expired_status = client.get(
         f"{base}/{old_id}/supersession-status",
         params={"as_of": (date.today() + timedelta(days=61)).isoformat()},
