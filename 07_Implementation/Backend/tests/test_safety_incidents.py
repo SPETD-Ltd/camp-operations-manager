@@ -2956,10 +2956,13 @@ def test_safety_emergency_landing_zone_status_exposes_review_currency_without_cl
             {"company_id": company_id, "ids": [uuid.UUID(zone_id) for zone_id in zone_ids.values()]},
         )
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        # Bypass retention only while removing this test's isolated fixtures.
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(
             text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id AND id = ANY(:ids)"),
             {"company_id": company_id, "ids": [uuid.UUID(zone_id) for zone_id in zone_ids.values()]},
         )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.commit()
 
 
