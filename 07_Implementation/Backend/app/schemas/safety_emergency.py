@@ -363,6 +363,18 @@ class SafetyEmergencyEvacuationArrangementSupersessionChainRead(BaseModel):
     lineage: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionReconciliationRead(BaseModel):
+    """Read-only integrity findings for one connected supersession component."""
+    component_arrangement_ids: list[UUID]
+    supersession_ids: list[UUID]
+    arrangement_count: int
+    supersession_count: int
+    root_count: int
+    terminal_count: int
+    integrity_status: Literal["consistent", "issues_found"]
+    findings: list[str]
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime
