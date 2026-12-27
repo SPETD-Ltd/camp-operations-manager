@@ -8,12 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models.safety_emergency import SafetyEmergencyLandingZone
+from app.models.safety_emergency import SafetyEmergencyLandingZone, SafetyEmergencyLandingZoneVerificationEvent
 from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneCreate,
     SafetyEmergencyLandingZoneRead,
     SafetyEmergencyLandingZoneVerification,
     SafetyEmergencyLandingZoneStatusRead,
+    SafetyEmergencyLandingZoneVerificationEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -98,6 +99,16 @@ def verify_emergency_landing_zone(
     record.operator_confirmed_by = payload.operator_confirmed_by
     record.operator_confirmation_reference = payload.operator_confirmation_reference
     record.review_due_date = payload.review_due_date
+    db.add(SafetyEmergencyLandingZoneVerificationEvent(
+        company_id=company_id,
+        landing_zone_id=record.id,
+        verified_at=payload.verified_at,
+        verification_evidence=payload.verification_evidence,
+        operator_confirmed_by=payload.operator_confirmed_by,
+        operator_confirmation_reference=payload.operator_confirmation_reference,
+        review_due_date=payload.review_due_date,
+        recorded_by_user_id=auth.user.id,
+    ))
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety.emergency_landing_zone.verified",
@@ -116,6 +127,34 @@ def verify_emergency_landing_zone(
     except Exception:
         db.rollback()
         raise
+
+
+
+@router.get("/{landing_zone_id}/verification-history", response_model=list[SafetyEmergencyLandingZoneVerificationEventRead])
+def list_emergency_landing_zone_verification_history(
+    company_id: UUID,
+    landing_zone_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return immutable verification snapshots, not present operational availability."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    zone = db.scalar(select(SafetyEmergencyLandingZone.id).where(
+        SafetyEmergencyLandingZone.id == landing_zone_id,
+        SafetyEmergencyLandingZone.company_id == company_id,
+    ))
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Emergency landing zone not found.")
+    return list(db.scalars(
+        select(SafetyEmergencyLandingZoneVerificationEvent).where(
+            SafetyEmergencyLandingZoneVerificationEvent.company_id == company_id,
+            SafetyEmergencyLandingZoneVerificationEvent.landing_zone_id == landing_zone_id,
+        ).order_by(
+            SafetyEmergencyLandingZoneVerificationEvent.verified_at,
+            SafetyEmergencyLandingZoneVerificationEvent.created_at,
+            SafetyEmergencyLandingZoneVerificationEvent.id,
+        )
+    ).all())
 
 
 

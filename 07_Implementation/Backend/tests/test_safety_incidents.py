@@ -2892,6 +2892,9 @@ def test_safety_emergency_landing_zones_require_operator_confirmation_and_do_not
     assert verified.json()["operator_confirmed_by"] == "Test helicopter operator representative"
 
     with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"), {"id": uuid.UUID(landing_zone_id)})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": uuid.UUID(landing_zone_id)})
         db.commit()
 
@@ -2947,6 +2950,12 @@ def test_safety_emergency_landing_zone_status_exposes_review_currency_without_cl
     assert all(by_id[zone_id]["as_of_date"] == today.isoformat() for zone_id in zone_ids.values())
 
     with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE company_id = :company_id AND landing_zone_id = ANY(:ids)"),
+            {"company_id": company_id, "ids": [uuid.UUID(zone_id) for zone_id in zone_ids.values()]},
+        )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
         db.execute(
             text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id AND id = ANY(:ids)"),
             {"company_id": company_id, "ids": [uuid.UUID(zone_id) for zone_id in zone_ids.values()]},
@@ -3831,4 +3840,88 @@ def test_safety_emergency_response_procedure_supersession_links_approved_version
             DELETE FROM safety_emergency_response_procedures
             WHERE company_id = :company_id AND id IN (:old_id, :replacement_id)
         """), {"company_id": company_id, "old_id": old_id, "replacement_id": replacement_id})
+        db.commit()
+
+
+def test_safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+    created = client.post(base, json={
+        "location_name": f"Verification history test {uuid.uuid4().hex[:8]}",
+        "notes": "Test record only. No operational availability is implied.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    landing_zone_id = created.json()["id"]
+
+    first_at = datetime.now(timezone.utc) - timedelta(days=30)
+    second_at = datetime.now(timezone.utc) - timedelta(days=1)
+    first_payload = {
+        "verified_at": first_at.isoformat(),
+        "verification_evidence": "First test inspection evidence, retained as an immutable snapshot.",
+        "operator_confirmed_by": "First test operator representative",
+        "operator_confirmation_reference": "TEST-LZ-HISTORY-001",
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }
+    second_payload = {
+        "verified_at": second_at.isoformat(),
+        "verification_evidence": "Second test inspection evidence, superseding current verification only.",
+        "operator_confirmed_by": "Second test operator representative",
+        "operator_confirmation_reference": "TEST-LZ-HISTORY-002",
+        "review_due_date": (date.today() + timedelta(days=90)).isoformat(),
+    }
+
+    first = client.post(f"{base}/{landing_zone_id}/verify", json=first_payload, headers=api_context["headers"])
+    assert first.status_code == 200, first.text
+    second = client.post(f"{base}/{landing_zone_id}/verify", json=second_payload, headers=api_context["headers"])
+    assert second.status_code == 200, second.text
+    assert second.json()["verification_evidence"] == second_payload["verification_evidence"]
+    assert second.json()["operator_confirmed_by"] == second_payload["operator_confirmed_by"]
+    assert second.json()["operator_confirmation_reference"] == second_payload["operator_confirmation_reference"]
+    assert second.json()["verified_by_user_id"] == api_context["user_id"]
+
+    history_response = client.get(
+        f"{base}/{landing_zone_id}/verification-history",
+        headers=api_context["headers"],
+    )
+    assert history_response.status_code == 200, history_response.text
+    history = history_response.json()
+    assert len(history) == 2
+    assert [item["verification_evidence"] for item in history] == [
+        first_payload["verification_evidence"], second_payload["verification_evidence"],
+    ]
+    assert [item["operator_confirmed_by"] for item in history] == [
+        first_payload["operator_confirmed_by"], second_payload["operator_confirmed_by"],
+    ]
+    assert [item["operator_confirmation_reference"] for item in history] == [
+        first_payload["operator_confirmation_reference"], second_payload["operator_confirmation_reference"],
+    ]
+    assert [item["recorded_by_user_id"] for item in history] == [
+        api_context["user_id"], api_context["user_id"],
+    ]
+    assert [datetime.fromisoformat(item["verified_at"].replace("Z", "+00:00")) for item in history] == [first_at, second_at]
+    event_id = history[0]["id"]
+
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("UPDATE safety_emergency_landing_zone_verification_events SET verification_evidence = 'rewritten' WHERE id = :id"),
+                {"id": uuid.UUID(event_id)},
+            )
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE id = :id"),
+                {"id": uuid.UUID(event_id)},
+            )
+        db.rollback()
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"),
+            {"id": uuid.UUID(landing_zone_id)},
+        )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"),
+            {"id": uuid.UUID(landing_zone_id)},
+        )
         db.commit()

@@ -655,3 +655,27 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_status_exposes_review_currency_without_claiming_availability -q` — **1 passed, 48 deselected in 9.08s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required. Green checkpoint accepted; do not retest.
 - Draft PR to be opened against `feat/safety-emergency-procedure-version-supersession`; keep it open and unmerged.
 - Next: continue DM-008 landing-zone verification lifecycle coverage. Preserve prior verification evidence and actor attribution when verification is renewed or superseded; maintain explicit separation between recorded operator suitability confirmation and present operational availability. Do not infer safe landing, access, weather suitability or dispatch readiness from coordinates or historical verification.
+
+
+## Current feature handover — 27 December 2026
+
+- Branch: `feat/safety-emergency-landing-zone-verification-history`; base: `feat/safety-emergency-landing-zone-verification-currency`.
+- Implementation adds append-only, company-scoped snapshots for every successful landing-zone verification and a chronological read-only history endpoint. Each snapshot retains verification timestamp, evidence, operator representative/reference, review due date and authenticated recording member. Current state updates and history append occur in the same transaction.
+- Migration: `a6d9c2e4f180`; its Alembic parents are `9f6c2a8d1e40` and `7c4e1a9d2b60` so the procedure and landing-zone tables both exist before upgrade.
+- Focused validation: first run `set -a && source .env.test && set +a && APP_ENV=development alembic upgrade heads`; then run `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only -q`.
+- Keep historical evidence immutable. Do not infer current landing suitability, access, weather suitability, aircraft availability or dispatch readiness from recorded verification history. No CI or merge.
+
+
+### Most recently completed feature — 27 December 2026
+
+- Branch: `feat/safety-emergency-landing-zone-verification-history`
+- Base: `feat/safety-emergency-landing-zone-verification-currency`
+- Migration: `a6d9c2e4f180` (both parents applied successfully).
+- Validation: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only -q` — **1 passed, 49 deselected in 7.81s**. Database safety check passed for `camp_operations_test` / `campops_test` on `127.0.0.1:5433`.
+- Draft PR: [#346 — Preserve emergency landing-zone verification history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/346), targeting `feat/safety-emergency-landing-zone-verification-currency`; open, draft and unmerged.
+
+### Current feature
+
+- Next branch: `feat/safety-emergency-landing-zone-review-events`
+- Base: `feat/safety-emergency-landing-zone-verification-history`
+- Scope: evidence-backed management actions to mark a landing zone review-required or retire it, preserving immutable verification history and explicitly avoiding any implication that a verified record is currently available or operationally suitable.

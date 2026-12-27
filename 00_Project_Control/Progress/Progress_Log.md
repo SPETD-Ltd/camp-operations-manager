@@ -626,3 +626,23 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 48 deselected in 9.08s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency landing-zone verification history (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-verification-history`; base: `feat/safety-emergency-landing-zone-verification-currency`.
+- Added append-only, company-scoped verification snapshots for each successful landing-zone verification. Each snapshot preserves timestamp, evidence, operator representative and reference, review due date, and authenticated recording member. Reverification updates current state and appends history atomically.
+- Added a chronological, read-only verification-history endpoint, same-company parent/member constraints, and database-level UPDATE/DELETE protection.
+- Migration: `a6d9c2e4f180`, dependent on both landing-zone creation migration `7c4e1a9d2b60` and procedure supersession migration `9f6c2a8d1e40`.
+- Focused guarded local migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Emergency landing-zone verification history validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-verification-history`; base: `feat/safety-emergency-landing-zone-verification-currency`; draft PR #346.
+- Added immutable, company-scoped verification snapshots, authenticated recorder attribution, chronological history retrieval and database-level UPDATE/DELETE protection. Reverification appends a new snapshot atomically with the current-state update.
+- Migration `a6d9c2e4f180` applied successfully from both declared parents (`9f6c2a8d1e40` and `7c4e1a9d2b60`).
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only -q`.
+- Result: **1 passed, 49 deselected in 7.81s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Draft PR #346 remains open and unmerged. Green checkpoint accepted; no retest required.

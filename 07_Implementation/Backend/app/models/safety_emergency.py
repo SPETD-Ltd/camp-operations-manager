@@ -95,6 +95,7 @@ class SafetyEmergencyLandingZone(TimestampMixin, Base):
         ),
         Index("ix_safety_landing_zone_company_status", "company_id", "verification_status"),
         Index("ix_safety_landing_zone_company_name", "company_id", "location_name"),
+        UniqueConstraint("id", "company_id", name="uq_safety_landing_zone_id_company"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -114,6 +115,37 @@ class SafetyEmergencyLandingZone(TimestampMixin, Base):
     review_due_date: Mapped[date | None] = mapped_column(Date)
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
+
+class SafetyEmergencyLandingZoneVerificationEvent(TimestampMixin, Base):
+    """Immutable snapshot of each evidence-backed landing-zone verification."""
+
+    __tablename__ = "safety_emergency_landing_zone_verification_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["landing_zone_id", "company_id"],
+            ["safety_emergency_landing_zones.id", "safety_emergency_landing_zones.company_id"],
+            name="fk_safety_landing_zone_verification_event_zone",
+        ),
+        ForeignKeyConstraint(
+            ["recorded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_landing_zone_verification_event_actor",
+        ),
+        Index("ix_safety_landing_zone_verification_event_company_zone_time",
+              "company_id", "landing_zone_id", "verified_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    landing_zone_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    verification_evidence: Mapped[str] = mapped_column(Text, nullable=False)
+    operator_confirmed_by: Mapped[str] = mapped_column(String(200), nullable=False)
+    operator_confirmation_reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    review_due_date: Mapped[date | None] = mapped_column(Date)
+    recorded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
 class SafetyEmergencyEvacuationArrangement(TimestampMixin, Base):
