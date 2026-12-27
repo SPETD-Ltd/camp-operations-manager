@@ -1441,3 +1441,8 @@ The procedure register exposes a controlled supersession action only when a sepa
 ### Emergency landing-zone verification history
 
 The landing-zone detail view provides a read-only chronological verification-history panel. Each entry shows the recorded verification time, authenticated staff member, operator representative, operator confirmation reference, review due date and supporting evidence. Reverification creates a new history entry while the current summary displays the latest recorded verification. Earlier entries must remain visible and uneditable. Keep coordinate presence, recorded operator suitability confirmation and present operational availability distinct; the interface must never infer safe landing, access, weather suitability, aircraft availability or dispatch readiness from a historical verification.
+
+
+### Emergency landing-zone review-required action
+
+The landing-zone detail view provides an authorised management action to mark a currently verified record as requiring review. The action requires the timestamp, reason, supporting evidence and durable reference, and the resulting status must be prominent. Preserve the previous verification details and read-only verification timeline. Display the record as requiring reassessment, not as currently verified or available; this status change does not itself determine present site safety, access, weather suitability or aircraft availability.
