@@ -726,3 +726,22 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified -q`.
 - Result: **1 passed, 53 deselected in 7.93s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR #351 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Retired emergency landing-zone record immutability (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-retired-record-immutability`; base: `feat/safety-emergency-landing-zone-database-terminal-guard`.
+- Added a database trigger to reject every UPDATE against an already retired landing-zone record, preventing changes to its operational description, coordinates, notes, verification fields or timestamps through direct SQL or alternate write paths. Existing retirement and verification evidence remains historical and intact.
+- Extended the terminal-retirement regression test to attempt a direct SQL edit of the retired location name and confirm the original value and verification reference remain unchanged.
+- Migration: `c9a4e2d7b610`, down revision `b7e4c9a2d610`.
+- Focused guarded local migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Retired emergency landing-zone record immutability validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-retired-record-immutability`; base: `feat/safety-emergency-landing-zone-database-terminal-guard`; draft PR #352.
+- Migration `c9a4e2d7b610` applied successfully from `b7e4c9a2d610`. A PostgreSQL BEFORE UPDATE trigger now rejects every update to an already retired landing-zone record, including operational details, coordinates, notes, verification fields and timestamps.
+- Extended the focused regression to attempt direct SQL edits to both verification status and the retired location name, confirming the record and historical verification reference remain unchanged.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified -q` — **1 passed, 53 deselected in 7.82s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. Draft PR #352 remains open, draft and unmerged. Green checkpoint accepted; do not retest.
+- Next: add an explicit database-level DELETE guard for retired emergency landing-zone records, so the terminal historical record itself cannot be removed through direct SQL or alternate write paths. Preserve the existing immutable verification and lifecycle evidence.
