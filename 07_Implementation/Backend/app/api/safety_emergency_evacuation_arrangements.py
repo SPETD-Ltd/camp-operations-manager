@@ -827,6 +827,177 @@ def reconcile_emergency_evacuation_arrangement_supersession_record(
 
 
 @router.get(
+    "/supersession-register",
+)
+def list_emergency_evacuation_arrangement_supersession_register(
+    company_id: UUID,
+    as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    response: Response = None,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """List every company arrangement once with its supersession integrity context."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    evaluation_date = as_of or date.today()
+    arrangements = db.scalars(
+        select(SafetyEmergencyEvacuationArrangement).where(
+            SafetyEmergencyEvacuationArrangement.company_id == company_id,
+        ).order_by(
+            SafetyEmergencyEvacuationArrangement.arrangement_type,
+            SafetyEmergencyEvacuationArrangement.arrangement_name,
+            SafetyEmergencyEvacuationArrangement.id,
+        )
+    ).all()
+    arrangements_by_id = {record.id: record for record in arrangements}
+    links = db.scalars(
+        select(SafetyEmergencyEvacuationArrangementSupersession).where(
+            SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+        ).order_by(
+            SafetyEmergencyEvacuationArrangementSupersession.superseded_at,
+            SafetyEmergencyEvacuationArrangementSupersession.id,
+        )
+    ).all()
+
+    links_by_arrangement = {}
+    for link in links:
+        links_by_arrangement.setdefault(link.superseded_arrangement_id, []).append(link)
+        links_by_arrangement.setdefault(link.replacement_arrangement_id, []).append(link)
+
+    components = {}
+    remaining = set(links_by_arrangement)
+    while remaining:
+        seed = min(remaining, key=str)
+        component_ids = {seed}
+        component_links = {}
+        frontier = [seed]
+        while frontier:
+            current_id = frontier.pop()
+            for link in links_by_arrangement.get(current_id, []):
+                component_links[link.id] = link
+                for related_id in (link.superseded_arrangement_id, link.replacement_arrangement_id):
+                    if related_id not in component_ids:
+                        component_ids.add(related_id)
+                        frontier.append(related_id)
+        remaining -= component_ids
+        superseded_ids = {link.superseded_arrangement_id for link in component_links.values()}
+        replacement_ids = {link.replacement_arrangement_id for link in component_links.values()}
+        roots = component_ids - replacement_ids
+        terminals = component_ids - superseded_ids
+        findings = set()
+        if len(roots) != 1:
+            findings.add("root_count_not_one")
+        if len(terminals) != 1:
+            findings.add("terminal_count_not_one")
+        for related_id in component_ids:
+            if related_id not in arrangements_by_id:
+                findings.add("arrangement_reference_missing")
+        links_by_prior = {}
+        for link in component_links.values():
+            links_by_prior.setdefault(link.superseded_arrangement_id, []).append(link)
+            prior = arrangements_by_id.get(link.superseded_arrangement_id)
+            replacement = arrangements_by_id.get(link.replacement_arrangement_id)
+            if prior is not None and prior.verification_status != "retired":
+                findings.add("prior_arrangement_not_retired")
+            if replacement is not None:
+                if replacement.verification_status != "verified":
+                    findings.add("replacement_arrangement_not_verified")
+                if prior is not None and replacement.arrangement_type != prior.arrangement_type:
+                    findings.add("arrangement_type_mismatch")
+                if replacement.verified_at is None or replacement.verified_at > link.superseded_at:
+                    findings.add("replacement_verification_after_supersession")
+        for link in component_links.values():
+            for next_link in links_by_prior.get(link.replacement_arrangement_id, []):
+                if next_link.superseded_at <= link.superseded_at:
+                    findings.add("supersession_chronology_invalid")
+
+        terminal = arrangements_by_id.get(next(iter(terminals))) if len(terminals) == 1 else None
+        if terminal is None:
+            terminal_currency = None
+        elif terminal.verification_status == "retired":
+            terminal_currency = "retired"
+        elif terminal.verification_status == "review_required":
+            terminal_currency = "review_required"
+        elif terminal.verification_status != "verified":
+            terminal_currency = "unverified"
+        elif terminal.valid_until is not None and terminal.valid_until < evaluation_date:
+            terminal_currency = "expired"
+        elif terminal.review_due_date is not None and terminal.review_due_date <= evaluation_date:
+            terminal_currency = "review_due"
+        elif terminal.valid_until is None and terminal.review_due_date is None:
+            terminal_currency = "undated"
+        else:
+            terminal_currency = "current"
+
+        component = {
+            "component_arrangement_ids": sorted(component_ids, key=str),
+            "supersession_ids": sorted(component_links, key=str),
+            "root_arrangement_ids": sorted(roots, key=str),
+            "terminal_arrangement_ids": sorted(terminals, key=str),
+            "root_count": len(roots),
+            "terminal_count": len(terminals),
+            "integrity_status": "issues_found" if findings else "consistent",
+            "findings": sorted(findings),
+            "terminal_arrangement_id": terminal.id if terminal else None,
+            "terminal_arrangement_name": terminal.arrangement_name if terminal else None,
+            "terminal_verification_status": terminal.verification_status if terminal else None,
+            "terminal_currency_status": terminal_currency,
+        }
+        for related_id in component_ids:
+            components[related_id] = component
+
+    rows = []
+    for record in arrangements:
+        component = components.get(record.id)
+        if component is None:
+            component = {
+                "component_arrangement_ids": [record.id],
+                "supersession_ids": [],
+                "root_arrangement_ids": [record.id],
+                "terminal_arrangement_ids": [record.id],
+                "root_count": 1,
+                "terminal_count": 1,
+                "integrity_status": "not_linked",
+                "findings": [],
+                "terminal_arrangement_id": record.id,
+                "terminal_arrangement_name": record.arrangement_name,
+                "terminal_verification_status": record.verification_status,
+                "terminal_currency_status": None,
+            }
+            if record.verification_status == "retired":
+                component["terminal_currency_status"] = "retired"
+            elif record.verification_status == "review_required":
+                component["terminal_currency_status"] = "review_required"
+            elif record.verification_status != "verified":
+                component["terminal_currency_status"] = "unverified"
+            elif record.valid_until is not None and record.valid_until < evaluation_date:
+                component["terminal_currency_status"] = "expired"
+            elif record.review_due_date is not None and record.review_due_date <= evaluation_date:
+                component["terminal_currency_status"] = "review_due"
+            elif record.valid_until is None and record.review_due_date is None:
+                component["terminal_currency_status"] = "undated"
+            else:
+                component["terminal_currency_status"] = "current"
+        rows.append({
+            "arrangement_id": record.id,
+            "arrangement_name": record.arrangement_name,
+            "arrangement_type": record.arrangement_type,
+            "verification_status": record.verification_status,
+            "verified_at": record.verified_at,
+            "valid_until": record.valid_until,
+            "review_due_date": record.review_due_date,
+            "evaluated_on": evaluation_date,
+            **component,
+        })
+
+    response.headers["X-Total-Count"] = str(len(rows))
+    response.headers["X-Page-Limit"] = str(limit)
+    response.headers["X-Page-Offset"] = str(offset)
+    return rows[offset:offset + limit]
+
+
+@router.get(
     "/supersession-chains",
     response_model=list[SafetyEmergencyEvacuationArrangementSupersessionChainRead],
 )
