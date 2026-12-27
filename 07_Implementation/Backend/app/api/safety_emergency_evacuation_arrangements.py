@@ -24,6 +24,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementSupersessionStatusRead,
     SafetyEmergencyEvacuationArrangementSupersessionChainRead,
     SafetyEmergencyEvacuationArrangementSupersessionReconciliationRead,
+    SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -720,6 +721,108 @@ def reconcile_emergency_evacuation_arrangement_supersession(
     return sorted(
         reports,
         key=lambda item: tuple(str(value) for value in item.component_arrangement_ids),
+    )
+
+
+@router.get(
+    "/{arrangement_id}/supersession-reconciliation",
+    response_model=SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead,
+)
+def reconcile_emergency_evacuation_arrangement_supersession_record(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return the selected arrangement's connected supersession integrity context."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    arrangement = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if arrangement is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+
+    arrangements = db.scalars(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    )).all()
+    arrangements_by_id = {record.id: record for record in arrangements}
+    links = db.scalars(select(SafetyEmergencyEvacuationArrangementSupersession).where(
+        SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+    ).order_by(
+        SafetyEmergencyEvacuationArrangementSupersession.superseded_at,
+        SafetyEmergencyEvacuationArrangementSupersession.id,
+    )).all()
+    links_by_arrangement = {}
+    for link in links:
+        links_by_arrangement.setdefault(link.superseded_arrangement_id, []).append(link)
+        links_by_arrangement.setdefault(link.replacement_arrangement_id, []).append(link)
+
+    component_ids = {arrangement_id}
+    component_links = {}
+    frontier = [arrangement_id]
+    while frontier:
+        current_id = frontier.pop()
+        for link in links_by_arrangement.get(current_id, []):
+            component_links[link.id] = link
+            for related_id in (link.superseded_arrangement_id, link.replacement_arrangement_id):
+                if related_id not in component_ids:
+                    component_ids.add(related_id)
+                    frontier.append(related_id)
+
+    superseded_ids = {link.superseded_arrangement_id for link in component_links.values()}
+    replacement_ids = {link.replacement_arrangement_id for link in component_links.values()}
+    roots = component_ids - replacement_ids
+    terminals = component_ids - superseded_ids
+    findings = set()
+    if component_links and len(roots) != 1:
+        findings.add("root_count_not_one")
+    if component_links and len(terminals) != 1:
+        findings.add("terminal_count_not_one")
+    for related_id in component_ids:
+        if related_id not in arrangements_by_id:
+            findings.add("arrangement_reference_missing")
+
+    links_by_prior = {}
+    for link in component_links.values():
+        links_by_prior.setdefault(link.superseded_arrangement_id, []).append(link)
+        prior = arrangements_by_id.get(link.superseded_arrangement_id)
+        replacement = arrangements_by_id.get(link.replacement_arrangement_id)
+        if prior is not None and prior.verification_status != "retired":
+            findings.add("prior_arrangement_not_retired")
+        if replacement is not None:
+            if replacement.verification_status != "verified":
+                findings.add("replacement_arrangement_not_verified")
+            if prior is not None and replacement.arrangement_type != prior.arrangement_type:
+                findings.add("arrangement_type_mismatch")
+            if replacement.verified_at is None or replacement.verified_at > link.superseded_at:
+                findings.add("replacement_verification_after_supersession")
+    for link in component_links.values():
+        for next_link in links_by_prior.get(link.replacement_arrangement_id, []):
+            if next_link.superseded_at <= link.superseded_at:
+                findings.add("supersession_chronology_invalid")
+
+    incoming = sorted(
+        (link for link in component_links.values() if link.replacement_arrangement_id == arrangement_id),
+        key=lambda link: (link.superseded_at, str(link.id)),
+    )
+    outgoing = sorted(
+        (link for link in component_links.values() if link.superseded_arrangement_id == arrangement_id),
+        key=lambda link: (link.superseded_at, str(link.id)),
+    )
+    return SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead(
+        arrangement_id=arrangement.id,
+        arrangement_name=arrangement.arrangement_name,
+        arrangement_type=arrangement.arrangement_type,
+        verification_status=arrangement.verification_status,
+        component_arrangement_ids=sorted(component_ids, key=str),
+        supersession_ids=sorted(component_links, key=str),
+        root_count=len(roots) if component_links else 1,
+        terminal_count=len(terminals) if component_links else 1,
+        integrity_status="issues_found" if findings else ("consistent" if component_links else "not_linked"),
+        findings=sorted(findings),
+        incoming_links=incoming,
+        outgoing_links=outgoing,
     )
 
 
