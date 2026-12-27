@@ -1631,3 +1631,10 @@ Each successful landing-zone verification appends an immutable company-scoped sn
 ### Emergency landing-zone review-required action
 
 A currently verified landing zone can be moved to `review_required` through an authenticated management action requiring a timezone-aware timestamp, reason, supporting evidence and durable reference. The action preserves the existing verification fields and immutable verification-history snapshots, and records the transition in the company audit log. Unverified, already review-required and retired records cannot use this transition. The status change withdraws the current verification claim; it does not establish whether the location is presently safe, accessible or available.
+
+
+### Emergency landing-zone retirement action
+
+A verified or review-required landing zone can be explicitly retired through an authenticated, company-scoped management action. Retirement requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and supplied evidence in the audit log. Unverified and already retired records cannot be retired through this action, and repeated retirement is rejected.
+
+Retirement changes the current status to `retired` while preserving prior verification fields and immutable verification-history snapshots. The status projection no longer presents operator suitability confirmation as current and continues to report live availability as unconfirmed. Retirement does not delete historical evidence or establish that another landing zone is available.
