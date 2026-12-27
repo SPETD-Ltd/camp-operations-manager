@@ -846,3 +846,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a read-only, company-scoped chronological lifecycle-history endpoint combining immutable provider-verification snapshots with audited creation, review-required and retirement events. Verification entries retain provider-supplied verification time separately from the database recording timestamp used for timeline chronology.
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_lifecycle_history_combines_verification_and_audit_events -q` — **1 passed, 56 deselected in 8.36s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. PR #358 remains open, draft and unmerged. No CI run.
+
+
+## 27 December 2026 — Emergency evacuation arrangement supersession (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-linkage`; base: `feat/safety-evacuation-arrangement-lifecycle-history`; draft PR #359.
+- Added an authenticated, company-scoped supersession action and immutable link between a prior verified/review-required arrangement and a separately verified replacement of the same arrangement type. The prior record is retired in the same transaction as the supersession link and audit event. Each prior arrangement may be superseded only once.
+- Added a read-only supersession-history endpoint for both linked records and included the superseded event in lifecycle history. Added a PostgreSQL append-only trigger, composite company-scoped foreign keys, chronology/evidence validation, regression coverage and data-model/interface documentation.
+- Migration `b6e2d9a4c710` (down revision `a2d9c6e4f810`). Focused guarded migration upgrade and regression test pending.
