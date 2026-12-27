@@ -4800,14 +4800,6 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         "activation_instructions": "Call the test provider contact.",
     }, headers=api_context["headers"])
     assert guard_verification.status_code == 200, guard_verification.text
-    guard_retirement = client.post(f"{base}/{guard_prior_id}/retire", json={
-        "retired_at": (now + timedelta(minutes=4)).isoformat(),
-        "reason": "Retired to exercise database-level supersession validation.",
-        "evidence": "Test-only retirement evidence.",
-        "reference": "TEST-ARR-GUARD-PRIOR-RETIREMENT",
-    }, headers=api_context["headers"])
-    assert guard_retirement.status_code == 200, guard_retirement.text
-
     fork_link = client.post(f"{base}/{guard_prior_id}/supersede", json={
         "replacement_arrangement_id": third_id,
         "superseded_at": (now + timedelta(minutes=5)).isoformat(),
