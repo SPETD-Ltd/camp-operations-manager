@@ -4179,10 +4179,14 @@ def test_safety_emergency_landing_zone_retirement_is_terminal_and_review_require
             {"company_id": company_id, "ids": ids},
         )
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        # Retired records are retained in normal operation; bypass the trigger
+        # only to remove isolated fixtures created by this test.
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(
             text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id AND id = ANY(:ids)"),
             {"company_id": company_id, "ids": ids},
         )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.commit()
 
 
