@@ -1663,3 +1663,9 @@ Once an emergency landing-zone record is retired, the complete parent record is 
 ### Database-enforced retired landing-zone deletion protection
 
 A retired emergency landing-zone record cannot be deleted at the database level. A BEFORE DELETE guard rejects deletion through direct SQL or alternate application paths, preserving the retired parent record alongside its immutable verification snapshots and lifecycle evidence. The record remains a permanent historical reference; any reconsideration requires a separate new landing-zone record.
+
+
+### Emergency evacuation arrangement verification history
+
+Each successful provider-backed verification appends an immutable, company-scoped snapshot containing the verification timestamp, verification evidence, provider name, service or contract reference, provider representative, provider confirmation reference, activation instructions, validity date, review due date and authenticated recorder. Reverification appends a new snapshot in the same transaction as the current arrangement update; it does not replace earlier provider-confirmation evidence. The read-only history endpoint returns snapshots in recorded verification order and is company-scoped. Database constraints bind each snapshot to its arrangement and recorder within the same company, while database triggers reject snapshot updates and deletion. Historical confirmation does not establish present provider availability, dispatch capacity or live service readiness.
+
