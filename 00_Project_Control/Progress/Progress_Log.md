@@ -798,3 +798,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. PR #355 remains open, draft and unmerged. No CI run.
 - Next: add an evidence-backed retirement action for evacuation arrangements, then enforce terminal retention so retired provider arrangements cannot be reverified, edited or deleted through alternate database write paths.
 
+## 27 December 2026 — Emergency evacuation arrangement retirement (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-retirement`; base: `feat/safety-evacuation-arrangement-review-required-action`.
+- Added an authenticated, company-scoped retirement action for verified or review-required evacuation arrangements. Retirement requires a timezone-aware timestamp, reason, evidence and durable reference; records the exact prior status and provider-verification context in the audit trail; and preserves current verification fields and immutable provider-verification snapshots.
+- The verification endpoint now rejects attempts to reverify a retired arrangement with HTTP 409. Reconsideration requires a separate arrangement record.
+- Added focused regression coverage for unverified-state rejection, timezone validation, preservation of verification evidence, duplicate retirement rejection, blocked reverification and retained verification history. No migration required.
+- Focused guarded local validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q`.
+
