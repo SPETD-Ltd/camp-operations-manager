@@ -298,6 +298,24 @@ class SafetyEmergencyEvacuationArrangementRead(BaseModel):
     notes: str | None
 
 
+class SafetyEmergencyEvacuationArrangementVerificationEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    company_id: UUID
+    arrangement_id: UUID
+    verified_at: datetime
+    verification_evidence: str
+    provider_name: str
+    service_or_contract_reference: str
+    provider_confirmed_by: str
+    provider_confirmation_reference: str
+    activation_instructions: str
+    valid_until: date | None
+    review_due_date: date | None
+    recorded_by_user_id: UUID
+    created_at: datetime
+
+
 class SafetyEmergencyResponseProcedureCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     procedure_type: Literal["fire", "tsunami", "medical_emergency", "evacuation", "communications_failure", "severe_weather", "security", "other"]
