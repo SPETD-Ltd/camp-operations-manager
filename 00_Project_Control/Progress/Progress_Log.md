@@ -1014,3 +1014,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the existing supersession regression to cover unverified-only, issues-only, combined unlinked/unverified filtering, and invalid filter rejection. Updated data model and interface design.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Company-wide evacuation supersession register summary (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-register-summary`; base: `feat/safety-evacuation-arrangement-supersession-register-filters`.
+- Added read-only `GET /supersession-register-summary`, aggregating the complete company-scoped register with deterministic `as_of` evaluation. Reports arrangement count, distinct supersession-component count, linked-arrangement count, and counts by integrity status, verification status, and terminal administrative currency. Aggregation pages through the complete register, not just the first 500 rows. No migration required.
+- Extended the existing supersession regression to reconcile summary totals against the full register and assert populated status categories.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
