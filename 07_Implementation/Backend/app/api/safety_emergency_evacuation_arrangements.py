@@ -14,6 +14,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementRead,
     SafetyEmergencyEvacuationArrangementVerification,
     SafetyEmergencyEvacuationArrangementReviewRequired,
+    SafetyEmergencyEvacuationArrangementRetirement,
     SafetyEmergencyEvacuationArrangementStatusRead,
     SafetyEmergencyEvacuationArrangementVerificationEventRead,
 )
@@ -151,6 +152,51 @@ def mark_emergency_evacuation_arrangement_review_required(
         raise
 
 
+@router.post("/{arrangement_id}/retire", response_model=SafetyEmergencyEvacuationArrangementRead)
+def retire_emergency_evacuation_arrangement(
+    company_id: UUID,
+    arrangement_id: UUID,
+    payload: SafetyEmergencyEvacuationArrangementRetirement,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Retire an arrangement while retaining its provider and verification history."""
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+    if record.verification_status not in {"verified", "review_required"}:
+        raise HTTPException(status_code=409, detail="Only verified or review-required arrangements can be retired.")
+    previous_verification_status = record.verification_status
+    record.verification_status = "retired"
+    record_audit_event(
+        db, actor_user_id=auth.user.id, company_id=company_id,
+        action="safety.emergency_evacuation_arrangement.retired",
+        entity_type="safety_emergency_evacuation_arrangement", entity_id=record.id,
+        details={
+            "retired_at": payload.retired_at.isoformat(),
+            "reason": payload.reason,
+            "evidence": payload.evidence,
+            "reference": payload.reference,
+            "previous_verification_status": previous_verification_status,
+            "previous_verified_at": record.verified_at.isoformat() if record.verified_at else None,
+            "previous_provider_confirmation_reference": record.provider_confirmation_reference,
+        },
+        ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+    )
+    try:
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
+
+
 @router.post("/{arrangement_id}/verify", response_model=SafetyEmergencyEvacuationArrangementRead)
 def verify_emergency_evacuation_arrangement(
     company_id: UUID,
@@ -167,6 +213,8 @@ def verify_emergency_evacuation_arrangement(
     ).with_for_update())
     if record is None:
         raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+    if record.verification_status == "retired":
+        raise HTTPException(status_code=409, detail="Retired emergency evacuation arrangements cannot be reverified.")
     record.provider_name = payload.provider_name
     record.service_or_contract_reference = payload.service_or_contract_reference
     record.provider_confirmed_by = payload.provider_confirmed_by

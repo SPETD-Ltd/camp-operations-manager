@@ -1481,3 +1481,7 @@ For a currently verified evacuation arrangement, provide a review-required actio
 
 For a currently verified emergency evacuation arrangement, authorised safety managers can record a review-required transition with event time, reason, evidence and a durable reference. The interface must show the current status as review-required while retaining access to the prior provider confirmation and immutable verification history. Reverification requires fresh provider confirmation and creates a new history entry. Do not present a review-required record as verified currency or infer live provider availability, capacity or response readiness. Repeated review-required actions are unavailable until a new verification has occurred.
 
+### Emergency evacuation arrangement retirement workflow
+
+Authorised safety managers may retire a verified or review-required evacuation arrangement by recording the retirement time, reason, evidence and durable reference. The detail view must retain the previous provider confirmation and verification history, display the retired state prominently and present the record as historical/read-only. Do not offer reverification, editing or deletion actions for retired arrangements. If an arrangement is reconsidered, create a separate record and verify it afresh. Retirement does not itself establish replacement capacity or live availability.
+
