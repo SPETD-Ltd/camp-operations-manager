@@ -4808,6 +4808,28 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     }, headers=api_context["headers"])
     assert guard_retirement.status_code == 200, guard_retirement.text
 
+    fork_link = client.post(f"{base}/{guard_prior_id}/supersede", json={
+        "replacement_arrangement_id": third_id,
+        "superseded_at": (now + timedelta(minutes=5)).isoformat(),
+        "reason": "Reconciliation fixture creates a second incoming chain root.",
+        "evidence": "Test-only reconciliation evidence.",
+        "reference": "TEST-ARR-RECONCILIATION-FORK",
+    }, headers=api_context["headers"])
+    assert fork_link.status_code == 201, fork_link.text
+
+    reconciliation = client.get(f"{base}/supersession-reconciliation", headers=api_context["headers"])
+    assert reconciliation.status_code == 200, reconciliation.text
+    fork_report = next(
+        item for item in reconciliation.json()
+        if guard_prior_id in item["component_arrangement_ids"]
+    )
+    assert fork_report["integrity_status"] == "issues_found"
+    assert fork_report["root_count"] == 2
+    assert fork_report["terminal_count"] == 1
+    assert "root_count_not_one" in fork_report["findings"]
+    assert fork_report["arrangement_count"] == 4
+    assert fork_report["supersession_count"] == 3
+
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
             db.execute(text("""
