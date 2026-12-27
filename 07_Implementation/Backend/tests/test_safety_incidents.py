@@ -3141,15 +3141,15 @@ def test_safety_emergency_evacuation_arrangement_review_required_preserves_verif
 
     with SessionLocal() as db:
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
-        db.execute(delete(SafetyEmergencyEvacuationArrangementVerificationEvent).where(
-            SafetyEmergencyEvacuationArrangementVerificationEvent.company_id == company_id,
-            SafetyEmergencyEvacuationArrangementVerificationEvent.arrangement_id == arrangement_id,
-        ))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
+            "WHERE company_id = :company_id AND arrangement_id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
-        db.execute(delete(SafetyEmergencyEvacuationArrangement).where(
-            SafetyEmergencyEvacuationArrangement.company_id == company_id,
-            SafetyEmergencyEvacuationArrangement.id == arrangement_id,
-        ))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangements "
+            "WHERE company_id = :company_id AND id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
         db.commit()
 
 
