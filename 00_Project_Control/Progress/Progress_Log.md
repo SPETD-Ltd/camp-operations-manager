@@ -888,3 +888,16 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 7.70s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge.
 - Next: enforce database-level retention of supersession relationships against alternate write paths while preserving legitimate replacement chains in which a verified replacement later becomes the prior arrangement. Stack on this branch.
+
+
+## 28 December 2026 — Evacuation arrangement supersession database safeguards (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-database-immutability`; base: `feat/safety-evacuation-arrangement-supersession-lineage`; draft PR #361.
+- Added migration `d9e4a7c2f610` to validate every supersession insert at the database layer: the prior arrangement must already be retired; the replacement must be verified, the same arrangement type, and verified no later than the supersession timestamp. Existing company-scoped foreign keys and one-link-per-prior uniqueness remain in force. A replacement can legitimately become the prior record in a later link.
+- Extended permanent link protection to reject TRUNCATE in addition to UPDATE and DELETE. The focused regression now exercises all three mutation paths and attempts direct-SQL insertion with an unretired prior and an unverified replacement, while retaining the valid three-arrangement chain.
+- Updated the safety data model and interface design. Guarded migration upgrade and focused local validation are pending: `set -a && source .env.test && set +a && APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; PR remains draft and unmerged.
+
+- Guarded migration upgrade succeeded: `c4f9a2d7e610 -> d9e4a7c2f610`.
+- Focused guarded regression `safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only`: **1 passed, 57 deselected in 14.25s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; PR #361 remains draft and unmerged.

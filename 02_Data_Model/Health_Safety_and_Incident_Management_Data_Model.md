@@ -1701,3 +1701,8 @@ A retired arrangement may be linked to a separately verified replacement through
 ### Emergency evacuation arrangement supersession lineage
 
 The data model's immutable supersession links form a company-scoped replacement chain. A read-only lineage query starts from any arrangement in that chain and returns every connected supersession link in chronological order. This preserves the full sequence when a replacement is later superseded, without changing either arrangement or treating historical verification as live provider availability.
+
+
+### Emergency evacuation arrangement supersession database integrity
+
+Supersession links are permanent historical relationships. PostgreSQL rejects UPDATE, DELETE and TRUNCATE operations against the link table. A database insert guard independently verifies that the prior arrangement is already retired, the replacement is currently verified, both records have the same arrangement type, and the replacement's verification timestamp is no later than the supersession timestamp. Company-scoped foreign keys, the one-supersession-per-prior uniqueness rule and append-only history remain in force. A replacement may later become the prior arrangement in a subsequent valid link; the chain is retained rather than rewritten. These controls preserve historical linkage and do not establish current provider availability, capacity or dispatch readiness.

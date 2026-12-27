@@ -1504,3 +1504,8 @@ For an arrangement that is no longer the selected record, provide an evidence-ba
 ### Emergency evacuation arrangement supersession lineage
 
 From any arrangement in a replacement chain, authorised readers can open a read-only lineage view showing every recorded predecessor/replacement link in chronological order. The view must include the evidence-backed relationship and preserve the distinct lifecycle and verification history of each arrangement. It must not imply that the latest recorded replacement is currently available, suitable or ready for dispatch.
+
+
+### Emergency evacuation arrangement supersession history protection
+
+Present the supersession chain as read-only historical evidence. Do not provide edit, detach or delete controls for an established link. The database protects the link history from updates, deletion and table truncation, and validates each new relationship against the retired prior record, currently verified same-type replacement and verification chronology. A replacement can later be superseded through a new authorised action, extending the chain without changing earlier links. Keep each arrangement's current verification currency and provider availability separate from its historical place in the chain.

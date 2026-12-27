@@ -4716,6 +4716,26 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     duplicate = client.post(f"{base}/{old_id}/supersede", json=payload, headers=api_context["headers"])
     assert duplicate.status_code == 409
 
+    guard_prior_id = create_arrangement(f"Database guard prior {uuid.uuid4().hex[:8]}")
+    unverified_replacement_id = create_arrangement(f"Database guard unverified replacement {uuid.uuid4().hex[:8]}")
+    guard_verification = client.post(f"{base}/{guard_prior_id}/verify", json={
+        "verified_at": (now + timedelta(minutes=3)).isoformat(),
+        "verification_evidence": "Test evidence for database guard prior.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-ARR-GUARD-PRIOR",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-ARR-GUARD-PRIOR-CONFIRM",
+        "activation_instructions": "Call the test provider contact.",
+    }, headers=api_context["headers"])
+    assert guard_verification.status_code == 200, guard_verification.text
+    guard_retirement = client.post(f"{base}/{guard_prior_id}/retire", json={
+        "retired_at": (now + timedelta(minutes=4)).isoformat(),
+        "reason": "Retired to exercise database-level supersession validation.",
+        "evidence": "Test-only retirement evidence.",
+        "reference": "TEST-ARR-GUARD-PRIOR-RETIREMENT",
+    }, headers=api_context["headers"])
+    assert guard_retirement.status_code == 200, guard_retirement.text
+
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
             db.execute(text("""
@@ -4730,6 +4750,39 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
                 WHERE superseded_arrangement_id = :old_id
             """), {"old_id": old_id})
         db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text("TRUNCATE TABLE safety_emergency_evacuation_arrangement_supersessions"))
+        db.rollback()
+
+        invalid_prior_insert = text("""
+            INSERT INTO safety_emergency_evacuation_arrangement_supersessions (
+                id, company_id, superseded_arrangement_id, replacement_arrangement_id,
+                reason, evidence, reference, superseded_at, superseded_by_user_id
+            ) VALUES (
+                :id, :company_id, :prior_id, :replacement_id,
+                'Database guard test', 'Database guard evidence', :reference,
+                :superseded_at, :actor_id
+            )
+        """)
+        with pytest.raises(DBAPIError):
+            db.execute(invalid_prior_insert, {
+                "id": uuid.uuid4(), "company_id": company_id,
+                "prior_id": unverified_replacement_id, "replacement_id": third_id,
+                "reference": "TEST-INVALID-PRIOR-STATUS",
+                "superseded_at": now + timedelta(minutes=5),
+                "actor_id": uuid.UUID(api_context["user_id"]),
+            })
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(invalid_prior_insert, {
+                "id": uuid.uuid4(), "company_id": company_id,
+                "prior_id": guard_prior_id, "replacement_id": unverified_replacement_id,
+                "reference": "TEST-INVALID-REPLACEMENT-STATUS",
+                "superseded_at": now + timedelta(minutes=5),
+                "actor_id": uuid.UUID(api_context["user_id"]),
+            })
+        db.rollback()
+
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_supersessions DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangement_supersessions
@@ -4741,13 +4794,13 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangement_verification_events
-            WHERE company_id = :company_id AND arrangement_id IN (:old_id, :replacement_id, :third_id)
-        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2]})
+            WHERE company_id = :company_id AND arrangement_id IN (:old_id, :replacement_id, :third_id, :guard_prior_id, :unverified_replacement_id)
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2], "guard_prior_id": created_ids[3], "unverified_replacement_id": created_ids[4]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangements
-            WHERE company_id = :company_id AND id IN (:old_id, :replacement_id, :third_id)
-        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2]})
+            WHERE company_id = :company_id AND id IN (:old_id, :replacement_id, :third_id, :guard_prior_id, :unverified_replacement_id)
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2], "guard_prior_id": created_ids[3], "unverified_replacement_id": created_ids[4]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
         db.commit()
