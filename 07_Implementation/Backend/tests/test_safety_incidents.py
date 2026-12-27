@@ -4097,14 +4097,25 @@ def test_safety_emergency_landing_zone_retirement_is_terminal_and_review_require
             )
             db.flush()
         db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("""
+                    UPDATE safety_emergency_landing_zones
+                    SET location_name = 'Illegally amended retired landing zone'
+                    WHERE id = :landing_zone_id AND company_id = :company_id
+                """),
+                {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
+            )
+        db.rollback()
         persisted = db.execute(
             text("""
-                SELECT verification_status, operator_confirmation_reference
+                SELECT location_name, verification_status, operator_confirmation_reference
                 FROM safety_emergency_landing_zones
                 WHERE id = :landing_zone_id AND company_id = :company_id
             """),
             {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
         ).one()
+        assert persisted.location_name == retired_record["location_name"]
         assert persisted.verification_status == "retired"
         assert persisted.operator_confirmation_reference == "TEST-LZ-TERMINAL-VERIFY-001"
 
