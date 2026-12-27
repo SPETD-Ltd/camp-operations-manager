@@ -4851,6 +4851,37 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert missing_reconciliation.status_code == 404
 
+    register_response = client.get(
+        f"{base}/supersession-register",
+        params={"as_of": now.date().isoformat(), "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert register_response.status_code == 200, register_response.text
+    register_rows = register_response.json()
+    register_by_id = {row["arrangement_id"]: row for row in register_rows}
+    assert len(register_rows) == len(register_by_id)
+    assert {old_id, replacement_id, third_id, guard_prior_id, unverified_replacement_id} <= set(register_by_id)
+    assert register_response.headers["X-Total-Count"] == str(len(register_rows))
+    assert register_by_id[guard_prior_id]["integrity_status"] == "issues_found"
+    assert register_by_id[guard_prior_id]["root_count"] == 2
+    assert register_by_id[guard_prior_id]["terminal_count"] == 1
+    assert register_by_id[guard_prior_id]["terminal_arrangement_id"] == third_id
+    assert register_by_id[guard_prior_id]["terminal_currency_status"] == "current"
+    assert register_by_id[unverified_replacement_id]["integrity_status"] == "not_linked"
+    assert register_by_id[unverified_replacement_id]["terminal_arrangement_id"] == unverified_replacement_id
+    assert register_by_id[unverified_replacement_id]["terminal_currency_status"] == "unverified"
+
+    paged_register = client.get(
+        f"{base}/supersession-register",
+        params={"as_of": now.date().isoformat(), "limit": 2, "offset": 1},
+        headers=api_context["headers"],
+    )
+    assert paged_register.status_code == 200, paged_register.text
+    assert len(paged_register.json()) == 2
+    assert paged_register.headers["X-Total-Count"] == str(len(register_rows))
+    assert paged_register.headers["X-Page-Limit"] == "2"
+    assert paged_register.headers["X-Page-Offset"] == "1"
+
 
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):

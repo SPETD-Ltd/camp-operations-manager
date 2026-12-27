@@ -1726,3 +1726,9 @@ A read-only, company-scoped reconciliation view evaluates each connected superse
 ### Emergency evacuation arrangement supersession record reconciliation
 
 A read-only, company-scoped per-arrangement reconciliation endpoint provides the selected arrangement's identity and verification status, its connected component identifiers and integrity counts, stable findings, and the immutable incoming/outgoing supersession links directly attached to that record. An arrangement with no supersession links is explicitly reported as `not_linked`, not as an integrity failure. Missing or cross-company arrangements return not found. This is an administrative record-integrity view only and does not establish provider availability, capacity or dispatch readiness.
+
+
+
+### Emergency evacuation arrangement supersession register
+
+The company-wide supersession register returns each evacuation arrangement exactly once, including arrangements with no supersession links. Each row identifies the arrangement's connected component, root and terminal records, immutable supersession identifiers, structural integrity status and stable findings. Where exactly one terminal record exists, its administrative verification currency is evaluated on an explicit optional date (defaulting to today). Components with ambiguous roots or terminals remain visible with their integrity findings; the register does not select a replacement by guesswork. Results are deterministically ordered and paginated. This register is an administrative recordkeeping view only and does not establish live provider availability, capacity, dispatch readiness or operational suitability.
