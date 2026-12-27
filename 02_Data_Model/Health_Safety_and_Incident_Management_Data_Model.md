@@ -1732,3 +1732,7 @@ A read-only, company-scoped per-arrangement reconciliation endpoint provides the
 ### Emergency evacuation arrangement supersession register
 
 The company-wide supersession register returns each evacuation arrangement exactly once, including arrangements with no supersession links. Each row identifies the arrangement's connected component, root and terminal records, immutable supersession identifiers, structural integrity status and stable findings. Where exactly one terminal record exists, its administrative verification currency is evaluated on an explicit optional date (defaulting to today). Components with ambiguous roots or terminals remain visible with their integrity findings; the register does not select a replacement by guesswork. Results are deterministically ordered and paginated. This register is an administrative recordkeeping view only and does not establish live provider availability, capacity, dispatch readiness or operational suitability.
+
+
+### Supersession register filtering
+The company-wide emergency evacuation arrangement supersession register supports optional filters for `verification_status` (`unverified`, `verified`, `review_required`, `retired`) and `integrity_status` (`not_linked`, `consistent`, `issues_found`). Filters are applied before pagination; `X-Total-Count` reports the filtered result count. These are administrative record classifications and do not establish live provider availability or dispatch readiness.
