@@ -959,3 +959,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 13.03s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
 - Next: add a read-only integrity/reconciliation view for emergency evacuation arrangement supersession records, identifying structural inconsistencies without guessing or implying provider availability.
+
+
+## 28 December 2026 — Supersession reconciliation (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-reconciliation`; base: `feat/safety-evacuation-arrangement-supersession-chain-overview`.
+- Added read-only company-scoped `GET /supersession-reconciliation`. It reports each connected supersession component with arrangement/link identifiers and counts, root/terminal counts, and stable finding codes for missing references, invalid prior/replacement statuses, type mismatch and verification chronology problems. Multi-root or multi-terminal components are surfaced as issues instead of aborting the entire report. No migration required.
+- Extended the supersession regression with a valid second incoming link that creates a multi-root component; the reconciliation endpoint is expected to identify the integrity issue without changing historical links.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
