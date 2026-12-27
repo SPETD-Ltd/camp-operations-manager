@@ -245,6 +245,29 @@ class SafetyEmergencyEvacuationArrangementCreate(BaseModel):
         return value.strip() or None if value is not None else None
 
 
+class SafetyEmergencyEvacuationArrangementReviewRequired(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_at: datetime
+    reason: str = Field(min_length=1, max_length=4000)
+    evidence: str = Field(min_length=1, max_length=8000)
+    reference: str = Field(min_length=1, max_length=500)
+
+    @field_validator("event_at")
+    @classmethod
+    def require_arrangement_review_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Review-required timestamp must include a timezone")
+        return value
+
+    @field_validator("reason", "evidence", "reference")
+    @classmethod
+    def require_arrangement_review_evidence(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Review reason, evidence and reference are required")
+        return value
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime

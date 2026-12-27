@@ -764,3 +764,17 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded test `safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope` passed: **1 passed, 53 deselected in 9.74s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - The test confirms provider confirmation requirements, append-only verification snapshots across repeated checks, company scoping and direct SQL UPDATE/DELETE protection. No CI run; no merge.
 - Next: develop the next safety/emergency evacuation-arrangement lifecycle safeguard on a new feature branch stacked on this validated branch. Continue one focused guarded local test at a time; do not retest this green feature.
+
+
+## Active feature checkpoint — 27 December 2026
+
+- Previous green feature: `feat/safety-evacuation-arrangement-verification-history`, draft PR #354, stacked on `feat/safety-emergency-landing-zone-retired-record-deletion-guard`. Migrations `e4c8a2d6f190` and `f3a9c6d2e810` applied; focused guarded test passed **1 passed, 53 deselected in 9.74s**. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-review-required-action`, stacked on `feat/safety-evacuation-arrangement-verification-history`. Adds an authenticated, company-scoped review-required action for currently verified evacuation arrangements. Requires timezone-aware event time, reason, evidence and reference; preserves previous verification fields and immutable snapshots; rejects repeated transitions and non-verified starting states. A review-required arrangement remains eligible for fresh provider-backed verification, appending a new snapshot.
+- Focused guarded local test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_review_required_preserves_verification_and_allows_reverification -q`. No migration required. Draft PR only; no CI and no merge.
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-evacuation-arrangement-review-required-action`, draft PR #355, based on `feat/safety-evacuation-arrangement-verification-history`.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_review_required_preserves_verification_and_allows_reverification -q` passed **1 passed, 54 deselected in 6.76s**. Database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`. No migration required. PR #355 remains draft, open and unmerged; no CI run.
+- Next feature: add evidence-backed retirement for emergency evacuation arrangements, preserving immutable verification history and making retirement terminal. Stack on `feat/safety-evacuation-arrangement-review-required-action`.
+- Continue development-first: no CI, no merges, no local worktrees, and no reopening green work.
