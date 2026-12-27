@@ -1626,3 +1626,8 @@ A procedure version may be formally superseded only by a separately approved hig
 ### Emergency landing-zone verification history
 
 Each successful landing-zone verification appends an immutable company-scoped snapshot containing the verification timestamp, evidence, operator representative, operator confirmation reference, review due date and authenticated recording member. Renewing verification updates the landing zone's current-state fields and appends a new snapshot in the same transaction; earlier evidence and actor attribution are retained. The history endpoint returns snapshots chronologically and is read-only. Database constraints bind each event to a landing zone and actor in the same company, while a database trigger prevents event updates and deletion. The history documents what was recorded at each verification; it does not establish present landing suitability, access, weather conditions, dispatch readiness or live availability.
+
+
+### Emergency landing-zone review-required action
+
+A currently verified landing zone can be moved to `review_required` through an authenticated management action requiring a timezone-aware timestamp, reason, supporting evidence and durable reference. The action preserves the existing verification fields and immutable verification-history snapshots, and records the transition in the company audit log. Unverified, already review-required and retired records cannot use this transition. The status change withdraws the current verification claim; it does not establish whether the location is presently safe, accessible or available.
