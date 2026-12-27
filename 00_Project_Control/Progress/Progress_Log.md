@@ -1000,7 +1000,7 @@ Validation confirms initial approval and reapproval audit events retain their re
 
 ## 28 December 2026 — Company-wide evacuation supersession register (implementation checkpoint)
 
-- Branch: `feat/safety-evacuation-arrangement-supersession-register`; base: `feat/safety-evacuation-arrangement-supersession-record-detail`.
+- Branch: `feat/safety-evacuation-arrangement-supersession-register`; base: `feat/safety-evacuation-arrangement-supersession-record-detail`; draft PR #367 is open, draft and unmerged.
 - Added read-only company-scoped `GET /supersession-register`. It returns every arrangement exactly once, including unlinked records, with component arrangement/link IDs, root/terminal IDs and counts, integrity status/findings, and the terminal arrangement's administrative verification currency. Malformed components remain visible; ambiguous terminal identity/currency is null rather than guessed. Supports deterministic `as_of` evaluation and stable limit/offset pagination with count headers.
 - Extended the existing supersession regression to verify the branched component, unique terminal and currency, unlinked arrangement classification, exactly-once rows and pagination. No migration required.
 - Updated the safety data model and interface design. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
