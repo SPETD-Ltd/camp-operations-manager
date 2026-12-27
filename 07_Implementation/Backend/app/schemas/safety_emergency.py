@@ -391,6 +391,30 @@ class SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead(B
     outgoing_links: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
+    """One arrangement's administrative position in the company supersession register."""
+    arrangement_id: UUID
+    arrangement_name: str
+    arrangement_type: str
+    verification_status: str
+    verified_at: datetime | None
+    valid_until: date | None
+    review_due_date: date | None
+    evaluated_on: date
+    component_arrangement_ids: list[UUID]
+    supersession_ids: list[UUID]
+    root_arrangement_ids: list[UUID]
+    terminal_arrangement_ids: list[UUID]
+    root_count: int
+    terminal_count: int
+    integrity_status: Literal["not_linked", "consistent", "issues_found"]
+    findings: list[str]
+    terminal_arrangement_id: UUID | None
+    terminal_arrangement_name: str | None
+    terminal_verification_status: str | None
+    terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"] | None
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime
