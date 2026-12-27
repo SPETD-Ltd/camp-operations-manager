@@ -838,3 +838,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a read-only, company-scoped lifecycle-history endpoint combining immutable provider-verification snapshots with audited creation, review-required and retirement events. The timeline preserves each verification and authenticated actor, exposes provider/evidence/reference details, and sorts by recorded event time while retaining provider-supplied verification time separately.
 - Added focused regression coverage for creation, verification, review-required, reverification, retirement, chronology and missing-record handling. Updated the data model and interface specifications.
 - No migration required. Focused guarded local validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_lifecycle_history_combines_verification_and_audit_events -q`.
+
+
+## 27 December 2026 — Emergency evacuation arrangement lifecycle history validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-lifecycle-history`; base: `feat/safety-evacuation-arrangement-retired-record-immutability`; draft PR #358.
+- Added a read-only, company-scoped chronological lifecycle-history endpoint combining immutable provider-verification snapshots with audited creation, review-required and retirement events. Verification entries retain provider-supplied verification time separately from the database recording timestamp used for timeline chronology.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_lifecycle_history_combines_verification_and_audit_events -q` — **1 passed, 56 deselected in 8.36s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. PR #358 remains open, draft and unmerged. No CI run.
