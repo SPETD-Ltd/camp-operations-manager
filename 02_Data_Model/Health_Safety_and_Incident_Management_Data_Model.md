@@ -1686,3 +1686,8 @@ An emergency evacuation arrangement may be retired through an authenticated, com
 ### Database-enforced retired evacuation arrangement retention
 
 A retired emergency evacuation arrangement is a permanent historical record. A PostgreSQL BEFORE UPDATE OR DELETE trigger rejects every attempt to alter or remove a row whose existing status is `retired`, including direct SQL and alternate application write paths. The guard protects arrangement details, timestamps, provider-confirmation fields and terminal status. Existing immutable verification snapshots remain retained. If an arrangement is reconsidered, create and verify a separate new record; do not modify or delete the retired record.
+
+
+### Emergency evacuation arrangement lifecycle history
+
+Provide a read-only, company-scoped chronological lifecycle timeline combining immutable provider-verification snapshots with audit events for arrangement creation, review-required transitions and retirement. Each event exposes its event type, recorded timestamp, authenticated actor where available and event-specific evidence/reference details. Verification timeline timestamps use the snapshot recording time for chronology while retaining the provider-supplied verification time in event details. This is a historical record, not a statement of current provider operation, capacity, availability or dispatch readiness.

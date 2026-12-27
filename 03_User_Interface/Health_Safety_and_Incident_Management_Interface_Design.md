@@ -1489,3 +1489,8 @@ Authorised safety managers may retire a verified or review-required evacuation a
 ### Retired evacuation arrangement database protection
 
 A retired emergency evacuation arrangement is displayed as a permanent historical record. Its recorded details and provider-verification history remain available for reference, but no edit, reverification, reactivation or deletion action is offered. The database also rejects updates and deletion of retired records, so alternate write paths cannot change the historical record. Reconsideration requires a separate new arrangement.
+
+
+### Emergency evacuation arrangement lifecycle history
+
+The arrangement detail view provides a read-only chronological history of creation, each provider verification, review-required transitions and retirement. Show the recording actor, recorded time and the relevant provider confirmation, evidence and durable references. Retain each verification as a separate event, including reverification after review. Clearly distinguish the recorded event time from the provider-supplied verification time. The timeline is historical evidence only and must not imply current provider availability, capacity or response readiness.
