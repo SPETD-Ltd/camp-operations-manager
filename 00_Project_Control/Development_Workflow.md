@@ -778,3 +778,11 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_review_required_preserves_verification_and_allows_reverification -q` passed **1 passed, 54 deselected in 6.76s**. Database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`. No migration required. PR #355 remains draft, open and unmerged; no CI run.
 - Next feature: add evidence-backed retirement for emergency evacuation arrangements, preserving immutable verification history and making retirement terminal. Stack on `feat/safety-evacuation-arrangement-review-required-action`.
 - Continue development-first: no CI, no merges, no local worktrees, and no reopening green work.
+
+## Active feature checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-evacuation-arrangement-review-required-action`, draft PR #355. Focused guarded test passed **1 passed, 54 deselected in 6.76s**; database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-retirement`, stacked on `feat/safety-evacuation-arrangement-review-required-action`. Adds evidence-backed retirement for verified or review-required evacuation arrangements, preserves provider verification history, and blocks API reverification after retirement.
+- Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q`. No migration required.
+- Continue with draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
