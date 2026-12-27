@@ -879,3 +879,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added read-only company-scoped `GET /supersession-lineage` traversal. Starting from any arrangement returns every connected predecessor/replacement link in chronological order. Regression extends the supersession test to a three-arrangement chain and checks traversal from all three nodes, missing-record handling and fixture cleanup.
 - No migration required. Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Emergency evacuation arrangement supersession lineage (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-lineage`; base: `feat/safety-evacuation-arrangement-supersession-linkage`; draft PR #360 remains open, draft and unmerged.
+- Added read-only, company-scoped `GET /supersession-lineage` traversal. Starting from any arrangement returns all connected predecessor/replacement links in chronological order. Regression covers a three-arrangement chain queried from each node, missing-record handling and safe fixture cleanup. No migration required.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 7.70s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge.
+- Next: enforce database-level retention of supersession relationships against alternate write paths while preserving legitimate replacement chains in which a verified replacement later becomes the prior arrangement. Stack on this branch.
