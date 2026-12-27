@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -835,6 +836,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
     company_id: UUID,
     response: Response,
     as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
+    verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None),
+    integrity_status: Literal["not_linked", "consistent", "issues_found"] | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -992,6 +995,11 @@ def list_emergency_evacuation_arrangement_supersession_register(
             "evaluated_on": evaluation_date,
             **component,
         })
+
+    if verification_status is not None:
+        rows = [row for row in rows if row["verification_status"] == verification_status]
+    if integrity_status is not None:
+        rows = [row for row in rows if row["integrity_status"] == integrity_status]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)

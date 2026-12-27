@@ -1535,3 +1535,7 @@ From an arrangement record, provide a read-only reconciliation detail showing it
 ### Emergency evacuation arrangement supersession register
 
 Provide a company-wide register with one row per evacuation arrangement, including unlinked records. Show arrangement identity/type and current recorded verification status alongside the connected component's root/terminal counts, integrity status and stable findings. Where a unique terminal record can be resolved, show its identity, recorded verification status and administrative currency evaluated on the selected date. Malformed components must remain visible with explicit integrity issues rather than causing the whole register to fail or silently selecting a terminal. Support stable pagination and retain company scoping. Label the currency as administrative verification recordkeeping only; never imply live provider availability, capacity, dispatch readiness or operational suitability.
+
+
+### Supersession register filtering
+The read-only company-wide supersession register can be narrowed by verification/lifecycle status and supersession integrity (`not_linked`, `consistent`, `issues_found`). Filters combine with AND semantics and are applied before pagination, so the count header and page results describe the filtered set. Invalid filter values are rejected. The view remains administrative only and must not imply live provider availability or dispatch readiness.
