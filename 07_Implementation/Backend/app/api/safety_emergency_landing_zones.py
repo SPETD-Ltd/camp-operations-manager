@@ -15,6 +15,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneVerification,
     SafetyEmergencyLandingZoneStatusRead,
     SafetyEmergencyLandingZoneVerificationEventRead,
+    SafetyEmergencyLandingZoneReviewRequired,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
