@@ -1721,3 +1721,8 @@ A read-only, company-scoped chain overview lists each connected supersession com
 ### Emergency evacuation arrangement supersession reconciliation
 
 A read-only, company-scoped reconciliation view evaluates each connected supersession component without modifying or concealing its historical links. It reports arrangement and link identifiers/counts, root and terminal counts, and stable finding codes for structural or record-level inconsistencies, including missing arrangement references, invalid prior/replacement statuses, type mismatches and verification chronology violations. Components with more than one root or terminal are reported as issues rather than being presented as a valid linear chain. A clean result means the recorded relationship structure is internally consistent; it does not establish provider availability, capacity or dispatch readiness.
+
+
+### Emergency evacuation arrangement supersession record reconciliation
+
+A read-only, company-scoped per-arrangement reconciliation endpoint provides the selected arrangement's identity and verification status, its connected component identifiers and integrity counts, stable findings, and the immutable incoming/outgoing supersession links directly attached to that record. An arrangement with no supersession links is explicitly reported as `not_linked`, not as an integrity failure. Missing or cross-company arrangements return not found. This is an administrative record-integrity view only and does not establish provider availability, capacity or dispatch readiness.

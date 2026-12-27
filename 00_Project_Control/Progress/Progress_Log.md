@@ -977,3 +977,21 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 8.90s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; PR #365 remains open, draft and unmerged. Do not retest.
 - A regression-fixture setup issue was corrected: the second incoming supersession link uses an arrangement still in a supersedable verified state. No CI run; no merge. Do not retest.
 - Next: add a read-only per-arrangement reconciliation/detail view that surfaces record-level findings and related component context without implying provider availability.
+
+
+## 28 December 2026 — Per-arrangement supersession reconciliation (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-record-detail`; base: `feat/safety-evacuation-arrangement-supersession-reconciliation`.
+- Added read-only company-scoped `GET /{arrangement_id}/supersession-reconciliation`, returning selected arrangement identity/status, connected component IDs and integrity findings, root/terminal counts, and direct incoming/outgoing immutable links. Unlinked records are explicitly classified `not_linked`; missing or cross-company records return 404. No migration required.
+- Regression covers a linked record in a branched component, its direct outgoing link, an unlinked arrangement, and a missing arrangement. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
+
+
+
+## 28 December 2026 — Per-arrangement supersession reconciliation (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-record-detail`; base: `feat/safety-evacuation-arrangement-supersession-reconciliation`; draft PR #366 remains open, draft and unmerged.
+- Added read-only company-scoped `GET /{arrangement_id}/supersession-reconciliation`, returning the selected arrangement's identity/status, connected component IDs, root/terminal counts, integrity findings and direct incoming/outgoing immutable links. Unlinked records are explicitly `not_linked`; missing or cross-company records return 404. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 9.86s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+- Next: add a company-wide supersession register that lists every evacuation arrangement exactly once, including unlinked records, and surfaces component integrity plus terminal administrative verification currency without failing the whole register when one component is malformed. Stack on this branch.

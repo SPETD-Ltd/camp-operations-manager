@@ -375,6 +375,22 @@ class SafetyEmergencyEvacuationArrangementSupersessionReconciliationRead(BaseMod
     findings: list[str]
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead(BaseModel):
+    """Focused integrity context for one arrangement within its connected supersession component."""
+    arrangement_id: UUID
+    arrangement_name: str
+    arrangement_type: str
+    verification_status: str
+    component_arrangement_ids: list[UUID]
+    supersession_ids: list[UUID]
+    root_count: int
+    terminal_count: int
+    integrity_status: Literal["not_linked", "consistent", "issues_found"]
+    findings: list[str]
+    incoming_links: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
+    outgoing_links: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime

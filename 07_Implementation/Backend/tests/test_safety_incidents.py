@@ -4822,6 +4822,36 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert fork_report["arrangement_count"] == 4
     assert fork_report["supersession_count"] == 3
 
+    record_reconciliation = client.get(
+        f"{base}/{guard_prior_id}/supersession-reconciliation",
+        headers=api_context["headers"],
+    )
+    assert record_reconciliation.status_code == 200, record_reconciliation.text
+    record_report = record_reconciliation.json()
+    assert record_report["arrangement_id"] == guard_prior_id
+    assert record_report["arrangement_name"] == by_id.get(guard_prior_id, {}).get("arrangement_name", record_report["arrangement_name"])
+    assert record_report["integrity_status"] == "issues_found"
+    assert record_report["root_count"] == 2
+    assert record_report["terminal_count"] == 1
+    assert len(record_report["outgoing_links"]) == 1
+    assert record_report["outgoing_links"][0]["id"] == fork_link.json()["id"]
+
+    unlinked_reconciliation = client.get(
+        f"{base}/{unverified_replacement_id}/supersession-reconciliation",
+        headers=api_context["headers"],
+    )
+    assert unlinked_reconciliation.status_code == 200, unlinked_reconciliation.text
+    assert unlinked_reconciliation.json()["integrity_status"] == "not_linked"
+    assert unlinked_reconciliation.json()["incoming_links"] == []
+    assert unlinked_reconciliation.json()["outgoing_links"] == []
+
+    missing_reconciliation = client.get(
+        f"{base}/{uuid.uuid4()}/supersession-reconciliation",
+        headers=api_context["headers"],
+    )
+    assert missing_reconciliation.status_code == 404
+
+
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
             db.execute(text("""
