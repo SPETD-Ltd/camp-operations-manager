@@ -1519,3 +1519,8 @@ From any arrangement in a supersession chain, provide a read-only status view id
 ### Emergency evacuation arrangement supersession chain overview
 
 Provide a read-only company-wide overview of established supersession chains. Each row identifies the original arrangement, current terminal replacement, arrangement/link counts, and terminal verification currency as of the selected evaluation date. Opening a chain shows its complete chronological immutable lineage. Display integrity conflicts explicitly rather than choosing a root or terminal when the structure is ambiguous. Label the currency as administrative verification status only; never imply live provider availability, capacity or dispatch readiness.
+
+
+### Emergency evacuation arrangement supersession reconciliation
+
+Provide a read-only reconciliation report alongside the chain overview. Group findings by connected component and show arrangement/link counts, root/terminal counts, and stable issue codes. Clearly distinguish consistent components from components requiring investigation. Preserve all source records and links; do not offer automated repair, deletion or link reassignment controls. The report is an administrative integrity check only and must not imply provider availability, capacity or dispatch readiness.
