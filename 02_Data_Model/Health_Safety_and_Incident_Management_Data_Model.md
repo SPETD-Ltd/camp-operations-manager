@@ -1736,3 +1736,7 @@ The company-wide supersession register returns each evacuation arrangement exact
 
 ### Supersession register filtering
 The company-wide emergency evacuation arrangement supersession register supports optional filters for `verification_status` (`unverified`, `verified`, `review_required`, `retired`) and `integrity_status` (`not_linked`, `consistent`, `issues_found`). Filters are applied before pagination; `X-Total-Count` reports the filtered result count. These are administrative record classifications and do not establish live provider availability or dispatch readiness.
+
+
+### Supersession register summary
+A read-only company-scoped summary endpoint, `GET /supersession-register-summary`, aggregates the complete arrangement register for a single evaluation date. It reports total arrangements, distinct supersession components, linked arrangements, and counts by integrity status, arrangement verification status, and terminal administrative currency. Counts cover the full company register, not a page or filtered subset. This summary is administrative and does not establish live provider availability or dispatch readiness.
