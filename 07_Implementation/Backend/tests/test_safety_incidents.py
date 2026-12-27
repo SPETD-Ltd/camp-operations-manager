@@ -3027,7 +3027,36 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
     assert verified.json()["service_or_contract_reference"] == "TEST-SERVICE-001"
     assert verified.json()["valid_until"] == (date.today() + timedelta(days=180)).isoformat()
 
+    second_verified_at = verified_at + timedelta(days=30)
+    second_verified = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": second_verified_at.isoformat(),
+        "verification_evidence": "Second test-only provider confirmation cycle.",
+        "provider_name": "Updated test evacuation provider",
+        "service_or_contract_reference": "TEST-SERVICE-002",
+        "provider_confirmed_by": "Updated test provider representative",
+        "provider_confirmation_reference": "TEST-CONFIRMATION-002",
+        "activation_instructions": "Updated test-only activation instructions.",
+        "valid_until": (date.today() + timedelta(days=365)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=180)).isoformat(),
+    }, headers=api_context["headers"])
+    assert second_verified.status_code == 200, second_verified.text
+    assert second_verified.json()["provider_confirmation_reference"] == "TEST-CONFIRMATION-002"
+
+    history = client.get(f"{base}/{arrangement_id}/verification-history", headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 2
+    assert history.json()[0]["provider_name"] == "Test evacuation provider"
+    assert history.json()[0]["provider_confirmation_reference"] == "TEST-CONFIRMATION-001"
+    assert history.json()[0]["recorded_by_user_id"] == api_context["user_id"]
+    assert history.json()[1]["provider_name"] == "Updated test evacuation provider"
+    assert history.json()[1]["provider_confirmation_reference"] == "TEST-CONFIRMATION-002"
+    assert history.json()[1]["recorded_by_user_id"] == api_context["user_id"]
+    assert history.json()[0]["verified_at"] < history.json()[1]["verified_at"]
+
     with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_evacuation_arrangement_verification_events WHERE arrangement_id = :id"), {"id": uuid.UUID(arrangement_id)})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_evacuation_arrangements WHERE id = :id"), {"id": uuid.UUID(arrangement_id)})
         db.commit()
 
