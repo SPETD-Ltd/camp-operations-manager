@@ -3861,7 +3861,7 @@ def test_safety_emergency_landing_zone_can_be_marked_review_required_with_audite
         "reference": "TEST-LZ-REVIEW-001",
     }
     unverified = client.post(review_url, json=payload, headers=api_context["headers"])
-    assert unverified.status_code == 409
+    assert unverified.status_code == 409, unverified.text
 
     verified = client.post(f"{base}/{landing_zone_id}/verify", json={
         "verified_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
