@@ -822,3 +822,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the focused retirement regression to attempt direct SQL modification and deletion, then confirm the original arrangement name, retired status and provider confirmation reference remain unchanged. Test cleanup bypasses user triggers only for its isolated fixture.
 - Updated the data-model and interface specifications to require permanent retention and historical/read-only presentation.
 - Focused guarded migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Retired evacuation arrangement database immutability validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-retired-record-immutability`; base: `feat/safety-evacuation-arrangement-retirement`; draft PR #357.
+- Migration `a2d9c6e4f810` applied successfully. PostgreSQL now rejects both UPDATE and DELETE against retired evacuation-arrangement records, including direct database writes, preserving the original arrangement and provider-verification evidence.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q` — **1 passed, 55 deselected in 6.99s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. Draft PR #357 remains open and unmerged. No CI run.
