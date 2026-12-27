@@ -1509,3 +1509,8 @@ From any arrangement in a replacement chain, authorised readers can open a read-
 ### Emergency evacuation arrangement supersession history protection
 
 Present the supersession chain as read-only historical evidence. Do not provide edit, detach or delete controls for an established link. The database protects the link history from updates, deletion and table truncation, and validates each new relationship against the retired prior record, currently verified same-type replacement and verification chronology. A replacement can later be superseded through a new authorised action, extending the chain without changing earlier links. Keep each arrangement's current verification currency and provider availability separate from its historical place in the chain.
+
+
+### Emergency evacuation arrangement supersession terminal status
+
+From any arrangement in a supersession chain, provide a read-only status view identifying the current terminal arrangement and the complete historical replacement lineage. Clearly distinguish the requested record from the terminal record, and display the terminal record's current verification status, last verification timestamp, validity date and review due date. Never present this result as live provider availability, capacity or dispatch readiness. If the chain cannot be resolved to exactly one terminal record, surface an integrity conflict rather than guessing.
