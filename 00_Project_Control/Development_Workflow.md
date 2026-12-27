@@ -884,3 +884,19 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded regression `safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only` passed **1 passed, 57 deselected in 7.61s**. Database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`. PR #362 remains open, draft and unmerged; no CI run. Do not retest.
 - Next: add an explicit, deterministic currency classification to the terminal-status read model, distinguishing unknown/unverified, expired, review-due and current administrative verification based on an explicit evaluation date. Preserve provider availability and dispatch readiness as separate, unasserted concepts. Stack on this branch.
 - Continue development-first: no CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Active feature checkpoint — 28 December 2026 (terminal verification currency)
+
+- Previous green feature: `feat/safety-evacuation-arrangement-supersession-terminal-status`, draft PR #362. Focused guarded regression passed **1 passed, 57 deselected in 7.61s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-terminal-currency`, stacked on the terminal-status branch. Extends the read-only terminal-status response with a deterministic administrative currency classification evaluated against an explicit `as_of` query date (defaults to today): unverified, review-required, retired, expired, review-due, current or undated. Expiry takes precedence over review due; no classification asserts live provider availability, capacity or dispatch readiness. No migration required.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`. Regression covers current, review-due and expired boundaries using explicit dates.
+- Continue draft PRs only. No CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Live handover checkpoint — 28 December 2026 (terminal currency validated)
+
+- Latest green feature: `feat/safety-evacuation-arrangement-supersession-terminal-currency`, draft PR #363, stacked on `feat/safety-evacuation-arrangement-supersession-terminal-status`. The terminal-status read model now classifies administrative verification currency as unverified, review-required, retired, expired, review-due, current or undated, with deterministic optional `as_of` evaluation and expiry precedence. It does not assert provider availability, capacity or dispatch readiness. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 8.14s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. PR #363 remains open, draft and unmerged; no CI run. Do not retest.
+- Next: continue evacuation-arrangement supersession capabilities with a read-only company-scoped chain overview that aggregates each chain's terminal arrangement and administrative currency, without implying provider availability. Stack on `feat/safety-evacuation-arrangement-supersession-terminal-currency`.
+- Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.

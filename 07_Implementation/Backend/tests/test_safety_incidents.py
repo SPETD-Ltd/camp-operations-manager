@@ -4715,6 +4715,7 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     for start_id in (old_id, replacement_id, third_id):
         status_response = client.get(
             f"{base}/{start_id}/supersession-status",
+            params={"as_of": date.today().isoformat()},
             headers=api_context["headers"],
         )
         assert status_response.status_code == 200, status_response.text
@@ -4723,11 +4724,29 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         assert status_data["terminal_arrangement_id"] == third_id
         assert status_data["terminal_arrangement_name"] == by_id[third_id]["arrangement_name"]
         assert status_data["terminal_verification_status"] == "verified"
+        assert status_data["terminal_currency_status"] == "current"
+        assert status_data["evaluated_on"] == date.today().isoformat()
         assert status_data["terminal_verified_at"] == third_verified.json()["verified_at"]
         assert [item["id"] for item in status_data["lineage"]] == [
             link["id"], second_link.json()["id"]
         ]
         assert status_data["is_terminal_arrangement"] is (start_id == third_id)
+
+    expired_status = client.get(
+        f"{base}/{old_id}/supersession-status",
+        params={"as_of": (date.today() + timedelta(days=61)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert expired_status.status_code == 200, expired_status.text
+    assert expired_status.json()["terminal_currency_status"] == "expired"
+
+    review_due_status = client.get(
+        f"{base}/{old_id}/supersession-status",
+        params={"as_of": (date.today() + timedelta(days=30)).isoformat()},
+        headers=api_context["headers"],
+    )
+    assert review_due_status.status_code == 200, review_due_status.text
+    assert review_due_status.json()["terminal_currency_status"] == "review_due"
 
     missing_status = client.get(
         f"{base}/{uuid.uuid4()}/supersession-status",

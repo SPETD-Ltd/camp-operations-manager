@@ -924,3 +924,20 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added read-only, company-scoped terminal-status resolution from any arrangement in a supersession chain. Response includes the unique terminal arrangement identity, current verification status and currency dates, requested-record terminal flag, and full immutable lineage. Ambiguous terminal resolution returns an integrity conflict. No migration required.
 - Focused guarded test `safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only`: **1 passed, 57 deselected in 7.61s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - A test fixture lookup was refreshed after creation of the third arrangement so the terminal name assertion uses the complete current list. No CI run; no merge. Do not retest.
+
+
+## 28 December 2026 — Terminal arrangement currency classification (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-terminal-currency`; base: `feat/safety-evacuation-arrangement-supersession-terminal-status`.
+- Extended the company-scoped terminal-status read model with `terminal_currency_status` and `evaluated_on`. The optional `as_of` query parameter makes evaluation deterministic; it defaults to the current date. Classification distinguishes unverified, review-required, retired, expired, review-due, current and undated. Expiry takes precedence over review due. This is administrative verification currency only, not provider availability, capacity or dispatch readiness.
+- Extended the three-record supersession regression to verify current, review-due and expired outcomes against explicit evaluation dates. No migration required. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Terminal arrangement currency classification (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-terminal-currency`; base: `feat/safety-evacuation-arrangement-supersession-terminal-status`; draft PR #363 remains open, draft and unmerged.
+- Extended the read-only company-scoped terminal-status model with deterministic administrative verification currency and `evaluated_on`. Optional `as_of` query date defaults to today. Classifications: unverified, review-required, retired, expired, review-due, current and undated; expiry takes precedence over review due. This does not represent live provider availability, capacity or dispatch readiness. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.14s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+- Next: add a read-only company-scoped overview of supersession chains, with terminal arrangement and administrative currency summaries, preserving the distinction from provider availability.

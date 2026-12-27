@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -430,6 +430,7 @@ def list_emergency_evacuation_arrangement_supersession_lineage(
 def read_emergency_evacuation_arrangement_supersession_status(
     company_id: UUID,
     arrangement_id: UUID,
+    as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -478,12 +479,30 @@ def read_emergency_evacuation_arrangement_supersession_status(
     if terminal is None:
         raise HTTPException(status_code=409, detail="Supersession lineage references a missing arrangement.")
 
+    evaluation_date = as_of or date.today()
+    if terminal.verification_status == "retired":
+        currency_status = "retired"
+    elif terminal.verification_status == "review_required":
+        currency_status = "review_required"
+    elif terminal.verification_status != "verified":
+        currency_status = "unverified"
+    elif terminal.valid_until is not None and terminal.valid_until < evaluation_date:
+        currency_status = "expired"
+    elif terminal.review_due_date is not None and terminal.review_due_date <= evaluation_date:
+        currency_status = "review_due"
+    elif terminal.valid_until is None and terminal.review_due_date is None:
+        currency_status = "undated"
+    else:
+        currency_status = "current"
+
     return SafetyEmergencyEvacuationArrangementSupersessionStatusRead(
         arrangement_id=arrangement_id,
         is_terminal_arrangement=arrangement_id == terminal_id,
         terminal_arrangement_id=terminal.id,
         terminal_arrangement_name=terminal.arrangement_name,
         terminal_verification_status=terminal.verification_status,
+        terminal_currency_status=currency_status,
+        evaluated_on=evaluation_date,
         terminal_verified_at=terminal.verified_at,
         terminal_valid_until=terminal.valid_until,
         terminal_review_due_date=terminal.review_due_date,
