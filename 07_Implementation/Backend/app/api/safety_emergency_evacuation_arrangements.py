@@ -2,13 +2,13 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement, SafetyEmergencyEvacuationArrangementVerificationEvent
+from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement, SafetyEmergencyEvacuationArrangementVerificationEvent, SafetyEmergencyEvacuationArrangementSupersession
 from app.models.audit import AuditLog
 from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementCreate,
@@ -19,6 +19,8 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementStatusRead,
     SafetyEmergencyEvacuationArrangementVerificationEventRead,
     SafetyEmergencyEvacuationArrangementLifecycleEventRead,
+    SafetyEmergencyEvacuationArrangementSupersessionCreate,
+    SafetyEmergencyEvacuationArrangementSupersessionRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -256,6 +258,119 @@ def retire_emergency_evacuation_arrangement(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/{arrangement_id}/supersede",
+    response_model=SafetyEmergencyEvacuationArrangementSupersessionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def supersede_emergency_evacuation_arrangement(
+    company_id: UUID,
+    arrangement_id: UUID,
+    payload: SafetyEmergencyEvacuationArrangementSupersessionCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Retire an arrangement through an evidenced link to a separately verified replacement."""
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    old_record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ).with_for_update())
+    if old_record is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement to supersede not found.")
+    replacement = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == payload.replacement_arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ).with_for_update())
+    if replacement is None:
+        raise HTTPException(status_code=404, detail="Replacement emergency evacuation arrangement not found in this company.")
+    if old_record.id == replacement.id:
+        raise HTTPException(status_code=409, detail="An emergency evacuation arrangement cannot replace itself.")
+    if old_record.verification_status not in {"verified", "review_required"}:
+        raise HTTPException(status_code=409, detail="Only verified or review-required arrangements can be superseded.")
+    if replacement.verification_status != "verified" or replacement.verified_at is None:
+        raise HTTPException(status_code=409, detail="The replacement arrangement must be separately verified first.")
+    if replacement.arrangement_type != old_record.arrangement_type:
+        raise HTTPException(status_code=409, detail="The replacement must have the same arrangement type.")
+    if payload.superseded_at < replacement.verified_at:
+        raise HTTPException(status_code=422, detail="Supersession cannot precede the replacement verification.")
+    if old_record.verified_at is not None and payload.superseded_at < old_record.verified_at:
+        raise HTTPException(status_code=422, detail="Supersession cannot precede the prior arrangement verification.")
+
+    record = SafetyEmergencyEvacuationArrangementSupersession(
+        company_id=company_id,
+        superseded_arrangement_id=old_record.id,
+        replacement_arrangement_id=replacement.id,
+        reason=payload.reason,
+        evidence=payload.evidence,
+        reference=payload.reference,
+        superseded_at=payload.superseded_at,
+        superseded_by_user_id=auth.user.id,
+    )
+    previous_status = old_record.verification_status
+    old_record.verification_status = "retired"
+    db.add(record)
+    try:
+        db.flush()
+        record_audit_event(
+            db, actor_user_id=auth.user.id, company_id=company_id,
+            action="safety.emergency_evacuation_arrangement.superseded",
+            entity_type="safety_emergency_evacuation_arrangement", entity_id=old_record.id,
+            details={
+                "superseded_at": payload.superseded_at.isoformat(),
+                "replacement_arrangement_id": str(replacement.id),
+                "replacement_arrangement_name": replacement.arrangement_name,
+                "previous_verification_status": previous_status,
+                "reason": payload.reason,
+                "evidence": payload.evidence,
+                "reference": payload.reference,
+                "replacement_verification_reference": replacement.provider_confirmation_reference,
+            },
+            ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This arrangement has already been superseded.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get(
+    "/{arrangement_id}/supersession-history",
+    response_model=list[SafetyEmergencyEvacuationArrangementSupersessionRead],
+)
+def list_emergency_evacuation_arrangement_supersession_history(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    arrangement = db.scalar(select(SafetyEmergencyEvacuationArrangement.id).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if arrangement is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+    return list(db.scalars(
+        select(SafetyEmergencyEvacuationArrangementSupersession).where(
+            SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+            or_(
+                SafetyEmergencyEvacuationArrangementSupersession.superseded_arrangement_id == arrangement_id,
+                SafetyEmergencyEvacuationArrangementSupersession.replacement_arrangement_id == arrangement_id,
+            ),
+        ).order_by(
+            SafetyEmergencyEvacuationArrangementSupersession.superseded_at,
+            SafetyEmergencyEvacuationArrangementSupersession.id,
+        )
+    ).all())
 
 
 @router.post("/{arrangement_id}/verify", response_model=SafetyEmergencyEvacuationArrangementRead)
