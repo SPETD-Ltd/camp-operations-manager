@@ -408,7 +408,10 @@ def api_context():
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        # Retired records are retained in production; teardown removes isolated test fixtures.
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zones ENABLE TRIGGER USER"))
         db.execute(delete(SafetyRestrictionTarget).where(SafetyRestrictionTarget.company_id == company_id))
         db.execute(delete(SafetyStopWorkTarget).where(SafetyStopWorkTarget.company_id == company_id))
         db.execute(delete(MachineryOperationalStatusEvent).where(MachineryOperationalStatusEvent.company_id == company_id))

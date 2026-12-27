@@ -1658,3 +1658,8 @@ The database enforces retirement as a terminal verification state. Once a landin
 ### Database-enforced retired landing-zone record immutability
 
 Once an emergency landing-zone record is retired, the complete parent record is immutable at the database level. No later update may change its name, coordinates, access information, physical description, hazards, notes, verification fields or timestamps. This applies to direct SQL and alternate application paths, not only the API. The prior verification snapshots and retirement audit evidence remain available as historical records. If a location is reconsidered, create a separate new landing-zone record; do not rewrite the retired record.
+
+
+### Database-enforced retired landing-zone deletion protection
+
+A retired emergency landing-zone record cannot be deleted at the database level. A BEFORE DELETE guard rejects deletion through direct SQL or alternate application paths, preserving the retired parent record alongside its immutable verification snapshots and lifecycle evidence. The record remains a permanent historical reference; any reconsideration requires a separate new landing-zone record.
