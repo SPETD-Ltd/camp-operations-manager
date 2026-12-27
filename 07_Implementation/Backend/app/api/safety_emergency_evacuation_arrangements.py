@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement, SafetyEmergencyEvacuationArrangementVerificationEvent
+from app.models.audit import AuditLog
 from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementCreate,
     SafetyEmergencyEvacuationArrangementRead,
@@ -17,6 +18,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementRetirement,
     SafetyEmergencyEvacuationArrangementStatusRead,
     SafetyEmergencyEvacuationArrangementVerificationEventRead,
+    SafetyEmergencyEvacuationArrangementLifecycleEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -80,6 +82,65 @@ def create_emergency_evacuation_arrangement(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get("/{arrangement_id}/lifecycle-history", response_model=list[SafetyEmergencyEvacuationArrangementLifecycleEventRead])
+def list_emergency_evacuation_arrangement_lifecycle_history(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return recorded arrangement lifecycle events, not live provider availability."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    arrangement = db.scalar(select(SafetyEmergencyEvacuationArrangement.id).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if arrangement is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+
+    verifications = db.scalars(select(SafetyEmergencyEvacuationArrangementVerificationEvent).where(
+        SafetyEmergencyEvacuationArrangementVerificationEvent.company_id == company_id,
+        SafetyEmergencyEvacuationArrangementVerificationEvent.arrangement_id == arrangement_id,
+    )).all()
+    audit_events = db.scalars(select(AuditLog).where(
+        AuditLog.company_id == company_id,
+        AuditLog.entity_type == "safety_emergency_evacuation_arrangement",
+        AuditLog.entity_id == str(arrangement_id),
+        AuditLog.action.in_([
+            "safety.emergency_evacuation_arrangement.created",
+            "safety.emergency_evacuation_arrangement.review_required",
+            "safety.emergency_evacuation_arrangement.retired",
+        ]),
+    )).all()
+
+    timeline = [{
+        "id": event.id,
+        "event_type": "verified",
+        "occurred_at": event.created_at,
+        "actor_user_id": event.recorded_by_user_id,
+        "details": {
+            "verified_at": event.verified_at.isoformat(),
+            "verification_evidence": event.verification_evidence,
+            "provider_name": event.provider_name,
+            "service_or_contract_reference": event.service_or_contract_reference,
+            "provider_confirmed_by": event.provider_confirmed_by,
+            "provider_confirmation_reference": event.provider_confirmation_reference,
+            "activation_instructions": event.activation_instructions,
+            "valid_until": event.valid_until.isoformat() if event.valid_until else None,
+            "review_due_date": event.review_due_date.isoformat() if event.review_due_date else None,
+        },
+    } for event in verifications]
+    timeline.extend({
+        "id": event.id,
+        "event_type": event.action.rsplit(".", 1)[-1],
+        "occurred_at": event.created_at,
+        "actor_user_id": event.actor_user_id,
+        "details": event.details or {},
+    } for event in audit_events)
+    timeline.sort(key=lambda item: (item["occurred_at"], str(item["id"])))
+    return timeline
 
 
 @router.get("/{arrangement_id}/verification-history", response_model=list[SafetyEmergencyEvacuationArrangementVerificationEventRead])
