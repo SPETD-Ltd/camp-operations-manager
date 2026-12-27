@@ -679,3 +679,12 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Next branch: `feat/safety-emergency-landing-zone-review-events`
 - Base: `feat/safety-emergency-landing-zone-verification-history`
 - Scope: evidence-backed management actions to mark a landing zone review-required or retire it, preserving immutable verification history and explicitly avoiding any implication that a verified record is currently available or operationally suitable.
+
+ 
+### Current feature implementation checkpoint
+
+- Branch: `feat/safety-emergency-landing-zone-review-events`
+- Base: `feat/safety-emergency-landing-zone-verification-history`
+- Implementation: an authenticated, company-scoped action marks a currently verified landing zone as `review_required`, requiring timezone-aware timestamp, reason, evidence and durable reference. The transition is audited, preserves prior verification details and immutable history, and cannot be repeated or applied to unverified/retired records.
+- Regression: `test_safety_emergency_landing_zone_can_be_marked_review_required_with_audited_evidence`.
+- No migration required. Focused guarded local validation pending.

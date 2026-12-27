@@ -115,6 +115,29 @@ class SafetyEmergencyLandingZoneVerification(BaseModel):
         return value
 
 
+class SafetyEmergencyLandingZoneReviewRequired(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    review_required_at: datetime
+    reason: str = Field(min_length=1, max_length=2000)
+    evidence: str = Field(min_length=1, max_length=8000)
+    reference: str = Field(min_length=1, max_length=500)
+
+    @field_validator("review_required_at")
+    @classmethod
+    def require_landing_zone_review_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Review-required timestamp must include a timezone")
+        return value
+
+    @field_validator("reason", "evidence", "reference")
+    @classmethod
+    def require_landing_zone_review_details(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Review reason, evidence and reference cannot be blank")
+        return value
+
+
 class SafetyEmergencyLandingZoneRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID

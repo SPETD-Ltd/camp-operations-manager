@@ -646,3 +646,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Result: **1 passed, 49 deselected in 7.81s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Draft PR #346 remains open and unmerged. Green checkpoint accepted; no retest required.
+
+ 
+## 27 December 2026 — Emergency landing-zone review-required action (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-review-events`; base: `feat/safety-emergency-landing-zone-verification-history`.
+- Added an authenticated, company-scoped management action to move a currently verified landing zone into `review_required`. The action requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and transition details in the audit log.
+- The prior verification fields and immutable verification-history snapshots remain preserved. Unverified, already review-required and retired records cannot use this transition. The status projection no longer presents the record as currently verified and continues to report live availability as unconfirmed.
+- Added focused API regression coverage and updated the data-model and interface specifications. No migration required.
+- Focused guarded local validation pending.

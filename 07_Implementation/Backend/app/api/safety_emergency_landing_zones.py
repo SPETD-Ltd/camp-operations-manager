@@ -15,6 +15,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneVerification,
     SafetyEmergencyLandingZoneStatusRead,
     SafetyEmergencyLandingZoneVerificationEventRead,
+    SafetyEmergencyLandingZoneReviewRequired,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -128,6 +129,48 @@ def verify_emergency_landing_zone(
         db.rollback()
         raise
 
+
+
+@router.post("/{landing_zone_id}/require-review", response_model=SafetyEmergencyLandingZoneRead)
+def require_emergency_landing_zone_review(
+    company_id: UUID,
+    landing_zone_id: UUID,
+    payload: SafetyEmergencyLandingZoneReviewRequired,
+    request: Request,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    require_company_permission(db, auth, company_id, "safety.incidents.manage")
+    record = db.scalar(select(SafetyEmergencyLandingZone).where(
+        SafetyEmergencyLandingZone.id == landing_zone_id,
+        SafetyEmergencyLandingZone.company_id == company_id,
+    ).with_for_update())
+    if record is None:
+        raise HTTPException(status_code=404, detail="Emergency landing zone not found.")
+    if record.verification_status != "verified":
+        raise HTTPException(status_code=409, detail="Only currently verified landing zones can be marked as requiring review.")
+    record.verification_status = "review_required"
+    try:
+        record_audit_event(
+            db, actor_user_id=auth.user.id, company_id=company_id,
+            action="safety.emergency_landing_zone.review_required",
+            entity_type="safety_emergency_landing_zone", entity_id=record.id,
+            details={
+                "review_required_at": payload.review_required_at.isoformat(),
+                "reason": payload.reason,
+                "evidence": payload.evidence,
+                "reference": payload.reference,
+                "previous_verified_at": record.verified_at.isoformat() if record.verified_at else None,
+                "previous_verification_reference": record.operator_confirmation_reference,
+            },
+            ip_address=get_client_ip(request), user_agent=request.headers.get("user-agent", "")[:500] or None,
+        )
+        db.commit()
+        db.refresh(record)
+        return record
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.get("/{landing_zone_id}/verification-history", response_model=list[SafetyEmergencyLandingZoneVerificationEventRead])
