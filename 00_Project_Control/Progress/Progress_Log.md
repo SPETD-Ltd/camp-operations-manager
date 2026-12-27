@@ -897,3 +897,7 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended permanent link protection to reject TRUNCATE in addition to UPDATE and DELETE. The focused regression now exercises all three mutation paths and attempts direct-SQL insertion with an unretired prior and an unverified replacement, while retaining the valid three-arrangement chain.
 - Updated the safety data model and interface design. Guarded migration upgrade and focused local validation are pending: `set -a && source .env.test && set +a && APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; PR remains draft and unmerged.
+
+- Guarded migration upgrade succeeded: `c4f9a2d7e610 -> d9e4a7c2f610`.
+- Focused guarded regression `safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only`: **1 passed, 57 deselected in 14.25s**.
+- Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; PR #361 remains draft and unmerged.
