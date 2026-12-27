@@ -1466,3 +1466,9 @@ A retired landing-zone detail view is historical and read-only. Do not present e
 ### Permanent retention of retired landing-zone records
 
 The retired landing-zone detail view is historical and read-only. Do not offer deletion or editing actions. Retired records and their verification/lifecycle evidence are retained as permanent historical references; reconsideration requires a separate new record.
+
+
+### Emergency evacuation arrangement verification history
+
+The evacuation-arrangement detail view provides a read-only chronological verification-history panel. Each entry shows the recorded verification time, provider name, service or contract reference, provider representative, provider confirmation reference, supporting evidence, activation instructions, validity and review dates, and the authenticated staff member who recorded it. Reverification adds a new history entry; earlier provider-confirmation cycles remain visible and uneditable. Clearly distinguish historical confirmation from present provider availability, dispatch capacity or live service readiness.
+
