@@ -3220,16 +3220,42 @@ def test_safety_emergency_evacuation_arrangement_retirement_requires_evidence_an
     assert history.json()[0]["provider_confirmation_reference"] == previous_reference
 
     with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "UPDATE safety_emergency_evacuation_arrangements "
+                "SET arrangement_name = 'Illegally rewritten retired arrangement' "
+                "WHERE company_id = :company_id AND id = :arrangement_id"
+            ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.rollback()
+
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "DELETE FROM safety_emergency_evacuation_arrangements "
+                "WHERE company_id = :company_id AND id = :arrangement_id"
+            ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.rollback()
+
+        retained = db.execute(text(
+            "SELECT arrangement_name, verification_status, provider_confirmation_reference "
+            "FROM safety_emergency_evacuation_arrangements "
+            "WHERE company_id = :company_id AND id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id}).mappings().one()
+        assert retained["arrangement_name"] == created.json()["arrangement_name"]
+        assert retained["verification_status"] == "retired"
+        assert retained["provider_confirmation_reference"] == previous_reference
+
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text(
             "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
             "WHERE company_id = :company_id AND arrangement_id = :arrangement_id"
         ), {"company_id": company_id, "arrangement_id": arrangement_id})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements DISABLE TRIGGER USER"))
         db.execute(text(
             "DELETE FROM safety_emergency_evacuation_arrangements "
             "WHERE company_id = :company_id AND id = :arrangement_id"
         ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
         db.commit()
 
 

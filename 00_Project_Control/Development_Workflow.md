@@ -786,3 +786,18 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q`. No migration required.
 - Continue with draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
 
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-evacuation-arrangement-retirement`, draft PR #356, based on `feat/safety-evacuation-arrangement-review-required-action`. Focused guarded test passed **1 passed, 55 deselected in 8.23s**; database safety check passed for `camp_operations_test`, `campops_test`, `127.0.0.1:5433`. No migration required. PR #356 remains open, draft and unmerged; no CI run.
+- Current feature: `feat/safety-evacuation-arrangement-retired-record-immutability`, stacked on `feat/safety-evacuation-arrangement-retirement`. Migration `a2d9c6e4f810` adds a database BEFORE UPDATE OR DELETE guard for retired arrangement rows. The focused regression attempts direct SQL update and delete and confirms the retired record and provider confirmation remain unchanged.
+- Focused guarded migration upgrade and test pending: `set -a && source .env.test && set +a && APP_ENV=development alembic upgrade heads && APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q`.
+- Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-evacuation-arrangement-retired-record-immutability`, draft PR #357, based on `feat/safety-evacuation-arrangement-retirement`. Migration `a2d9c6e4f810` applied successfully; PostgreSQL rejects UPDATE and DELETE against retired evacuation-arrangement records. Focused guarded test passed **1 passed, 55 deselected in 6.99s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. PR #357 remains open, draft and unmerged; no CI run.
+- Next feature: add a read-only, company-scoped chronological lifecycle history for emergency evacuation arrangements, combining immutable provider-verification snapshots with audited creation, review-required and retirement transitions. Preserve event provenance and evidence; this is historical recordkeeping, not a claim of current provider availability or capacity.
+- Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.

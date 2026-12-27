@@ -1485,3 +1485,7 @@ For a currently verified emergency evacuation arrangement, authorised safety man
 
 Authorised safety managers may retire a verified or review-required evacuation arrangement by recording the retirement time, reason, evidence and durable reference. The detail view must retain the previous provider confirmation and verification history, display the retired state prominently and present the record as historical/read-only. Do not offer reverification, editing or deletion actions for retired arrangements. If an arrangement is reconsidered, create a separate record and verify it afresh. Retirement does not itself establish replacement capacity or live availability.
 
+
+### Retired evacuation arrangement database protection
+
+A retired emergency evacuation arrangement is displayed as a permanent historical record. Its recorded details and provider-verification history remain available for reference, but no edit, reverification, reactivation or deletion action is offered. The database also rejects updates and deletion of retired records, so alternate write paths cannot change the historical record. Reconsideration requires a separate new arrangement.

@@ -1682,3 +1682,7 @@ A currently verified emergency evacuation arrangement may be moved to `review_re
 
 An emergency evacuation arrangement may be retired through an authenticated, company-scoped action only when its current status is `verified` or `review_required`. Retirement requires a timezone-aware event timestamp, reason, supporting evidence and durable reference. The audit record captures the authenticated actor and exact prior verification status and provider-confirmation context. Retirement preserves all existing verification fields and immutable provider-verification snapshots as historical evidence. Retired arrangements are terminal: they cannot be reverified, edited or deleted through ordinary application workflows. Reconsideration requires creation of a separate arrangement record. A retired record is historical and must not be treated as available provider capacity or an operational evacuation option.
 
+
+### Database-enforced retired evacuation arrangement retention
+
+A retired emergency evacuation arrangement is a permanent historical record. A PostgreSQL BEFORE UPDATE OR DELETE trigger rejects every attempt to alter or remove a row whose existing status is `retired`, including direct SQL and alternate application write paths. The guard protects arrangement details, timestamps, provider-confirmation fields and terminal status. Existing immutable verification snapshots remain retained. If an arrangement is reconsidered, create and verify a separate new record; do not modify or delete the retired record.
