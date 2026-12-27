@@ -816,3 +816,11 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - The emergency evacuation-arrangement lifecycle now has provider-verification snapshots, evidence-backed review-required and retirement actions, database-enforced retired-record immutability, and a chronological read-only lifecycle timeline. Historical records must not be represented as live provider availability, capacity or dispatch readiness.
 - Next: continue the emergency evacuation-arrangement workflow with a focused safeguard that records explicit replacement/supersession relationships when an arrangement is retired and a new arrangement is established. Preserve the retired record permanently, retain both timelines, and avoid implying that creating a replacement confirms provider readiness. Stack the next feature on `feat/safety-evacuation-arrangement-lifecycle-history`.
 - Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Active feature checkpoint — 27 December 2026
+
+- Previous green feature: `feat/safety-evacuation-arrangement-lifecycle-history`, draft PR #358, based on `feat/safety-evacuation-arrangement-retired-record-immutability`. Focused guarded test passed **1 passed, 56 deselected in 8.36s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-linkage`, stacked on `feat/safety-evacuation-arrangement-lifecycle-history`, draft PR #359. Adds an authenticated evidence-backed relationship between a retired arrangement and a separately verified replacement of the same type; retirement, immutable link and audit event commit atomically. Includes company-scoped supersession history and lifecycle integration.
+- Migration `b6e2d9a4c710`, down revision `a2d9c6e4f810`. Focused guarded migration upgrade and test pending. Preserve both arrangements and histories. A replacement link does not establish current provider availability, capacity or dispatch readiness.
+- Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
