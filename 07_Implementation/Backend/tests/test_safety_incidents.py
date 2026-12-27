@@ -4882,6 +4882,44 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert paged_register.headers["X-Page-Limit"] == "2"
     assert paged_register.headers["X-Page-Offset"] == "1"
 
+    unverified_register = client.get(
+        f"{base}/supersession-register",
+        params={"verification_status": "unverified", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert unverified_register.status_code == 200, unverified_register.text
+    assert unverified_register.headers["X-Total-Count"] == str(len(unverified_register.json()))
+    assert unverified_replacement_id in {row["arrangement_id"] for row in unverified_register.json()}
+    assert all(row["verification_status"] == "unverified" for row in unverified_register.json())
+
+    issues_register = client.get(
+        f"{base}/supersession-register",
+        params={"integrity_status": "issues_found", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert issues_register.status_code == 200, issues_register.text
+    assert guard_prior_id in {row["arrangement_id"] for row in issues_register.json()}
+    assert all(row["integrity_status"] == "issues_found" for row in issues_register.json())
+
+    unlinked_register = client.get(
+        f"{base}/supersession-register",
+        params={"integrity_status": "not_linked", "verification_status": "unverified", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert unlinked_register.status_code == 200, unlinked_register.text
+    assert unverified_replacement_id in {row["arrangement_id"] for row in unlinked_register.json()}
+    assert all(
+        row["integrity_status"] == "not_linked" and row["verification_status"] == "unverified"
+        for row in unlinked_register.json()
+    )
+
+    invalid_register_filter = client.get(
+        f"{base}/supersession-register",
+        params={"integrity_status": "broken"},
+        headers=api_context["headers"],
+    )
+    assert invalid_register_filter.status_code == 422
+
 
     with SessionLocal() as db:
         with pytest.raises(DBAPIError):
