@@ -3964,13 +3964,6 @@ def test_safety_emergency_landing_zone_lifecycle_history_combines_verification_a
     timestamps = [datetime.fromisoformat(event["occurred_at"]) for event in history]
     assert timestamps == sorted(timestamps)
 
-    with SessionLocal() as db:
-        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
-        db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"), {"id": uuid.UUID(landing_zone_id)})
-        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
-        db.execute(text("DELETE FROM audit_logs WHERE entity_type = 'safety_emergency_landing_zone' AND entity_id = :id"), {"id": landing_zone_id})
-        db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": uuid.UUID(landing_zone_id)})
-        db.commit()
 
 
 def test_safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history(api_context):
