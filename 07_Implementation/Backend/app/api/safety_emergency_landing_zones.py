@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.authorization import require_company_permission
 from app.database import get_db
 from app.models.safety_emergency import SafetyEmergencyLandingZone, SafetyEmergencyLandingZoneVerificationEvent
+from app.models.audit import AuditLog
 from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneCreate,
     SafetyEmergencyLandingZoneRead,
@@ -17,6 +18,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyLandingZoneVerificationEventRead,
     SafetyEmergencyLandingZoneReviewRequired,
     SafetyEmergencyLandingZoneRetirement,
+    SafetyEmergencyLandingZoneLifecycleEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -216,6 +218,60 @@ def retire_emergency_landing_zone(
     except Exception:
         db.rollback()
         raise
+
+
+@router.get("/{landing_zone_id}/lifecycle-history", response_model=list[SafetyEmergencyLandingZoneLifecycleEventRead])
+def list_emergency_landing_zone_lifecycle_history(
+    company_id: UUID,
+    landing_zone_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return recorded lifecycle events; this is not a live suitability or availability assessment."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    zone = db.scalar(select(SafetyEmergencyLandingZone.id).where(
+        SafetyEmergencyLandingZone.id == landing_zone_id,
+        SafetyEmergencyLandingZone.company_id == company_id,
+    ))
+    if zone is None:
+        raise HTTPException(status_code=404, detail="Emergency landing zone not found.")
+
+    verifications = db.scalars(select(SafetyEmergencyLandingZoneVerificationEvent).where(
+        SafetyEmergencyLandingZoneVerificationEvent.company_id == company_id,
+        SafetyEmergencyLandingZoneVerificationEvent.landing_zone_id == landing_zone_id,
+    )).all()
+    audit_events = db.scalars(select(AuditLog).where(
+        AuditLog.company_id == company_id,
+        AuditLog.entity_type == "safety_emergency_landing_zone",
+        AuditLog.entity_id == str(landing_zone_id),
+        AuditLog.action.in_([
+            "safety.emergency_landing_zone.created",
+            "safety.emergency_landing_zone.review_required",
+            "safety.emergency_landing_zone.retired",
+        ]),
+    )).all()
+
+    timeline = [{
+        "id": event.id,
+        "event_type": "verified",
+        "occurred_at": event.verified_at,
+        "actor_user_id": event.recorded_by_user_id,
+        "details": {
+            "verification_evidence": event.verification_evidence,
+            "operator_confirmed_by": event.operator_confirmed_by,
+            "operator_confirmation_reference": event.operator_confirmation_reference,
+            "review_due_date": event.review_due_date.isoformat() if event.review_due_date else None,
+        },
+    } for event in verifications]
+    timeline.extend({
+        "id": event.id,
+        "event_type": event.action.rsplit(".", 1)[-1],
+        "occurred_at": event.created_at,
+        "actor_user_id": event.actor_user_id,
+        "details": event.details or {},
+    } for event in audit_events)
+    timeline.sort(key=lambda item: (item["occurred_at"], str(item["id"])))
+    return timeline
 
 
 @router.get("/{landing_zone_id}/verification-history", response_model=list[SafetyEmergencyLandingZoneVerificationEventRead])
