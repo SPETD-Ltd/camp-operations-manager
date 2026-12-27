@@ -833,3 +833,13 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Latest focused test exposed two integration defects after the supersession itself succeeded: the lifecycle response schema omitted the `superseded` event literal, and shared API fixture teardown did not remove immutable supersession links or bypass the retired-arrangement guard for isolated test-company cleanup.
 - Fixed the lifecycle event Literal to include `superseded`. Updated `tests/test_api.py` teardown to delete supersession links before parent arrangements with user triggers disabled only during isolated fixture cleanup, and to disable/restore the retired-arrangement trigger around arrangement deletion.
 - These fixes are committed on the active branch. Rerun the same focused guarded test; no new migration is required. Do not mark the feature green until it passes. No CI, no merges, no local worktrees.
+
+
+## Validated feature checkpoint — 27 December 2026
+
+- Feature: `feat/safety-evacuation-arrangement-supersession-linkage`, draft PR #359, based on `feat/safety-evacuation-arrangement-lifecycle-history`.
+- Migrations `b6e2d9a4c710` and `c4f9a2d7e610` applied successfully. The follow-up migration supplies database timestamp defaults for immutable supersession records.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.83s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Regression includes verified same-type replacement, atomic retirement/link/audit, both-side history, lifecycle event integration, duplicate rejection, append-only enforcement and fixture cleanup. PR #359 remains open, draft and unmerged. No CI run.
+- Next: continue the emergency evacuation-arrangement record lifecycle with a focused database safeguard ensuring supersession relationships cannot be detached or bypassed by alternate writes, while allowing a verified replacement to become the prior record in a later legitimate chain. Stack on `feat/safety-evacuation-arrangement-supersession-linkage`.
+- No CI, no merges, no local worktrees, and no retesting green work.
