@@ -344,6 +344,15 @@ class SafetyEmergencyEvacuationArrangementRead(BaseModel):
     notes: str | None
 
 
+class SafetyEmergencyEvacuationArrangementLifecycleEventRead(BaseModel):
+    """A recorded evacuation-arrangement lifecycle event, not live provider availability."""
+    id: UUID
+    event_type: Literal["created", "verified", "review_required", "retired"]
+    occurred_at: datetime
+    actor_user_id: UUID | None
+    details: dict[str, Any]
+
+
 class SafetyEmergencyEvacuationArrangementVerificationEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
