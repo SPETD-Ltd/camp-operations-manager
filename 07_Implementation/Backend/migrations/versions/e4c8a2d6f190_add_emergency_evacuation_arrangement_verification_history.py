@@ -46,7 +46,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_safety_emergency_evacuation_arrangement_verification_events"),
     )
     op.create_index(
-        "ix_safety_evacuation_verification_event_company_arrangement_time",
+        "ix_safety_evac_verif_evt_company_arrangement_time",
         "safety_emergency_evacuation_arrangement_verification_events",
         ["company_id", "arrangement_id", "verified_at"],
     )
@@ -76,7 +76,7 @@ def downgrade() -> None:
     )
     op.execute("DROP FUNCTION IF EXISTS prevent_safety_evacuation_verification_event_mutation()")
     op.drop_index(
-        "ix_safety_evacuation_verification_event_company_arrangement_time",
+        "ix_safety_evac_verif_evt_company_arrangement_time",
         table_name="safety_emergency_evacuation_arrangement_verification_events",
     )
     op.drop_table("safety_emergency_evacuation_arrangement_verification_events")
