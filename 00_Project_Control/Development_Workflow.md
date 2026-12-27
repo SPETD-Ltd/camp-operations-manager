@@ -739,3 +739,12 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Branch: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`; base: `feat/safety-emergency-landing-zone-retired-record-immutability`.
 - Scope: database-enforced prevention of DELETE against retired emergency landing-zone records. Migration `d4e8a2c6f190` adds a BEFORE DELETE trigger; focused regression attempts direct SQL deletion and confirms the retired parent and its evidence remain present. Data model and interface design updated. Focused guarded local migration upgrade and regression test pending.
 - Draft PR to remain open and unmerged. Continue with one focused guarded local test when ready; no CI, no merges, no local worktrees.
+
+
+## Current repository checkpoint — 27 December 2026
+
+- Latest green feature: `feat/safety-emergency-landing-zone-retired-record-deletion-guard` (draft PR #353), based on `feat/safety-emergency-landing-zone-retired-record-immutability`.
+- Latest commit: `dcc0ae1143561bf75d320d8f9bdb7039ca80182d`.
+- Migration `d4e8a2c6f190` applied locally; focused guarded regression passed: **1 passed, 53 deselected in 8.63s**. Database safety check passed against `camp_operations_test` on `127.0.0.1:5433` as `campops_test`.
+- PR #353 remains draft, open and unmerged. No CI was run.
+- Next feature: immutable verification history for emergency evacuation arrangements, on a new branch stacked on the retired landing-zone deletion-guard branch.
