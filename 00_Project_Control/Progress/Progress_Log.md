@@ -1005,3 +1005,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the existing supersession regression to verify the branched component, unique terminal and currency, unlinked arrangement classification, exactly-once rows and pagination. No migration required.
 - Updated the safety data model and interface design. Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 7.41s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration; no CI run; PR #367 remains open, draft and unmerged. Do not retest.
 - Next: add read-only register filtering by verification/lifecycle state and integrity status, preserving deterministic ordering, pagination, and company scoping. Stack on this branch.
+
+
+## 28 December 2026 — Company-wide evacuation supersession register filters (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-register-filters`; base: `feat/safety-evacuation-arrangement-supersession-register`.
+- Added optional `verification_status` and `integrity_status` filters to `GET /supersession-register`. The filters combine with AND semantics and are applied before pagination; `X-Total-Count` reports the filtered set. Invalid filter values are rejected with HTTP 422. No migration required.
+- Extended the existing supersession regression to cover unverified-only, issues-only, combined unlinked/unverified filtering, and invalid filter rejection. Updated data model and interface design.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
