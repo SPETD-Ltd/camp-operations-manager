@@ -3074,6 +3074,85 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
 
 
 
+def test_safety_emergency_evacuation_arrangement_review_required_preserves_verification_and_allows_reverification(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"
+    created = client.post(base, json={
+        "arrangement_type": "marine_transport",
+        "arrangement_name": "Review lifecycle test arrangement",
+        "activation_instructions": "Test-only activation instructions.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    arrangement_id = uuid.UUID(created.json()["id"])
+    verify_payload = {
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verification_evidence": "Test evidence confirms provider details for this test only.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-MARINE-001",
+        "provider_confirmed_by": "Test representative",
+        "provider_confirmation_reference": "TEST-MARINE-CONFIRM-001",
+        "activation_instructions": "Call the test provider contact.",
+        "valid_until": (date.today() + timedelta(days=90)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }
+    verified = client.post(f"{base}/{arrangement_id}/verify", json=verify_payload, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+    previous_verified_at = verified.json()["verified_at"]
+    previous_reference = verified.json()["provider_confirmation_reference"]
+
+    review_url = f"{base}/{arrangement_id}/review-required"
+    invalid_timezone = client.post(review_url, json={
+        "event_at": "2026-12-27T09:00:00",
+        "reason": "Provider confirmation requires review.",
+        "evidence": "Test evidence.",
+        "reference": "TEST-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert invalid_timezone.status_code == 422
+    review = client.post(review_url, json={
+        "event_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "Provider advised that service coverage details have changed.",
+        "evidence": "Test-only record of a changed provider coverage statement.",
+        "reference": "TEST-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert review.status_code == 200, review.text
+    assert review.json()["verification_status"] == "review_required"
+    assert review.json()["verified_at"] == previous_verified_at
+    assert review.json()["provider_confirmation_reference"] == previous_reference
+
+    repeated = client.post(review_url, json={
+        "event_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "Duplicate review request.",
+        "evidence": "Test-only duplicate event.",
+        "reference": "TEST-REVIEW-002",
+    }, headers=api_context["headers"])
+    assert repeated.status_code == 409, repeated.text
+
+    verify_payload["verified_at"] = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
+    verify_payload["provider_confirmation_reference"] = "TEST-MARINE-CONFIRM-002"
+    reverified = client.post(f"{base}/{arrangement_id}/verify", json=verify_payload, headers=api_context["headers"])
+    assert reverified.status_code == 200, reverified.text
+    assert reverified.json()["verification_status"] == "verified"
+    assert reverified.json()["provider_confirmation_reference"] == "TEST-MARINE-CONFIRM-002"
+    history = client.get(f"{base}/{arrangement_id}/verification-history", headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 2
+    assert history.json()[0]["provider_confirmation_reference"] == previous_reference
+    assert history.json()[1]["provider_confirmation_reference"] == "TEST-MARINE-CONFIRM-002"
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
+        db.execute(delete(SafetyEmergencyEvacuationArrangementVerificationEvent).where(
+            SafetyEmergencyEvacuationArrangementVerificationEvent.company_id == company_id,
+            SafetyEmergencyEvacuationArrangementVerificationEvent.arrangement_id == arrangement_id,
+        ))
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        db.execute(delete(SafetyEmergencyEvacuationArrangement).where(
+            SafetyEmergencyEvacuationArrangement.company_id == company_id,
+            SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        ))
+        db.commit()
+
+
 def test_safety_emergency_response_procedures_require_explicit_approval_and_preserve_company_scope(api_context):
     company_id = api_context["company"]["id"]
     user_id = uuid.UUID(api_context["user_id"])
