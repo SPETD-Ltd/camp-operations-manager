@@ -11,6 +11,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_safety_evacuation_arrangement_id_company",
+        "safety_emergency_evacuation_arrangements",
+        ["id", "company_id"],
+    )
     op.create_table(
         "safety_emergency_evacuation_arrangement_verification_events",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -75,3 +80,8 @@ def downgrade() -> None:
         table_name="safety_emergency_evacuation_arrangement_verification_events",
     )
     op.drop_table("safety_emergency_evacuation_arrangement_verification_events")
+    op.drop_constraint(
+        "uq_safety_evacuation_arrangement_id_company",
+        "safety_emergency_evacuation_arrangements",
+        type_="unique",
+    )
