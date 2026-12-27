@@ -408,7 +408,14 @@ def api_context():
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_evacuation_arrangement_verification_events WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        # Supersession links and retired arrangements are immutable in normal operation;
+        # isolated test-company teardown removes links before their arrangement records.
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_supersessions DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_evacuation_arrangement_supersessions WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_supersessions ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_evacuation_arrangements WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
         # Verification snapshots are immutable during normal operation; test-company teardown
         # removes them before their parent landing-zone records.
         db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
