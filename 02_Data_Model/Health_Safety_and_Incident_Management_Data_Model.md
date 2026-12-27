@@ -1649,3 +1649,7 @@ The read-only, company-scoped lifecycle-history endpoint combines immutable veri
 
 A retired landing-zone record cannot be returned to a verified state through the reverification workflow. Attempts to verify a retired record must be rejected without changing its status, current verification evidence or immutable verification history. A record marked `review_required` remains eligible for a new evidence-backed verification, which appends a new verification-history event. Retirement is terminal; reassessment of a location that has been retired requires a separate new landing-zone record rather than resurrection of the retired record.
 
+
+### Database-enforced terminal landing-zone retirement
+
+The database enforces retirement as a terminal verification state. Once a landing-zone record has status `retired`, no update may change that status back to `unverified`, `verified` or `review_required`, including direct SQL or alternate application paths. The guard protects the historical record independently of API checks; reconsideration requires a separate new landing-zone record. Existing retirement metadata, verification fields and immutable verification snapshots remain preserved.
