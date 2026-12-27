@@ -199,7 +199,7 @@ class SafetyEmergencyLandingZoneVerificationEventRead(BaseModel):
 class SafetyEmergencyLandingZoneLifecycleEventRead(BaseModel):
     """A recorded landing-zone lifecycle event, not a live operational status."""
     id: UUID
-    event_type: Literal["created", "verified", "review_required", "retired"]
+    event_type: Literal["created", "verified", "review_required", "retired", "superseded"]
     occurred_at: datetime
     actor_user_id: UUID | None
     details: dict[str, Any]
