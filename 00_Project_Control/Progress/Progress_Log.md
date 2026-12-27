@@ -754,3 +754,22 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the terminal-retirement regression to attempt direct SQL deletion and verify the retired parent remains present with its original location, terminal status and verification reference.
 - Updated the safety data model and interface design to specify permanent historical retention and no deletion action for retired records.
 - Focused guarded local migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Retired emergency landing-zone deletion protection validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`; base: `feat/safety-emergency-landing-zone-retired-record-immutability`; draft PR #353.
+- Migration `d4e8a2c6f190` applied successfully. A PostgreSQL BEFORE DELETE trigger rejects deletion of retired landing-zone parent records through direct SQL or alternate write paths.
+- Extended the focused retirement regression to attempt direct SQL deletion and confirm the retired parent remains present with its original location name, terminal status and operator confirmation reference.
+- Updated shared fixture cleanup to bypass user triggers only while removing isolated test fixtures; normal application writes remain protected.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified -q` — **1 passed, 53 deselected in 8.63s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. Draft PR #353 remains open, draft and unmerged. Green checkpoint accepted; no retest required.
+- Next: add immutable, company-scoped verification snapshots and a read-only history endpoint for emergency evacuation arrangements, preserving each provider-confirmation cycle rather than allowing re-verification to overwrite the only current evidence.
+
+
+## 27 December 2026 — Emergency evacuation arrangement verification history (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-verification-history`; base: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`.
+- Added an immutable, company-scoped verification snapshot model for provider-backed evacuation arrangement checks, preserving provider identity, service reference, representative, confirmation reference, evidence, activation instructions, validity/review dates and authenticated recorder.
+- Verification now appends a snapshot in the same transaction as the current arrangement update. Added a read-only company-scoped verification-history endpoint and regression coverage for two verification cycles and preservation of the original provider evidence.
+- Added database-level UPDATE/DELETE protection for verification snapshots. Focused guarded migration upgrade and regression test pending.
