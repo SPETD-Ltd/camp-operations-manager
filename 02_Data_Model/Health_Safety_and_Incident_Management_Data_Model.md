@@ -1706,3 +1706,8 @@ The data model's immutable supersession links form a company-scoped replacement 
 ### Emergency evacuation arrangement supersession database integrity
 
 Supersession links are permanent historical relationships. PostgreSQL rejects UPDATE, DELETE and TRUNCATE operations against the link table. A database insert guard independently verifies that the prior arrangement is already retired, the replacement is currently verified, both records have the same arrangement type, and the replacement's verification timestamp is no later than the supersession timestamp. Company-scoped foreign keys, the one-supersession-per-prior uniqueness rule and append-only history remain in force. A replacement may later become the prior arrangement in a subsequent valid link; the chain is retained rather than rewritten. These controls preserve historical linkage and do not establish current provider availability, capacity or dispatch readiness.
+
+
+### Emergency evacuation arrangement supersession terminal status
+
+A read-only, company-scoped supersession-status view resolves the terminal arrangement for any record in a replacement chain. It returns the requested arrangement identifier, whether that record is terminal, the terminal arrangement's identity and current verification status/currency dates, and the immutable lineage used to resolve it. The terminal status is an administrative recordkeeping view only. A verified status and currency dates do not establish live provider availability, capacity, operational readiness or dispatch confirmation.
