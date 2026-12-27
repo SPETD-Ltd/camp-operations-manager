@@ -732,3 +732,10 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Latest validated feature: `feat/safety-emergency-landing-zone-retired-record-immutability`, draft PR #352, based on `feat/safety-emergency-landing-zone-database-terminal-guard`. Migration `c9a4e2d7b610` applied successfully. PostgreSQL rejects every UPDATE to a retired emergency landing-zone parent record. Focused guarded test passed **1 passed, 53 deselected in 7.82s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. PR #352 remains open, draft and unmerged; do not retest.
 - Current feature: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`, stacked on `feat/safety-emergency-landing-zone-retired-record-immutability`. Add a database-level BEFORE DELETE guard rejecting deletion of retired emergency landing-zone records, including direct SQL and alternate write paths. Keep historical verification snapshots, audit evidence and lifecycle records intact. Add focused regression coverage and update the safety data model and interface design. Request only the focused guarded local migration upgrade and test when implementation is ready.
 - Continue the established workflow: no CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Current feature checkpoint — 27 December 2026
+
+- Branch: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`; base: `feat/safety-emergency-landing-zone-retired-record-immutability`.
+- Scope: database-enforced prevention of DELETE against retired emergency landing-zone records. Migration `d4e8a2c6f190` adds a BEFORE DELETE trigger; focused regression attempts direct SQL deletion and confirms the retired parent and its evidence remain present. Data model and interface design updated. Focused guarded local migration upgrade and regression test pending.
+- Draft PR to remain open and unmerged. Continue with one focused guarded local test when ready; no CI, no merges, no local worktrees.
