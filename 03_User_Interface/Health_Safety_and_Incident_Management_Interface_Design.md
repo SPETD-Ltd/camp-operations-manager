@@ -1499,3 +1499,8 @@ The arrangement detail view provides a read-only chronological history of creati
 ### Emergency evacuation arrangement replacement and supersession
 
 For an arrangement that is no longer the selected record, provide an evidence-backed supersession action linking it to a separately verified replacement of the same arrangement type. Capture the supersession time, reason, evidence and durable reference. Show the prior record as retired and display the replacement link on both arrangement detail views. Preserve both records and their full verification/lifecycle timelines. The replacement's recorded verification is historical evidence only and must not be presented as live availability, capacity, dispatch readiness or operational suitability.
+
+
+### Emergency evacuation arrangement supersession lineage
+
+From any arrangement in a replacement chain, authorised readers can open a read-only lineage view showing every recorded predecessor/replacement link in chronological order. The view must include the evidence-backed relationship and preserve the distinct lifecycle and verification history of each arrangement. It must not imply that the latest recorded replacement is currently available, suitable or ready for dispatch.

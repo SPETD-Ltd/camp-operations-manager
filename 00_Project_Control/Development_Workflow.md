@@ -843,3 +843,18 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Regression includes verified same-type replacement, atomic retirement/link/audit, both-side history, lifecycle event integration, duplicate rejection, append-only enforcement and fixture cleanup. PR #359 remains open, draft and unmerged. No CI run.
 - Next: continue the emergency evacuation-arrangement record lifecycle with a focused database safeguard ensuring supersession relationships cannot be detached or bypassed by alternate writes, while allowing a verified replacement to become the prior record in a later legitimate chain. Stack on `feat/safety-evacuation-arrangement-supersession-linkage`.
 - No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Active feature checkpoint — 27 December 2026 (supersession lineage)
+
+- Previous green feature: `feat/safety-evacuation-arrangement-supersession-linkage`, draft PR #359. Migrations `b6e2d9a4c710` and `c4f9a2d7e610` applied; focused guarded test passed **1 passed, 57 deselected in 11.83s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. Do not retest.
+- Current branch: `feat/safety-evacuation-arrangement-supersession-lineage`, stacked on the supersession-linkage branch. Adds a read-only company-scoped endpoint that traverses the complete connected supersession chain from any arrangement, returning immutable links in chronological order. Regression extends the supersession scenario to a three-arrangement chain and checks lineage from the predecessor, middle replacement and terminal replacement, plus missing-record handling and cleanup.
+- No migration required. Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- Draft PR only; no CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Live handover checkpoint — 28 December 2026
+
+- Latest validated feature: `feat/safety-evacuation-arrangement-supersession-lineage`, draft PR #360, based on `feat/safety-evacuation-arrangement-supersession-linkage`. No migration required. Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 7.70s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. PR #360 remains open, draft and unmerged. Do not retest.
+- Next feature: add database-level safeguards that prevent supersession relationships from being detached, altered or bypassed through alternate write paths, while allowing a verified replacement to become the prior arrangement in a later legitimate supersession chain. Stack on `feat/safety-evacuation-arrangement-supersession-lineage`.
+- Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.

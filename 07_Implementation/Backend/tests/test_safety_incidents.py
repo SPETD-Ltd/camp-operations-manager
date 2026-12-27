@@ -4671,6 +4671,48 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert lifecycle.json()[-1]["event_type"] == "superseded"
     assert lifecycle.json()[-1]["details"]["replacement_arrangement_id"] == replacement_id
 
+    third_id = create_arrangement(f"Third arrangement {uuid.uuid4().hex[:8]}")
+    third_verified = client.post(f"{base}/{third_id}/verify", json={
+        "verified_at": (now + timedelta(minutes=1)).isoformat(),
+        "verification_evidence": "Test provider verification evidence THIRD.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-ARR-SERVICE-THIRD",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-ARR-CONFIRM-THIRD",
+        "activation_instructions": "Call the test provider contact.",
+        "valid_until": (date.today() + timedelta(days=60)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert third_verified.status_code == 200, third_verified.text
+    second_payload = {
+        "replacement_arrangement_id": third_id,
+        "superseded_at": (now + timedelta(minutes=2)).isoformat(),
+        "reason": "The verified replacement is itself replaced by a later verified arrangement.",
+        "evidence": "Test-only second replacement evidence.",
+        "reference": "TEST-ARR-SUPERSESSION-002",
+    }
+    second_link = client.post(
+        f"{base}/{replacement_id}/supersede",
+        json=second_payload,
+        headers=api_context["headers"],
+    )
+    assert second_link.status_code == 201, second_link.text
+
+    for start_id in (old_id, replacement_id, third_id):
+        lineage = client.get(
+            f"{base}/{start_id}/supersession-lineage",
+            headers=api_context["headers"],
+        )
+        assert lineage.status_code == 200, lineage.text
+        assert [item["id"] for item in lineage.json()] == [link["id"], second_link.json()["id"]]
+        assert [item["superseded_arrangement_id"] for item in lineage.json()] == [old_id, replacement_id]
+
+    missing_lineage = client.get(
+        f"{base}/{uuid.uuid4()}/supersession-lineage",
+        headers=api_context["headers"],
+    )
+    assert missing_lineage.status_code == 404
+
     duplicate = client.post(f"{base}/{old_id}/supersede", json=payload, headers=api_context["headers"])
     assert duplicate.status_code == 409
 
@@ -4692,20 +4734,20 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangement_supersessions
             WHERE company_id = :company_id
-              AND (superseded_arrangement_id IN (:old_id, :replacement_id)
-                   OR replacement_arrangement_id IN (:old_id, :replacement_id))
-        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1]})
+              AND (superseded_arrangement_id IN (:old_id, :replacement_id, :third_id)
+                   OR replacement_arrangement_id IN (:old_id, :replacement_id, :third_id))
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_supersessions ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangement_verification_events
-            WHERE company_id = :company_id AND arrangement_id IN (:old_id, :replacement_id)
-        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1]})
+            WHERE company_id = :company_id AND arrangement_id IN (:old_id, :replacement_id, :third_id)
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements DISABLE TRIGGER USER"))
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangements
-            WHERE company_id = :company_id AND id IN (:old_id, :replacement_id)
-        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1]})
+            WHERE company_id = :company_id AND id IN (:old_id, :replacement_id, :third_id)
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1], "third_id": created_ids[2]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
         db.commit()

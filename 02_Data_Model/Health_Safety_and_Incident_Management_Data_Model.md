@@ -1696,3 +1696,8 @@ Provide a read-only, company-scoped chronological lifecycle timeline combining i
 ### Emergency evacuation arrangement supersession
 
 A retired arrangement may be linked to a separately verified replacement through an authenticated, company-scoped supersession action. The action requires a timezone-aware supersession timestamp, reason, supporting evidence and durable reference. The replacement must be a different arrangement in the same company and arrangement type, and must already have a recorded provider verification no later than the supersession timestamp. The prior arrangement is retired in the same transaction as the immutable supersession link and audit event. A replacement link never establishes live provider availability, capacity, dispatch readiness or operational suitability; those remain separate current confirmations. Each prior arrangement may be superseded only once. Both arrangement records and their verification/lifecycle histories remain available.
+
+
+### Emergency evacuation arrangement supersession lineage
+
+The data model's immutable supersession links form a company-scoped replacement chain. A read-only lineage query starts from any arrangement in that chain and returns every connected supersession link in chronological order. This preserves the full sequence when a replacement is later superseded, without changing either arrangement or treating historical verification as live provider availability.

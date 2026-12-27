@@ -377,6 +377,51 @@ def list_emergency_evacuation_arrangement_supersession_history(
     ).all())
 
 
+@router.get(
+    "/{arrangement_id}/supersession-lineage",
+    response_model=list[SafetyEmergencyEvacuationArrangementSupersessionRead],
+)
+def list_emergency_evacuation_arrangement_supersession_lineage(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return every recorded replacement link connected to this arrangement."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    exists = db.scalar(select(SafetyEmergencyEvacuationArrangement.id).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+
+    connected_ids = {arrangement_id}
+    links_by_id = {}
+    while True:
+        connected = db.scalars(select(SafetyEmergencyEvacuationArrangementSupersession).where(
+            SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+            or_(
+                SafetyEmergencyEvacuationArrangementSupersession.superseded_arrangement_id.in_(connected_ids),
+                SafetyEmergencyEvacuationArrangementSupersession.replacement_arrangement_id.in_(connected_ids),
+            ),
+        )).all()
+        newly_connected = set()
+        for link in connected:
+            links_by_id[link.id] = link
+            newly_connected.add(link.superseded_arrangement_id)
+            newly_connected.add(link.replacement_arrangement_id)
+        newly_connected -= connected_ids
+        if not newly_connected:
+            break
+        connected_ids.update(newly_connected)
+
+    return sorted(
+        links_by_id.values(),
+        key=lambda link: (link.superseded_at, str(link.id)),
+    )
+
+
 @router.post("/{arrangement_id}/verify", response_model=SafetyEmergencyEvacuationArrangementRead)
 def verify_emergency_evacuation_arrangement(
     company_id: UUID,
