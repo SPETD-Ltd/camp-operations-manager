@@ -673,3 +673,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history -q` — **1 passed, 51 deselected in 8.45s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. Draft PR #348 remains open, draft and unmerged.
 - Green checkpoint accepted; no retest required.
+
+
+## 27 December 2026 — Emergency landing-zone lifecycle history (implementation checkpoint)
+
+- Branch: `feat/safety-emergency-landing-zone-lifecycle-history`; base: `feat/safety-emergency-landing-zone-retirement`.
+- Added a read-only, company-scoped lifecycle timeline combining immutable verification snapshots with audited creation, review-required and retirement events. Entries include event type, recorded timestamp, actor attribution and event-specific evidence/details; verification timestamps remain separately visible.
+- Added focused API regression coverage for the full create, verify, review-required and retirement sequence and chronological ordering. No migration required.
+- Focused guarded local validation pending.
