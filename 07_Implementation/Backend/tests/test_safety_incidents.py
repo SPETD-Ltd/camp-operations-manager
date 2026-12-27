@@ -4085,6 +4085,29 @@ def test_safety_emergency_landing_zone_retirement_is_terminal_and_review_require
     assert retired_record["verification_status"] == "retired"
     assert retired_record["operator_confirmation_reference"] == "TEST-LZ-TERMINAL-VERIFY-001"
 
+    with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(
+                text("""
+                    UPDATE safety_emergency_landing_zones
+                    SET verification_status = 'review_required'
+                    WHERE id = :landing_zone_id AND company_id = :company_id
+                """),
+                {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
+            )
+            db.flush()
+        db.rollback()
+        persisted = db.execute(
+            text("""
+                SELECT verification_status, operator_confirmation_reference
+                FROM safety_emergency_landing_zones
+                WHERE id = :landing_zone_id AND company_id = :company_id
+            """),
+            {"landing_zone_id": uuid.UUID(retired_id), "company_id": company_id},
+        ).one()
+        assert persisted.verification_status == "retired"
+        assert persisted.operator_confirmation_reference == "TEST-LZ-TERMINAL-VERIFY-001"
+
     review_create = client.post(base, json={
         "location_name": f"Review reverification test {uuid.uuid4().hex[:8]}",
         "notes": "Test-only record. No operational availability is implied.",
