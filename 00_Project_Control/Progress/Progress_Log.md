@@ -806,3 +806,19 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added focused regression coverage for unverified-state rejection, timezone validation, preservation of verification evidence, duplicate retirement rejection, blocked reverification and retained verification history. No migration required.
 - Focused guarded local validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q`.
 
+
+
+## 27 December 2026 — Emergency evacuation arrangement retirement validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-retirement`; base: `feat/safety-evacuation-arrangement-review-required-action`; draft PR #356.
+- Added an authenticated, company-scoped retirement action for verified or review-required arrangements, requiring timezone-aware retirement time, reason, evidence and durable reference. The audit trail retains the authenticated actor and exact prior verification context; current verification fields and immutable provider snapshots remain intact. API reverification after retirement returns HTTP 409.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification -q` — **1 passed, 55 deselected in 8.23s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. PR #356 remains open, draft and unmerged. No CI run.
+
+## 27 December 2026 — Retired evacuation arrangement database immutability (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-retired-record-immutability`; base: `feat/safety-evacuation-arrangement-retirement`.
+- Added migration `a2d9c6e4f810` with a PostgreSQL BEFORE UPDATE OR DELETE trigger on `safety_emergency_evacuation_arrangements`. Any update or deletion of a row already in `retired` status is rejected with SQLSTATE `23514` and constraint `ck_safety_evacuation_arrangement_retired_immutable`.
+- Extended the focused retirement regression to attempt direct SQL modification and deletion, then confirm the original arrangement name, retired status and provider confirmation reference remain unchanged. Test cleanup bypasses user triggers only for its isolated fixture.
+- Updated the data-model and interface specifications to require permanent retention and historical/read-only presentation.
+- Focused guarded migration upgrade and regression test pending.
