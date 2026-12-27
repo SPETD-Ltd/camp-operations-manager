@@ -1529,3 +1529,9 @@ Provide a read-only reconciliation report alongside the chain overview. Group fi
 ### Emergency evacuation arrangement supersession record detail
 
 From an arrangement record, provide a read-only reconciliation detail showing its connected component, root/terminal counts, integrity findings, and its direct incoming and outgoing supersession links. Clearly distinguish a record with no supersession history from a component with integrity issues. Preserve immutable history and provide no repair, deletion or reassignment controls. Do not imply provider availability, capacity or dispatch readiness.
+
+
+
+### Emergency evacuation arrangement supersession register
+
+Provide a company-wide register with one row per evacuation arrangement, including unlinked records. Show arrangement identity/type and current recorded verification status alongside the connected component's root/terminal counts, integrity status and stable findings. Where a unique terminal record can be resolved, show its identity, recorded verification status and administrative currency evaluated on the selected date. Malformed components must remain visible with explicit integrity issues rather than causing the whole register to fail or silently selecting a terminal. Support stable pagination and retain company scoping. Label the currency as administrative verification recordkeeping only; never imply live provider availability, capacity, dispatch readiness or operational suitability.
