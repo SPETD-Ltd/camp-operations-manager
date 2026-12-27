@@ -171,6 +171,7 @@ def retire_emergency_evacuation_arrangement(
         raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
     if record.verification_status not in {"verified", "review_required"}:
         raise HTTPException(status_code=409, detail="Only verified or review-required arrangements can be retired.")
+    previous_verification_status = record.verification_status
     record.verification_status = "retired"
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
@@ -181,7 +182,7 @@ def retire_emergency_evacuation_arrangement(
             "reason": payload.reason,
             "evidence": payload.evidence,
             "reference": payload.reference,
-            "previous_verification_status": "verified" if record.verified_at else "review_required",
+            "previous_verification_status": previous_verification_status,
             "previous_verified_at": record.verified_at.isoformat() if record.verified_at else None,
             "previous_provider_confirmation_reference": record.provider_confirmation_reference,
         },
