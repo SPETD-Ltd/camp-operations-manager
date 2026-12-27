@@ -950,3 +950,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added regression assertions to the existing three-arrangement supersession test and updated the safety data model and interface design. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Supersession chain overview (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-chain-overview`; base: `feat/safety-evacuation-arrangement-supersession-terminal-currency`; draft PR #364 remains open, draft and unmerged.
+- Added read-only company-scoped `GET /supersession-chains` with optional deterministic `as_of` evaluation. Each connected component is summarized once with its unique root and terminal arrangements, arrangement/link counts, chronological immutable lineage, and terminal administrative verification currency. Components that do not resolve to exactly one root and one terminal fail closed with an integrity conflict. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 13.03s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+- Next: add a read-only integrity/reconciliation view for emergency evacuation arrangement supersession records, identifying structural inconsistencies without guessing or implying provider availability.
