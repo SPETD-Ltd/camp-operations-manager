@@ -854,3 +854,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added an authenticated, company-scoped supersession action and immutable link between a prior verified/review-required arrangement and a separately verified replacement of the same arrangement type. The prior record is retired in the same transaction as the supersession link and audit event. Each prior arrangement may be superseded only once.
 - Added a read-only supersession-history endpoint for both linked records and included the superseded event in lifecycle history. Added a PostgreSQL append-only trigger, composite company-scoped foreign keys, chronology/evidence validation, regression coverage and data-model/interface documentation.
 - Migration `b6e2d9a4c710` (down revision `a2d9c6e4f810`). Focused guarded migration upgrade and regression test pending.
+
+
+## 27 December 2026 — Emergency evacuation arrangement supersession regression corrections
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-linkage`; draft PR #359. The migration chain through `c4f9a2d7e610` applied successfully in the guarded local environment.
+- The first successful supersession attempt exposed missing database defaults for inherited `created_at` / `updated_at`; migration `c4f9a2d7e610` adds those defaults. The next run then successfully created the supersession link but exposed a response-schema omission for the `superseded` lifecycle event and a fixture teardown ordering/immutability issue.
+- Corrected `SafetyEmergencyEvacuationArrangementLifecycleEventRead.event_type` to include `superseded`. Updated the shared API fixture teardown to delete immutable supersession links before arrangement parents and temporarily disable user triggers only while deleting the isolated test company's retired arrangement rows.
+- Latest focused result before these corrections: **1 failed, 1 teardown error, 57 deselected in 7.43s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. The failure was the lifecycle response Literal rejecting `superseded`; teardown was blocked by the retired-arrangement immutability trigger. Corrections are committed; focused guarded retest pending. Do not record as green yet.
