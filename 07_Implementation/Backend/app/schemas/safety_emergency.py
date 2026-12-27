@@ -345,6 +345,24 @@ class SafetyEmergencyEvacuationArrangementSupersessionStatusRead(BaseModel):
     lineage: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionChainRead(BaseModel):
+    """One complete supersession chain and its current administrative terminal currency."""
+    root_arrangement_id: UUID
+    root_arrangement_name: str
+    arrangement_type: str
+    terminal_arrangement_id: UUID
+    terminal_arrangement_name: str
+    terminal_verification_status: str
+    terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"]
+    evaluated_on: date
+    terminal_verified_at: datetime | None
+    terminal_valid_until: date | None
+    terminal_review_due_date: date | None
+    arrangement_count: int
+    supersession_count: int
+    lineage: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime
