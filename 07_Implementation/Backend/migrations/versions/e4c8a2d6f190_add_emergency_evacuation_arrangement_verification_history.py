@@ -32,6 +32,7 @@ def upgrade() -> None:
         sa.Column("review_due_date", sa.Date(), nullable=True),
         sa.Column("recorded_by_user_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], name="fk_safety_evacuation_verification_event_company"),
         sa.ForeignKeyConstraint(
             ["arrangement_id", "company_id"],
