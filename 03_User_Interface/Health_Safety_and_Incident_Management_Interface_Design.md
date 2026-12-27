@@ -1456,3 +1456,8 @@ A retired landing-zone record remains visibly retired and cannot be reverified o
 ### Database-enforced landing-zone retirement
 
 The retired state is enforced by the database as well as the API. Retired records remain historical-only and cannot be reactivated through alternate write paths. If a location is reconsidered, create a separate record while retaining the retired record and its history.
+
+
+### Retired landing-zone record protection
+
+A retired landing-zone detail view is historical and read-only. Do not present edit, verification, review or reactivation actions for the retired record. Preserve its recorded location details and prior verification/lifecycle history for reference. Reconsideration must use a separate new record, leaving the retired record unchanged.
