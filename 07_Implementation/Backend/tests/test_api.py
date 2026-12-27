@@ -403,6 +403,11 @@ def api_context():
         db.execute(delete(InventoryLocation).where(InventoryLocation.company_id == company_id))
         db.execute(delete(InventoryItem).where(InventoryItem.company_id == company_id))
         db.execute(text("DELETE FROM safety_emergency_contacts WHERE company_id = :company_id"), {"company_id": company_id})
+        # Verification snapshots are immutable during normal operation; test-company teardown
+        # removes them before their parent landing-zone records.
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE company_id = :company_id"), {"company_id": company_id})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id"), {"company_id": company_id})
         db.execute(delete(SafetyRestrictionTarget).where(SafetyRestrictionTarget.company_id == company_id))
         db.execute(delete(SafetyStopWorkTarget).where(SafetyStopWorkTarget.company_id == company_id))
