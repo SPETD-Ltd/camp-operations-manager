@@ -243,6 +243,49 @@ class SafetyEmergencyEvacuationArrangement(TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
 
 
+class SafetyEmergencyEvacuationArrangementSupersession(TimestampMixin, Base):
+    """Immutable, evidence-backed replacement link between evacuation arrangements."""
+
+    __tablename__ = "safety_emergency_evacuation_arrangement_supersessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["superseded_arrangement_id", "company_id"],
+            ["safety_emergency_evacuation_arrangements.id", "safety_emergency_evacuation_arrangements.company_id"],
+            name="fk_safety_evac_arrangement_supersession_old",
+        ),
+        ForeignKeyConstraint(
+            ["replacement_arrangement_id", "company_id"],
+            ["safety_emergency_evacuation_arrangements.id", "safety_emergency_evacuation_arrangements.company_id"],
+            name="fk_safety_evac_arrangement_supersession_new",
+        ),
+        ForeignKeyConstraint(
+            ["superseded_by_user_id", "company_id"],
+            ["company_memberships.user_id", "company_memberships.company_id"],
+            name="fk_safety_evac_arrangement_supersession_actor",
+        ),
+        CheckConstraint(
+            "superseded_arrangement_id <> replacement_arrangement_id",
+            name="ck_safety_evac_arrangement_supersession_distinct",
+        ),
+        CheckConstraint(
+            "length(trim(reason)) > 0 AND length(trim(evidence)) > 0 AND length(trim(reference)) > 0",
+            name="ck_safety_evac_arrangement_supersession_evidence",
+        ),
+        UniqueConstraint("superseded_arrangement_id", name="uq_safety_evac_arrangement_superseded_once"),
+        Index("ix_safety_evac_arrangement_supersession_company_time", "company_id", "superseded_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("companies.id"), nullable=False)
+    superseded_arrangement_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    replacement_arrangement_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[str] = mapped_column(Text, nullable=False)
+    reference: Mapped[str] = mapped_column(String(500), nullable=False)
+    superseded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    superseded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+
+
 class SafetyEmergencyResponseProcedure(TimestampMixin, Base):
     """Versioned company emergency procedure; approval is explicit and evidence-backed."""
 
