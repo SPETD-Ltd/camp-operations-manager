@@ -1514,3 +1514,8 @@ Present the supersession chain as read-only historical evidence. Do not provide 
 ### Emergency evacuation arrangement supersession terminal status
 
 From any arrangement in a supersession chain, provide a read-only status view identifying the current terminal arrangement and the complete historical replacement lineage. Clearly distinguish the requested record from the terminal record, and display the terminal record's current verification status, last verification timestamp, validity date and review due date. Never present this result as live provider availability, capacity or dispatch readiness. If the chain cannot be resolved to exactly one terminal record, surface an integrity conflict rather than guessing.
+
+
+### Emergency evacuation arrangement supersession chain overview
+
+Provide a read-only company-wide overview of established supersession chains. Each row identifies the original arrangement, current terminal replacement, arrangement/link counts, and terminal verification currency as of the selected evaluation date. Opening a chain shows its complete chronological immutable lineage. Display integrity conflicts explicitly rather than choosing a root or terminal when the structure is ambiguous. Label the currency as administrative verification status only; never imply live provider availability, capacity or dispatch readiness.
