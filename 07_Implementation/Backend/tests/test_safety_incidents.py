@@ -3910,6 +3910,73 @@ def test_safety_emergency_landing_zone_can_be_marked_review_required_with_audite
         db.commit()
 
 
+def test_safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+    created = client.post(base, json={
+        "location_name": f"Retirement test {uuid.uuid4().hex[:8]}",
+        "notes": "Test-only record. No operational availability is implied.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    landing_zone_id = created.json()["id"]
+    retire_url = f"{base}/{landing_zone_id}/retire"
+    payload = {
+        "retired_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "The recorded location is no longer maintained for potential emergency use.",
+        "evidence": "Test-only documented management decision and site review.",
+        "reference": "TEST-LZ-RETIRE-001",
+    }
+
+    unverified = client.post(retire_url, json=payload, headers=api_context["headers"])
+    assert unverified.status_code == 409, unverified.text
+
+    verified = client.post(f"{base}/{landing_zone_id}/verify", json={
+        "verified_at": (datetime.now(timezone.utc) - timedelta(days=3)).isoformat(),
+        "verification_evidence": "Prior test-only operator suitability record.",
+        "operator_confirmed_by": "Test operator representative",
+        "operator_confirmation_reference": "TEST-LZ-RETIRE-VERIFY-001",
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+
+    naive = client.post(retire_url, json={
+        **payload,
+        "retired_at": datetime.now().replace(tzinfo=None).isoformat(),
+    }, headers=api_context["headers"])
+    assert naive.status_code == 422
+
+    retired = client.post(retire_url, json=payload, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["verification_status"] == "retired"
+    assert retired.json()["verification_evidence"] == "Prior test-only operator suitability record."
+    assert retired.json()["operator_confirmation_reference"] == "TEST-LZ-RETIRE-VERIFY-001"
+
+    status_response = client.get(f"{base}/status", headers=api_context["headers"])
+    assert status_response.status_code == 200, status_response.text
+    item = next(row for row in status_response.json() if row["id"] == landing_zone_id)
+    assert item["verification_currency"] == "retired"
+    assert item["operator_suitability_confirmation_recorded"] is False
+    assert item["availability_confirmed"] is False
+
+    duplicate = client.post(retire_url, json={
+        **payload,
+        "reference": "TEST-LZ-RETIRE-002",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409
+
+    history = client.get(f"{base}/{landing_zone_id}/verification-history", headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 1
+    assert history.json()[0]["operator_confirmation_reference"] == "TEST-LZ-RETIRE-VERIFY-001"
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE landing_zone_id = :id"), {"id": landing_zone_id})
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("DELETE FROM safety_emergency_landing_zones WHERE id = :id"), {"id": landing_zone_id})
+        db.commit()
+
+
 def test_safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
