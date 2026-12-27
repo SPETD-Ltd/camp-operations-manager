@@ -25,6 +25,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementSupersessionChainRead,
     SafetyEmergencyEvacuationArrangementSupersessionReconciliationRead,
     SafetyEmergencyEvacuationArrangementSupersessionRecordReconciliationRead,
+    SafetyEmergencyEvacuationArrangementSupersessionRegisterRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -828,6 +829,7 @@ def reconcile_emergency_evacuation_arrangement_supersession_record(
 
 @router.get(
     "/supersession-register",
+    response_model=list[SafetyEmergencyEvacuationArrangementSupersessionRegisterRead],
 )
 def list_emergency_evacuation_arrangement_supersession_register(
     company_id: UUID,
