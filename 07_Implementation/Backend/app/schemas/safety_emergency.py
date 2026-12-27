@@ -386,7 +386,7 @@ class SafetyEmergencyEvacuationArrangementRead(BaseModel):
 class SafetyEmergencyEvacuationArrangementLifecycleEventRead(BaseModel):
     """A recorded evacuation-arrangement lifecycle event, not live provider availability."""
     id: UUID
-    event_type: Literal["created", "verified", "review_required", "retired"]
+    event_type: Literal["created", "verified", "review_required", "retired", "superseded"]
     occurred_at: datetime
     actor_user_id: UUID | None
     details: dict[str, Any]
