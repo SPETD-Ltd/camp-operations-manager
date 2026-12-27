@@ -1461,3 +1461,8 @@ The retired state is enforced by the database as well as the API. Retired record
 ### Retired landing-zone record protection
 
 A retired landing-zone detail view is historical and read-only. Do not present edit, verification, review or reactivation actions for the retired record. Preserve its recorded location details and prior verification/lifecycle history for reference. Reconsideration must use a separate new record, leaving the retired record unchanged.
+
+
+### Permanent retention of retired landing-zone records
+
+The retired landing-zone detail view is historical and read-only. Do not offer deletion or editing actions. Retired records and their verification/lifecycle evidence are retained as permanent historical references; reconsideration requires a separate new record.
