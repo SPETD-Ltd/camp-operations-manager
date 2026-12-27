@@ -916,3 +916,11 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` passed **1 passed, 57 deselected in 13.03s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. PR #364 remains open, draft and unmerged; no CI run. Do not retest.
 - Next: continue emergency evacuation arrangement governance with a focused read-only integrity/reconciliation view that identifies disconnected, malformed or inconsistent supersession records without implying live provider availability. Stack on `feat/safety-evacuation-arrangement-supersession-chain-overview`.
 - Continue development-first. No CI, no merges, no local worktrees, and no reopening green work.
+
+
+## Live handover checkpoint — 28 December 2026 (supersession reconciliation implementation)
+
+- Previous green feature: `feat/safety-evacuation-arrangement-supersession-chain-overview`, draft PR #364. Focused guarded test passed **1 passed, 57 deselected in 13.03s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required. Do not retest.
+- Current feature: `feat/safety-evacuation-arrangement-supersession-reconciliation`, stacked on the chain-overview branch. Adds a read-only, company-scoped `GET /supersession-reconciliation` report that evaluates each connected component, returning record identifiers/counts, root/terminal counts, and stable finding codes for structural and record-level inconsistencies. It reports malformed components instead of failing the entire listing, and never mutates historical records. No migration required.
+- Regression extends the supersession workflow test with a legitimate second incoming link that creates a multi-root component; reconciliation must report `issues_found`, two roots, one terminal, and the relevant finding code. Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge. Continue development-first.
