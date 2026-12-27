@@ -1524,3 +1524,8 @@ Provide a read-only company-wide overview of established supersession chains. Ea
 ### Emergency evacuation arrangement supersession reconciliation
 
 Provide a read-only reconciliation report alongside the chain overview. Group findings by connected component and show arrangement/link counts, root/terminal counts, and stable issue codes. Clearly distinguish consistent components from components requiring investigation. Preserve all source records and links; do not offer automated repair, deletion or link reassignment controls. The report is an administrative integrity check only and must not imply provider availability, capacity or dispatch readiness.
+
+
+### Emergency evacuation arrangement supersession record detail
+
+From an arrangement record, provide a read-only reconciliation detail showing its connected component, root/terminal counts, integrity findings, and its direct incoming and outgoing supersession links. Clearly distinguish a record with no supersession history from a component with integrity issues. Preserve immutable history and provide no repair, deletion or reassignment controls. Do not imply provider availability, capacity or dispatch readiness.
