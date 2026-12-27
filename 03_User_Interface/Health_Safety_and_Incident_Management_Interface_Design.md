@@ -1476,3 +1476,8 @@ The evacuation-arrangement detail view provides a read-only chronological verifi
 ### Evacuation arrangement review-required workflow
 
 For a currently verified evacuation arrangement, provide a review-required action that captures the event time, reason, evidence and reference. Show the arrangement as requiring review while retaining its previous provider confirmation and verification history for context. Do not offer the action for unverified or retired arrangements. Once provider details have been checked again, an authorised user may record a fresh verification, which creates a new history entry. Display the status as a currency warning, not as a statement that the provider is unavailable.
+
+### Emergency evacuation arrangement review-required workflow
+
+For a currently verified emergency evacuation arrangement, authorised safety managers can record a review-required transition with event time, reason, evidence and a durable reference. The interface must show the current status as review-required while retaining access to the prior provider confirmation and immutable verification history. Reverification requires fresh provider confirmation and creates a new history entry. Do not present a review-required record as verified currency or infer live provider availability, capacity or response readiness. Repeated review-required actions are unavailable until a new verification has occurred.
+
