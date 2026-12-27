@@ -722,7 +722,7 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 
 ## Live handover checkpoint — 27 December 2026
 
-- Latest validated feature: `feat/safety-emergency-landing-zone-retirement-terminal-guard`, based on `feat/safety-emergency-landing-zone-lifecycle-history`. Focused guarded test passed **1 passed, 53 deselected in 13.92s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required.
-- Retired landing zones now reject API reverification with HTTP 409; review-required records remain eligible for evidence-backed reverification. Regression coverage confirms terminal retirement, preservation of prior verification references, and append-only reverification history for review-required records.
-- Draft PR #350 remains open and unmerged.
-- Immediate next feature: add a database-level terminal-state guard preventing any retired landing-zone record from transitioning back to an active verification state through direct or alternate database writes. Preserve all existing retirement and verification history. Use a migration and focused guarded regression test.
+- Latest validated feature: `feat/safety-emergency-landing-zone-database-terminal-guard`, based on `feat/safety-emergency-landing-zone-retirement-terminal-guard`; draft PR #351 remains open, draft and unmerged.
+- Migration `b7e4c9a2d610` applied successfully. The database now rejects direct or alternate updates that reactivate a retired emergency landing-zone record. The focused guarded test passed **1 passed, 53 deselected in 7.93s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`.
+- API and database protections both preserve terminal retirement. Review-required records remain eligible for evidence-backed reverification; immutable verification history and prior confirmation references remain preserved.
+- Immediate next feature: make retired landing-zone records immutable at the database level, preventing changes to their operational details after retirement while retaining all historical verification and retirement evidence. Add a focused direct-SQL regression test and update relevant documentation.
