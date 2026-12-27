@@ -1045,14 +1045,14 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
         return counts
 
     components = {
-        tuple(sorted(str(item) for item in row.component_arrangement_ids))
+        tuple(sorted(str(item) for item in row["component_arrangement_ids"]))
         for row in total_rows
     }
     return {
         "evaluated_on": evaluation_date,
         "arrangement_count": len(total_rows),
         "supersession_component_count": len(components),
-        "linked_arrangement_count": sum(bool(row.supersession_ids) for row in total_rows),
+        "linked_arrangement_count": sum(bool(row["supersession_ids"]) for row in total_rows),
         "integrity_status_counts": count_by(
             "integrity_status", ("not_linked", "consistent", "issues_found")
         ),
