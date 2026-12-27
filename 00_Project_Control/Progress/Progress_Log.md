@@ -681,3 +681,24 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a read-only, company-scoped lifecycle timeline combining immutable verification snapshots with audited creation, review-required and retirement events. Entries include event type, recorded timestamp, actor attribution and event-specific evidence/details; verification timestamps remain separately visible.
 - Added focused API regression coverage for the full create, verify, review-required and retirement sequence and chronological ordering. No migration required.
 - Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency landing-zone lifecycle history
+
+**Status:** Implemented and locally validated; draft pull request remains open and unmerged.
+
+- Added a company-scoped, read-only lifecycle-history endpoint combining immutable verification snapshots with audited creation, review-required and retirement events.
+- Timeline entries expose event type, recorded timestamp, authenticated actor and event-specific details/evidence.
+- Verification events use their immutable recorded creation time for timeline ordering while retaining the submitted verification time in event details.
+- Added regression coverage for the complete create, verify, require-review and retire sequence, including actor attribution, evidence references and chronological ordering.
+- Corrected shared test-company teardown to remove immutable verification snapshots before their parent landing-zone records.
+- Updated the safety data model to distinguish historical lifecycle evidence from current landing suitability or availability.
+
+**Validation:** Guarded local test:
+`APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_lifecycle_history_combines_verification_and_audit_events -q`
+
+**Result:** **1 passed, 52 deselected in 11.57s.** Database safety check passed: `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required.
+
+**Pull request:** [#349 — Add emergency landing-zone lifecycle history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/349), draft and unmerged.
+
+**Next:** Prevent a retired emergency landing-zone record from being reverified or otherwise returned to an active verification state. Preserve review-required records as eligible for a new evidence-backed verification.
