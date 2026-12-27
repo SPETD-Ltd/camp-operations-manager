@@ -655,3 +655,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - The prior verification fields and immutable verification-history snapshots remain preserved. Unverified, already review-required and retired records cannot use this transition. The status projection no longer presents the record as currently verified and continues to report live availability as unconfirmed.
 - Added focused API regression coverage and updated the data-model and interface specifications. No migration required.
 - Focused guarded local validation pending.
+
+
+## 27 December 2026 — Emergency landing-zone review-required action validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-review-events`; base: `feat/safety-emergency-landing-zone-verification-history`; draft PR #347.
+- Added an authenticated, company-scoped transition from currently verified to `review_required`, requiring timezone-aware timestamp, reason, evidence and durable reference. The audit event records the authenticated actor and preserves prior verification fields and immutable verification history.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_can_be_marked_review_required_with_audited_evidence -q` — **1 passed, 50 deselected in 9.27s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. Draft PR #347 is open, draft and unmerged.
