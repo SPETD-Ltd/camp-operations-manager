@@ -4692,8 +4692,9 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         db.execute(text("""
             DELETE FROM safety_emergency_evacuation_arrangement_supersessions
             WHERE company_id = :company_id
-              AND (superseded_arrangement_id IN :ids OR replacement_arrangement_id IN :ids)
-        """).bindparams(), {"company_id": company_id, "ids": tuple(created_ids)})
+              AND (superseded_arrangement_id IN (:old_id, :replacement_id)
+                   OR replacement_arrangement_id IN (:old_id, :replacement_id))
+        """), {"company_id": company_id, "old_id": created_ids[0], "replacement_id": created_ids[1]})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_supersessions ENABLE TRIGGER USER"))
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text("""
