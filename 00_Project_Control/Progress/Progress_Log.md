@@ -773,3 +773,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added an immutable, company-scoped verification snapshot model for provider-backed evacuation arrangement checks, preserving provider identity, service reference, representative, confirmation reference, evidence, activation instructions, validity/review dates and authenticated recorder.
 - Verification now appends a snapshot in the same transaction as the current arrangement update. Added a read-only company-scoped verification-history endpoint and regression coverage for two verification cycles and preservation of the original provider evidence.
 - Added database-level UPDATE/DELETE protection for verification snapshots. Focused guarded migration upgrade and regression test pending.
+
+
+### Validated feature — 27 December 2026
+
+- Feature: immutable, company-scoped verification history for emergency evacuation arrangements. Branch `feat/safety-evacuation-arrangement-verification-history`, based on `feat/safety-emergency-landing-zone-retired-record-deletion-guard`; draft PR #354 remains open and unmerged.
+- Migration `e4c8a2d6f190` applied successfully. Follow-up migration `f3a9c6d2e810` adds the model-standard `updated_at` column required by SQLAlchemy's timestamp mixin. PostgreSQL index name shortened to remain within the 63-character identifier limit; model metadata aligned with the migration.
+- Focused guarded test `safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope` passed: **1 passed, 53 deselected in 9.74s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- The test confirms provider confirmation requirements, append-only verification snapshots across repeated checks, company scoping and direct SQL UPDATE/DELETE protection. No CI run; no merge.
+- Next: develop the next safety/emergency evacuation-arrangement lifecycle safeguard on a new feature branch stacked on this validated branch. Continue one focused guarded local test at a time; do not retest this green feature.
