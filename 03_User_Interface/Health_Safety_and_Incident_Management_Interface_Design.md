@@ -1494,3 +1494,8 @@ A retired emergency evacuation arrangement is displayed as a permanent historica
 ### Emergency evacuation arrangement lifecycle history
 
 The arrangement detail view provides a read-only chronological history of creation, each provider verification, review-required transitions and retirement. Show the recording actor, recorded time and the relevant provider confirmation, evidence and durable references. Retain each verification as a separate event, including reverification after review. Clearly distinguish the recorded event time from the provider-supplied verification time. The timeline is historical evidence only and must not imply current provider availability, capacity or response readiness.
+
+
+### Emergency evacuation arrangement replacement and supersession
+
+For an arrangement that is no longer the selected record, provide an evidence-backed supersession action linking it to a separately verified replacement of the same arrangement type. Capture the supersession time, reason, evidence and durable reference. Show the prior record as retired and display the replacement link on both arrangement detail views. Preserve both records and their full verification/lifecycle timelines. The replacement's recorded verification is historical evidence only and must not be presented as live availability, capacity, dispatch readiness or operational suitability.
