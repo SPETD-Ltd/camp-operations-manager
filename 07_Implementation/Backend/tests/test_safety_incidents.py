@@ -4498,3 +4498,97 @@ def test_safety_emergency_landing_zone_verification_history_preserves_each_check
             {"id": uuid.UUID(landing_zone_id)},
         )
         db.commit()
+
+
+def test_safety_emergency_evacuation_arrangement_lifecycle_history_combines_verification_and_audit_events(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"
+    created = client.post(base, json={
+        "arrangement_type": "marine_transport",
+        "arrangement_name": f"Lifecycle history test {uuid.uuid4().hex[:8]}",
+        "activation_instructions": "Test-only activation instructions.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    arrangement_id = uuid.UUID(created.json()["id"])
+
+    verified_at = datetime.now(timezone.utc) - timedelta(days=3)
+    verified = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": verified_at.isoformat(),
+        "verification_evidence": "First recorded provider confirmation.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-LIFECYCLE-SERVICE-001",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-ARR-LIFECYCLE-VERIFY-001",
+        "activation_instructions": "Call the test provider contact.",
+        "valid_until": (date.today() + timedelta(days=60)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+
+    review_at = datetime.now(timezone.utc) - timedelta(days=2)
+    reviewed = client.post(f"{base}/{arrangement_id}/review-required", json={
+        "event_at": review_at.isoformat(),
+        "reason": "Test lifecycle review transition.",
+        "evidence": "Test-only changed-condition evidence.",
+        "reference": "TEST-ARR-LIFECYCLE-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert reviewed.status_code == 200, reviewed.text
+
+    reverified = client.post(f"{base}/{arrangement_id}/verify", json={
+        "verified_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        "verification_evidence": "Fresh provider confirmation after review.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-LIFECYCLE-SERVICE-002",
+        "provider_confirmed_by": "Second test provider representative",
+        "provider_confirmation_reference": "TEST-ARR-LIFECYCLE-VERIFY-002",
+        "activation_instructions": "Use the updated test provider contact.",
+        "valid_until": (date.today() + timedelta(days=90)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=45)).isoformat(),
+    }, headers=api_context["headers"])
+    assert reverified.status_code == 200, reverified.text
+
+    retired = client.post(f"{base}/{arrangement_id}/retire", json={
+        "retired_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "Test lifecycle retirement transition.",
+        "evidence": "Test-only retirement evidence.",
+        "reference": "TEST-ARR-LIFECYCLE-RETIRE-001",
+    }, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+
+    history_response = client.get(
+        f"{base}/{arrangement_id}/lifecycle-history",
+        headers=api_context["headers"],
+    )
+    assert history_response.status_code == 200, history_response.text
+    history = history_response.json()
+    assert [event["event_type"] for event in history] == [
+        "created", "verified", "review_required", "verified", "retired",
+    ]
+    assert all(event["actor_user_id"] for event in history)
+    assert history[1]["details"]["provider_confirmation_reference"] == "TEST-ARR-LIFECYCLE-VERIFY-001"
+    assert history[2]["details"]["reference"] == "TEST-ARR-LIFECYCLE-REVIEW-001"
+    assert history[3]["details"]["provider_confirmation_reference"] == "TEST-ARR-LIFECYCLE-VERIFY-002"
+    assert history[4]["details"]["reference"] == "TEST-ARR-LIFECYCLE-RETIRE-001"
+    timestamps = [datetime.fromisoformat(event["occurred_at"].replace("Z", "+00:00")) for event in history]
+    assert timestamps == sorted(timestamps)
+
+    missing = client.get(
+        f"{base}/{uuid.uuid4()}/lifecycle-history",
+        headers=api_context["headers"],
+    )
+    assert missing.status_code == 404
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
+            "WHERE company_id = :company_id AND arrangement_id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements DISABLE TRIGGER USER"))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangements "
+            "WHERE company_id = :company_id AND id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangements ENABLE TRIGGER USER"))
+        db.commit()
