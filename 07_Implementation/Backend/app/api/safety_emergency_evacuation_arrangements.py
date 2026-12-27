@@ -8,12 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.authorization import require_company_permission
 from app.database import get_db
-from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement
+from app.models.safety_emergency import SafetyEmergencyEvacuationArrangement, SafetyEmergencyEvacuationArrangementVerificationEvent
 from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementCreate,
     SafetyEmergencyEvacuationArrangementRead,
     SafetyEmergencyEvacuationArrangementVerification,
     SafetyEmergencyEvacuationArrangementStatusRead,
+    SafetyEmergencyEvacuationArrangementVerificationEventRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -79,6 +80,33 @@ def create_emergency_evacuation_arrangement(
         raise
 
 
+@router.get("/{arrangement_id}/verification-history", response_model=list[SafetyEmergencyEvacuationArrangementVerificationEventRead])
+def list_emergency_evacuation_arrangement_verification_history(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Return immutable provider-verification snapshots, not live service availability."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    arrangement = db.scalar(select(SafetyEmergencyEvacuationArrangement.id).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if arrangement is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+    return list(db.scalars(
+        select(SafetyEmergencyEvacuationArrangementVerificationEvent).where(
+            SafetyEmergencyEvacuationArrangementVerificationEvent.company_id == company_id,
+            SafetyEmergencyEvacuationArrangementVerificationEvent.arrangement_id == arrangement_id,
+        ).order_by(
+            SafetyEmergencyEvacuationArrangementVerificationEvent.verified_at,
+            SafetyEmergencyEvacuationArrangementVerificationEvent.created_at,
+            SafetyEmergencyEvacuationArrangementVerificationEvent.id,
+        )
+    ).all())
+
+
 @router.post("/{arrangement_id}/verify", response_model=SafetyEmergencyEvacuationArrangementRead)
 def verify_emergency_evacuation_arrangement(
     company_id: UUID,
@@ -106,6 +134,20 @@ def verify_emergency_evacuation_arrangement(
     record.verification_evidence = payload.verification_evidence
     record.valid_until = payload.valid_until
     record.review_due_date = payload.review_due_date
+    db.add(SafetyEmergencyEvacuationArrangementVerificationEvent(
+        company_id=company_id,
+        arrangement_id=record.id,
+        verified_at=payload.verified_at,
+        verification_evidence=payload.verification_evidence,
+        provider_name=payload.provider_name,
+        service_or_contract_reference=payload.service_or_contract_reference,
+        provider_confirmed_by=payload.provider_confirmed_by,
+        provider_confirmation_reference=payload.provider_confirmation_reference,
+        activation_instructions=payload.activation_instructions,
+        valid_until=payload.valid_until,
+        review_due_date=payload.review_due_date,
+        recorded_by_user_id=auth.user.id,
+    ))
     record_audit_event(
         db, actor_user_id=auth.user.id, company_id=company_id,
         action="safety.emergency_evacuation_arrangement.verified",
