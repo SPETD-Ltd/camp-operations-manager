@@ -833,10 +833,10 @@ def reconcile_emergency_evacuation_arrangement_supersession_record(
 )
 def list_emergency_evacuation_arrangement_supersession_register(
     company_id: UUID,
+    response: Response,
     as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    response: Response = None,
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
