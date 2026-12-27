@@ -824,3 +824,12 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Current feature: `feat/safety-evacuation-arrangement-supersession-linkage`, stacked on `feat/safety-evacuation-arrangement-lifecycle-history`, draft PR #359. Adds an authenticated evidence-backed relationship between a retired arrangement and a separately verified replacement of the same type; retirement, immutable link and audit event commit atomically. Includes company-scoped supersession history and lifecycle integration.
 - Migration `b6e2d9a4c710`, down revision `a2d9c6e4f810`. Focused guarded migration upgrade and test pending. Preserve both arrangements and histories. A replacement link does not establish current provider availability, capacity or dispatch readiness.
 - Continue draft PRs only. No CI, no merges, no local worktrees, and no retesting green work.
+
+
+## Live handover checkpoint — 27 December 2026 (supersession regression fixes)
+
+- Active branch: `feat/safety-evacuation-arrangement-supersession-linkage`; base: `feat/safety-evacuation-arrangement-lifecycle-history`; draft PR #359.
+- The user applied migrations through `c4f9a2d7e610` successfully. The supersession endpoint now inserts its immutable link with database timestamp defaults; initial missing-default integrity handling was corrected.
+- Latest focused test exposed two integration defects after the supersession itself succeeded: the lifecycle response schema omitted the `superseded` event literal, and shared API fixture teardown did not remove immutable supersession links or bypass the retired-arrangement guard for isolated test-company cleanup.
+- Fixed the lifecycle event Literal to include `superseded`. Updated `tests/test_api.py` teardown to delete supersession links before parent arrangements with user triggers disabled only during isolated fixture cleanup, and to disable/restore the retired-arrangement trigger around arrangement deletion.
+- These fixes are committed on the active branch. Rerun the same focused guarded test; no new migration is required. Do not mark the feature green until it passes. No CI, no merges, no local worktrees.
