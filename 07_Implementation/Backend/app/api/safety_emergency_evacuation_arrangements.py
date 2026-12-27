@@ -335,9 +335,12 @@ def supersede_emergency_evacuation_arrangement(
         db.commit()
         db.refresh(record)
         return record
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="This arrangement has already been superseded.")
+        constraint_name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint_name == "uq_safety_evac_arrangement_superseded_once":
+            raise HTTPException(status_code=409, detail="This arrangement has already been superseded.")
+        raise
     except Exception:
         db.rollback()
         raise
