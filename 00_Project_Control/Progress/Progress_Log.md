@@ -871,3 +871,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.83s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
 - Coverage verifies evidence-backed supersession to a separately verified same-type replacement, atomic retirement/link/audit, company-scoped history from both sides, lifecycle event integration, duplicate rejection, append-only enforcement and safe fixture teardown. Historical linkage does not imply current provider availability, capacity or dispatch readiness.
 - No CI run; no merge.
+
+
+## 27 December 2026 — Emergency evacuation arrangement supersession lineage (validation pending)
+
+- Branch `feat/safety-evacuation-arrangement-supersession-lineage`, stacked on `feat/safety-evacuation-arrangement-supersession-linkage`.
+- Added read-only company-scoped `GET /supersession-lineage` traversal. Starting from any arrangement returns every connected predecessor/replacement link in chronological order. Regression extends the supersession test to a three-arrangement chain and checks traversal from all three nodes, missing-record handling and fixture cleanup.
+- No migration required. Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
