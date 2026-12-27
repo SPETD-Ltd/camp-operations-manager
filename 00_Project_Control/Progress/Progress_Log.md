@@ -1009,7 +1009,7 @@ Validation confirms initial approval and reapproval audit events retain their re
 
 ## 28 December 2026 — Company-wide evacuation supersession register filters (implementation checkpoint)
 
-- Branch: `feat/safety-evacuation-arrangement-supersession-register-filters`; base: `feat/safety-evacuation-arrangement-supersession-register`.
+- Branch: `feat/safety-evacuation-arrangement-supersession-register-filters`; base: `feat/safety-evacuation-arrangement-supersession-register`; draft PR #368 is open, draft and unmerged.
 - Added optional `verification_status` and `integrity_status` filters to `GET /supersession-register`. The filters combine with AND semantics and are applied before pagination; `X-Total-Count` reports the filtered set. Invalid filter values are rejected with HTTP 422. No migration required.
 - Extended the existing supersession regression to cover unverified-only, issues-only, combined unlinked/unverified filtering, and invalid filter rejection. Updated data model and interface design.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
