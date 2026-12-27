@@ -755,3 +755,12 @@ The lifecycle-history feature passed its focused guarded local test: **1 passed,
 - Completed green feature: `feat/safety-emergency-landing-zone-retired-record-deletion-guard`, draft PR #353, based on `feat/safety-emergency-landing-zone-retired-record-immutability`; latest commit `dcc0ae1143561bf75d320d8f9bdb7039ca80182d`; focused guarded result **1 passed, 53 deselected in 8.63s**.
 - Active feature: `feat/safety-evacuation-arrangement-verification-history`, based on the retired landing-zone deletion-guard branch. Implementation adds append-only provider-verification snapshots and a read-only history endpoint for emergency evacuation arrangements.
 - Migration and focused local validation are pending. Keep this feature draft and unmerged; no CI runs.
+
+
+### Validated feature — 27 December 2026
+
+- Feature: immutable, company-scoped verification history for emergency evacuation arrangements. Branch `feat/safety-evacuation-arrangement-verification-history`, based on `feat/safety-emergency-landing-zone-retired-record-deletion-guard`; draft PR #354 remains open and unmerged.
+- Migration `e4c8a2d6f190` applied successfully. Follow-up migration `f3a9c6d2e810` adds the model-standard `updated_at` column required by SQLAlchemy's timestamp mixin. PostgreSQL index name shortened to remain within the 63-character identifier limit; model metadata aligned with the migration.
+- Focused guarded test `safety_emergency_evacuation_arrangements_require_provider_confirmation_and_preserve_company_scope` passed: **1 passed, 53 deselected in 9.74s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- The test confirms provider confirmation requirements, append-only verification snapshots across repeated checks, company scoping and direct SQL UPDATE/DELETE protection. No CI run; no merge.
+- Next: develop the next safety/emergency evacuation-arrangement lifecycle safeguard on a new feature branch stacked on this validated branch. Continue one focused guarded local test at a time; do not retest this green feature.
