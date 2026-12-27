@@ -916,3 +916,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the existing three-record regression to query status from the prior, intermediate and terminal arrangement and check the same terminal result. Updated the data model and interface design. No migration required.
 - Focused guarded test pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; PR remains draft and unmerged.
+
+
+## 28 December 2026 — Supersession terminal status validated (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-supersession-terminal-status`; base: `feat/safety-evacuation-arrangement-supersession-database-immutability`; draft PR #362 remains open, draft and unmerged.
+- Added read-only, company-scoped terminal-status resolution from any arrangement in a supersession chain. Response includes the unique terminal arrangement identity, current verification status and currency dates, requested-record terminal flag, and full immutable lineage. Ambiguous terminal resolution returns an integrity conflict. No migration required.
+- Focused guarded test `safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only`: **1 passed, 57 deselected in 7.61s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- A test fixture lookup was refreshed after creation of the third arrangement so the terminal name assertion uses the complete current list. No CI run; no merge. Do not retest.
