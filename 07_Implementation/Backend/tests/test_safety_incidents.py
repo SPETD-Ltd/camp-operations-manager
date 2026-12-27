@@ -3054,6 +3054,18 @@ def test_safety_emergency_evacuation_arrangements_require_provider_confirmation_
     assert history.json()[0]["verified_at"] < history.json()[1]["verified_at"]
 
     with SessionLocal() as db:
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "UPDATE safety_emergency_evacuation_arrangement_verification_events "
+                "SET provider_name = 'tampered' WHERE arrangement_id = :id"
+            ), {"id": uuid.UUID(arrangement_id)})
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(text(
+                "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
+                "WHERE arrangement_id = :id"
+            ), {"id": uuid.UUID(arrangement_id)})
+        db.rollback()
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
         db.execute(text("DELETE FROM safety_emergency_evacuation_arrangement_verification_events WHERE arrangement_id = :id"), {"id": uuid.UUID(arrangement_id)})
         db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
