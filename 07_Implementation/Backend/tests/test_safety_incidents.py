@@ -3153,6 +3153,86 @@ def test_safety_emergency_evacuation_arrangement_review_required_preserves_verif
         db.commit()
 
 
+def test_safety_emergency_evacuation_arrangement_retirement_requires_evidence_and_blocks_reverification(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-evacuation-arrangements"
+    created = client.post(base, json={
+        "arrangement_type": "marine_transport",
+        "arrangement_name": f"Retirement test {uuid.uuid4().hex[:8]}",
+        "activation_instructions": "Test-only activation instructions.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    arrangement_id = uuid.UUID(created.json()["id"])
+    verify_payload = {
+        "verified_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
+        "verification_evidence": "Test-only provider confirmation evidence.",
+        "provider_name": "Test marine provider",
+        "service_or_contract_reference": "TEST-RETIRE-SERVICE-001",
+        "provider_confirmed_by": "Test provider representative",
+        "provider_confirmation_reference": "TEST-RETIRE-CONFIRM-001",
+        "activation_instructions": "Call the test provider contact.",
+        "valid_until": (date.today() + timedelta(days=60)).isoformat(),
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }
+    retire_url = f"{base}/{arrangement_id}/retire"
+    retirement_payload = {
+        "retired_at": datetime.now(timezone.utc).isoformat(),
+        "reason": "The provider arrangement has been formally discontinued.",
+        "evidence": "Test-only written provider discontinuation confirmation.",
+        "reference": "TEST-ARRANGEMENT-RETIRE-001",
+    }
+    unverified = client.post(retire_url, json=retirement_payload, headers=api_context["headers"])
+    assert unverified.status_code == 409, unverified.text
+
+    verified = client.post(f"{base}/{arrangement_id}/verify", json=verify_payload, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+    previous_verified_at = verified.json()["verified_at"]
+    previous_reference = verified.json()["provider_confirmation_reference"]
+
+    invalid_timezone = client.post(retire_url, json={
+        **retirement_payload,
+        "retired_at": datetime.now().replace(tzinfo=None).isoformat(),
+    }, headers=api_context["headers"])
+    assert invalid_timezone.status_code == 422
+
+    retired = client.post(retire_url, json=retirement_payload, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["verification_status"] == "retired"
+    assert retired.json()["verified_at"] == previous_verified_at
+    assert retired.json()["provider_confirmation_reference"] == previous_reference
+
+    duplicate = client.post(retire_url, json={
+        **retirement_payload,
+        "reference": "TEST-ARRANGEMENT-RETIRE-002",
+    }, headers=api_context["headers"])
+    assert duplicate.status_code == 409, duplicate.text
+
+    attempted_reverification = client.post(f"{base}/{arrangement_id}/verify", json={
+        **verify_payload,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "provider_confirmation_reference": "TEST-RETIRE-CONFIRM-002",
+    }, headers=api_context["headers"])
+    assert attempted_reverification.status_code == 409, attempted_reverification.text
+
+    history = client.get(f"{base}/{arrangement_id}/verification-history", headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 1
+    assert history.json()[0]["provider_confirmation_reference"] == previous_reference
+
+    with SessionLocal() as db:
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events DISABLE TRIGGER USER"))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangement_verification_events "
+            "WHERE company_id = :company_id AND arrangement_id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.execute(text("ALTER TABLE safety_emergency_evacuation_arrangement_verification_events ENABLE TRIGGER USER"))
+        db.execute(text(
+            "DELETE FROM safety_emergency_evacuation_arrangements "
+            "WHERE company_id = :company_id AND id = :arrangement_id"
+        ), {"company_id": company_id, "arrangement_id": arrangement_id})
+        db.commit()
+
+
 def test_safety_emergency_response_procedures_require_explicit_approval_and_preserve_company_scope(api_context):
     company_id = api_context["company"]["id"]
     user_id = uuid.UUID(api_context["user_id"])
