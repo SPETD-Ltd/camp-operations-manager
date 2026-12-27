@@ -3910,6 +3910,62 @@ def test_safety_emergency_landing_zone_can_be_marked_review_required_with_audite
         db.commit()
 
 
+def test_safety_emergency_landing_zone_lifecycle_history_combines_verification_and_audit_events(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+    created = client.post(base, json={
+        "location_name": f"Lifecycle history test {uuid.uuid4().hex[:8]}",
+        "notes": "Test-only record. No operational availability is implied.",
+    }, headers=api_context["headers"])
+    assert created.status_code == 201, created.text
+    landing_zone_id = created.json()["id"]
+
+    verified_at = datetime.now(timezone.utc) - timedelta(days=3)
+    verified = client.post(f"{base}/{landing_zone_id}/verify", json={
+        "verified_at": verified_at.isoformat(),
+        "verification_evidence": "First recorded test verification.",
+        "operator_confirmed_by": "Test operator representative",
+        "operator_confirmation_reference": "TEST-LZ-LIFECYCLE-VERIFY-001",
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }, headers=api_context["headers"])
+    assert verified.status_code == 200, verified.text
+
+    review_at = datetime.now(timezone.utc) - timedelta(days=2)
+    reviewed = client.post(f"{base}/{landing_zone_id}/require-review", json={
+        "review_required_at": review_at.isoformat(),
+        "reason": "Test lifecycle review transition.",
+        "evidence": "Test-only changed-condition evidence.",
+        "reference": "TEST-LZ-LIFECYCLE-REVIEW-001",
+    }, headers=api_context["headers"])
+    assert reviewed.status_code == 200, reviewed.text
+
+    retired_at = datetime.now(timezone.utc) - timedelta(days=1)
+    retired = client.post(f"{base}/{landing_zone_id}/retire", json={
+        "retired_at": retired_at.isoformat(),
+        "reason": "Test lifecycle retirement transition.",
+        "evidence": "Test-only retirement evidence.",
+        "reference": "TEST-LZ-LIFECYCLE-RETIRE-001",
+    }, headers=api_context["headers"])
+    assert retired.status_code == 200, retired.text
+
+    history_response = client.get(
+        f"{base}/{landing_zone_id}/lifecycle-history",
+        headers=api_context["headers"],
+    )
+    assert history_response.status_code == 200, history_response.text
+    history = history_response.json()
+    assert [event["event_type"] for event in history] == [
+        "created", "verified", "review_required", "retired",
+    ]
+    assert all(event["actor_user_id"] for event in history)
+    assert history[1]["details"]["operator_confirmation_reference"] == "TEST-LZ-LIFECYCLE-VERIFY-001"
+    assert history[2]["details"]["reference"] == "TEST-LZ-LIFECYCLE-REVIEW-001"
+    assert history[3]["details"]["reference"] == "TEST-LZ-LIFECYCLE-RETIRE-001"
+    timestamps = [datetime.fromisoformat(event["occurred_at"]) for event in history]
+    assert timestamps == sorted(timestamps)
+
+
+
 def test_safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"

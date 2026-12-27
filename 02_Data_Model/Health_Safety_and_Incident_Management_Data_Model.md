@@ -1638,3 +1638,8 @@ A currently verified landing zone can be moved to `review_required` through an a
 A verified or review-required landing zone can be explicitly retired through an authenticated, company-scoped management action. Retirement requires a timezone-aware timestamp, reason, supporting evidence and durable reference, and records the authenticated actor and supplied evidence in the audit log. Unverified and already retired records cannot be retired through this action, and repeated retirement is rejected.
 
 Retirement changes the current status to `retired` while preserving prior verification fields and immutable verification-history snapshots. The status projection no longer presents operator suitability confirmation as current and continues to report live availability as unconfirmed. Retirement does not delete historical evidence or establish that another landing zone is available.
+
+
+### Emergency landing-zone lifecycle history
+
+The read-only, company-scoped lifecycle-history endpoint combines immutable verification snapshots with audited creation, review-required and retirement events into one chronological timeline. Each entry identifies its event type, recorded timestamp, authenticated actor where available and event-specific details. Verification evidence and operator confirmation references remain available alongside the management-action reasons, evidence and durable references. The timeline is historical recordkeeping only; it does not establish present landing suitability, access, weather conditions, dispatch readiness or live availability.

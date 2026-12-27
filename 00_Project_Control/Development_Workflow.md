@@ -702,3 +702,19 @@ All stacked PRs remain unmerged until the January 2027 review and integration ph
 - Latest validated feature: `feat/safety-emergency-landing-zone-retirement`, draft PR #348, based on `feat/safety-emergency-landing-zone-review-events`.
 - Focused guarded test passed: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history -q` — **1 passed, 51 deselected in 8.45s**. Database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required.
 - Landing-zone verification history, review-required and retirement actions are now covered. Do not retest green work. Next: add a read-only, company-scoped landing-zone lifecycle history combining immutable verification snapshots with audited review-required and retirement transitions, in chronological order. Preserve event provenance and avoid implying live suitability or availability.
+
+
+### Current feature — 27 December 2026
+
+- Branch: `feat/safety-emergency-landing-zone-lifecycle-history`; base: `feat/safety-emergency-landing-zone-retirement`.
+- Scope: read-only, company-scoped chronological lifecycle history combining immutable verification snapshots and audited creation, review-required and retirement actions. Each event retains its recorded timestamp, actor and event-specific evidence. This is historical recordkeeping only, not a live landing-suitability or availability assessment.
+- Focused guarded local validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_lifecycle_history_combines_verification_and_audit_events -q`. No migration required.
+
+
+## Current development checkpoint — 27 December 2026
+
+The active safety/emergency development sequence is on `feat/safety-emergency-landing-zone-lifecycle-history`, stacked on `feat/safety-emergency-landing-zone-retirement`. Draft PR #349 remains open and unmerged.
+
+The lifecycle-history feature passed its focused guarded local test: **1 passed, 52 deselected in 11.57s**. The test database safety check confirmed `camp_operations_test`, `campops_test` and `127.0.0.1:5433`. Its result is recorded in the Progress Log and PR #349.
+
+**Immediate next feature:** add a terminal-state guard preventing retired emergency landing zones from being reverified. A record in `review_required` remains eligible for evidence-backed reverification. Continue development directly on GitHub, use one feature branch stacked on the lifecycle-history branch, and request only the focused guarded local test when implementation is ready. Do not run CI, merge PRs, create local worktrees, or revisit green work.

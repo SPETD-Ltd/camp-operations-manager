@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -194,6 +194,15 @@ class SafetyEmergencyLandingZoneVerificationEventRead(BaseModel):
     review_due_date: date | None
     recorded_by_user_id: UUID
     created_at: datetime
+
+
+class SafetyEmergencyLandingZoneLifecycleEventRead(BaseModel):
+    """A recorded landing-zone lifecycle event, not a live operational status."""
+    id: UUID
+    event_type: Literal["created", "verified", "review_required", "retired"]
+    occurred_at: datetime
+    actor_user_id: UUID | None
+    details: dict[str, Any]
 
 
 class SafetyEmergencyLandingZoneStatusRead(BaseModel):
