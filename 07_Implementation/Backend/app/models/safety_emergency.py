@@ -164,7 +164,7 @@ class SafetyEmergencyEvacuationArrangementVerificationEvent(TimestampMixin, Base
             name="fk_safety_evacuation_verification_event_actor",
         ),
         Index(
-            "ix_safety_evacuation_verification_event_company_arrangement_time",
+            "ix_safety_evac_verif_evt_company_arrangement_time",
             "company_id", "arrangement_id", "verified_at",
         ),
     )
