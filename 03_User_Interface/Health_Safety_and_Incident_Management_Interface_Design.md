@@ -1452,3 +1452,7 @@ The landing-zone detail view provides an authorised management action to mark a 
 
 A retired landing-zone record remains visibly retired and cannot be reverified or returned to an active verification state. The interface must not offer a reverification action for retired records and must show their prior verification history as historical evidence only. A location requiring reassessment remains eligible for the normal evidence-backed reverification action while its status is `review_required`. If a retired location is reconsidered in the future, it must be recorded as a separate new landing-zone record; the retired history must remain intact.
 
+
+### Database-enforced landing-zone retirement
+
+The retired state is enforced by the database as well as the API. Retired records remain historical-only and cannot be reactivated through alternate write paths. If a location is reconsidered, create a separate record while retaining the retired record and its history.
