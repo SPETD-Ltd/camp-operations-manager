@@ -254,9 +254,10 @@ def list_emergency_landing_zone_lifecycle_history(
     timeline = [{
         "id": event.id,
         "event_type": "verified",
-        "occurred_at": event.verified_at,
+        "occurred_at": event.created_at,
         "actor_user_id": event.recorded_by_user_id,
         "details": {
+            "verified_at": event.verified_at.isoformat(),
             "verification_evidence": event.verification_evidence,
             "operator_confirmed_by": event.operator_confirmed_by,
             "operator_confirmation_reference": event.operator_confirmation_reference,
