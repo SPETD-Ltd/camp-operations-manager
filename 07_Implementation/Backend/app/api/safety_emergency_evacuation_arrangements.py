@@ -1007,6 +1007,65 @@ def list_emergency_evacuation_arrangement_supersession_register(
     return rows[offset:offset + limit]
 
 
+@router.get("/supersession-register-summary")
+def get_emergency_evacuation_arrangement_supersession_register_summary(
+    company_id: UUID,
+    as_of: date | None = Query(default=None, description="Evaluation date for administrative verification currency; defaults to today."),
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Summarise the complete company register using the same scoped register logic."""
+    evaluation_date = as_of or date.today()
+    total_rows = []
+    offset = 0
+    while True:
+        page_response = Response()
+        page = list_emergency_evacuation_arrangement_supersession_register(
+            company_id=company_id,
+            response=page_response,
+            as_of=evaluation_date,
+            verification_status=None,
+            integrity_status=None,
+            limit=500,
+            offset=offset,
+            db=db,
+            auth=auth,
+        )
+        total_rows.extend(page)
+        if len(page) < 500:
+            break
+        offset += 500
+
+    def count_by(field, values):
+        counts = {value: 0 for value in values}
+        for row in total_rows:
+            value = row[field]
+            if value in counts:
+                counts[value] += 1
+        return counts
+
+    components = {
+        tuple(sorted(str(item) for item in row.component_arrangement_ids))
+        for row in total_rows
+    }
+    return {
+        "evaluated_on": evaluation_date,
+        "arrangement_count": len(total_rows),
+        "supersession_component_count": len(components),
+        "linked_arrangement_count": sum(bool(row.supersession_ids) for row in total_rows),
+        "integrity_status_counts": count_by(
+            "integrity_status", ("not_linked", "consistent", "issues_found")
+        ),
+        "verification_status_counts": count_by(
+            "verification_status", ("unverified", "verified", "review_required", "retired")
+        ),
+        "terminal_currency_status_counts": count_by(
+            "terminal_currency_status",
+            ("unverified", "review_required", "retired", "expired", "review_due", "current", "undated"),
+        ),
+    }
+
+
 @router.get(
     "/supersession-chains",
     response_model=list[SafetyEmergencyEvacuationArrangementSupersessionChainRead],
