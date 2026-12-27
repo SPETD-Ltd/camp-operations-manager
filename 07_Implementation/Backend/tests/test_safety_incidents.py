@@ -4684,6 +4684,11 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
     }, headers=api_context["headers"])
     assert third_verified.status_code == 200, third_verified.text
+
+    refreshed_list = client.get(base, headers=api_context["headers"])
+    assert refreshed_list.status_code == 200, refreshed_list.text
+    by_id = {item["id"]: item for item in refreshed_list.json()}
+
     second_payload = {
         "replacement_arrangement_id": third_id,
         "superseded_at": (now + timedelta(minutes=2)).isoformat(),
@@ -4706,6 +4711,29 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
         assert lineage.status_code == 200, lineage.text
         assert [item["id"] for item in lineage.json()] == [link["id"], second_link.json()["id"]]
         assert [item["superseded_arrangement_id"] for item in lineage.json()] == [old_id, replacement_id]
+
+    for start_id in (old_id, replacement_id, third_id):
+        status_response = client.get(
+            f"{base}/{start_id}/supersession-status",
+            headers=api_context["headers"],
+        )
+        assert status_response.status_code == 200, status_response.text
+        status_data = status_response.json()
+        assert status_data["arrangement_id"] == start_id
+        assert status_data["terminal_arrangement_id"] == third_id
+        assert status_data["terminal_arrangement_name"] == by_id[third_id]["arrangement_name"]
+        assert status_data["terminal_verification_status"] == "verified"
+        assert status_data["terminal_verified_at"] == third_verified.json()["verified_at"]
+        assert [item["id"] for item in status_data["lineage"]] == [
+            link["id"], second_link.json()["id"]
+        ]
+        assert status_data["is_terminal_arrangement"] is (start_id == third_id)
+
+    missing_status = client.get(
+        f"{base}/{uuid.uuid4()}/supersession-status",
+        headers=api_context["headers"],
+    )
+    assert missing_status.status_code == 404
 
     missing_lineage = client.get(
         f"{base}/{uuid.uuid4()}/supersession-lineage",

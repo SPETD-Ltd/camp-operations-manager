@@ -21,6 +21,7 @@ from app.schemas.safety_emergency import (
     SafetyEmergencyEvacuationArrangementLifecycleEventRead,
     SafetyEmergencyEvacuationArrangementSupersessionCreate,
     SafetyEmergencyEvacuationArrangementSupersessionRead,
+    SafetyEmergencyEvacuationArrangementSupersessionStatusRead,
 )
 from app.security import CurrentAuth, get_current_auth
 from app.services.audit import record_audit_event
@@ -419,6 +420,74 @@ def list_emergency_evacuation_arrangement_supersession_lineage(
     return sorted(
         links_by_id.values(),
         key=lambda link: (link.superseded_at, str(link.id)),
+    )
+
+
+@router.get(
+    "/{arrangement_id}/supersession-status",
+    response_model=SafetyEmergencyEvacuationArrangementSupersessionStatusRead,
+)
+def read_emergency_evacuation_arrangement_supersession_status(
+    company_id: UUID,
+    arrangement_id: UUID,
+    db: Session = Depends(get_db),
+    auth: CurrentAuth = Depends(get_current_auth),
+):
+    """Resolve the terminal record for an arrangement's immutable supersession chain."""
+    require_company_permission(db, auth, company_id, "safety.incidents.read")
+    starting_record = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == arrangement_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if starting_record is None:
+        raise HTTPException(status_code=404, detail="Emergency evacuation arrangement not found.")
+
+    connected_ids = {arrangement_id}
+    links_by_id = {}
+    while True:
+        connected = db.scalars(select(SafetyEmergencyEvacuationArrangementSupersession).where(
+            SafetyEmergencyEvacuationArrangementSupersession.company_id == company_id,
+            or_(
+                SafetyEmergencyEvacuationArrangementSupersession.superseded_arrangement_id.in_(connected_ids),
+                SafetyEmergencyEvacuationArrangementSupersession.replacement_arrangement_id.in_(connected_ids),
+            ),
+        )).all()
+        newly_connected = set()
+        for link in connected:
+            links_by_id[link.id] = link
+            newly_connected.add(link.superseded_arrangement_id)
+            newly_connected.add(link.replacement_arrangement_id)
+        newly_connected -= connected_ids
+        if not newly_connected:
+            break
+        connected_ids.update(newly_connected)
+
+    lineage = sorted(links_by_id.values(), key=lambda link: (link.superseded_at, str(link.id)))
+    superseded_ids = {link.superseded_arrangement_id for link in lineage}
+    terminal_ids = connected_ids - superseded_ids
+    if len(terminal_ids) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Supersession lineage does not resolve to exactly one current terminal arrangement.",
+        )
+    terminal_id = next(iter(terminal_ids))
+    terminal = db.scalar(select(SafetyEmergencyEvacuationArrangement).where(
+        SafetyEmergencyEvacuationArrangement.id == terminal_id,
+        SafetyEmergencyEvacuationArrangement.company_id == company_id,
+    ))
+    if terminal is None:
+        raise HTTPException(status_code=409, detail="Supersession lineage references a missing arrangement.")
+
+    return SafetyEmergencyEvacuationArrangementSupersessionStatusRead(
+        arrangement_id=arrangement_id,
+        is_terminal_arrangement=arrangement_id == terminal_id,
+        terminal_arrangement_id=terminal.id,
+        terminal_arrangement_name=terminal.arrangement_name,
+        terminal_verification_status=terminal.verification_status,
+        terminal_verified_at=terminal.verified_at,
+        terminal_valid_until=terminal.valid_until,
+        terminal_review_due_date=terminal.review_due_date,
+        lineage=lineage,
     )
 
 

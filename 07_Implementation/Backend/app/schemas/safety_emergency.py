@@ -330,6 +330,19 @@ class SafetyEmergencyEvacuationArrangementSupersessionRead(BaseModel):
     updated_at: datetime
 
 
+class SafetyEmergencyEvacuationArrangementSupersessionStatusRead(BaseModel):
+    """Current terminal record in a supersession chain; not live provider availability."""
+    arrangement_id: UUID
+    is_terminal_arrangement: bool
+    terminal_arrangement_id: UUID
+    terminal_arrangement_name: str
+    terminal_verification_status: str
+    terminal_verified_at: datetime | None
+    terminal_valid_until: date | None
+    terminal_review_due_date: date | None
+    lineage: list[SafetyEmergencyEvacuationArrangementSupersessionRead]
+
+
 class SafetyEmergencyEvacuationArrangementVerification(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verified_at: datetime
