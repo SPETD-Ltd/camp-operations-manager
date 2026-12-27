@@ -1539,3 +1539,7 @@ Provide a company-wide register with one row per evacuation arrangement, includi
 
 ### Supersession register filtering
 The read-only company-wide supersession register can be narrowed by verification/lifecycle status and supersession integrity (`not_linked`, `consistent`, `issues_found`). Filters combine with AND semantics and are applied before pagination, so the count header and page results describe the filtered set. Invalid filter values are rejected. The view remains administrative only and must not imply live provider availability or dispatch readiness.
+
+
+### Supersession register summary
+The company-wide register summary provides full-register counts by integrity, verification/lifecycle status, and terminal administrative currency, plus distinct supersession-component and linked-arrangement totals. It accepts the same optional `as_of` date for deterministic currency evaluation. The summary is not a live availability or dispatch-readiness indicator.
