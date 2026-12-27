@@ -337,6 +337,8 @@ class SafetyEmergencyEvacuationArrangementSupersessionStatusRead(BaseModel):
     terminal_arrangement_id: UUID
     terminal_arrangement_name: str
     terminal_verification_status: str
+    terminal_currency_status: Literal["unverified", "review_required", "retired", "expired", "review_due", "current", "undated"]
+    evaluated_on: date
     terminal_verified_at: datetime | None
     terminal_valid_until: date | None
     terminal_review_due_date: date | None
