@@ -663,3 +663,13 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added an authenticated, company-scoped transition from currently verified to `review_required`, requiring timezone-aware timestamp, reason, evidence and durable reference. The audit event records the authenticated actor and preserves prior verification fields and immutable verification history.
 - Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_can_be_marked_review_required_with_audited_evidence -q` — **1 passed, 50 deselected in 9.27s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. Draft PR #347 is open, draft and unmerged.
+
+
+## 27 December 2026 — Emergency landing-zone retirement validated (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-retirement`; base: `feat/safety-emergency-landing-zone-review-events`; draft PR #348.
+- Added an authenticated, company-scoped retirement action for verified or review-required landing zones. Retirement requires a timezone-aware timestamp, reason, evidence and durable reference; the audit event preserves actor and prior verification context.
+- Historical verification fields and immutable verification snapshots remain preserved. Unverified and already retired records are rejected; current status no longer presents operator suitability confirmation as current, and live availability remains unconfirmed.
+- Focused guarded local test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_requires_evidence_and_preserves_history -q` — **1 passed, 51 deselected in 8.45s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No migration required. Draft PR #348 remains open, draft and unmerged.
+- Green checkpoint accepted; no retest required.
