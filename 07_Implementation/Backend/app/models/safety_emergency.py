@@ -189,6 +189,7 @@ class SafetyEmergencyEvacuationArrangement(TimestampMixin, Base):
 
     __tablename__ = "safety_emergency_evacuation_arrangements"
     __table_args__ = (
+        UniqueConstraint("id", "company_id", name="uq_safety_evacuation_arrangement_id_company"),
         ForeignKeyConstraint(
             ["verified_by_user_id", "company_id"],
             ["company_memberships.user_id", "company_memberships.company_id"],
