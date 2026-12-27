@@ -702,3 +702,16 @@ Validation confirms initial approval and reapproval audit events retain their re
 **Pull request:** [#349 — Add emergency landing-zone lifecycle history](https://github.com/SPETD-Ltd/camp-operations-manager/pull/349), draft and unmerged.
 
 **Next:** Prevent a retired emergency landing-zone record from being reverified or otherwise returned to an active verification state. Preserve review-required records as eligible for a new evidence-backed verification.
+
+
+## 27 December 2026 — Emergency landing-zone terminal retirement guard (GREEN)
+
+- Branch: `feat/safety-emergency-landing-zone-retirement-terminal-guard`; base: `feat/safety-emergency-landing-zone-lifecycle-history`.
+- Verification now rejects retired landing-zone records with HTTP 409, preventing an API reverification from resurrecting a retired record. Review-required records remain eligible for evidence-backed reverification.
+- Added regression coverage confirming retirement remains terminal through the verification endpoint, prior verification references are preserved, and review-required reverification appends a new immutable verification snapshot.
+- Updated the safety data model and interface design to describe retirement as terminal and require a separate new record if a location is reconsidered.
+- No migration required.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified -q`.
+- Result: **1 passed, 53 deselected in 13.92s**. Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Green checkpoint accepted; no retest required.
+- Next: add a database-level terminal-state guard so retired landing-zone records cannot be reactivated by direct or alternate database writes, preserving immutable lifecycle history.

@@ -1446,3 +1446,9 @@ The landing-zone detail view provides a read-only chronological verification-his
 ### Emergency landing-zone review-required action
 
 The landing-zone detail view provides an authorised management action to mark a currently verified record as requiring review. The action requires the timestamp, reason, supporting evidence and durable reference, and the resulting status must be prominent. Preserve the previous verification details and read-only verification timeline. Display the record as requiring reassessment, not as currently verified or available; this status change does not itself determine present site safety, access, weather suitability or aircraft availability.
+
+
+### Emergency landing-zone retirement terminal state
+
+A retired landing-zone record remains visibly retired and cannot be reverified or returned to an active verification state. The interface must not offer a reverification action for retired records and must show their prior verification history as historical evidence only. A location requiring reassessment remains eligible for the normal evidence-backed reverification action while its status is `review_required`. If a retired location is reconsidered in the future, it must be recorded as a separate new landing-zone record; the retired history must remain intact.
+

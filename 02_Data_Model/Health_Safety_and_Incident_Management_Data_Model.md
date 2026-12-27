@@ -1643,3 +1643,9 @@ Retirement changes the current status to `retired` while preserving prior verifi
 ### Emergency landing-zone lifecycle history
 
 The read-only, company-scoped lifecycle-history endpoint combines immutable verification snapshots with audited creation, review-required and retirement events into one chronological timeline. Each entry identifies its event type, recorded timestamp, authenticated actor where available and event-specific details. Verification evidence and operator confirmation references remain available alongside the management-action reasons, evidence and durable references. The timeline is historical recordkeeping only; it does not establish present landing suitability, access, weather conditions, dispatch readiness or live availability.
+
+
+## 27 December 2026 — Emergency landing-zone retirement terminal state
+
+A retired landing-zone record cannot be returned to a verified state through the reverification workflow. Attempts to verify a retired record must be rejected without changing its status, current verification evidence or immutable verification history. A record marked `review_required` remains eligible for a new evidence-backed verification, which appends a new verification-history event. Retirement is terminal; reassessment of a location that has been retired requires a separate new landing-zone record rather than resurrection of the retired record.
+

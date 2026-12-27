@@ -718,3 +718,11 @@ The active safety/emergency development sequence is on `feat/safety-emergency-la
 The lifecycle-history feature passed its focused guarded local test: **1 passed, 52 deselected in 11.57s**. The test database safety check confirmed `camp_operations_test`, `campops_test` and `127.0.0.1:5433`. Its result is recorded in the Progress Log and PR #349.
 
 **Immediate next feature:** add a terminal-state guard preventing retired emergency landing zones from being reverified. A record in `review_required` remains eligible for evidence-backed reverification. Continue development directly on GitHub, use one feature branch stacked on the lifecycle-history branch, and request only the focused guarded local test when implementation is ready. Do not run CI, merge PRs, create local worktrees, or revisit green work.
+
+
+## Live handover checkpoint — 27 December 2026
+
+- Latest validated feature: `feat/safety-emergency-landing-zone-retirement-terminal-guard`, based on `feat/safety-emergency-landing-zone-lifecycle-history`. Focused guarded test passed **1 passed, 53 deselected in 13.92s**; database safety check passed for `camp_operations_test` / `campops_test` / `127.0.0.1:5433`. No migration required.
+- Retired landing zones now reject API reverification with HTTP 409; review-required records remain eligible for evidence-backed reverification. Regression coverage confirms terminal retirement, preservation of prior verification references, and append-only reverification history for review-required records.
+- Draft PR #350 remains open and unmerged.
+- Immediate next feature: add a database-level terminal-state guard preventing any retired landing-zone record from transitioning back to an active verification state through direct or alternate database writes. Preserve all existing retirement and verification history. Use a migration and focused guarded regression test.

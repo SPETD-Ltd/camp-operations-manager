@@ -4033,6 +4033,113 @@ def test_safety_emergency_landing_zone_retirement_requires_evidence_and_preserve
         db.commit()
 
 
+
+def test_safety_emergency_landing_zone_retirement_is_terminal_and_review_required_can_be_reverified(api_context):
+    company_id = uuid.UUID(api_context["company"]["id"])
+    base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
+    verify_payload = {
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "verification_evidence": "Test-only operator suitability evidence.",
+        "operator_confirmed_by": "Test operator representative",
+        "operator_confirmation_reference": "TEST-LZ-TERMINAL-VERIFY-001",
+        "review_due_date": (date.today() + timedelta(days=30)).isoformat(),
+    }
+
+    retired_create = client.post(base, json={
+        "location_name": f"Terminal retirement test {uuid.uuid4().hex[:8]}",
+        "notes": "Test-only record. No operational availability is implied.",
+    }, headers=api_context["headers"])
+    assert retired_create.status_code == 201, retired_create.text
+    retired_id = retired_create.json()["id"]
+    retired_verify = client.post(
+        f"{base}/{retired_id}/verify",
+        json=verify_payload,
+        headers=api_context["headers"],
+    )
+    assert retired_verify.status_code == 200, retired_verify.text
+    retired_response = client.post(
+        f"{base}/{retired_id}/retire",
+        json={
+            "retired_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "Test-only terminal retirement.",
+            "evidence": "Test-only management retirement evidence.",
+            "reference": "TEST-LZ-TERMINAL-RETIRE-001",
+        },
+        headers=api_context["headers"],
+    )
+    assert retired_response.status_code == 200, retired_response.text
+    assert retired_response.json()["verification_status"] == "retired"
+
+    attempted_reverification = client.post(
+        f"{base}/{retired_id}/verify",
+        json={
+            **verify_payload,
+            "operator_confirmation_reference": "TEST-LZ-TERMINAL-VERIFY-002",
+        },
+        headers=api_context["headers"],
+    )
+    assert attempted_reverification.status_code == 409, attempted_reverification.text
+    current = client.get(base, headers=api_context["headers"])
+    assert current.status_code == 200, current.text
+    retired_record = next(item for item in current.json() if item["id"] == retired_id)
+    assert retired_record["verification_status"] == "retired"
+    assert retired_record["operator_confirmation_reference"] == "TEST-LZ-TERMINAL-VERIFY-001"
+
+    review_create = client.post(base, json={
+        "location_name": f"Review reverification test {uuid.uuid4().hex[:8]}",
+        "notes": "Test-only record. No operational availability is implied.",
+    }, headers=api_context["headers"])
+    assert review_create.status_code == 201, review_create.text
+    review_id = review_create.json()["id"]
+    initial_verification = client.post(
+        f"{base}/{review_id}/verify",
+        json=verify_payload,
+        headers=api_context["headers"],
+    )
+    assert initial_verification.status_code == 200, initial_verification.text
+    review_required = client.post(
+        f"{base}/{review_id}/require-review",
+        json={
+            "review_required_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "Test-only changed-condition review.",
+            "evidence": "Test-only evidence requiring reassessment.",
+            "reference": "TEST-LZ-TERMINAL-REVIEW-001",
+        },
+        headers=api_context["headers"],
+    )
+    assert review_required.status_code == 200, review_required.text
+    reverification = client.post(
+        f"{base}/{review_id}/verify",
+        json={
+            **verify_payload,
+            "verified_at": (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(),
+            "operator_confirmation_reference": "TEST-LZ-TERMINAL-VERIFY-003",
+        },
+        headers=api_context["headers"],
+    )
+    assert reverification.status_code == 200, reverification.text
+    assert reverification.json()["verification_status"] == "verified"
+    assert reverification.json()["operator_confirmation_reference"] == "TEST-LZ-TERMINAL-VERIFY-003"
+
+    history = client.get(f"{base}/{review_id}/verification-history", headers=api_context["headers"])
+    assert history.status_code == 200, history.text
+    assert len(history.json()) == 2
+
+    with SessionLocal() as db:
+        ids = [uuid.UUID(retired_id), uuid.UUID(review_id)]
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events DISABLE TRIGGER USER"))
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zone_verification_events WHERE company_id = :company_id AND landing_zone_id = ANY(:ids)"),
+            {"company_id": company_id, "ids": ids},
+        )
+        db.execute(text("ALTER TABLE safety_emergency_landing_zone_verification_events ENABLE TRIGGER USER"))
+        db.execute(
+            text("DELETE FROM safety_emergency_landing_zones WHERE company_id = :company_id AND id = ANY(:ids)"),
+            {"company_id": company_id, "ids": ids},
+        )
+        db.commit()
+
+
 def test_safety_emergency_landing_zone_verification_history_preserves_each_check_and_is_append_only(api_context):
     company_id = uuid.UUID(api_context["company"]["id"])
     base = f"/api/v1/companies/{company_id}/safety/emergency-landing-zones"
