@@ -406,6 +406,7 @@ class SafetyEmergencyEvacuationArrangementSupersessionRegisterRead(BaseModel):
     root_arrangement_ids: list[UUID]
     root_arrangement_name: str | None
     root_arrangement_type: str | None
+    root_verification_status: str | None
     terminal_arrangement_ids: list[UUID]
     root_count: int
     terminal_count: int
