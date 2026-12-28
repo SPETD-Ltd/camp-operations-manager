@@ -1117,3 +1117,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the focused supersession regression for case-insensitive root-name matching, full-component inclusion, summary reconciliation and empty-input rejection. Updated data-model and interface documentation. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession root-arrangement name search (GREEN)
+
+- Branch: `feat/safety-evacuation-root-arrangement-name-search`; base: `feat/safety-evacuation-terminal-arrangement-name-search`; draft PR #376 remains open, draft and unmerged.
+- Added case-insensitive partial `root_arrangement_name` search to the company-wide supersession register and summary. The root name is resolved only for components with exactly one root; ambiguous/missing root identities do not match. Matching includes every arrangement row in each matching component. Existing filters remain composable; register filtering precedes pagination/counting and summary totals cover the complete matching population. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.90s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
