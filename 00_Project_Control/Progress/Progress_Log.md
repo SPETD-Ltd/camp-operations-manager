@@ -1040,3 +1040,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the supersession regression for expired, review-due and current terminal currency filters, including date-based evaluation and invalid-value rejection. Updated safety data-model and interface documentation. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Supersession register terminal currency filtering (GREEN)
+
+- Branch: `feat/safety-evacuation-arrangement-terminal-currency-filter`; base: `feat/safety-evacuation-arrangement-supersession-register-summary`; draft PR #370 remains open, draft and unmerged.
+- Added optional `terminal_currency_status` filtering across all seven administrative currency classifications, using deterministic `as_of` evaluation and combining with verification/integrity filters before pagination and total-count calculation. Invalid values return HTTP 422. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.41s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
