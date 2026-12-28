@@ -1092,3 +1092,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Extended the focused supersession regression for case-insensitive terminal-name matching, complete component inclusion, summary reconciliation, and invalid empty input. Updated data-model and interface documentation.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession terminal-arrangement name search (GREEN)
+
+- Branch: `feat/safety-evacuation-terminal-arrangement-name-search`; base: `feat/safety-evacuation-arrangement-name-search`; draft PR #374 remains open, draft and unmerged.
+- Added case-insensitive partial `terminal_arrangement_name` search to the company-wide supersession register and summary. Search matches the resolved terminal record and includes every arrangement row in that component; components with ambiguous/missing terminal identity do not match. Existing row-name search and all status/type filters remain composable. Register pagination/counting and full-population summary reconciliation are preserved. No migration required.
+- Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.38s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
