@@ -1194,3 +1194,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added a root-currency distribution to the summary and exposed the value in the response schema. Added regression coverage for matching retired roots, complete-component inclusion, summary reconciliation, zero-match behavior and empty-input rejection. Updated data-model and interface documentation. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession root-currency status filter validated (GREEN)
+
+- Branch: `feat/safety-evacuation-root-currency-status-filter`; base: `feat/safety-evacuation-root-verification-status-filter`; draft PR #381 remains open, draft and unmerged.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 11.85s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Root currency-state filtering, complete-component inclusion, summary reconciliation and invalid/zero-match handling validated. No migration required. No CI run; no merge. Do not retest.
