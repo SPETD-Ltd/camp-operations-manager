@@ -1031,3 +1031,12 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added read-only `GET /supersession-register-summary`, aggregating the complete company-scoped register with deterministic `as_of` evaluation. Reports arrangement count, distinct supersession-component count, linked-arrangement count, and counts by integrity status, verification status, and terminal administrative currency. Aggregation pages through the complete register rather than stopping at the first 500 rows. No migration required.
 - Focused guarded test `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 8.11s**.
 - Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`. No CI run; no merge. Do not retest.
+
+
+## 28 December 2026 — Supersession register terminal currency filtering (implementation checkpoint)
+
+- Branch: `feat/safety-evacuation-arrangement-terminal-currency-filter`; base: `feat/safety-evacuation-arrangement-supersession-register-summary`.
+- Extended the company-wide supersession register with an optional `terminal_currency_status` filter covering all seven administrative currency classifications. The filter uses the same deterministic `as_of` evaluation date, combines with existing verification and integrity filters, and is applied before pagination and total-count calculation. Invalid values are rejected by request validation.
+- Extended the supersession regression for expired, review-due and current terminal currency filters, including date-based evaluation and invalid-value rejection. Updated safety data-model and interface documentation. No migration required.
+- Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
+- No CI run; draft PR only; no merge.
