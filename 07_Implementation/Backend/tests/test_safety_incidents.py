@@ -5043,6 +5043,39 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     )
     assert invalid_terminal_name_filter.status_code == 422
 
+    terminal_status_register = client.get(
+        f"{base}/supersession-register",
+        params={"terminal_verification_status": "verified", "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert terminal_status_register.status_code == 200, terminal_status_register.text
+    terminal_status_rows = terminal_status_register.json()
+    assert terminal_status_rows
+    assert all(row["terminal_verification_status"] == "verified" for row in terminal_status_rows)
+    assert terminal_status_register.headers["X-Total-Count"] == str(len(terminal_status_rows))
+
+    terminal_status_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"terminal_verification_status": "verified", "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert terminal_status_summary_response.status_code == 200, terminal_status_summary_response.text
+    terminal_status_summary = terminal_status_summary_response.json()
+    assert terminal_status_summary["arrangement_count"] == len(terminal_status_rows)
+    assert terminal_status_summary["supersession_component_count"] == len({
+        tuple(sorted(row["component_arrangement_ids"])) for row in terminal_status_rows
+    })
+    assert terminal_status_summary["linked_arrangement_count"] == sum(
+        bool(row["supersession_ids"]) for row in terminal_status_rows
+    )
+
+    invalid_terminal_status_filter = client.get(
+        f"{base}/supersession-register-summary",
+        params={"terminal_verification_status": "available"},
+        headers=api_context["headers"],
+    )
+    assert invalid_terminal_status_filter.status_code == 422
+
     invalid_currency_filter = client.get(
         f"{base}/supersession-register",
         params={"terminal_currency_status": "available"},
