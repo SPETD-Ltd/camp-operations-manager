@@ -1538,7 +1538,7 @@ Provide a company-wide register with one row per evacuation arrangement, includi
 
 
 ### Supersession register filtering
-The read-only company-wide supersession register can be narrowed by verification/lifecycle status, supersession integrity (`not_linked`, `consistent`, `issues_found`), and terminal administrative currency (`unverified`, `review_required`, `retired`, `expired`, `review_due`, `current`, `undated`). Currency filtering uses the optional deterministic `as_of` date. Filters combine with AND semantics and are applied before pagination, so the count header and page results describe the filtered set. Invalid filter values are rejected. The view remains administrative only and must not imply live provider availability or dispatch readiness.
+The read-only company-wide supersession register can be narrowed by verification/lifecycle status, supersession integrity (`not_linked`, `consistent`, `issues_found`), and terminal administrative currency (`unverified`, `review_required`, `retired`, `expired`, `review_due`, `current`, `undated`). Currency filtering uses the optional deterministic `as_of` date. Filters combine with AND semantics and are applied before pagination, so the count header and page results describe the filtered set. Invalid filter values are rejected. Also support an exact `arrangement_type` filter using the stored arrangement type on both the register and its summary; apply it before pagination and calculate summary totals over the complete matching set. The view remains administrative only and must not imply live provider availability or dispatch readiness.
 
 
 ### Supersession register summary
