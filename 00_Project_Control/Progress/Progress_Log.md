@@ -1177,3 +1177,11 @@ Validation confirms initial approval and reapproval audit events retain their re
 - Added focused regression assertions for matching root state, complete-component inclusion, summary reconciliation, zero-match behavior and empty-input rejection. Updated data-model and interface documentation. No migration required.
 - Focused guarded validation pending: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q`.
 - No CI run; draft PR only; no merge.
+
+
+## 28 December 2026 — Evacuation supersession root-verification status filter validated (GREEN)
+
+- Branch: `feat/safety-evacuation-root-verification-status-filter`; base: `feat/safety-evacuation-terminal-verification-status-filter`; draft PR #380 remains open, draft and unmerged.
+- Focused guarded test: `APP_ENV=development ./scripts/run_tests.sh tests/test_safety_incidents.py -k safety_emergency_evacuation_arrangement_supersession_links_verified_replacement_and_is_append_only -q` — **1 passed, 57 deselected in 10.38s**.
+- Database safety check passed for `camp_operations_test`, role `campops_test`, server `127.0.0.1:5433`.
+- Root verification-state filtering, complete-component inclusion, summary reconciliation and invalid/zero-match handling validated. No migration required. No CI run; no merge. Do not retest.
