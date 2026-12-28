@@ -845,6 +845,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
     root_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved root arrangement."),
     terminal_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved terminal arrangement."),
+    terminal_verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None, description="Verification status of the uniquely resolved terminal arrangement."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -1031,6 +1032,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
         rows = [row for row in rows if row["root_arrangement_type"] == root_arrangement_type]
     if terminal_arrangement_type is not None:
         rows = [row for row in rows if row["terminal_arrangement_type"] == terminal_arrangement_type]
+    if terminal_verification_status is not None:
+        rows = [row for row in rows if row["terminal_verification_status"] == terminal_verification_status]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)
@@ -1051,6 +1054,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
     root_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved root arrangement."),
     terminal_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved terminal arrangement."),
+    terminal_verification_status: Literal["unverified", "verified", "review_required", "retired"] | None = Query(default=None, description="Verification status of the uniquely resolved terminal arrangement."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1073,6 +1077,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             root_arrangement_name=root_arrangement_name,
             root_arrangement_type=root_arrangement_type,
             terminal_arrangement_type=terminal_arrangement_type,
+            terminal_verification_status=terminal_verification_status,
             limit=500,
             offset=offset,
             db=db,
