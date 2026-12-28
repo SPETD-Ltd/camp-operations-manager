@@ -4779,6 +4779,43 @@ def test_safety_emergency_evacuation_arrangement_supersession_links_verified_rep
     assert root_name_summary["supersession_component_count"] == 1
     assert root_name_summary["linked_arrangement_count"] == len(root_name_rows)
 
+    root_type_register = client.get(
+        f"{base}/supersession-register",
+        params={"root_arrangement_type": by_id[old_id]["arrangement_type"], "limit": 500},
+        headers=api_context["headers"],
+    )
+    assert root_type_register.status_code == 200, root_type_register.text
+    root_type_rows = root_type_register.json()
+    assert {row["arrangement_id"] for row in root_type_rows} >= {old_id, replacement_id, third_id}
+    assert all(row["root_arrangement_type"] == by_id[old_id]["arrangement_type"] for row in root_type_rows)
+
+    root_type_summary_response = client.get(
+        f"{base}/supersession-register-summary",
+        params={"root_arrangement_type": by_id[old_id]["arrangement_type"], "as_of": now.date().isoformat()},
+        headers=api_context["headers"],
+    )
+    assert root_type_summary_response.status_code == 200, root_type_summary_response.text
+    root_type_summary = root_type_summary_response.json()
+    assert root_type_summary["arrangement_count"] == len(root_type_rows)
+    assert root_type_summary["supersession_component_count"] == 1
+    assert root_type_summary["linked_arrangement_count"] == len(root_type_rows)
+
+    unmatched_root_type = client.get(
+        f"{base}/supersession-register",
+        params={"root_arrangement_type": "__no_such_arrangement_type__"},
+        headers=api_context["headers"],
+    )
+    assert unmatched_root_type.status_code == 200, unmatched_root_type.text
+    assert unmatched_root_type.json() == []
+    assert unmatched_root_type.headers["X-Total-Count"] == "0"
+
+    invalid_root_type_filter = client.get(
+        f"{base}/supersession-register",
+        params={"root_arrangement_type": ""},
+        headers=api_context["headers"],
+    )
+    assert invalid_root_type_filter.status_code == 422
+
     invalid_root_name_filter = client.get(
         f"{base}/supersession-register",
         params={"root_arrangement_name": ""},

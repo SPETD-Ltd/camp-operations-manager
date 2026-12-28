@@ -843,6 +843,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
     root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
+    root_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved root arrangement."),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -951,6 +952,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
             "integrity_status": "issues_found" if findings else "consistent",
             "findings": sorted(findings),
             "root_arrangement_name": root.arrangement_name if root else None,
+            "root_arrangement_type": root.arrangement_type if root else None,
             "terminal_arrangement_id": terminal.id if terminal else None,
             "terminal_arrangement_name": terminal.arrangement_name if terminal else None,
             "terminal_verification_status": terminal.verification_status if terminal else None,
@@ -973,6 +975,7 @@ def list_emergency_evacuation_arrangement_supersession_register(
                 "integrity_status": "not_linked",
                 "findings": [],
                 "root_arrangement_name": record.arrangement_name,
+                "root_arrangement_type": record.arrangement_type,
                 "terminal_arrangement_id": record.id,
                 "terminal_arrangement_name": record.arrangement_name,
                 "terminal_verification_status": record.verification_status,
@@ -1021,6 +1024,8 @@ def list_emergency_evacuation_arrangement_supersession_register(
     if root_arrangement_name is not None:
         root_name_query = root_arrangement_name.casefold()
         rows = [row for row in rows if row["root_arrangement_name"] is not None and root_name_query in row["root_arrangement_name"].casefold()]
+    if root_arrangement_type is not None:
+        rows = [row for row in rows if row["root_arrangement_type"] == root_arrangement_type]
 
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Page-Limit"] = str(limit)
@@ -1039,6 +1044,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
     arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial arrangement-name search."),
     terminal_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial terminal-arrangement-name search."),
     root_arrangement_name: str | None = Query(default=None, min_length=1, max_length=200, description="Case-insensitive partial uniquely resolved root-arrangement-name search."),
+    root_arrangement_type: str | None = Query(default=None, min_length=1, max_length=100, description="Exact stored type of the uniquely resolved root arrangement."),
     db: Session = Depends(get_db),
     auth: CurrentAuth = Depends(get_current_auth),
 ):
@@ -1059,6 +1065,7 @@ def get_emergency_evacuation_arrangement_supersession_register_summary(
             arrangement_name=arrangement_name,
             terminal_arrangement_name=terminal_arrangement_name,
             root_arrangement_name=root_arrangement_name,
+            root_arrangement_type=root_arrangement_type,
             limit=500,
             offset=offset,
             db=db,
